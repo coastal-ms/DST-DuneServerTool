@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "build": "2194562",
+  "baseImage": "registry.funcom.com/funcom/self-hosting/seabass-server:2194562-0-shipping",
+  "baseDigest": "sha256:ca63e5ad1f3c613814876d4a798c621081dc5754d4d250624b14f22e5bc88fbb",
+  "cleanExecutableSha256": "0748d2bcaa1db41494bf3fdeedd8161d42550cb84d62c2a5a9b6b45da07b50f1",
+  "patchedExecutableSha256": "f36351b227662f0ecb2b74ae535d6e5ab23d445ec2c859882d2d86aba885495e",
+  "sites": [
+    [
+      230678454,
+      "488d3da31afdffe83e734d02",
+      "909090909090909090909090"
+    ],
+    [
+      262183040,
+      "0f8512010000",
+      "90e912010000"
+    ],
+    [
+      266997151,
+      "0f849f010000",
+      "e9a001000090"
+    ],
+    [
+      262109328,
+      "4d8b4c24e8",
+      "e9d9bf0105"
+    ],
+    [
+      266998766,
+      "488b8558ffffff",
+      "e9a424b7049090"
+    ],
+    [
+      267022180,
+      "488b4008488945b8",
+      "e95ac9b604909090"
+    ],
+    [
+      346109977,
+      "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "505152803dee448b020074424489d189c8c1e8103d002000007333488d1505458b02488b54c2684885d274220fb7c9488d144af60201751666813a0001720f8b42020d202020203d74616e6beb0383c8015a5958c39c4152458b5424f8e89effffff750d415a9d4531c99090e90b40fefa415a9d4d8b4c24e8e9fe3ffefa9c4152458b1424e876ffffff750f415a9d31c09090909090e941db48fb415a9d488b8558ffffffe932db48fb9c41524d89eae84bffffff7510415a9d31c09090488945b8e98c3649fb415a9d488b4008488945b8e97c3649fb"
+    ]
+  ],
+  "stockFiles": {
+    "DuneSandbox/Content/Dune/Systems/Vehicles/Blueprints/GroundVehicles/BP_Tank_CHOAM.uasset": "7dbc415b35bf77e2f8416cc440206a719daea87d2d316918a395274f5aa0df33",
+    "DuneSandbox/Content/Dune/Systems/Vehicles/Blueprints/GroundVehicles/BP_Tank_CHOAM.uexp": "9096d82f662916ad071c2b686795b33ba4b62655d6df452abec8f491079eeb55",
+    "DuneSandbox/Content/Dune/Systems/Vehicles/Modules/DT_Tank_Modules.uasset": "34f42006ebcbcb4e131ab34a833faeaa8b697d8dcad4e968aaf3b7bb04c7996e",
+    "DuneSandbox/Content/Dune/Systems/Vehicles/Modules/DT_Tank_Modules.uexp": "22afa106fc167845c5e8a2990bb0d7a6024dbedea0641a721390beff501256c1"
+  },
+  "tools": [
+    {
+      "name": "retoc.tar.xz",
+      "url": "https://github.com/trumank/retoc/releases/download/v0.1.5/retoc_cli-x86_64-unknown-linux-gnu.tar.xz",
+      "sha256": "3c309a4aea0c6d0a5c6ee31b1d1b32768eb86ac67e3a1890d677eabe6ce26b36"
+    },
+    {
+      "name": "UAssetGUI.exe",
+      "url": "https://github.com/atenfyr/UAssetGUI/releases/download/v1.1.0/UAssetGUI.exe",
+      "sha256": "b7d75c0893f1a60e565853ae638bc21f2416cd12c2d9d854e297abb87ceb3263"
+    },
+    {
+      "name": "liboo2corelinux64.so.9",
+      "url": "https://github.com/WorkingRobot/OodleUE/raw/refs/heads/main/Engine/Source/Programs/Shared/EpicGames.Oodle/Sdk/2.9.10/linux/lib/liboo2corelinux64.so.9",
+      "sha256": "ed7e98f70be1254a80644efd3ae442ff61f854a2fe9debb0b978b95289884e9c"
+    }
+  ],
+  "packageHashes": {
+    "pak": "75e7144577253917f6da7312ef5e585b12fb728226a22b0938323751a6b555cd",
+    "ucas": "a6aec072d2cc1d147066c241f03f29cc34c807d93ef2af50afcace40ecfda080",
+    "utoc": "02ffc8babc3cf919a022a458f355a803ab6db98d0796a62aed10a5c8b1313c9d"
+  }
+}

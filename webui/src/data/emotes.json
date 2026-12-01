@@ -1,7 +1,7 @@
 {
   "sourceTable": "DT_BaseItems_Emotes",
-  "gameBuild": "2156652-0-shipping",
-  "sourceSha256": "74b70b5dea730e83b1b5d69e5becab9a0d5c0055212d0936b8f337f5193f8057",
+  "gameBuild": "2194562-0-shipping",
+  "sourceSha256": "43602780b717447fca1953dcffd788d902510fc7edcbe0505ec68b19868cc7d2",
   "entries": [
     {
       "template": "Emote_BetaReward",
@@ -138,6 +138,26 @@
     {
       "template": "Emote_Yes_01",
       "name": "Yes"
+    },
+    {
+      "template": "Emote_KnifeStance",
+      "name": "Deadly Salute"
+    },
+    {
+      "template": "Emote_Crouch",
+      "name": "Fremen Crouch"
+    },
+    {
+      "template": "Emote_DualWieldShowoff",
+      "name": "Dramatic Flourish"
+    },
+    {
+      "template": "Emote_Curtsy",
+      "name": "Precise Bow"
+    },
+    {
+      "template": "Emote_SocialChat",
+      "name": "Sly Raconteur"
     }
   ]
 }

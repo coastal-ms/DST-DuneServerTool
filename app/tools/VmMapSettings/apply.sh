@@ -22,7 +22,7 @@ cp "$WORK/original.json" "$WORK/bg.json"
 COUNT=0
 while IFS= read -r ENTRY; do
     printf '%s' "$ENTRY" > "$WORK/entry.json"
-    jq -e --arg uid "$UID_VALUE" '.schema == 1 and .worldUid == $uid and (.inherit|type)=="boolean" and (.raw|type)=="string" and (.partition|type)=="number" and .partition > 0 and (.partition|floor)==.partition and ._storeKey == ("partition-"+(.partition|tostring)+".json") and (.map|test("^(Survival|DeepDesert)_[1-9][0-9]*$")) and (.baseAppliedHash|test("^[a-f0-9]{64}$"))' "$WORK/entry.json" >/dev/null || { echo 'A saved map file is invalid.' >&2; exit 1; }
+    jq -e --arg uid "$UID_VALUE" '.schema == 1 and .worldUid == $uid and (.inherit|type)=="boolean" and (.raw|type)=="string" and (.partition|type)=="number" and .partition > 0 and (.partition|floor)==.partition and ._storeKey == ("partition-"+(.partition|tostring)+".json") and (.map|test("^(Survival|DeepDesert|PolarCap)_[1-9][0-9]*$")) and (.baseAppliedHash|test("^[a-f0-9]{64}$"))' "$WORK/entry.json" >/dev/null || { echo 'A saved map file is invalid.' >&2; exit 1; }
     PID_VALUE=$(jq -r '.partition' "$WORK/entry.json")
     EXISTS=$(jq --slurpfile e "$WORK/entry.json" '[.spec.database.template.spec.deployment.spec.worldPartitions[]? | select(.map == $e[0].map) | .partitions[]? | select(.id == $e[0].partition and .disable != true)] | length' "$WORK/bg.json")
     if [ "$EXISTS" = 0 ]; then echo "[dst] Ignoring saved settings for removed partition $PID_VALUE." >&2; continue; fi

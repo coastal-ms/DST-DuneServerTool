@@ -93,6 +93,8 @@ $script:DuneSpinUpLabels = @{
     'SH_Arrakeen'                        = 'Arrakeen'
     'SH_HarkoVillage'                    = 'Harko Village'
     'DeepDesert_1'                       = 'Deep Desert'
+    'PolarCap_1'                         = 'Polar Sink'
+    'CB_Dungeon_TheFacility'             = 'The Facility'
     'DLC_Story_LostHarvest_EcolabA'      = 'Lost Harvest: Ecolab A'
     'DLC_Story_LostHarvest_EcolabB'      = 'Lost Harvest: Ecolab B'
     'DLC_Story_LostHarvest_ForgottenLab' = 'Lost Harvest: Forgotten Lab'
@@ -181,8 +183,8 @@ function _Parse-DuneDirectorIni {
             $current.HasMinServers = $true
             $current.MinServers    = [int]$matches[1]
         }
-        if ($trim -match '^EnableAutomaticInstanceScaling\s*=\s*true\s*$') {
-            $current.HasEnableAutoScaling = $true
+        if ($trim -match '^EnableAutomaticInstanceScaling\s*=\s*([^;#]*)') {
+            $current.HasEnableAutoScaling = ($matches[1].Trim() -ieq 'true')
         }
         if ($trim -match '^MaxParties\s*=\s*(\d+)') {
             $current.HasMaxParties = $true
@@ -284,12 +286,20 @@ function Get-DuneSpinUpMaps {
         if (-not (_Test-DuneSpinUpControllableSection -Section $s)) { continue }
         $native = $script:DuneSpinUpNativeMaps -contains $s.Name
         $targetCount = _Get-DuneSpinUpTargetCount -Map $s.Name -Bg $r.info.Bg
+        $gameReady = $null
+        if ($s.Name -in @('DeepDesert_1','PolarCap_1','CB_Dungeon_TheFacility')) {
+            $readyServers = @($r.info.Bg.status.servers | Where-Object {
+                $_.partitionMap -eq $s.Name -and $_.ready -eq $true
+            })
+            $gameReady = ($readyServers.Count -ge $targetCount)
+        }
         $maps += [pscustomobject]@{
             map        = $s.Name
             label      = _Get-DuneSpinUpLabel -Map $s.Name
             group      = if ($native) { 'supported' } else { 'experimental' }
             minServers = [int]$s.MinServers
             enabled    = ([int]$s.MinServers -ge 1)
+            gameReady  = $gameReady
             availablePartitions = $targetCount
             supportsPartySharing = ($script:DuneSpinUpPartySharingMaps -contains $s.Name)
             sharedParties = (-not $s.HasMaxParties -or [int]$s.MaxParties -ne 1)
@@ -378,7 +388,8 @@ function _Set-DuneIniMinServers {
 
 function _Set-DuneIniEnableAutoScaling {
     # Returns a new INI string with EnableAutomaticInstanceScaling = true
-    # ensured in $Map's section. No-ops if the key is already present.
+    # ensured in $Map's section. Replace existing values so a later false
+    # assignment cannot silently override the warm-instance floor.
     # Insert position: immediately after the section header, mirroring how
     # Funcom ships it on Story/DLC sections.
     param(
@@ -399,13 +410,19 @@ function _Set-DuneIniEnableAutoScaling {
         if ($lines[$i].Trim() -match '^\[\s*.+?\s*\]$') { $secEnd = $i; break }
     }
 
+    $changed = $false
+    $found = $false
     for ($i = $secStart + 1; $i -lt $secEnd; $i++) {
-        if ($lines[$i].Trim() -match '^EnableAutomaticInstanceScaling\s*=\s*true\s*$') {
-            return $Ini  # already present
-        }
+        if ($lines[$i] -notmatch '^\s*EnableAutomaticInstanceScaling\s*=\s*([^;#]*)(.*)$') { continue }
+        $found = $true
+        if ($Matches[1].Trim() -ieq 'true') { continue }
+        $suffix = $Matches[2]
+        $lines[$i] = ('EnableAutomaticInstanceScaling = true ' + $suffix).TrimEnd()
+        $changed = $true
     }
 
-    $lines.Insert($secStart + 1, 'EnableAutomaticInstanceScaling = true')
+    if ($found -and -not $changed) { return $Ini }
+    if (-not $found) { $lines.Insert($secStart + 1, 'EnableAutomaticInstanceScaling = true') }
     return ($lines -join "`n")
 }
 

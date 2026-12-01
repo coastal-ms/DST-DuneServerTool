@@ -89,6 +89,6 @@ export function WindowsPerMapSettings({ target: selectedTarget, onTargetChange, 
       </div>
       <details><summary>View saved map INI</summary><textarea aria-label="Saved map INI" readOnly className="min-w-0 max-w-full rounded border border-border bg-surface px-3 py-2 text-text focus:outline-none focus:ring-2 focus:ring-accent h-48 w-full font-mono" value={snapshot.raw} /></details>
     </>}
-    {target !== 'global' && !busy && !targets.length && !error && <p>No supported Hagga or Deep Desert maps were found.</p>}
+    {target !== 'global' && !busy && !targets.length && !error && <p>No supported maps were found.</p>}
   </section>
 }

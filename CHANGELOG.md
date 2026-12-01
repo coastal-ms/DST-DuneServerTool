@@ -13,6 +13,21 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [16.9.0] - 2026-12-01
+
+### Added
+- Show Polar Sink in per-map Server Settings and show Polar Sink and The Facility in map management for Blood and Ice battlegroups.
+- Update the item, schematic, building, customization, emote, and vehicle durability catalogs for Blood and Ice.
+
+### Fixed
+- Honor the keep-warm setting when a map already explicitly disables automatic instance scaling.
+- Show when Deep Desert is ready for travel after keeping it warm, so players can retry a stalled transfer once the map has finished loading.
+- Recognize normal on-demand partition configuration and report map allocation failures without attributing them to memory by default.
+- Preserve an upgraded vehicle module's saved durability cap when repairing it.
+- Restore crashed ship encounter identification on the Solo Live Map for the Blood and Ice Steam client.
+- Update self-hosted Regis Tank compatibility for Blood and Ice server build `2194562`.
+- Warn about VM memory before keeping Polar Sink warm and show pending game servers with their scheduling reason.
+
 ## [16.8.4] - 2026-11-25
 
 ### Added

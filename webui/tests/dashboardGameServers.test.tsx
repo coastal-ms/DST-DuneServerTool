@@ -6,6 +6,18 @@ import { GameServerList } from '../src/pages/Dashboard'
 afterEach(() => cleanup())
 
 describe('Game Servers responsive layout', () => {
+  it('shows the scheduling reason for a pending Polar Sink pod in both layouts', () => {
+    const { container } = render(<GameServerList servers={[{
+      map: 'PolarCap_1', phase: 'Pending', ready: 'false', players: '0', age: '32m',
+      schedulingMessage: 'Insufficient memory',
+    }]} />)
+    for (const layout of ['stacked', 'table']) {
+      const text = container.querySelector(`[data-game-server-layout="${layout}"]`)?.textContent
+      expect(text).toContain('Polar Sink')
+      expect(text).toContain('Pending')
+      expect(text).toContain('Insufficient memory')
+    }
+  })
   const servers = [{
     map: 'Survival_1',
     sietchName: 'Long Sietch Name That Must Wrap',

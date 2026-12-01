@@ -369,7 +369,23 @@ function Get-DuneBattlegroupSnapshotFresh {
         # from JSON (`.status.phase`, `.status.database.phase`,
         # `.status.utilities.serverGateway.phase`, etc.) is immune to that.
         # Sentinels split the two payloads inside a single SSH round-trip.
-        $remoteCmd = 'echo __DST_BG_STATUS_BEGIN__; /home/dune/.dune/bin/battlegroup status 2>&1; echo __DST_BG_STATUS_END__; echo __DST_BG_JSON_BEGIN__; NS=$(sudo /usr/local/bin/kubectl get ns --no-headers -o custom-columns=N:.metadata.name 2>/dev/null | grep -m1 ^funcom-seabass-); if [ -n "$NS" ]; then sudo /usr/local/bin/kubectl get battlegroups -n $NS -o json 2>/dev/null; fi; echo __DST_BG_JSON_END__'
+        $remoteCmd = @'
+echo __DST_BG_STATUS_BEGIN__
+/home/dune/.dune/bin/battlegroup status 2>&1
+echo __DST_BG_STATUS_END__
+NS=$(sudo /usr/local/bin/kubectl get ns --no-headers -o custom-columns=N:.metadata.name 2>/dev/null | grep -m1 ^funcom-seabass-)
+if [ -n "$NS" ]; then
+    BG_JSON=$(sudo /usr/local/bin/kubectl get battlegroups -n "$NS" -o json 2>/dev/null)
+    printf '__DST_BG_JSON_BEGIN__\n%s\n__DST_BG_JSON_END__\n' "$BG_JSON"
+    if printf '%s\n' "$BG_JSON" | grep -Eq '"partitionMap":[[:space:]]*""'; then
+        echo __DST_BG_PENDING_BEGIN__
+        sudo /usr/local/bin/kubectl -n "$NS" get serversets -o 'jsonpath={range .items[*]}{"set\t"}{.metadata.name}{"\t"}{.spec.map}{"\n"}{end}' 2>/dev/null
+        sudo /usr/local/bin/kubectl -n "$NS" get pods -l role=igw-server --field-selector=status.phase=Pending -o 'go-template={{range .items}}{{$p := .}}{{range .metadata.ownerReferences}}{{if and .controller (eq .kind "ServerSet")}}{{printf "pod\t%s\t%s\t%s\t%s" $p.metadata.name .name (index $p.metadata.labels "battlegroup") $p.metadata.creationTimestamp}}{{range $p.status.conditions}}{{if and (eq .type "PodScheduled") (eq .status "False")}}{{printf "\t%s" .message}}{{end}}{{end}}{{"\n"}}{{end}}{{end}}{{end}}' 2>/dev/null
+        echo __DST_BG_PENDING_END__
+    fi
+fi
+'@
+        $remoteCmd = $remoteCmd -replace "\r", ''
         # Read the installed Steam build in the existing SSH poll. Updates can
         # replace game pods without changing the BG's Running state.
         $remoteCmd += '; BUILD=$(sed -n ''s/.*"buildid"[[:space:]]*"\([0-9][0-9]*\)".*/\1/p'' /home/dune/.dune/download/steamapps/appmanifest_4754530.acf 2>/dev/null | head -1); printf "__DST_INSTALLED_BUILD__=%s\n" "$BUILD"'
@@ -419,7 +435,7 @@ function Get-DuneBattlegroupSnapshotFresh {
         $parsed           = ConvertFrom-BgStatusText -Text $text
         $result.name        = $parsed.name
         $result.info        = $parsed.info
-        $result.gameServers = $parsed.gameServers
+        $result.gameServers = @($parsed.gameServers) + @(Get-DuneUnnamedPendingGameServers -BgJson $split.JsonText -Rows $split.PendingRows)
         # When multiple Hagga (Survival_1) sietches run with per-shard display
         # names, label the duplicate "Hagga Basin" Game Servers rows with those
         # names (display only - `map` is left intact for readiness logic). Names
@@ -484,10 +500,11 @@ function Get-DuneBattlegroupSnapshotFresh {
 # Returns @{ StatusLines = string[]; JsonText = string }.
 function Split-DuneBgCompoundOutput {
     param([string[]]$Lines)
-    $out = @{ StatusLines = @(); JsonText = ''; InstalledBuild = '' }
+    $out = @{ StatusLines = @(); JsonText = ''; InstalledBuild = ''; PendingRows = @() }
     if (-not $Lines) { return $out }
     $statusBuf = New-Object System.Collections.Generic.List[string]
     $jsonBuf   = New-Object System.Collections.Generic.List[string]
+    $pendingBuf = New-Object System.Collections.Generic.List[string]
     $mode = 'none'
     foreach ($line in $Lines) {
         switch -Regex ($line) {
@@ -497,9 +514,12 @@ function Split-DuneBgCompoundOutput {
             '^__DST_BG_STATUS_END__\s*$'   { $mode = 'none';   continue }
             '^__DST_BG_JSON_BEGIN__\s*$'   { $mode = 'json';   continue }
             '^__DST_BG_JSON_END__\s*$'     { $mode = 'none';   continue }
+            '^__DST_BG_PENDING_BEGIN__\s*$' { $mode = 'pending'; continue }
+            '^__DST_BG_PENDING_END__\s*$'   { $mode = 'none';    continue }
             default {
                 if ($mode -eq 'status') { $statusBuf.Add($line) | Out-Null }
                 elseif ($mode -eq 'json') { $jsonBuf.Add($line) | Out-Null }
+                elseif ($mode -eq 'pending') { $pendingBuf.Add($line) | Out-Null }
             }
         }
     }
@@ -511,6 +531,7 @@ function Split-DuneBgCompoundOutput {
     }
     $out.StatusLines = @($statusBuf.ToArray())
     $out.JsonText    = ($jsonBuf.ToArray() -join "`n").Trim()
+    $out.PendingRows = @($pendingBuf.ToArray())
     return $out
 }
 
@@ -556,6 +577,46 @@ function Get-DuneSietchNamesFromBgJson {
     }
     if ($pairs.Count -lt 2) { return @() }
     return @($pairs | Sort-Object { $_.id } | ForEach-Object { $_.name })
+}
+
+function Get-DuneUnnamedPendingGameServers {
+    param([string]$BgJson, [string[]]$Rows)
+    if (-not $BgJson -or -not $Rows) { return }
+    try { $object = $BgJson | ConvertFrom-Json -ErrorAction Stop } catch { return }
+    $bg = if ($object.PSObject.Properties['items']) { $object.items | Select-Object -First 1 } else { $object }
+    if (-not $bg.metadata.name) { return }
+    $pendingOrdinals = @{}
+    foreach ($server in @($bg.status.servers)) {
+        if ($server.phase -eq 'Pending' -and -not $server.partitionMap) {
+            $pendingOrdinals[[string]$server.ordinalIndex] = $true
+        }
+    }
+    $maps = @{}
+    foreach ($row in $Rows) {
+        $fields = $row -split '\t', 3
+        if ($fields.Count -eq 3 -and $fields[0] -eq 'set' -and $fields[1] -and $fields[2]) {
+            $maps[$fields[1]] = $fields[2]
+        }
+    }
+    foreach ($row in $Rows) {
+        $fields = $row -split '\t', 6
+        if ($fields.Count -lt 5 -or $fields[0] -ne 'pod' -or $fields[3] -ne $bg.metadata.name -or
+            $fields[1] -notmatch '^(.+)-pod-(\d+)$' -or $Matches[1] -cne $fields[2]) { continue }
+        $ordinal = $Matches[2]
+        $map = $maps[$fields[2]]
+        if (-not $map -or -not $pendingOrdinals.ContainsKey($ordinal)) { continue }
+        $pendingOrdinals.Remove($ordinal)
+        $created = [datetime]::MinValue
+        $age = if ([datetime]::TryParse($fields[4], [ref]$created)) { Format-DuneKubeAge -Start $created } else { '' }
+        @{
+            map = $map
+            phase = 'Pending'
+            ready = 'false'
+            players = '0'
+            age = $age
+            schedulingMessage = if ($fields.Count -eq 6) { $fields[5] } else { '' }
+        }
+    }
 }
 
 function ConvertFrom-DuneBgJsonStatus {

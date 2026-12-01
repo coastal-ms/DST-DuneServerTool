@@ -1,5 +1,6 @@
 # Native Funcom per-partition podSpecs userIniConfig overrides. Reads never modify the VM.
 $script:DuneMapSettingsFiles=@{server='ServerCustomSettings.ini'}
+$script:DuneMapSettingsLabels = @{ Survival = 'Hagga'; DeepDesert = 'Deep Desert'; PolarCap = 'Polar Sink' }
 # PSObject-wrapped JSON strings must remain scalar, including inside argument arrays.
 function Copy-DuneMapSettingsValue {
     param($Value)
@@ -70,7 +71,8 @@ function Get-DuneMapSettingsSnapshot {
     $sets=@($bg.Bg.spec.serverGroup.template.spec.sets)
     # Partition IDs, rather than map names or live pods, identify individual instances.
     $targets=@(foreach($world in @($bg.Bg.spec.database.template.spec.deployment.spec.worldPartitions)){
-        if([string]$world.map -cnotmatch '^(Survival|DeepDesert)_[1-9][0-9]*$'){continue}
+        if([string]$world.map -cnotmatch '^(Survival|DeepDesert|PolarCap)_[1-9][0-9]*$'){continue}
+        $display = $script:DuneMapSettingsLabels[$Matches[1]]
         foreach($partition in @($world.partitions)){
             if($partition.disable -eq $true -or $null -eq $partition.id -or [int]$partition.id -le 0){continue}
             $pidValue=[int]$partition.id
@@ -82,11 +84,11 @@ function Get-DuneMapSettingsSnapshot {
             })}
             if($eligible.Count -eq 0){continue}
             if($eligible.Count -ne 1){throw "Partition $pidValue has an ambiguous ServerSet assignment. Review the battlegroup configuration."}
-            $setIndex=$eligible[0];$display=if([string]$world.map -match '^Survival_'){'Hagga'}else{'Deep Desert'}
+            $setIndex=$eligible[0];$partitionDisplay=$display
             foreach($pod in @($sets[$setIndex].podSpecs|Where-Object {$null -ne $_ -and [int]$_.index -eq $pidValue})){
-                foreach($arg in @($pod.arguments)){if([string]$arg -match "Bgd\.ServerDisplayName\s+'([^']*)'"){$display="$display - $($Matches[1])";break}}
+                foreach($arg in @($pod.arguments)){if([string]$arg -match "Bgd\.ServerDisplayName\s+'([^']*)'"){$partitionDisplay="$partitionDisplay - $($Matches[1])";break}}
             }
-            @{id="$($bg.Bg.metadata.uid):${setIndex}:$pidValue";label="$display - partition $pidValue";setIndex=$setIndex;partition=$pidValue;map=[string]$world.map}
+            @{id="$($bg.Bg.metadata.uid):${setIndex}:$pidValue";label="$partitionDisplay - partition $pidValue";setIndex=$setIndex;partition=$pidValue;map=[string]$world.map}
         }
     })
     if(@($targets.id|Select-Object -Unique).Count -ne $targets.Count){throw 'Duplicate configured partitions must be resolved before editing map settings.'}

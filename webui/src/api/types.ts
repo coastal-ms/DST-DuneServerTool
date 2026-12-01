@@ -27,6 +27,7 @@ export type BgGameServer = {
   players:    string
   age:        string
   sietchName?: string
+  schedulingMessage?: string
 }
 
 export type BattlegroupSnapshot = {

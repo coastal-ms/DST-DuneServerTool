@@ -45,6 +45,37 @@ afterEach(() => {
 })
 
 describe('Map Spin-Up mutation feedback', () => {
+  it('warns about memory before enabling Polar Sink and does nothing on Cancel', async () => {
+    const user = userEvent.setup()
+    const polar = { ...map, map: 'PolarCap_1', label: 'Polar Sink', supportsPartySharing: false }
+    vi.mocked(getMapSpinUp).mockResolvedValue({ ok: true, maps: [polar] })
+    vi.mocked(setMapSpinUp).mockResolvedValue({ ok: true, map: polar.map })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    try {
+      render(<MapSpinUp embedded />)
+      const toggle = await screen.findByRole('checkbox', { name: /Polar Sink/ })
+      await user.click(toggle)
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('48 GiB'))
+      expect(setMapSpinUp).not.toHaveBeenCalled()
+      expect(toggle).not.toBeChecked()
+      await user.click(toggle)
+      expect(setMapSpinUp).toHaveBeenCalledWith(polar.map, true)
+    } finally {
+      confirm.mockRestore()
+    }
+  })
+  it('reports a warm Deep Desert as ready only after the game confirms it', async () => {
+    const deepDesert = { ...map, map: 'DeepDesert_1', label: 'Deep Desert', minServers: 1, enabled: true }
+    vi.mocked(getMapSpinUp).mockResolvedValueOnce({ ok: true, maps: [{ ...deepDesert, gameReady: false }] })
+    const view = render(<MapSpinUp embedded />)
+    expect(await screen.findByText('Waiting for game readiness')).toBeInTheDocument()
+    expect(screen.queryByText('Ready for travel')).not.toBeInTheDocument()
+    view.unmount()
+
+    vi.mocked(getMapSpinUp).mockResolvedValueOnce({ ok: true, maps: [{ ...deepDesert, gameReady: true }] })
+    render(<MapSpinUp embedded />)
+    expect(await screen.findByText('Ready for travel')).toBeInTheDocument()
+  })
   it('keeps a failed toggle result visible after refresh without a success-styled duplicate', async () => {
     const user = userEvent.setup()
     vi.mocked(setMapSpinUp).mockResolvedValue({

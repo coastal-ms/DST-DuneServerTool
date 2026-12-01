@@ -14,6 +14,8 @@ const MAP_LABELS: Record<string, string> = {
   SH_Arrakeen: 'Arrakeen',
   SH_HarkoVillage: 'Harko Village',
   DeepDesert_1: 'Deep Desert',
+  PolarCap_1: 'Polar Sink',
+  CB_Dungeon_TheFacility: 'The Facility',
   DLC_Story_LostHarvest_EcolabA: 'Lost Harvest: Ecolab A',
   DLC_Story_LostHarvest_EcolabB: 'Lost Harvest: Ecolab B',
   DLC_Story_LostHarvest_ForgottenLab: 'Lost Harvest: Forgotten Lab',

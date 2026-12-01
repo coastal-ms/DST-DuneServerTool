@@ -26,6 +26,27 @@ BeforeAll {
 }
 
 Describe 'Stopped battlegroup Game Servers table' {
+    It 'recovers an unnamed pending Polar Sink pod and its scheduling failure' {
+        $json = '{"items":[{"metadata":{"name":"world"},"status":{"servers":[{"partitionMap":"","phase":"Pending","ordinalIndex":38},{"partitionMap":"Survival_1","phase":"Running","ordinalIndex":1}]}}]}'
+        $lines = @(
+            '__DST_BG_STATUS_BEGIN__', 'Game Servers', 'Map Phase Ready Players Age', '--- ----- ----- ------- ---',
+            'Survival_1 Running true 0 1m', '   32m', '__DST_BG_STATUS_END__',
+            '__DST_BG_JSON_BEGIN__', $json, '__DST_BG_JSON_END__', '__DST_BG_PENDING_BEGIN__',
+            (@('set','world-polar','PolarCap_1') -join [char]9),
+            (@('pod','other-polar-pod-38','other-polar','other','2026-12-01T16:49:06Z','Wrong battlegroup') -join [char]9),
+            (@('pod','world-polar-pod-38','world-polar','world','2026-12-01T16:49:06Z','Insufficient memory') -join [char]9),
+            '__DST_BG_PENDING_END__'
+        )
+        $split = Split-DuneBgCompoundOutput $lines
+        @(($split.StatusLines -join [Environment]::NewLine).Split([Environment]::NewLine) | Where-Object { $_ -match 'Insufficient' }).Count | Should -Be 0
+        $rows = @(Get-DuneUnnamedPendingGameServers -BgJson $split.JsonText -Rows $split.PendingRows)
+        $rows.Count | Should -Be 1
+        $rows[0].map | Should -Be 'PolarCap_1'
+        $rows[0].phase | Should -Be 'Pending'
+        $rows[0].ready | Should -Be 'false'
+        $rows[0].schedulingMessage | Should -Be 'Insufficient memory'
+        @(Get-DuneUnnamedPendingGameServers -BgJson ($json.Replace('"partitionMap":""','"partitionMap":"PolarCap_1"')) -Rows $split.PendingRows).Count | Should -Be 0
+    }
     It 'keeps stopping ahead of an empty server table' {
         Get-BgStateFromStatusText "Reconciling Stopping`nNo resources found in world namespace." | Should -Be 'stopping'
     }

@@ -45,6 +45,7 @@ function Get-DuneRegisTankSupport {
             '67bc7bf984ad40b74ede13223ca582112c377ccbcbacd0fee9ca92db78127aa6' = '2177228'
             '6c2d241843333f075fec911bb37549c9adfacd439ea12aef63b5b5d1f466811f' = '2180427'
             'bda17be1121f79e97eeafcaad1b92f77ec25224c6457b18b187491554853d42a' = '2181988'
+            'f36351b227662f0ecb2b74ae535d6e5ab23d445ec2c859882d2d86aba885495e' = '2194562'
         }
         $build = ''
         foreach ($line in $hashes) {

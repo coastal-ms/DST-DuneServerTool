@@ -31,6 +31,7 @@ if ($script:DuneK8sPath -and -not (Get-Command Get-V6Battlegroup -ErrorAction Si
 # Map name prefix → human label. Add new entries here to support more maps.
 $script:DuneOnDemandMaps = @(
     @{ Key='deepdesert';   Pattern='^DeepDesert';     Label='Deep Desert'    }
+    @{ Key='polarsink';    Pattern='^PolarCap_[1-9][0-9]*$'; Label='Polar Sink' }
     @{ Key='arakeen';      Pattern='^SH_Arrakeen';     Label='Arrakeen'        }
     @{ Key='harkovillage'; Pattern='^SH_HarkoVillage'; Label='Harko Village' }
 )
@@ -183,8 +184,8 @@ function Get-DuneOnDemandMapState {
     $stuckDedicatedScaling = $false
     foreach ($s in $sets) {
         if ($s.Replicas) { $totalReplicas += [int]$s.Replicas }
-        if (-not $s.Partitions -or $s.Partitions.Count -eq 0) { $missingPartitionBinding = $true }
-        if ($s.DedicatedScaling) { $stuckDedicatedScaling = $true }
+        if (-not $s.DedicatedScaling -and $s.Replicas -gt 0 -and -not $s.Partitions) { $missingPartitionBinding = $true }
+        if ($s.DedicatedScaling -and $s.Replicas -gt 0) { $stuckDedicatedScaling = $true }
     }
     foreach ($wp in $wps) {
         foreach ($p in $wp.Partitions) {
@@ -194,7 +195,7 @@ function Get-DuneOnDemandMapState {
 
     $present = ($sets.Count -gt 0)
     $targetInstances = 1
-    if ($Key -eq 'deepdesert') {
+    if ($Key -in @('deepdesert','polarsink')) {
         $ids = @{}
         foreach ($wp in $wps) {
             foreach ($p in @($wp.Partitions)) {
@@ -204,7 +205,7 @@ function Get-DuneOnDemandMapState {
         $targetInstances = [math]::Max(1, $ids.Count)
     }
     $readyInstances = @($liveServers | Where-Object {
-        -not $_.PSObject.Properties['ready'] -or [bool]$_.ready
+        $_.ready -eq $true -or ($Key -notin @('deepdesert','polarsink') -and -not $_.PSObject.Properties['ready'])
     }).Count
     # Director-driven sets legitimately keep template replicas=0 and
     # dedicatedScaling=true while status.servers reports live instances.

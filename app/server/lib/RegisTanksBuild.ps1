@@ -8,7 +8,7 @@ function Get-DuneRegisTankCacheRoot {
 }
 
 function Get-DuneRegisTankRecipe {
-    param([ValidateSet('2147284','2156652','2160922','2162777','2168446','2173753','2177228','2180427','2181988')][string]$Build = '2147284')
+    param([ValidateSet('2147284','2156652','2160922','2162777','2168446','2173753','2177228','2180427','2181988','2194562')][string]$Build = '2147284')
     $path = Join-Path (Get-DuneRegisTankAppRoot) "resources\regis-tanks\$Build.json"
     return Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
 }
@@ -36,7 +36,7 @@ function Send-DuneRegisTankFile {
 }
 
 function New-DuneRegisTankServerImage {
-    param([string]$Ip, [ValidateSet('2147284','2156652','2160922','2162777','2168446','2173753','2177228','2180427','2181988')][string]$Build = '2147284')
+    param([string]$Ip, [ValidateSet('2147284','2156652','2160922','2162777','2168446','2173753','2177228','2180427','2181988','2194562')][string]$Build = '2147284')
     $recipe = Get-DuneRegisTankRecipe -Build $Build
     if ($recipe.schema -ne 1 -or $recipe.build -cne $Build -or $recipe.baseImage -cne "registry.funcom.com/funcom/self-hosting/seabass-server:$Build-0-shipping" -or $recipe.baseDigest -cnotmatch '^sha256:[a-f0-9]{64}$' -or $recipe.cleanExecutableSha256 -cnotmatch '^[a-f0-9]{64}$' -or $recipe.patchedExecutableSha256 -cnotmatch '^[a-f0-9]{64}$') { throw 'Unsupported Tank compatibility recipe.' }
     $cache = Get-DuneRegisTankCacheRoot
@@ -153,6 +153,13 @@ function Complete-DuneRegisTankServerImage {
         pak='75e7144577253917f6da7312ef5e585b12fb728226a22b0938323751a6b555cd'
         ucas='13011a68170df5a9320782691768b0b0bd568610bc682ec1979e979de534c01e'
         utoc='12781c923dcace79204bfecaf0ff4ea49c41ec6a07e68fe81fd3feb96767ced5'
+    }
+    if ($null -ne $Recipe.packageHashes) {
+        foreach ($extension in @('pak','ucas','utoc')) {
+            $hash = [string]$Recipe.packageHashes.$extension
+            if ($hash -cnotmatch '^[a-f0-9]{64}$') { throw "Invalid generated Tank package checksum: $extension" }
+            $hashes[$extension] = $hash
+        }
     }
     $layer = "mkdir -p '$Work/layer/$root/Binaries/Linux' '$Work/layer/$root/Content/Paks'`n"
     $layer += "cp '$Work/patched.bin' '$Work/layer/$root/Binaries/Linux/DuneSandboxServer-Linux-Shipping'`nchmod 755 '$Work/layer/$root/Binaries/Linux/DuneSandboxServer-Linux-Shipping'`n"
