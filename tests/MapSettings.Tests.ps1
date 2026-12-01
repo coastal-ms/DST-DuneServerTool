@@ -51,6 +51,17 @@ Describe 'Native per-map settings transactions' {
         $snapshot.overridden|Should -BeFalse;$snapshot.raw|Should -BeExactly $script:globalRaw
         Should -Invoke Invoke-V6Ssh -Times 0
     }
+    It 'lists an on-demand Polar Sink partition without a running pod' {
+        $spec = $script:bg.Bg.spec
+        $spec.serverGroup.template.spec.sets += [pscustomobject]@{map='PolarCap_1';dedicatedScaling=$true;replicas=0}
+        $spec.database.template.spec.deployment.spec.worldPartitions += @{map='PolarCap_1';partitions=@(@{id=38;disable=$false})}
+
+        $snapshot = Get-DuneMapSettingsSnapshot -Ip test -Target 'world-uid:2:38'
+        $snapshot.map | Should -BeExactly 'PolarCap_1'
+        $snapshot.targets[-1].label | Should -BeExactly 'Polar Sink - partition 38'
+        $snapshot.raw | Should -BeExactly $script:globalRaw
+        Should -Invoke Invoke-V6Ssh -Times 0
+    }
     It 'stages only the selected map and preserves manual values, arguments and other maps' {
         $snapshot=Get-DuneMapSettingsSnapshot -Ip test -Target 'world-uid:0:1'
         $saved=Save-DuneMapSettings -Ip test -Request @{target='world-uid:0:1';file='server';revision=$snapshot.revision;updates=@{CraftingCost='0.5'};inherit=$false}

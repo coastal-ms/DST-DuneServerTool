@@ -239,6 +239,8 @@ Describe 'Vehicle module repair' {
         $script:repairQueries[0] | Should -Match '"Engine":3000'
         $script:repairQueries[0] | Should -Match 'UPDATE dune\.vehicle_modules'
         $script:repairQueries[0] | Should -Match 'MaxDurability'
+        $script:repairQueries[0] | Should -Match "to_jsonb\(vm\)->>'quality_level'"
+        $script:repairQueries[0] | Should -Match 'target\.target_durability > 0'
         Should -Invoke Invoke-DuneSqlQuery -Times 1 -ParameterFilter { $Bulk }
     }
 

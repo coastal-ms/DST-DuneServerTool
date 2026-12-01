@@ -53,7 +53,10 @@ function GameServerRow({ s }: { s: BgGameServer }) {
       <td className="break-words py-1 pr-3 font-medium" title={s.sietchName ? `${s.sietchName} · ${mapLabel(s.map)}` : s.map}>
         {s.sietchName || mapLabel(s.map)}
       </td>
-      <td className={`break-words py-1 pr-3 ${healthClass(s.phase)}`}>{s.phase || '—'}</td>
+      <td className={`break-words py-1 pr-3 ${healthClass(s.phase)}`}>
+        {s.phase || '—'}
+        {s.schedulingMessage && <p className="mt-0.5 text-xs text-warning">{s.schedulingMessage}</p>}
+      </td>
       <td className={`break-words py-1 pr-3 ${healthClass(s.ready)}`}>{s.ready || '—'}</td>
       <td className="py-1 pr-3 font-mono tabular-nums">{s.players || '0'}</td>
       <td className="py-1 font-mono tabular-nums text-text-dim">{s.age || '—'}</td>
@@ -77,6 +80,7 @@ function GameServerMobileRow({ s }: { s: BgGameServer }) {
           {s.phase || '—'}
         </span>
       </div>
+      {s.schedulingMessage && <p className="mt-1 break-words text-xs text-warning">{s.schedulingMessage}</p>}
       <dl className="mt-2 grid grid-cols-3 gap-3 text-xs">
         <div className="min-w-0">
           <dt className="text-text-dim">Ready</dt>

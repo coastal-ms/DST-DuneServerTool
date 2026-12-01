@@ -892,9 +892,13 @@ WITH defaults AS (
     FROM jsonb_each_text('$defaultsJson'::jsonb)
 ),
 target AS (
-    SELECT vm.id AS module_id, d.target_durability
+    SELECT vm.id AS module_id,
+           CASE WHEN COALESCE(to_jsonb(vm)->>'quality_level', '0') = '0' THEN d.target_durability
+                WHEN jsonb_typeof(vm.stats #> '{FVehicleModuleDurabilityStats,1,MaxDurability}') = 'number'
+                  THEN (vm.stats #>> '{FVehicleModuleDurabilityStats,1,MaxDurability}')::float8
+           END AS target_durability
     FROM dune.vehicle_modules vm
-    JOIN defaults d ON d.template_id = vm.template_id
+    LEFT JOIN defaults d ON d.template_id = vm.template_id
     WHERE vm.vehicle_id = $VehicleId::bigint
 ),
 updated AS (
@@ -911,6 +915,7 @@ SET stats = jsonb_set(
 FROM target
 WHERE vehicle_modules.id = target.module_id
   AND vehicle_modules.vehicle_id = $VehicleId::bigint
+  AND target.target_durability > 0
 RETURNING vehicle_modules.id
 )
 SELECT count(*)::text AS repaired,
@@ -928,7 +933,7 @@ FROM updated;
     $skipped = if ($updated.Count -eq 1) { [int](ConvertTo-DuneInt $updated[0]['skipped']) } else { 0 }
     return @{
         ok = $true
-        message = "Repaired $repaired vehicle module(s) on vehicle $VehicleId (skipped $skipped without catalog durability)."
+        message = "Repaired $repaired vehicle module(s) on vehicle $VehicleId (skipped $skipped without a known durability cap)."
         repaired = $repaired; skipped = $skipped
     }
 }

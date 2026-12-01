@@ -40,17 +40,22 @@ if script_path then
     if build then native_build=build:read("*l");build:close() end
 end
 local native_encounter_ready=false
+local encounter_asset_offsets={
+    ["B9A77E7A178CFA8D88D65743BCBB04EF9D45E13539DB0BBD148E172BDA86A9E9"]=0x450,
+    ["D3433793A53359D0ADB2F4402F1AE7F6633ABE1253DFAEF57516BAC2E84C6D27"]=0x450, -- Steam 1.6.0.0
+}
 local function prepare_native_encounter()
     if native_encounter_ready then return true end
     -- Verified Steam executable + native FName contract. Unknown builds never
     -- read this offset. Registration adds a Lua getter; no game field is set.
-    if native_build~="B9A77E7A178CFA8D88D65743BCBB04EF9D45E13539DB0BBD148E172BDA86A9E9" then return false end
+    local offset=encounter_asset_offsets[native_build]
+    if not offset then return false end
     if type(RegisterCustomProperty)~="function" or not PropertyTypes or not PropertyTypes.NameProperty then return false end
     local class=StaticFindObject("/Script/DuneSandbox.DynamicEncounter")
     if not valid(class) then return false end
     local ok=pcall(function() RegisterCustomProperty({
         Name="DSTSoloLiveEncounterAsset",Type=PropertyTypes.NameProperty,
-        BelongsToClass="/Script/DuneSandbox.DynamicEncounter",OffsetInternal=0x450
+        BelongsToClass="/Script/DuneSandbox.DynamicEncounter",OffsetInternal=offset
     }) end)
     native_encounter_ready=ok
     return ok

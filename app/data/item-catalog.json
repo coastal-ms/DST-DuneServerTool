@@ -1,11 +1,11 @@
 {
   "_meta": {
-    "total": 3606,
+    "total": 3997,
     "source": "Existing catalog supplemented with current game CDT_BaseItems",
     "scraped": "2026-05-20",
     "gradeable": 378,
     "supplemented": "gameplay-item-data.json (including developer items, blueprints, and schematics)",
-    "gameBuild": "2156652-0-shipping"
+    "gameBuild": "2194562-0-shipping"
   },
   "items": {
     "SMG_Unique_LargeMag_06": {
@@ -15187,6 +15187,1570 @@
     "D_Neut_Statues_Patent": {
       "name": "D_Neut_Statues_Patent",
       "category": "Developer - Internal"
+    },
+    "Polarcap_ColdProtection_Consumable_T1": {
+      "name": "Polarcap Cold Protection Consumable T1",
+      "category": "Consumables"
+    },
+    "Polarcap_ColdProtection_Consumable_T2": {
+      "name": "Potent Thermo-cap",
+      "category": "Consumables"
+    },
+    "D_SuperCooler": {
+      "name": "D Super Cooler",
+      "category": "Developer - Internal"
+    },
+    "GlacialIce": {
+      "name": "Glacial Ice",
+      "category": "Resources"
+    },
+    "SalvagedPlastic": {
+      "name": "Salvaged Plastic",
+      "category": "Resources"
+    },
+    "CoreFragments": {
+      "name": "Core Fragments",
+      "category": "Resources"
+    },
+    "Deuterium": {
+      "name": "Deuterium",
+      "category": "Resources"
+    },
+    "ChromiumScraps": {
+      "name": "Chromium Scraps",
+      "category": "Resources"
+    },
+    "RecyclableComponents1": {
+      "name": "Scrap Specialty Kit",
+      "category": "Resources"
+    },
+    "RecyclableComponents2": {
+      "name": "Scrap Machinery",
+      "category": "Resources"
+    },
+    "RecyclableComponents3": {
+      "name": "Scrap Military Cache",
+      "category": "Resources"
+    },
+    "RecyclableComponents4": {
+      "name": "Scrap Textile Shipment",
+      "category": "Resources"
+    },
+    "RecyclableComponents5": {
+      "name": "Scrap Service Parts",
+      "category": "Resources"
+    },
+    "ScrapIron": {
+      "name": "Scrap Iron",
+      "category": "Resources"
+    },
+    "ScrapSteel": {
+      "name": "Scrap Steel",
+      "category": "Resources"
+    },
+    "ScrapAluminum": {
+      "name": "Scrap Aluminum",
+      "category": "Resources"
+    },
+    "ScrapDuraluminum": {
+      "name": "Scrap Duraluminum",
+      "category": "Resources"
+    },
+    "ScrapPlastanium": {
+      "name": "Scrap plastanium",
+      "category": "Resources"
+    },
+    "ChromiumMass": {
+      "name": "Chromium Mass",
+      "category": "Resources"
+    },
+    "ChromiumIngot": {
+      "name": "Chromium Ingot",
+      "category": "Resources"
+    },
+    "PolarCapComponent1": {
+      "name": "Thermocore",
+      "category": "Resources"
+    },
+    "PolarCapComponent2": {
+      "name": "Cold Resistant Grease",
+      "category": "Resources"
+    },
+    "PolarCapComponent3": {
+      "name": "Thermoweave",
+      "category": "Resources"
+    },
+    "PolarCapComponent4": {
+      "name": "Cryo Insulated Foam",
+      "category": "Resources"
+    },
+    "PolarCapComponent5": {
+      "name": "Cryo Adapters",
+      "category": "Resources"
+    },
+    "PolarCapComponent6": {
+      "name": "Insulated Polymer Sheeting",
+      "category": "Resources"
+    },
+    "PolarCapComponent7": {
+      "name": "Bjondax Whale Fur",
+      "category": "Resources"
+    },
+    "PolarCapComponent8": {
+      "name": "Industrial Thermocore",
+      "category": "Resources"
+    },
+    "PolarCapComponent9": {
+      "name": "Heating Coil",
+      "category": "Resources"
+    },
+    "IsotopeFuel": {
+      "name": "Isotope Fuel",
+      "category": "Resources"
+    },
+    "ProcessedIce": {
+      "name": "Processed Ice",
+      "category": "Resources"
+    },
+    "PolarCap_ChemicalPrecursor": {
+      "name": "Thermogenic Distillate",
+      "category": "Resources"
+    },
+    "SandbikeGenerator_PolarCap_6_Schematic": {
+      "name": "Sandbike Generator Polar Cap 6 Schematic",
+      "category": "Schematics"
+    },
+    "BuggyGenerator_PolarCap_6_Schematic": {
+      "name": "Buggy Generator Polar Cap 6 Schematic",
+      "category": "Schematics"
+    },
+    "TreadwheelGenerator_PolarCap_6_Schematic": {
+      "name": "Treadwheel Generator Polar Cap 6 Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterLightGenerator_PolarCap_6_Schematic": {
+      "name": "Ornithopter Light Generator Polar Cap 6 Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterMediumGenerator_PolarCap_6_Schematic": {
+      "name": "Ornithopter Medium Generator Polar Cap 6 Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterTransportGenerator_PolarCap_6_Schematic": {
+      "name": "Ornithopter Transport Generator Polar Cap 6 Schematic",
+      "category": "Schematics"
+    },
+    "ExplorationSuit_Choam_06_Unique_Boots_Schematic": {
+      "name": "Hannivar’s Insulated Stillsuit Boots Schematic",
+      "category": "Schematics"
+    },
+    "ExplorationSuit_Choam_06_Unique_Gloves_Schematic": {
+      "name": "Hannivar’s Insulated Stillsuit Gloves Schematic",
+      "category": "Schematics"
+    },
+    "ExplorationSuit_Choam_06_Unique_Mask_Schematic": {
+      "name": "Hannivar’s Insulated Stillsuit Mask Schematic",
+      "category": "Schematics"
+    },
+    "ExplorationSuit_Choam_06_Unique_Top_Schematic": {
+      "name": "Hannivar’s Insulated Stillsuit Garment Schematic",
+      "category": "Schematics"
+    },
+    "Insulated_Combat_Choam_Heavy06_Unique_Boots_Schematic": {
+      "name": "Auditor Boots Schematic",
+      "category": "Schematics"
+    },
+    "Insulated_Combat_Choam_Heavy06_Unique_Bottom_Schematic": {
+      "name": "Auditor Pants Schematic",
+      "category": "Schematics"
+    },
+    "Insulated_Combat_Choam_Heavy06_Unique_Gloves_Schematic": {
+      "name": "Auditor Gauntlets Schematic",
+      "category": "Schematics"
+    },
+    "Insulated_Combat_Choam_Heavy06_Unique_Helmet_Schematic": {
+      "name": "Auditor Helmet Schematic",
+      "category": "Schematics"
+    },
+    "Insulated_Combat_Choam_Heavy06_Unique_Top_Schematic": {
+      "name": "Auditor Chestplate Schematic",
+      "category": "Schematics"
+    },
+    "Insulated_Combat_Choam_Light06_Unique_Boots_Schematic": {
+      "name": "Liquidator Boots Schematic",
+      "category": "Schematics"
+    },
+    "Insulated_Combat_Choam_Light06_Unique_Bottom_Schematic": {
+      "name": "Liquidator Pants Schematic",
+      "category": "Schematics"
+    },
+    "Insulated_Combat_Choam_Light06_Unique_Gloves_Schematic": {
+      "name": "Liquidator Gloves Schematic",
+      "category": "Schematics"
+    },
+    "Insulated_Combat_Choam_Light06_Unique_Helmet_Schematic": {
+      "name": "Liquidator Helmet Schematic",
+      "category": "Schematics"
+    },
+    "Insulated_Combat_Choam_Light06_Unique_Top_Schematic": {
+      "name": "Liquidator Jacket Schematic",
+      "category": "Schematics"
+    },
+    "ExplorationSuit_Choam_06_Schematic": {
+      "name": "Exploration Suit Choam 06 Schematic",
+      "category": "Schematics"
+    },
+    "Insulated_Combat_Choam_Heavy06_Schematic": {
+      "name": "Insulated Combat Choam Heavy06 Schematic",
+      "category": "Schematics"
+    },
+    "Insulated_Combat_Choam_Light06_Schematic": {
+      "name": "Insulated Combat Choam Light06 Schematic",
+      "category": "Schematics"
+    },
+    "BuggyMining_Polarcap_6_Schematic": {
+      "name": "Buggy Ice Cutteray Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_Armor1_Schematic": {
+      "name": "Fur-Filled Layer Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_Armor2_Schematic": {
+      "name": "Conductive Thermal Plates Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_Armor3_Schematic": {
+      "name": "Slitted Fabrics Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_Armor4_Schematic": {
+      "name": "Flammable Thermal Plates Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_Armor5_Schematic": {
+      "name": "Quilted Lining Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_Armor6_Schematic": {
+      "name": "Open-Weave Joints Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_Volume1_Schematic": {
+      "name": "Compression Weave Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_Melee2_Schematic": {
+      "name": "Skeletonized Hilt Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_Melee4_Schematic": {
+      "name": "Heavy Crossguard Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_Melee5_Schematic": {
+      "name": "Forward-Weighted Balance Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_Melee6_Schematic": {
+      "name": "Hilt-Weighted Balance Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_ColdProtection1_Schematic": {
+      "name": "Thermal Layer Schematic",
+      "category": "Schematics"
+    },
+    "Heatsource_Schematic": {
+      "name": "NA_Ixian Space Heater Schematic",
+      "category": "Developer - Internal"
+    },
+    "BuggyBoost_7_Schematic": {
+      "name": "Chromium Buggy Booster Schematic",
+      "category": "Schematics"
+    },
+    "ChromiumBuggy_Schematic": {
+      "name": "Chromium Buggy Schematic",
+      "category": "Schematics"
+    },
+    "BuggyInventory_7_Schematic": {
+      "name": "Chromium Buggy Storage Schematic",
+      "category": "Schematics"
+    },
+    "SandbikeBoost_7_Schematic": {
+      "name": "Chromium Sandbike Booster Schematic",
+      "category": "Schematics"
+    },
+    "ChromiumSandbike_Schematics": {
+      "name": "Chromium Sandbike Schematic",
+      "category": "Schematics"
+    },
+    "SandbikeInventory_7_Schematic": {
+      "name": "Chromium Sandbike Storage Schematic",
+      "category": "Schematics"
+    },
+    "SandbikeScanner_7_Schematic": {
+      "name": "Chromium Sandbike Scanner Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterLightHullFront_Insulated_6_Schematic": {
+      "name": "Insulated Scout Ornithopter Cockpit Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterMediumHullFront_Insulated_6_Schematic": {
+      "name": "Insulated Assault Ornithopter Cockpit Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterTransportHullFront_Insulated_6_Schematic": {
+      "name": "Insulated Carrier Ornithopter Side Hull Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "SandbikeHull_Insulated_6_Schematic": {
+      "name": "Insulated Sandbike Hull Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "TreadwheelHull_Insulated_6_Schematic": {
+      "name": "Insulated Treadwheel Hull Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "BuggyHullFront_Insulated_6_Schematic": {
+      "name": "Insulated Buggy Cockpit Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "B1C4_Unique_HarkAr1_Schematic": {
+      "name": "Bewt’s Retinue Schematic",
+      "category": "Schematics"
+    },
+    "B1C4_Unique_SMG1_Schematic": {
+      "name": "Calibrant Schematic",
+      "category": "Schematics"
+    },
+    "B1C4_Unique_Shotgun1_Schematic": {
+      "name": "Ordos's Auger Schematic",
+      "category": "Schematics"
+    },
+    "B1C4_Unique_Scattergun1_Schematic": {
+      "name": "Nunatak Doorwarden Schematic",
+      "category": "Schematics"
+    },
+    "B1C4_Unique_LMG1_Schematic": {
+      "name": "Borderspitter Schematic",
+      "category": "Schematics"
+    },
+    "B1C4_Unique_Sda1_Schematic": {
+      "name": "Breath of the Gloom Schematic",
+      "category": "Schematics"
+    },
+    "B1C4_Unique_HeavyPistol1_Schematic": {
+      "name": "Orlek’s Tab Schematic",
+      "category": "Schematics"
+    },
+    "B1C4_Unique_RepairTool1_Schematic": {
+      "name": "The Last Joint Schematic",
+      "category": "Schematics"
+    },
+    "B1C4_Unique_Scanner1_Schematic": {
+      "name": "B1C4 Unique Scanner1 Schematic",
+      "category": "Schematics"
+    },
+    "B1C4_Unique_StaticCompactor1_Schematic": {
+      "name": "Wormbait Schematic",
+      "category": "Schematics"
+    },
+    "BuggyEngine_Unique_Topspeed_6_Schematic": {
+      "name": "Breakrunner Buggy Engine Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "BuggyMining_Unique_Polarcap_6_Schematic": {
+      "name": "Cargomaster Buggy Ice Cutteray Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "BuggyLocomotion_Unique_ArmoredFastBreaks_6_Schematic": {
+      "name": "Ice-Bite Buggy Tread Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterLightInventory_Unique_SpiceCompressor_6_Schematic": {
+      "name": "Ornithopter Light Inventory Unique Spice Compressor 6 Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterLightScanner_Unique_OmniDirectional_6_Schematic": {
+      "name": "Ornithopter Light Scanner Unique Omni Directional 6 Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterLightLocomotion_Unique_DragonflySpeedBoost_6_Schematic": {
+      "name": "Kestrel Scout Ornithopter Wing Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterMediumBoost_Unique_VTOLBoost_6_Schematic": {
+      "name": "Gyrfalcon Assault Ornithopter Thruster Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterMediumInventory_Unique_SpiceCompressor_6_Schematic": {
+      "name": "Ornithopter Medium Inventory Unique Spice Compressor 6 Schematic",
+      "category": "Schematics"
+    },
+    "SandcrawlerHull_Unique_Armored_6_Schematic": {
+      "name": "Ironhide Sandcrawler Cabin Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "SandcrawlerLocomotion_Unique_HeavydutyTracks_6_Schematic": {
+      "name": "Bulldog Sandcrawler Tread Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterTransportHull_Unique_Armored_6_Schematic": {
+      "name": "Convoy Carrier Ornithopter Main Hull Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterTransportLocomotion_Unique_HighGlideSpeed_6_Schematic": {
+      "name": "Condor Carrier Ornithopter Wing Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "TreadwheelHull_Unique_Armored_6_Schematic": {
+      "name": "Scrapwall Treadwheel Hull Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "TreadwheelLocomotion_Unique_SpikedTreads_6_Schematic": {
+      "name": "Icespike Treadwheel Tread Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "Combat_Heavy_B1C4_Unique_Top1_Schematic": {
+      "name": "Combat Heavy B1C4 Unique Top1 Schematic",
+      "category": "Schematics"
+    },
+    "Combat_Light_B1C4_Unique_Top1_Schematic": {
+      "name": "Combat Light B1C4 Unique Top1 Schematic",
+      "category": "Schematics"
+    },
+    "Combat_Light_B1C4_Unique_Helmet1_Schematic": {
+      "name": "Combat Light B1C4 Unique Helmet1 Schematic",
+      "category": "Schematics"
+    },
+    "B1C4_Unique_Consumable_Schematic": {
+      "name": "Thermo-cap Schematic",
+      "category": "Schematics"
+    },
+    "HoltzmanShieldActiveDrain_Unique_B1C4_1_Schematic": {
+      "name": "Holtzman Shield Active Drain Unique B1C4 1 Schematic",
+      "category": "Schematics"
+    },
+    "B1C4_Unique_Consumable_T2_Schematic": {
+      "name": "Potent Thermo-cap Schematic",
+      "category": "Schematics"
+    },
+    "InsulatedCryo_Combat_Heavy06_Unique_Boots_Schematic": {
+      "name": "Larik’s Boots Schematic",
+      "category": "Schematics"
+    },
+    "InsulatedCryo_Combat_Heavy06_Unique_Gloves_Schematic": {
+      "name": "Larik’s Gauntlets Schematic",
+      "category": "Schematics"
+    },
+    "InsulatedCryo_Combat_Heavy06_Unique_Helmet_Schematic": {
+      "name": "Larik’s Helmet Schematic",
+      "category": "Schematics"
+    },
+    "InsulatedCryo_Combat_Heavy06_Unique_Bottom_Schematic": {
+      "name": "Larik’s Pants Schematic",
+      "category": "Schematics"
+    },
+    "InsulatedCryo_Combat_Heavy06_Unique_Top_Schematic": {
+      "name": "Larik’s Chestplate Schematic",
+      "category": "Schematics"
+    },
+    "InsulatedCryo_Combat_Light06_Unique_Boots_Schematic": {
+      "name": "Bracer’s Boots Schematic",
+      "category": "Schematics"
+    },
+    "InsulatedCryo_Combat_Light06_Unique_Gloves_Schematic": {
+      "name": "Bracer’s Gloves Schematic",
+      "category": "Schematics"
+    },
+    "InsulatedCryo_Combat_Light06_Unique_Helmet_Schematic": {
+      "name": "Bracer’s Helmet Schematic",
+      "category": "Schematics"
+    },
+    "InsulatedCryo_Combat_Light06_Unique_Bottom_Schematic": {
+      "name": "Bracer’s Pants Schematic",
+      "category": "Schematics"
+    },
+    "InsulatedCryo_Combat_Light06_Unique_Top_Schematic": {
+      "name": "Bracer’s Jacket Schematic",
+      "category": "Schematics"
+    },
+    "Stillsuit_Unique_ThermalSuit_06_Boots_Schematic": {
+      "name": "Clairby’s Insulated Stillsuit Boots Schematic",
+      "category": "Schematics"
+    },
+    "Stillsuit_Unique_ThermalSuit_06_Gloves_Schematic": {
+      "name": "Clairby’s Insulated Stillsuit Gloves Schematic",
+      "category": "Schematics"
+    },
+    "Stillsuit_Unique_ThermalSuit_06_Mask_Schematic": {
+      "name": "Clairby’s Insulated Stillsuit Mask Schematic",
+      "category": "Schematics"
+    },
+    "Stillsuit_Unique_ThermalSuit_06_Top_Schematic": {
+      "name": "Clairby’s Insulated Stillsuit Garment Schematic",
+      "category": "Schematics"
+    },
+    "B1C4_Unique_LG1_Schematic": {
+      "name": "B1C4 Unique LG1 Schematic",
+      "category": "Developer - Internal"
+    },
+    "B1C4_Unique_Dirk1_Schematic": {
+      "name": "The Beast's Tithe Schematic",
+      "category": "Schematics"
+    },
+    "B1C4_Unique_DualBlades2_Schematic": {
+      "name": "Idaho's Lesson Schematic",
+      "category": "Schematics"
+    },
+    "B1C4_Unique_Rapier1_Schematic": {
+      "name": "Hawat's Counter Schematic",
+      "category": "Schematics"
+    },
+    "B1C4_Unique_Kindjal1_Schematic": {
+      "name": "The Na-Baron's Choice Schematic",
+      "category": "Schematics"
+    },
+    "B1C4_Unique_Sword1_Schematic": {
+      "name": "Quietus Schematic",
+      "category": "Schematics"
+    },
+    "B1C4_ThermalNeutralizer_Schematic": {
+      "name": "Thermal Stabilizer Schematic",
+      "category": "Schematics"
+    },
+    "PowerPack_Unique_CompactorYield_06_Schematic": {
+      "name": "Prospectors Power Pack Schematic",
+      "category": "Schematics"
+    },
+    "D_HoltzmanShield_Unique_Dashcost_Schematic": {
+      "name": "Flickering Aegis Schematic",
+      "category": "Developer - Internal"
+    },
+    "T6_Augment_Ch5_BR2_Schematic": {
+      "name": "Karpov 38 Fragmenting Darts Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_SMG2_Schematic": {
+      "name": "Disruptor M11 Dense-Tip Magazine Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_Shotgun2_Schematic": {
+      "name": "Drillshot FK7 Rapid Auger Feed Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_Scattergun2_Schematic": {
+      "name": "GRDA 44 Heavy Pellet Load Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_Maulapistol2_Schematic": {
+      "name": "Maula Pistol Close-Quarters Spring Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_Lasgun2_Schematic": {
+      "name": "Lasgun Low-Draw Emitter Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_Melee7_Schematic": {
+      "name": "Overlong Edge Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_Melee8_Schematic": {
+      "name": "Weighted Core Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_Spitdart2_Schematic": {
+      "name": "JABAL Spitdart Gravity-Fed Breech Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_Heavypistol2_Schematic": {
+      "name": "Rafiq Snubnose Extended Magazine Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_Maulapistol3_Schematic": {
+      "name": "Maula Pistol Weighted Spring Housing Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Ch5_LMG2_Schematic": {
+      "name": "Vulcan GAU-92 Overclocked Feed Schematic",
+      "category": "Schematics"
+    },
+    "B1C6_Unique_HarkAr1_Schematic": {
+      "name": "Consequence Schematic",
+      "category": "Schematics"
+    },
+    "B1C6_Unique_HarkAr2_Schematic": {
+      "name": "Melena’s Chorus Schematic",
+      "category": "Schematics"
+    },
+    "B1C6_Unique_LMG1_Schematic": {
+      "name": "B1C6 Unique LMG1 Schematic",
+      "category": "Schematics"
+    },
+    "B1C6_Unique_LMG2_Schematic": {
+      "name": "Avalanche Schematic",
+      "category": "Schematics"
+    },
+    "B1C6_Unique_Sda1_Schematic": {
+      "name": "Broken Chain Schematic",
+      "category": "Schematics"
+    },
+    "B1C6_Unique_Kindjal1_Schematic": {
+      "name": "B1C6 Unique Kindjal1 Schematic",
+      "category": "Schematics"
+    },
+    "B1C6_Unique_Sword1_Schematic": {
+      "name": "B1C6 Unique Sword1 Schematic",
+      "category": "Schematics"
+    },
+    "B1C6_Unique_Scattergun1_Schematic": {
+      "name": "Paid in Full Schematic",
+      "category": "Schematics"
+    },
+    "B1C6_Unique_Scattergun2_Schematic": {
+      "name": "Bjondax Hunter Schematic",
+      "category": "Schematics"
+    },
+    "B1C6_Unique_Shotgun1_Schematic": {
+      "name": "Cairn's Due Schematic",
+      "category": "Schematics"
+    },
+    "B1C6_Unique_HeavyPistol1_Schematic": {
+      "name": "Firedamp Schematic",
+      "category": "Schematics"
+    },
+    "B1C6_Unique_SMG1_Schematic": {
+      "name": "Rondo’s Partner Schematic",
+      "category": "Schematics"
+    },
+    "B1C6_Unique_SMG2_Schematic": {
+      "name": "Whiteout Schematic",
+      "category": "Schematics"
+    },
+    "B1C6_Unique_SmugDmr1_Schematic": {
+      "name": "Clean Harvest Schematic",
+      "category": "Schematics"
+    },
+    "MiningTool_2h_Unique_Polarcap_Schematic": {
+      "name": "The Specialist Schematic",
+      "category": "Schematics"
+    },
+    "BuggyGenerator_PolarCap_6_Unique_Schematic": {
+      "name": "Coldstart Buggy Generator Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterLightGenerator_PolarCap_6_Unique_Schematic": {
+      "name": "Coldstart Scout Generator Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterMediumGenerator_PolarCap_6_Unique_Schematic": {
+      "name": "Coldstart Assault Generator Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterTransportGenerator_PolarCap_6_Unique_Schematic": {
+      "name": "Coldstart Carrier Generator Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "TreadwheelGenerator_PolarCap_6_Unique_Schematic": {
+      "name": "Coldstart Treadwheel Generator Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "SandbikeGenerator_PolarCap_6_Unique_Schematic": {
+      "name": "Coldstart Sandbike Generator Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "SandcrawlerGenerator_PolarCap_6_Unique_Schematic": {
+      "name": "Longhaul Sandcrawler Generator Mk6 Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_Armor1_Schematic": {
+      "name": "Hardcase Plating Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_ColdProtection1_Schematic": {
+      "name": "Wintercoat Plating Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_InventoryVolume1_Schematic": {
+      "name": "Longhaul Cargo Expansion Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_DurabilityRecovery1_Schematic": {
+      "name": "Fieldmaster Overhaul Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_MaxDurability1_Schematic": {
+      "name": "Ironclad Overhaul Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_GroundHandling1_Schematic": {
+      "name": "Terrainmaster Handling Kit Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_AirHandling1_Schematic": {
+      "name": "Slipstream Handling Kit Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_DurabilityRecovery2_Schematic": {
+      "name": "Dreadnaught Reinforcement Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_ScanningRange1_Schematic": {
+      "name": "Longsight Scanner Array Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_WaterStorage1_Schematic": {
+      "name": "Tanker Module Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_SandWormDetection1_Schematic": {
+      "name": "Rhythm Breaker System Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_InventorySlots1_Schematic": {
+      "name": "Freightmaster Cargo Rack Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_TransportOrniSpeed1_Schematic": {
+      "name": "Velox Lift Package Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_MiningYield1_Schematic": {
+      "name": "Fullbore Mining Package Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_IceYield1_Schematic": {
+      "name": "Overcut Harvester Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_IceYield2_Schematic": {
+      "name": "Icehound Mining Package Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_MiningYield2_Schematic": {
+      "name": "Rockhound Mining Package Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_CrawlerHarvest1_Schematic": {
+      "name": "Heavycut Harvester Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_Crawler_Wormthreat1_Schematic": {
+      "name": "Silent Harvest Package Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_MaxHeat1_Schematic": {
+      "name": "Heatbank System Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_HeatReduction1_Schematic": {
+      "name": "Heat Exchange System Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_OverheatCooldown1_Schematic": {
+      "name": "Quickcool System Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_OverheatCooldown2_Schematic": {
+      "name": "Deepcool System Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Vehicle_MaxHeat2_Schematic": {
+      "name": "Deepheat System Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Powerpack1_Schematic": {
+      "name": "Rapid-Cycle Regulator Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Powerpack2_Schematic": {
+      "name": "Deep-Reserve Capacitor Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Powerpack3_Schematic": {
+      "name": "Auxiliary Power Bank Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Powerpack4_Schematic": {
+      "name": "High-Capacity Regulator Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Shield1_Schematic": {
+      "name": "Field Reinforcement Module Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Shield2_Schematic": {
+      "name": "Field Recovery Regulator Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Shield3_Schematic": {
+      "name": "Steadfast Field Regulator Schematic",
+      "category": "Schematics"
+    },
+    "T6_Augment_Shield4_Schematic": {
+      "name": "Rapid-Recovery Field Module Schematic",
+      "category": "Schematics"
+    },
+    "HoltzmanShieldActiveDrain4_Schematic": {
+      "name": "xx_notplayerfacing Schematic",
+      "category": "Developer - Internal"
+    },
+    "IronBar_FastRefinery_Schematic": {
+      "name": "NA_IronBar_FastRefinery_Schematic Schematic",
+      "category": "Schematics"
+    },
+    "CopperBar_FastRefinery_Schematic": {
+      "name": "NA_CopperBar_FastRefinery_Schematic Schematic",
+      "category": "Schematics"
+    },
+    "SteelBar_FastRefinery_Schematic": {
+      "name": "NA_SteelBar_FastRefinery_Schematic Schematic",
+      "category": "Schematics"
+    },
+    "AluminiumBar_FastRefinery_Schematic": {
+      "name": "NA_AluminiumBar_FastRefinery_Schematic Schematic",
+      "category": "Schematics"
+    },
+    "DuraluminumRod_FastRefinery_Schematic": {
+      "name": "NA_DuraluminumRod_FastRefinery_Schematic Schematic",
+      "category": "Schematics"
+    },
+    "Plastone_FastRefinery_Schematic": {
+      "name": "NA_Plastone_FastRefinery_Schematic Schematic",
+      "category": "Schematics"
+    },
+    "ChromiumIngot_FastRefinery_Schematic": {
+      "name": "NA_ChromiumIngot_FastRefinery_Schematic Schematic",
+      "category": "Schematics"
+    },
+    "T6RefinedResourceA_FastRefinery_Schematic": {
+      "name": "NA_T6RefinedResourceA_FastRefinery_Schematic Schematic",
+      "category": "Schematics"
+    },
+    "FuelCanister_FastRefinery_Schematic": {
+      "name": "NA_FuelCanister_FastRefinery_Schematic Schematic",
+      "category": "Schematics"
+    },
+    "FuelCanister_Medium_FastRefinery_Schematic": {
+      "name": "NA_FuelCanister_Medium_FastRefinery_Schematic Schematic",
+      "category": "Schematics"
+    },
+    "FuelCanister_Large_FastRefinery_Schematic": {
+      "name": "NA_FuelCanister_Large_FastRefinery_Schematic Schematic",
+      "category": "Schematics"
+    },
+    "Silicone_FastRefinery_Schematic": {
+      "name": "NA_Silicone_FastRefinery_Schematic Schematic",
+      "category": "Schematics"
+    },
+    "CobaltBar_FastRefinery_Schematic": {
+      "name": "NA_CobaltBar_FastRefinery_Schematic Schematic",
+      "category": "Schematics"
+    },
+    "WindTurbineLubricant1_FastRefinery_Schematic": {
+      "name": "NA_WindTurbineLubricant1_FastRefinery_Schematic Schematic",
+      "category": "Schematics"
+    },
+    "WindTurbineLubricant2_FastRefinery_Schematic": {
+      "name": "NA_WindTurbineLubricant2_FastRefinery_Schematic Schematic",
+      "category": "Schematics"
+    },
+    "SpicedFuelCell_FastRefinery_Schematic": {
+      "name": "NA_SpicedFuelCell_FastRefinery_Schematic Schematic",
+      "category": "Schematics"
+    },
+    "IsotopeFuel_FastRefinery_Schematic": {
+      "name": "NA_IsotopeFuel_FastRefinery_Schematic Schematic",
+      "category": "Schematics"
+    },
+    "T6RefinedResourceB_FastRefinery_Schematic": {
+      "name": "NA_T6RefinedResourceB_FastRefinery_Schematic Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterLightWaterStorage_Unique_1_Schematic": {
+      "name": "Deepwell Scout Ornithopter Water Storage Schematic",
+      "category": "Schematics"
+    },
+    "BuggyWaterStorage_Unique_1_Schematic": {
+      "name": "Deepwell Buggy Water Storage Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterMediumWaterStorage_Unique_1_Schematic": {
+      "name": "Deepwell Assault Ornithopter Water Storage Schematic",
+      "category": "Schematics"
+    },
+    "BuggyWaterStorage_1_Schematic": {
+      "name": "Buggy Water Storage Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterLightWaterStorage_1_Schematic": {
+      "name": "Scout Ornithopter Water Storage Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterMediumWaterStorage_1_Schematic": {
+      "name": "Assault Ornithopter Water Storage Schematic",
+      "category": "Schematics"
+    },
+    "WaterContainerVehicle_Schematic": {
+      "name": "Carrier Ornithopter Water Container Schematic",
+      "category": "Schematics"
+    },
+    "Contract_LandsraadRipeForTheTaking_Shell_Schematic": {
+      "name": "Cradle Shell Schematic",
+      "category": "Schematics"
+    },
+    "Contract_LandsraadRipeForTheTaking_HeatElement_Schematic": {
+      "name": "Cradle Heating Element Schematic",
+      "category": "Schematics"
+    },
+    "Contract_LandsraadRipeForTheTaking_Padding_Schematic": {
+      "name": "Cradle Padding Schematic",
+      "category": "Schematics"
+    },
+    "Contract_LandsraadRipeForTheTaking_Device_Schematic": {
+      "name": "Botanical Transit Cradle Schematic",
+      "category": "Schematics"
+    },
+    "Contract_Chingo4Receiver_Schematic": {
+      "name": "Sensor Receiver Schematic",
+      "category": "Schematics"
+    },
+    "OrnithopterLightHullFront_Insulated_6": {
+      "name": "Insulated Scout Ornithopter Cockpit Mk6",
+      "category": "Vehicle Modules"
+    },
+    "OrnithopterMediumHullFront_Insulated_6": {
+      "name": "Insulated Assault Ornithopter Cockpit Mk6",
+      "category": "Vehicle Modules"
+    },
+    "OrnithopterTransportHullFront_Insulated_6": {
+      "name": "Insulated Carrier Ornithopter Side Hull Mk6",
+      "category": "Vehicle Modules"
+    },
+    "SandbikeHull_Insulated_6": {
+      "name": "Insulated Sandbike Hull Mk6",
+      "category": "Vehicle Modules"
+    },
+    "TreadwheelHull_Insulated_6": {
+      "name": "Insulated Treadwheel Hull Mk6",
+      "category": "Vehicle Modules"
+    },
+    "BuggyHullFront_Insulated_6": {
+      "name": "Insulated Buggy Cockpit Mk6",
+      "category": "Vehicle Modules"
+    },
+    "BuggyEngine_Unique_Topspeed_6": {
+      "name": "Breakrunner Buggy Engine Mk6",
+      "category": "Vehicle Modules"
+    },
+    "BuggyMining_Unique_Polarcap_6": {
+      "name": "Cargomaster Buggy Ice Cutteray Mk6",
+      "category": "Vehicle Modules"
+    },
+    "BuggyLocomotion_Unique_ArmoredFastBreaks_6": {
+      "name": "Ice-Bite Buggy Tread Mk6",
+      "category": "Vehicle Modules"
+    },
+    "OrnithopterLightInventory_Unique_SpiceCompressor_6": {
+      "name": "Ornithopter Light Inventory Unique Spice Compressor 6",
+      "category": "Vehicle Modules"
+    },
+    "OrnithopterLightScanner_Unique_OmniDirectional_6": {
+      "name": "Ornithopter Light Scanner Unique Omni Directional 6",
+      "category": "Vehicle Modules"
+    },
+    "OrnithopterLightLocomotion_Unique_DragonflySpeedBoost_6": {
+      "name": "Kestrel Scout Ornithopter Wing Mk6",
+      "category": "Vehicle Modules"
+    },
+    "OrnithopterMediumBoost_Unique_VTOLBoost_6": {
+      "name": "Gyrfalcon Assault Ornithopter Thruster Mk6",
+      "category": "Vehicle Modules"
+    },
+    "OrnithopterMediumInventory_Unique_SpiceCompressor_6": {
+      "name": "Ornithopter Medium Inventory Unique Spice Compressor 6",
+      "category": "Vehicle Modules"
+    },
+    "SandcrawlerHull_Unique_Armored_6": {
+      "name": "Ironhide Sandcrawler Cabin Mk6",
+      "category": "Vehicle Modules"
+    },
+    "SandcrawlerLocomotion_Unique_HeavydutyTracks_6": {
+      "name": "Bulldog Sandcrawler Tread Mk6",
+      "category": "Vehicle Modules"
+    },
+    "OrnithopterTransportHull_Unique_Armored_6": {
+      "name": "Convoy Carrier Ornithopter Main Hull Mk6",
+      "category": "Vehicle Modules"
+    },
+    "OrnithopterTransportLocomotion_Unique_HighGlideSpeed_6": {
+      "name": "Condor Carrier Ornithopter Wing Mk6",
+      "category": "Vehicle Modules"
+    },
+    "TreadwheelHull_Unique_Armored_6": {
+      "name": "Scrapwall Treadwheel Hull Mk6",
+      "category": "Vehicle Modules"
+    },
+    "TreadwheelLocomotion_Unique_SpikedTreads_6": {
+      "name": "Icespike Treadwheel Tread Mk6",
+      "category": "Vehicle Modules"
+    },
+    "BuggyGenerator_PolarCap_6_Unique": {
+      "name": "Coldstart Buggy Generator Mk6",
+      "category": "Vehicle Modules"
+    },
+    "OrnithopterLightGenerator_PolarCap_6_Unique": {
+      "name": "Coldstart Scout Generator Mk6",
+      "category": "Vehicle Modules"
+    },
+    "OrnithopterMediumGenerator_PolarCap_6_Unique": {
+      "name": "Coldstart Assault Generator Mk6",
+      "category": "Vehicle Modules"
+    },
+    "OrnithopterTransportGenerator_PolarCap_6_Unique": {
+      "name": "Coldstart Carrier Generator Mk6",
+      "category": "Vehicle Modules"
+    },
+    "TreadwheelGenerator_PolarCap_6_Unique": {
+      "name": "Coldstart Treadwheel Generator Mk6",
+      "category": "Vehicle Modules"
+    },
+    "SandbikeGenerator_PolarCap_6_Unique": {
+      "name": "Coldstart Sandbike Generator Mk6",
+      "category": "Vehicle Modules"
+    },
+    "SandcrawlerGenerator_PolarCap_6_Unique": {
+      "name": "Longhaul Sandcrawler Generator Mk6",
+      "category": "Vehicle Modules"
+    },
+    "OrnithopterMediumWaterStorage_1": {
+      "name": "Assault Ornithopter Water Storage",
+      "category": "Vehicle Modules"
+    },
+    "OrnithopterLightWaterStorage_1": {
+      "name": "Scout Ornithopter Water Storage",
+      "category": "Vehicle Modules"
+    },
+    "BuggyWaterStorage_1": {
+      "name": "Buggy Water Storage",
+      "category": "Vehicle Modules"
+    },
+    "WaterContainerVehicle": {
+      "name": "Carrier Ornithopter Water Container",
+      "category": "Vehicle Modules"
+    },
+    "OrnithopterMediumWaterStorage_Unique_1": {
+      "name": "Deepwell Assault Ornithopter Water Storage",
+      "category": "Vehicle Modules"
+    },
+    "OrnithopterLightWaterStorage_Unique_1": {
+      "name": "Deepwell Scout Ornithopter Water Storage",
+      "category": "Vehicle Modules"
+    },
+    "BuggyWaterStorage_Unique_1": {
+      "name": "Deepwell Buggy Water Storage",
+      "category": "Vehicle Modules"
+    },
+    "B1C4_Unique_HarkAr1": {
+      "name": "Bewt’s Retinue",
+      "category": "Weapons"
+    },
+    "B1C4_Unique_SMG1": {
+      "name": "Calibrant",
+      "category": "Weapons"
+    },
+    "B1C4_Unique_Shotgun1": {
+      "name": "Ordos's Auger",
+      "category": "Weapons"
+    },
+    "B1C4_Unique_Scattergun1": {
+      "name": "Nunatak Doorwarden",
+      "category": "Weapons"
+    },
+    "B1C4_Unique_LMG1": {
+      "name": "Borderspitter",
+      "category": "Weapons"
+    },
+    "B1C4_Unique_Sda1": {
+      "name": "Breath of the Gloom",
+      "category": "Weapons"
+    },
+    "B1C4_Unique_HeavyPistol1": {
+      "name": "Orlek’s Tab",
+      "category": "Weapons"
+    },
+    "B1C4_Unique_RepairTool1": {
+      "name": "The Last Joint",
+      "category": "Weapons"
+    },
+    "B1C4_Unique_Scanner1": {
+      "name": "B1C4 Unique Scanner1",
+      "category": "Developer - Internal"
+    },
+    "B1C4_Unique_StaticCompactor1": {
+      "name": "Wormbait",
+      "category": "Weapons"
+    },
+    "B1C4_CryoAmmo": {
+      "name": "B1C4 Cryo Ammo",
+      "category": "Weapons"
+    },
+    "B1C4_NPCweaponT5_Cryo_Karpov": {
+      "name": "B1C4 NPCweapon T5 Cryo Karpov",
+      "category": "Weapons"
+    },
+    "B1C4_NPCweaponT5_Cryo_Spitdart": {
+      "name": "B1C4 NPCweapon T5 Cryo Spitdart",
+      "category": "Weapons"
+    },
+    "B1C4_NPCweaponT5_Cryo_MaulaPistol": {
+      "name": "B1C4 NPCweapon T5 Cryo Maula Pistol",
+      "category": "Weapons"
+    },
+    "B1C4_Unique_Dirk1": {
+      "name": "The Beast's Tithe",
+      "category": "Weapons"
+    },
+    "B1C4_NPCweaponT5_Cryo_LMG": {
+      "name": "B1C4 NPCweapon T5 Cryo LMG",
+      "category": "Weapons"
+    },
+    "B1C4_Unique_DualBlades2": {
+      "name": "Idaho's Lesson",
+      "category": "Weapons"
+    },
+    "B1C4_Unique_Rapier1": {
+      "name": "Hawat's Counter",
+      "category": "Weapons"
+    },
+    "B1C4_Unique_Kindjal1": {
+      "name": "The Na-Baron's Choice",
+      "category": "Weapons"
+    },
+    "B1C4_Unique_Sword1": {
+      "name": "Quietus",
+      "category": "Weapons"
+    },
+    "B1C4_Unique_LG1": {
+      "name": "B1C4 Unique LG1",
+      "category": "Developer - Internal"
+    },
+    "B1C6_Unique_HarkAr1": {
+      "name": "Consequence",
+      "category": "Weapons"
+    },
+    "B1C6_Unique_HarkAr2": {
+      "name": "Melena’s Chorus",
+      "category": "Weapons"
+    },
+    "B1C6_Unique_LMG1": {
+      "name": "B1C6 Unique LMG1",
+      "category": "Weapons"
+    },
+    "B1C6_Unique_LMG2": {
+      "name": "Avalanche",
+      "category": "Weapons"
+    },
+    "B1C6_Unique_Sda1": {
+      "name": "Broken Chain",
+      "category": "Weapons"
+    },
+    "B1C6_Unique_Kindjal1": {
+      "name": "B1C6 Unique Kindjal1",
+      "category": "Weapons"
+    },
+    "B1C6_Unique_Sword1": {
+      "name": "B1C6 Unique Sword1",
+      "category": "Weapons"
+    },
+    "B1C6_Unique_Scattergun1": {
+      "name": "Paid in Full",
+      "category": "Weapons"
+    },
+    "B1C6_Unique_Scattergun2": {
+      "name": "Bjondax Hunter",
+      "category": "Weapons"
+    },
+    "B1C6_Unique_Shotgun1": {
+      "name": "Cairn's Due",
+      "category": "Weapons"
+    },
+    "B1C6_Unique_HeavyPistol1": {
+      "name": "Firedamp",
+      "category": "Weapons"
+    },
+    "B1C6_Unique_SMG1": {
+      "name": "Rondo’s Partner",
+      "category": "Weapons"
+    },
+    "B1C6_Unique_SMG2": {
+      "name": "Whiteout",
+      "category": "Weapons"
+    },
+    "B1C6_Unique_SmugDmr1": {
+      "name": "Clean Harvest",
+      "category": "Weapons"
+    },
+    "MiningTool_2h_Unique_Polarcap": {
+      "name": "The Specialist",
+      "category": "Weapons"
+    },
+    "Hammer_Bruiser_NPC_T1": {
+      "name": "Bruiser Hammer T1",
+      "category": "Weapons"
+    },
+    "Hammer_Bruiser_NPC_T2": {
+      "name": "Bruiser Hammer T2",
+      "category": "Weapons"
+    },
+    "Hammer_Bruiser_NPC_T3": {
+      "name": "Bruiser Hammer T3",
+      "category": "Weapons"
+    },
+    "Hammer_Bruiser_NPC_T4": {
+      "name": "Bruiser Hammer T4",
+      "category": "Weapons"
+    },
+    "Hammer_Bruiser_NPC_T5": {
+      "name": "Bruiser Hammer T5",
+      "category": "Weapons"
+    },
+    "Hammer_Bruiser_NPC_T6": {
+      "name": "Bruiser Hammer T6",
+      "category": "Weapons"
+    },
+    "PowerPack_Unique_CompactorYield_06": {
+      "name": "Prospectors Power Pack",
+      "category": "Tools"
+    },
+    "D_HoltzmanShield_Unique_Dashcost": {
+      "name": "Flickering Aegis",
+      "category": "Developer - Internal"
+    },
+    "HoltzmanShieldActiveDrain4": {
+      "name": "Holtzman Shield Mk6",
+      "category": "Tools"
+    },
+    "ContractChingo3WeaponCrate": {
+      "name": "Water Shipper Weapon Crate",
+      "category": "Contract Items"
+    },
+    "ContractCairnHouse2IceCoreSample": {
+      "name": "Fresh Ice Core Sample",
+      "category": "Contract Items"
+    },
+    "ContractCairnHouse2ImposterAssignmentLetter": {
+      "name": "Imposter’s Assignment Letter",
+      "category": "Contract Items"
+    },
+    "ContractRamiAtonementWSComms": {
+      "name": "CONTRACT_CONTRACTRAMIATONEMENTWSCOMMS_NAME",
+      "category": "Contract Items"
+    },
+    "ContractRamiAtonementExplosives": {
+      "name": "CONTRACT_CONTRACTRAMIATONEMENTEXPLOSIVES_NAME",
+      "category": "Contract Items"
+    },
+    "JourneyFactionCyroPentaKey": {
+      "name": "Cyro Pleth's ID band",
+      "category": "Contract Items"
+    },
+    "LandsraadTransportationShell": {
+      "name": "Botanical Cradle Shell",
+      "category": "Contract Items"
+    },
+    "LandsraadTransportationHeatElement": {
+      "name": "Botanical Cradle Heating Element",
+      "category": "Contract Items"
+    },
+    "LandsraadTransportationPadding": {
+      "name": "Botanical Cradle Padding",
+      "category": "Contract Items"
+    },
+    "LandsraadTransportationDevice": {
+      "name": "Botanical Transit Cradle",
+      "category": "Contract Items"
+    },
+    "ContractRamiAtonementDetonator": {
+      "name": "CONTRACT_CONTRACTRAMIATONEMENTDETONATOR_NAME",
+      "category": "Contract Items"
+    },
+    "LuvenneCorpse": {
+      "name": "Luvenne Corpse",
+      "category": "Contract Items"
+    },
+    "LingarsCredentials": {
+      "name": "Lingar's Credential Band",
+      "category": "Contract Items"
+    },
+    "ContractUndergroundResource1": {
+      "name": "Support Beams",
+      "category": "Contract Items"
+    },
+    "ContractUndergroundResource2": {
+      "name": "Forged Fittings",
+      "category": "Contract Items"
+    },
+    "ContractUndergroundResource3": {
+      "name": "Micro Pistons",
+      "category": "Contract Items"
+    },
+    "ContractChingo2DriveGears": {
+      "name": "Drive Gear",
+      "category": "Contract Items"
+    },
+    "ContractChingo1SealedTradeGoods": {
+      "name": "Stolen Trade Goods",
+      "category": "Contract Items"
+    },
+    "ContractChingo1DriveConfiscatedGoods": {
+      "name": "Confiscated Goods",
+      "category": "Contract Items"
+    },
+    "ContractChingo4Receiver": {
+      "name": "Sensor Receiver",
+      "category": "Contract Items"
+    },
+    "ContractChingo4ReceiverWiring": {
+      "name": "Sensor Receiver Wiring",
+      "category": "Contract Items"
+    },
+    "WatershipperHelmet": {
+      "name": "Polar Guard Helmet Trophy",
+      "category": "Contract Items"
+    },
+    "ContractChingo4ReceiverHousing": {
+      "name": "Sensor Receiver Housing",
+      "category": "Contract Items"
+    },
+    "LasFlare": {
+      "name": "Emergency Lasflare",
+      "category": "Contract Items"
+    },
+    "T6_Augment_Ch5_ColdProtection1": {
+      "name": "Thermal Layer",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_Armor1": {
+      "name": "Fur-Filled Layer",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_Armor2": {
+      "name": "Conductive Thermal Plates",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_Armor3": {
+      "name": "Slitted Fabrics",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_Armor4": {
+      "name": "Flammable Thermal Plates",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_Armor5": {
+      "name": "Quilted Lining",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_Armor6": {
+      "name": "Open-Weave Joints",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_Volume1": {
+      "name": "Compression Weave",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_Melee2": {
+      "name": "Skeletonized Hilt",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_Melee4": {
+      "name": "Heavy Crossguard",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_Melee5": {
+      "name": "Forward-Weighted Balance",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_Melee6": {
+      "name": "Hilt-Weighted Balance",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_BR2": {
+      "name": "Karpov 38 Fragmenting Darts",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_SMG2": {
+      "name": "Disruptor M11 Dense-Tip Magazine",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_Shotgun2": {
+      "name": "Drillshot FK7 Rapid Auger Feed",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_Scattergun2": {
+      "name": "GRDA 44 Heavy Pellet Load",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_Maulapistol2": {
+      "name": "Maula Pistol Close-Quarters Spring",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_Lasgun2": {
+      "name": "Lasgun Low-Draw Emitter",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_Melee7": {
+      "name": "Overlong Edge",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_Melee8": {
+      "name": "Weighted Core",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_Spitdart2": {
+      "name": "JABAL Spitdart Gravity-Fed Breech",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_Heavypistol2": {
+      "name": "Rafiq Snubnose Extended Magazine",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_Maulapistol3": {
+      "name": "Maula Pistol Weighted Spring Housing",
+      "category": "Augments"
+    },
+    "T6_Augment_Ch5_LMG2": {
+      "name": "Vulcan GAU-92 Overclocked Feed",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_Armor1": {
+      "name": "Hardcase Plating",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_ColdProtection1": {
+      "name": "Wintercoat Plating",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_InventoryVolume1": {
+      "name": "Longhaul Cargo Expansion",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_DurabilityRecovery1": {
+      "name": "Fieldmaster Overhaul",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_MaxDurability1": {
+      "name": "Ironclad Overhaul",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_GroundHandling1": {
+      "name": "Terrainmaster Handling Kit",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_AirHandling1": {
+      "name": "Slipstream Handling Kit",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_DurabilityRecovery2": {
+      "name": "Dreadnaught Reinforcement",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_ScanningRange1": {
+      "name": "Longsight Scanner Array",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_WaterStorage1": {
+      "name": "Tanker Module",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_SandWormDetection1": {
+      "name": "Rhythm Breaker System",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_InventorySlots1": {
+      "name": "Freightmaster Cargo Rack",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_TransportOrniSpeed1": {
+      "name": "Velox Lift Package",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_MiningYield1": {
+      "name": "Fullbore Mining Package",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_IceYield1": {
+      "name": "Overcut Harvester",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_IceYield2": {
+      "name": "Icehound Mining Package",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_MiningYield2": {
+      "name": "Rockhound Mining Package",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_CrawlerHarvest1": {
+      "name": "Heavycut Harvester",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_Crawler_Wormthreat1": {
+      "name": "Silent Harvest Package",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_MaxHeat1": {
+      "name": "Heatbank System",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_HeatReduction1": {
+      "name": "Heat Exchange System",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_OverheatCooldown1": {
+      "name": "Quickcool System",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_OverheatCooldown2": {
+      "name": "Deepcool System",
+      "category": "Augments"
+    },
+    "T6_Augment_Vehicle_MaxHeat2": {
+      "name": "Deepheat System",
+      "category": "Augments"
+    },
+    "T6_Augment_Powerpack1": {
+      "name": "Rapid-Cycle Regulator",
+      "category": "Augments"
+    },
+    "T6_Augment_Powerpack2": {
+      "name": "Deep-Reserve Capacitor",
+      "category": "Augments"
+    },
+    "T6_Augment_Powerpack3": {
+      "name": "Auxiliary Power Bank",
+      "category": "Augments"
+    },
+    "T6_Augment_Powerpack4": {
+      "name": "High-Capacity Regulator",
+      "category": "Augments"
+    },
+    "T6_Augment_Shield1": {
+      "name": "Field Reinforcement Module",
+      "category": "Augments"
+    },
+    "T6_Augment_Shield2": {
+      "name": "Field Recovery Regulator",
+      "category": "Augments"
+    },
+    "T6_Augment_Shield3": {
+      "name": "Steadfast Field Regulator",
+      "category": "Augments"
+    },
+    "T6_Augment_Shield4": {
+      "name": "Rapid-Recovery Field Module",
+      "category": "Augments"
     }
   }
 }

@@ -45,6 +45,14 @@ Describe 'Map SpinUp partition-aware floors' {
         $out = _Set-DuneIniMinServers -Ini $ini -Map 'DeepDesert_1' -Value 2
         $out | Should -Match 'MinServers=2'
     }
+    It 'enables scaling for keep-warm without leaving conflicting assignments' {
+        $ini = "[DeepDesert_1]`nEnableAutomaticInstanceScaling = false ; existing comment`nEnableAutomaticInstanceScaling=true`n[PolarCap_1]`nEnableAutomaticInstanceScaling = false"
+        $updated = _Set-DuneIniEnableAutoScaling -Ini $ini -Map DeepDesert_1
+        $updated | Should -Match 'EnableAutomaticInstanceScaling = true ; existing comment'
+        $updated | Should -Match '\[PolarCap_1\]\nEnableAutomaticInstanceScaling = false$'
+        (_Set-DuneIniEnableAutoScaling -Ini $updated -Map DeepDesert_1) | Should -BeExactly $updated
+        (_Parse-DuneDirectorIni -Ini "[DeepDesert_1]`nEnableAutomaticInstanceScaling = true`nEnableAutomaticInstanceScaling = false")[0].HasEnableAutoScaling | Should -BeFalse
+    }
 
     It 'recognizes every verified Retail area without NumExtraServers' {
         $maps = @(
@@ -388,5 +396,18 @@ Describe 'A director.ini section missing entirely is detected and routed to supp
         $deepDesert = $r.missingSections | Where-Object { $_.map -eq 'DeepDesert_1' } | Select-Object -First 1
         $deepDesert.message | Should -Match 'director\.ini'
         $deepDesert.message | Should -Not -Match '(?i)Edit Director'
+    }
+
+    It 'requires an explicit Deep Desert game-ready report even when its pod is running' {
+        $ini = "[ DeepDesert_1 ]`nNumExtraServers = 0`nMinServers=1`n"
+        $bg = New-DuneTestBg -Ini $ini
+        $server = [pscustomobject]@{ partitionMap = 'DeepDesert_1'; phase = 'Running'; ready = $false }
+        $bg | Add-Member -NotePropertyName status -NotePropertyValue ([pscustomobject]@{servers = @($server)})
+        function Get-DuneMapsContext { @{ ok = $true; vm = @{ ip = '10.0.0.1' } } }
+        function Get-V6Battlegroup { param($Ip) @{ Ns = 'ns1'; Name = 'bg1'; Bg = $bg } }
+
+        (Get-DuneSpinUpMaps).maps[0].gameReady | Should -BeFalse
+        $server.ready = $true
+        (Get-DuneSpinUpMaps).maps[0].gameReady | Should -BeTrue
     }
 }

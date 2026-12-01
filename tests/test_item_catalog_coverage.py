@@ -39,8 +39,8 @@ class ItemCoverageTests(unittest.TestCase):
         # This scan is deliberately NOT a green completeness assertion: known
         # product omissions must remain findings until their real workflows change.
         self.assertEqual(sum(result['workflows'].values()), result['gameItems'])
-        self.assertEqual(result['gameItems'], 4227)
-        self.assertEqual(result['positiveDurabilityCaps'], 1476)
+        self.assertEqual(result['gameItems'], 4744)
+        self.assertEqual(result['positiveDurabilityCaps'], 1599)
         self.assertEqual(len(result['exclusions']), result['workflows']['not-grantable'])
 
     def test_current_halloween_omissions_cannot_be_hidden_by_a_specialized_label(self):
@@ -179,12 +179,15 @@ class ItemCoverageTests(unittest.TestCase):
             picker = json.loads((root / 'item-catalog.json').read_text(encoding='utf-8'))
             del picker['items']['D_ChoamSet']
             (root / 'item-catalog.json').write_text(json.dumps(picker), encoding='utf-8')
+            building = json.loads((root / 'building-sets.json').read_text(encoding='utf-8'))
+            building['ids'].remove('D_ChoamSet')
+            (root / 'building-sets.json').write_text(json.dumps(building), encoding='utf-8')
             self.assertIn('missing-building-grant-entry', [i['issue'] for i in tool.audit(root)['issues']])
 
     def test_installed_module_caps_are_a_separate_authoritative_table(self):
         modules = json.loads((ROOT / 'app/data/vehicle-module-durability.json').read_text(encoding='utf-8'))
         self.assertEqual(modules['sourceTable'], 'CDT_BaseVehicleModules')
-        self.assertEqual(len(modules['defaults']), 674)
+        self.assertEqual(len(modules['defaults']), 688)
         self.assertEqual(modules['defaults']['SandbikeEngine_6'], 1000)
         with tempfile.TemporaryDirectory() as folder:
             export = Path(folder) / 'modules.json'

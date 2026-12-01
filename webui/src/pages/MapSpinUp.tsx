@@ -25,11 +25,12 @@ import { confirmRoutineAction } from '../hooks/useReducedRoutineUi'
 import { RemoteMapQr } from './workspaces/RemoteMapQr'
 
 // Map SpinUp section names → on-demand map keys that expose a live, schedulable
-// pod state via GET /api/maps/{key}. Only these three report whether a pod is
+// pod state via GET /api/maps/{key}. These maps report whether a pod is
 // actually coming up, so only they get the loading counter + failure diagnosis.
 // Every other map can only reflect the director.ini MinServers floor.
 const ON_DEMAND_KEY: Record<string, string> = {
   DeepDesert_1: 'deepdesert',
+  PolarCap_1: 'polarsink',
   SH_Arrakeen: 'arakeen',
   SH_HarkoVillage: 'harkovillage',
 }
@@ -38,11 +39,20 @@ const ON_DEMAND_KEY: Record<string, string> = {
 // spin-up stuck. Cold maps usually settle in ~1-3 min; 5 min is a safe ceiling.
 const LOAD_POLL_MS = 5000
 const LOAD_TIMEOUT_MS = 300000
+const POLAR_SINK_MEMORY_WARNING = 'Keep Polar Sink warm?\n\n'
+  + 'Polar Sink requests 14 GiB of VM memory. Hagga Basin, Overmap, one Deep Desert instance, '
+  + 'and Polar Sink together request 48 GiB on the standard Blood and Ice configuration. '
+  + 'The Facility adds 2 GiB, and each extra Deep Desert instance adds 16 GiB.\n\n'
+  + 'Leave additional VM memory for the OS, Kubernetes, and other services. '
+  + 'If there is insufficient allocatable memory, Polar Sink will stay Pending.'
 
 // Turn a not-yet-running MapState into a plain-English reason. Mirrors the same
 // failure modes Get-DuneOnDemandMapState computes server-side.
 function diagnoseStuck(s: MapState): string {
-  if (s.missingPartitionBinding || s.hasDisabledPart || s.stuckDedicatedScaling) {
+  if (s.hasDisabledPart) {
+    return 'a partition is disabled in the battlegroup configuration.'
+  }
+  if (s.missingPartitionBinding || s.stuckDedicatedScaling) {
     return 'its on-demand partitions are still pinned/disabled in the battlegroup. Click “Fix partitions”, then try again.'
   }
   if (!s.present) {
@@ -52,7 +62,7 @@ function diagnoseStuck(s: MapState): string {
     return `${s.readyInstances ?? 0} of ${s.targetInstances ?? 1} configured instances are ready.`
   }
   if (s.totalReplicas < 1) {
-    return 'the director never scheduled a pod — usually the Hyper-V VM has no free RAM to start another map. Free memory (spin a map down) and retry.'
+    return 'the Director has not reported an active instance. Check the Director and server operator logs for the allocation result.'
   }
   return 'the pod has not reported ready in time. It may still be loading, or the director is reconciling — give it a moment and Refresh.'
 }
@@ -143,6 +153,11 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
       setMaps(r.maps ?? [])
       setMissingSections(r.missingSections ?? [])
       setNotStartedSections(r.notStartedSections ?? [])
+      for (const map of r.maps ?? []) {
+        if (map.enabled && map.gameReady === false && ON_DEMAND_KEY[map.map] && !pollMeta.current[map.map]) {
+          startTracking(map.map)
+        }
+      }
     } catch (e) {
       setMaps(null)
       setMissingSections([])
@@ -151,11 +166,12 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [startTracking])
 
   useEffect(() => { void refresh() }, [refresh])
 
   const onToggle = useCallback(async (m: SpinUpMap, next: boolean) => {
+    if (next && m.map === 'PolarCap_1' && !window.confirm(POLAR_SINK_MEMORY_WARNING)) return
     setBusy(m.map); setMessage(null); setError(null)
     if (!next) { stopTracking(m.map); dismissLoadError(m.map) }
     // optimistic
@@ -171,7 +187,7 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
         setError(r.message ?? 'The change may not have applied.')
       }
       // Once the floor is set, watch the pod actually come up (on-demand maps only).
-      if (next && r.ok && ON_DEMAND_KEY[m.map]) startTracking(m.map)
+      if (next && r.ok && ON_DEMAND_KEY[m.map] && !pollMeta.current[m.map]) startTracking(m.map)
     } catch (e) {
       const mutationError = e instanceof ApiError ? e.message : String(e)
       await refresh()
@@ -257,7 +273,7 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
           if (pollMeta.current[name]) pollMeta.current[name].inFlight = false
           if (s.running) {
             stopTracking(name)
-            setMessage(`${s.label ?? name} pod is up (took ${fmtElapsed(Math.floor(elapsed / 1000))}).`)
+            setMessage(`${s.label ?? name} is ready for travel (took ${fmtElapsed(Math.floor(elapsed / 1000))}).`)
             void refresh()
           } else if (elapsed >= LOAD_TIMEOUT_MS) {
             stopTracking(name)
@@ -651,8 +667,14 @@ function SortableMapCard({ map: m, busy, onToggle, onPartySharing, elapsed, load
           </div>
           <div className="flex items-center gap-2 shrink-0">
             {loading ? (
-              <span className="pill-warning" title="Waiting for the map pod to come up">
+              <span className="pill-warning" title="Waiting for the game server to report ready for travel">
                 <Icon name="Loader2" size={10} className="animate-spin" /> Loading… {fmtElapsed(elapsed)}
+              </span>
+            ) : m.enabled && m.gameReady === false ? (
+              <span className="pill-warning">Waiting for game readiness</span>
+            ) : m.map === 'DeepDesert_1' && m.enabled ? (
+              <span className={m.gameReady ? 'pill-success' : 'pill-warning'}>
+                {m.gameReady ? 'Ready for travel' : 'Waiting for game readiness'}
               </span>
             ) : (
               <span className={m.enabled ? 'pill-success' : 'pill-muted'}>
@@ -669,6 +691,9 @@ function SortableMapCard({ map: m, busy, onToggle, onPartySharing, elapsed, load
           </div>
         </label>
       </div>
+      {m.map === 'DeepDesert_1' && !m.enabled && (
+        <p className="text-xs text-text-dim">If travel stalls, enable keep-warm here and wait for Ready for travel before retrying.</p>
+      )}
       {m.supportsPartySharing && (
         <label className="flex items-start justify-between gap-3 border-t border-border/40 pt-2 text-xs cursor-pointer">
           <span>
