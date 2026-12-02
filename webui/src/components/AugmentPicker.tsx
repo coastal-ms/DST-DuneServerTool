@@ -21,7 +21,10 @@ export function resolveAugmentItemTags(
   return catalog.itemAliases[templateId] ?? catalog.methodItems[displayName] ?? []
 }
 
-export function augmentSlotLimit(tags: string[]): number {
+export function augmentSlotLimit(tags: string[], catalog?: AugmentCatalog, templateId = ''): number {
+  if (templateId.toLowerCase().endsWith('_schematic')) return 0
+  const explicitLimit = catalog?.itemSlotLimits?.[templateId]
+  if (explicitLimit !== undefined) return explicitLimit
   if (tags.some(tag => tag.startsWith('Items.Clothes'))) return 2
   if (tags.some(tag => tag.startsWith('Items.Holsters'))) return 3
   return 0
@@ -84,13 +87,16 @@ export function AugmentPicker({
     () => catalog ? resolveAugmentItemTags(catalog, templateId, displayName) : [],
     [catalog, templateId, displayName],
   )
-  const limit = augmentSlotLimit(tags)
+  const limit = augmentSlotLimit(tags, catalog ?? undefined, templateId)
   const eligible = useMemo(() => {
     if (!catalog || limit === 0) return []
     return Object.entries(catalog.augments)
       .filter(([, augment]) => {
-        return tags.some(itemTag => augment.tags.some(augmentTag =>
-          itemTag === augmentTag || itemTag.startsWith(`${augmentTag}.`)))
+        return tags.some(itemTag => augment.tags.some(augmentTag => {
+          const item = itemTag.toLowerCase()
+          const candidate = augmentTag.toLowerCase()
+          return item === candidate || item.startsWith(`${candidate}.`)
+        }))
       })
       .sort(([, left], [, right]) =>
         minAugmentGrade(right.gradeEffects) - minAugmentGrade(left.gradeEffects)

@@ -90,6 +90,21 @@ describe('Land claim timer client retry', () => {
     await waitFor(() => expect(clear).toBeDisabled())
     expect(saveLandclaimTimer).toHaveBeenCalledWith(false, '')
   })
+  it('keeps the ten-second draft when the server reads back defaults', async () => {
+    vi.mocked(getLandclaimTimer).mockResolvedValue(state)
+    vi.mocked(saveLandclaimTimer).mockResolvedValue({ ...state, ok: true, enabled: true, seconds: '10',
+      server: { ...state.server, enabled: false, seconds: '', formattedOk: false },
+      result: { ok: true, server: { ok: true, applied: true }, client: { ok: true, applied: true } } })
+    render(<LandclaimTimerCard vmRunning />)
+    fireEvent.change(await screen.findByRole('spinbutton'), { target: { value: '10' } })
+    const review = screen.getByRole('button', { name: 'Review timer changes' })
+    fireEvent.click(review)
+    fireEvent.click(screen.getByRole('button', { name: 'Save server & host PC' }))
+    expect(await screen.findByText(/could not confirm the requested timer/)).toBeInTheDocument()
+    expect(screen.getByRole('spinbutton')).toHaveValue(10)
+    expect(review).toBeEnabled()
+    expect(screen.queryByText(/Land-claim timer set/)).not.toBeInTheDocument()
+  })
   it('starts with an empty input when enabling and requires a typed value', async () => {
     vi.mocked(getLandclaimTimer).mockResolvedValue({ ...state, server: { ...state.server, enabled: false, seconds: '' } })
     render(<LandclaimTimerCard vmRunning />)

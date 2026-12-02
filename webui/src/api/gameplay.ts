@@ -807,6 +807,7 @@ export interface AugmentCatalogEntry {
 
 export interface AugmentCatalog {
   augments: Record<string, AugmentCatalogEntry>
+  itemSlotLimits?: Record<string, number>
   methodItems: Record<string, string[]>
   itemAliases: Record<string, string[]>
 }

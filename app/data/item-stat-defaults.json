@@ -1,5 +1,6 @@
 {
   "source": {
+    "weaponFallback": "Blood and Ice Retail 1.6.0.0 weapon frames and default ammo mods",
     "tables": {
       "DT_ItemTableFillables": "09E94130FD4B55C590DE033DFE43F64CB923F555DC3E79503FD8D554CD348B11",
       "CDT_BaseItems": "E57FAF3707DA33E1176D7FD18AA95625E96748F10764C71B912A7DC9F27BE079"
@@ -7,6 +8,126 @@
     "gameBuild": "2162777-0-shipping"
   },
   "items": {
+    "b1c4_unique_harkar1": {
+      "FWeaponItemStats": [
+        [],
+        {
+          "CurrentAmmo": 0
+        }
+      ]
+    },
+    "b1c4_unique_heavypistol1": {
+      "FWeaponItemStats": [
+        [],
+        {
+          "CurrentAmmo": 0
+        }
+      ]
+    },
+    "b1c4_unique_lmg1": {
+      "FWeaponItemStats": [
+        [],
+        {
+          "CurrentAmmo": 0
+        }
+      ]
+    },
+    "b1c6_unique_harkar1": {
+      "FWeaponItemStats": [
+        [],
+        {
+          "CurrentAmmo": 0
+        }
+      ]
+    },
+    "b1c6_unique_harkar2": {
+      "FWeaponItemStats": [
+        [],
+        {
+          "CurrentAmmo": 0
+        }
+      ]
+    },
+    "b1c6_unique_heavypistol1": {
+      "FWeaponItemStats": [
+        [],
+        {
+          "CurrentAmmo": 0
+        }
+      ]
+    },
+    "b1c6_unique_lmg1": {
+      "FWeaponItemStats": [
+        [],
+        {
+          "CurrentAmmo": 0
+        }
+      ]
+    },
+    "b1c6_unique_lmg2": {
+      "FWeaponItemStats": [
+        [],
+        {
+          "CurrentAmmo": 0
+        }
+      ]
+    },
+    "b1c6_unique_scattergun1": {
+      "FWeaponItemStats": [
+        [],
+        {
+          "CurrentAmmo": 0
+        }
+      ]
+    },
+    "b1c6_unique_scattergun2": {
+      "FWeaponItemStats": [
+        [],
+        {
+          "CurrentAmmo": 0
+        }
+      ]
+    },
+    "b1c6_unique_sda1": {
+      "FWeaponItemStats": [
+        [],
+        {
+          "CurrentAmmo": 0
+        }
+      ]
+    },
+    "b1c6_unique_shotgun1": {
+      "FWeaponItemStats": [
+        [],
+        {
+          "CurrentAmmo": 0
+        }
+      ]
+    },
+    "b1c6_unique_smg1": {
+      "FWeaponItemStats": [
+        [],
+        {
+          "CurrentAmmo": 0
+        }
+      ]
+    },
+    "b1c6_unique_smg2": {
+      "FWeaponItemStats": [
+        [],
+        {
+          "CurrentAmmo": 0
+        }
+      ]
+    },
+    "b1c6_unique_smugdmr1": {
+      "FWeaponItemStats": [
+        [],
+        {
+          "CurrentAmmo": 0
+        }
+      ]
+    },
     "uniquesmg3": {
       "FWeaponItemStats": [
         [],

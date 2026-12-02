@@ -1135,7 +1135,8 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig/landclaim-timer' -Handler 
     if ($enabled) {
         $secRaw = if ($body.Contains('seconds')) { "$($body['seconds'])".Trim() } else { '' }
         $parsed = 0.0
-        if (-not [double]::TryParse($secRaw, [ref]$parsed) -or $parsed -le 0) {
+        if (-not [double]::TryParse($secRaw, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$parsed) -or
+            [double]::IsNaN($parsed) -or [double]::IsInfinity($parsed) -or $parsed -le 0) {
             Write-DuneError -Response $res -Status 400 -Message 'Enter a positive number of seconds for the land-claim timer.'
             return
         }
@@ -1144,7 +1145,7 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig/landclaim-timer' -Handler 
 
     try {
         $r      = Set-DuneLandclaimTimer -Ip $ctx.ip -Enabled $enabled -Seconds $seconds
-        $state  = Get-DuneLandclaimTimer -Ip $ctx.ip
+        $state  = Get-DuneLandclaimTimer -Ip $ctx.ip -ServerState $r.server
         Write-DuneJson -Response $res -Body @{
             ok          = $true
             enabled     = $enabled

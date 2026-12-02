@@ -1,7 +1,7 @@
 {
   "source": "https://www.method.gg/dune-awakening/augmentations-database",
-  "generatedFrom": "Method augmentation compatibility and effect data, July 2026",
-  "matchRule": "An augment is compatible when any item tag starts with any augment tag.",
+  "generatedFrom": "Funcom Blood and Ice Retail item eligibility, applicable tags, grades and stat layouts, with Method augmentation effect text.",
+  "matchRule": "Eligible templates use Retail item tags. An augment matches a tag or its child tags.",
   "augments": {
     "T6_Augment_Acuracy1": {
       "name": "Precision Barrel Adjuster",
@@ -44,18 +44,21 @@
       "gradeEffects": {
         "1": [
           "Concussive Mitigation +1.75% - +2.25%",
-          "Energy Mitigation -1%"
+          "Energy Mitigation -1%",
+          "Base Armor +4.5% - +6%"
         ],
         "2": [
           "Concussive Mitigation +2.5% - +3.1%",
-          "Energy Mitigation -1%"
+          "Energy Mitigation -1%",
+          "Base Armor +6.5% - +8%"
         ],
         "3": [
           "Concussive Mitigation +3.25% - +4%",
-          "Energy Mitigation -1%"
+          "Energy Mitigation -1%",
+          "Base Armor +8.5% - +10%"
         ]
       },
-      "effectSummary": "Concussive Mitigation +3.25% - +4%; Energy Mitigation -1%"
+      "effectSummary": "Concussive Mitigation +3.25% - +4%; Energy Mitigation -1%; Base Armor +8.5% - +10%"
     },
     "T6_Augment_Armor10": {
       "name": "Energy Resistant Weave",
@@ -71,18 +74,21 @@
       "gradeEffects": {
         "1": [
           "Energy Mitigation +2.2% - +3.11%",
-          "Poison Mitigation -1%"
+          "Poison Mitigation -1%",
+          "Base Armor +4.5% - +6%"
         ],
         "2": [
           "Energy Mitigation +3.25% - +4.25%",
-          "Poison Mitigation -1%"
+          "Poison Mitigation -1%",
+          "Base Armor +6.5% - +8%"
         ],
         "3": [
           "Energy Mitigation +4.3% - +5.5%",
-          "Poison Mitigation -1%"
+          "Poison Mitigation -1%",
+          "Base Armor +8.5% - +10%"
         ]
       },
-      "effectSummary": "Energy Mitigation +4.3% - +5.5%; Poison Mitigation -1%"
+      "effectSummary": "Energy Mitigation +4.3% - +5.5%; Poison Mitigation -1%; Base Armor +8.5% - +10%"
     },
     "T6_Augment_Armor11": {
       "name": "Detoxifying Fabrics",
@@ -98,18 +104,21 @@
       "gradeEffects": {
         "1": [
           "Poison Mitigation +1.75% - +2.25%",
-          "Energy Mitigation -1%"
+          "Energy Mitigation -1%",
+          "Base Armor +4.5% - +6%"
         ],
         "2": [
           "Poison Mitigation +2.5% - +3.1%",
-          "Energy Mitigation -1%"
+          "Energy Mitigation -1%",
+          "Base Armor +6.5% - +8%"
         ],
         "3": [
           "Poison Mitigation +3.25% - +4%",
-          "Energy Mitigation -1%"
+          "Energy Mitigation -1%",
+          "Base Armor +8.5% - +10%"
         ]
       },
-      "effectSummary": "Poison Mitigation +3.25% - +4%; Energy Mitigation -1%"
+      "effectSummary": "Poison Mitigation +3.25% - +4%; Energy Mitigation -1%; Base Armor +8.5% - +10%"
     },
     "T6_Augment_Armor12": {
       "name": "Dart-proof Latticing",
@@ -125,18 +134,21 @@
       "gradeEffects": {
         "1": [
           "Dart Mitigation +2.2% - +3%",
-          "Volume (Weight) +50%"
+          "Volume (Weight) +50%",
+          "Base Armor +4.5% - +6%"
         ],
         "2": [
           "Dart Mitigation +3.25% - +4.2%",
-          "Volume (Weight) +50%"
+          "Volume (Weight) +50%",
+          "Base Armor +6.5% - +8%"
         ],
         "3": [
           "Dart Mitigation +4.25% - +5.5%",
-          "Volume (Weight) +50%"
+          "Volume (Weight) +50%",
+          "Base Armor +8.5% - +10%"
         ]
       },
-      "effectSummary": "Dart Mitigation +4.25% - +5.5%; Volume (Weight) +50%"
+      "effectSummary": "Dart Mitigation +4.25% - +5.5%; Volume (Weight) +50%; Base Armor +8.5% - +10%"
     },
     "T6_Augment_Armor13": {
       "name": "Flame-resistant Fabrics",
@@ -152,18 +164,21 @@
       "gradeEffects": {
         "1": [
           "Fire Mitigation +1% - +1.38%",
-          "Poison Mitigation -1%"
+          "Poison Mitigation -1%",
+          "Base Armor +4.5% - +6%"
         ],
         "2": [
           "Fire Mitigation +1.5% - +2%",
-          "Poison Mitigation -1%"
+          "Poison Mitigation -1%",
+          "Base Armor +6.5% - +8%"
         ],
         "3": [
           "Fire Mitigation +2.25% - +3%",
-          "Poison Mitigation -1%"
+          "Poison Mitigation -1%",
+          "Base Armor +8.5% - +10%"
         ]
       },
-      "effectSummary": "Fire Mitigation +2.25% - +3%; Poison Mitigation -1%"
+      "effectSummary": "Fire Mitigation +2.25% - +3%; Poison Mitigation -1%; Base Armor +8.5% - +10%"
     },
     "T6_Augment_Armor14": {
       "name": "Blade-warding Weave",
@@ -179,18 +194,21 @@
       "gradeEffects": {
         "1": [
           "Blade Mitigation +1.75% - +2.25%",
-          "Dart Mitigation -1%"
+          "Dart Mitigation -1%",
+          "Base Armor +4.5% - +6%"
         ],
         "2": [
           "Blade Mitigation +2.5% - +3.1%",
-          "Dart Mitigation -1%"
+          "Dart Mitigation -1%",
+          "Base Armor +6.5% - +8%"
         ],
         "3": [
           "Blade Mitigation +3.25% - +4%",
-          "Dart Mitigation -1%"
+          "Dart Mitigation -1%",
+          "Base Armor +8.5% - +10%"
         ]
       },
-      "effectSummary": "Blade Mitigation +3.25% - +4%; Dart Mitigation -1%"
+      "effectSummary": "Blade Mitigation +3.25% - +4%; Dart Mitigation -1%; Base Armor +8.5% - +10%"
     },
     "T6_Augment_Armor16": {
       "name": "Radiation Absorbing Fabrics",
@@ -207,28 +225,32 @@
           "Fire Mitigation +0.6% - +0.88%",
           "Radiation Mitigation +2% - +2.9%",
           "Blade Mitigation -1%",
-          "Dart Mitigation -1%"
+          "Dart Mitigation -1%",
+          "Base Armor +2.5% - +4%"
         ],
         "2": [
           "Fire Mitigation +1% - +1.38%",
           "Radiation Mitigation +3% - +3.9%",
           "Blade Mitigation -1%",
-          "Dart Mitigation -1%"
+          "Dart Mitigation -1%",
+          "Base Armor +4.5% - +6%"
         ],
         "3": [
           "Fire Mitigation +1.5% - +2%",
           "Radiation Mitigation +4% - +4.9%",
           "Blade Mitigation -1%",
-          "Dart Mitigation -1%"
+          "Dart Mitigation -1%",
+          "Base Armor +6.5% - +8%"
         ],
         "4": [
           "Fire Mitigation +2.25% - +3%",
           "Radiation Mitigation +5% - +6%",
           "Blade Mitigation -1%",
-          "Dart Mitigation -1%"
+          "Dart Mitigation -1%",
+          "Base Armor +8.5% - +10%"
         ]
       },
-      "effectSummary": "Fire Mitigation +2.25% - +3%; Radiation Mitigation +5% - +6%; Blade Mitigation -1%; Dart Mitigation -1%"
+      "effectSummary": "Fire Mitigation +2.25% - +3%; Radiation Mitigation +5% - +6%; Blade Mitigation -1%; Dart Mitigation -1%; Base Armor +8.5% - +10%"
     },
     "T6_Augment_Armor17": {
       "name": "Radiation Shielded Latticing",
@@ -243,18 +265,21 @@
       "gradeEffects": {
         "1": [
           "Radiation Mitigation +3% - +3.9%",
-          "Volume (Weight) +50%"
+          "Volume (Weight) +50%",
+          "Base Armor +4.5% - +6%"
         ],
         "2": [
           "Radiation Mitigation +4% - +4.9%",
-          "Volume (Weight) +50%"
+          "Volume (Weight) +50%",
+          "Base Armor +6.5% - +8%"
         ],
         "3": [
           "Radiation Mitigation +5% - +6%",
-          "Volume (Weight) +50%"
+          "Volume (Weight) +50%",
+          "Base Armor +8.5% - +10%"
         ]
       },
-      "effectSummary": "Radiation Mitigation +5% - +6%; Volume (Weight) +50%"
+      "effectSummary": "Radiation Mitigation +5% - +6%; Volume (Weight) +50%; Base Armor +8.5% - +10%"
     },
     "T6_Augment_Armor2": {
       "name": "Concussive Redirection",
@@ -270,18 +295,21 @@
       "gradeEffects": {
         "1": [
           "Concussive Mitigation +1.75% - +2.25%",
-          "Dart Mitigation -1%"
+          "Dart Mitigation -1%",
+          "Base Armor +4.5% - +6%"
         ],
         "2": [
           "Concussive Mitigation +2.5% - +3.1%",
-          "Dart Mitigation -1%"
+          "Dart Mitigation -1%",
+          "Base Armor +6.5% - +8%"
         ],
         "3": [
           "Concussive Mitigation +3.25% - +4%",
-          "Dart Mitigation -1%"
+          "Dart Mitigation -1%",
+          "Base Armor +8.5% - +10%"
         ]
       },
-      "effectSummary": "Concussive Mitigation +3.25% - +4%; Dart Mitigation -1%"
+      "effectSummary": "Concussive Mitigation +3.25% - +4%; Dart Mitigation -1%; Base Armor +8.5% - +10%"
     },
     "T6_Augment_Armor3": {
       "name": "Woven Reinforcement",
@@ -298,20 +326,23 @@
         "1": [
           "Blade Mitigation +1.75% - +2.25%",
           "Fire Mitigation -0.5%",
-          "Poison Mitigation -0.5%"
+          "Poison Mitigation -0.5%",
+          "Base Armor +4.5% - +6%"
         ],
         "2": [
           "Blade Mitigation +2.5% - +3.1%",
           "Fire Mitigation -0.5%",
-          "Poison Mitigation -0.5%"
+          "Poison Mitigation -0.5%",
+          "Base Armor +6.5% - +8%"
         ],
         "3": [
           "Blade Mitigation +3.25% - +4%",
           "Fire Mitigation -0.5%",
-          "Poison Mitigation -0.5%"
+          "Poison Mitigation -0.5%",
+          "Base Armor +8.5% - +10%"
         ]
       },
-      "effectSummary": "Blade Mitigation +3.25% - +4%; Fire Mitigation -0.5%; Poison Mitigation -0.5%"
+      "effectSummary": "Blade Mitigation +3.25% - +4%; Fire Mitigation -0.5%; Poison Mitigation -0.5%; Base Armor +8.5% - +10%"
     },
     "T6_Augment_Armor4": {
       "name": "Penetrative Reinforcement",
@@ -327,22 +358,26 @@
       "gradeEffects": {
         "1": [
           "Dart Mitigation +1.25% - +2%",
-          "Blade Mitigation -1%"
+          "Blade Mitigation -1%",
+          "Base Armor +2.5% - +4%"
         ],
         "2": [
           "Dart Mitigation +2.2% - +3%",
-          "Blade Mitigation -1%"
+          "Blade Mitigation -1%",
+          "Base Armor +4.5% - +6%"
         ],
         "3": [
           "Dart Mitigation +3.25% - +4.2%",
-          "Blade Mitigation -1%"
+          "Blade Mitigation -1%",
+          "Base Armor +6.5% - +8%"
         ],
         "4": [
           "Dart Mitigation +4.25% - +5.5%",
-          "Blade Mitigation -1%"
+          "Blade Mitigation -1%",
+          "Base Armor +8.5% - +10%"
         ]
       },
-      "effectSummary": "Dart Mitigation +4.25% - +5.5%; Blade Mitigation -1%"
+      "effectSummary": "Dart Mitigation +4.25% - +5.5%; Blade Mitigation -1%; Base Armor +8.5% - +10%"
     },
     "T6_Augment_Armor5": {
       "name": "Energy Dispersing Padding",
@@ -358,22 +393,26 @@
       "gradeEffects": {
         "1": [
           "Energy Mitigation +1.3% - +2.02%",
-          "Concussive Mitigation -1%"
+          "Concussive Mitigation -1%",
+          "Base Armor +2.5% - +4%"
         ],
         "2": [
           "Energy Mitigation +2.2% - +3.11%",
-          "Concussive Mitigation -1%"
+          "Concussive Mitigation -1%",
+          "Base Armor +4.5% - +6%"
         ],
         "3": [
           "Energy Mitigation +3.25% - +4.25%",
-          "Concussive Mitigation -1%"
+          "Concussive Mitigation -1%",
+          "Base Armor +6.5% - +8%"
         ],
         "4": [
           "Energy Mitigation +4.3% - +5.5%",
-          "Concussive Mitigation -1%"
+          "Concussive Mitigation -1%",
+          "Base Armor +8.5% - +10%"
         ]
       },
-      "effectSummary": "Energy Mitigation +4.3% - +5.5%; Concussive Mitigation -1%"
+      "effectSummary": "Energy Mitigation +4.3% - +5.5%; Concussive Mitigation -1%; Base Armor +8.5% - +10%"
     },
     "T6_Augment_Armor6": {
       "name": "Garment Reinforcement",
@@ -450,22 +489,26 @@
       "gradeEffects": {
         "1": [
           "Poison Mitigation +1% - +1.5%",
-          "Fire Mitigation -1%"
+          "Fire Mitigation -1%",
+          "Base Armor +2.5% - +4%"
         ],
         "2": [
           "Poison Mitigation +1.75% - +2.25%",
-          "Fire Mitigation -1%"
+          "Fire Mitigation -1%",
+          "Base Armor +4.5% - +6%"
         ],
         "3": [
           "Poison Mitigation +2.5% - +3.1%",
-          "Fire Mitigation -1%"
+          "Fire Mitigation -1%",
+          "Base Armor +6.5% - +8%"
         ],
         "4": [
           "Poison Mitigation +3.25% - +4%",
-          "Fire Mitigation -1%"
+          "Fire Mitigation -1%",
+          "Base Armor +8.5% - +10%"
         ]
       },
-      "effectSummary": "Poison Mitigation +3.25% - +4%; Fire Mitigation -1%"
+      "effectSummary": "Poison Mitigation +3.25% - +4%; Fire Mitigation -1%; Base Armor +8.5% - +10%"
     },
     "T6_Augment_BR1": {
       "name": "Karpov 38 Pressurizer",
@@ -838,10 +881,14 @@
       "methodUrl": "https://www.method.gg/dune-awakening/database/augmentations/heavy-metal-blade-coating",
       "gradeEffects": {
         "1": [
-          "Blade Damage +28% - +44%",
+          "Blade Damage +14% - +26%",
           "Volume (Weight) +50%"
         ],
         "2": [
+          "Blade Damage +28% - +44%",
+          "Volume (Weight) +50%"
+        ],
+        "3": [
           "Blade Damage +48% - +70%",
           "Volume (Weight) +50%"
         ]
@@ -917,6 +964,7 @@
       "category": "weapons",
       "source": "Augments",
       "tags": [
+        "Items.Holsters.RangedWeapons.Heavy.Shotgun",
         "Items.Holsters.RangedWeapons.Light.Shotgun"
       ],
       "methodUrl": "https://www.method.gg/dune-awakening/database/augmentations/scattergun-rampage-enhancement",
@@ -3181,6 +3229,1497 @@
         ]
       },
       "effectSummary": "Poison Damage +200%; Shield Damage -5%"
+    },
+    "T6_Augment_Vehicle_Armor1": {
+      "name": "Hardcase Plating",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU",
+        "Items.Holsters.Deployables.VehicleBase.LightOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.MediumOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Sandbike.PSU",
+        "Items.Holsters.Deployables.VehicleBase.SandcrawlerCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.TransportOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Treadwheel.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Armor Bonus"
+        ],
+        "2": [
+          "Armor Bonus"
+        ],
+        "3": [
+          "Armor Bonus"
+        ],
+        "4": [
+          "Armor Bonus"
+        ],
+        "5": [
+          "Armor Bonus"
+        ]
+      },
+      "effectSummary": "Increases vehicle armor."
+    },
+    "T6_Augment_Vehicle_ColdProtection1": {
+      "name": "Wintercoat Plating",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU",
+        "Items.Holsters.Deployables.VehicleBase.LightOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.MediumOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Sandbike.PSU",
+        "Items.Holsters.Deployables.VehicleBase.SandcrawlerCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.TransportOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Treadwheel.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Armor Bonus Half",
+          "Cold Protection Bonus"
+        ],
+        "2": [
+          "Armor Bonus Half",
+          "Cold Protection Bonus"
+        ],
+        "3": [
+          "Armor Bonus Half",
+          "Cold Protection Bonus"
+        ],
+        "4": [
+          "Armor Bonus Half",
+          "Cold Protection Bonus"
+        ],
+        "5": [
+          "Armor Bonus Half",
+          "Cold Protection Bonus"
+        ]
+      },
+      "effectSummary": "Increases vehicle armor and cold protection."
+    },
+    "T6_Augment_Vehicle_InventoryVolume1": {
+      "name": "Longhaul Cargo Expansion",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU",
+        "Items.Holsters.Deployables.VehicleBase.LightOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.MediumOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Sandbike.PSU",
+        "Items.Holsters.Deployables.VehicleBase.SandcrawlerCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Treadwheel.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Armor Penalty",
+          "Inventory Volume Bonus",
+          "Water Storage Amount Bonus"
+        ],
+        "2": [
+          "Armor Penalty",
+          "Inventory Volume Bonus",
+          "Water Storage Amount Bonus"
+        ],
+        "3": [
+          "Armor Penalty",
+          "Inventory Volume Bonus",
+          "Water Storage Amount Bonus"
+        ]
+      },
+      "effectSummary": "Increases vehicle storage volume and water storage capacity at the cost of armor"
+    },
+    "T6_Augment_Vehicle_DurabilityRecovery1": {
+      "name": "Fieldmaster Overhaul",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU",
+        "Items.Holsters.Deployables.VehicleBase.LightOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.MediumOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Sandbike.PSU",
+        "Items.Holsters.Deployables.VehicleBase.SandcrawlerCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.TransportOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Treadwheel.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Armor Penalty",
+          "Max Durability Bonus",
+          "Deterioration Rate Bonus",
+          "Max Durability Recovery Cost Bonus"
+        ],
+        "2": [
+          "Armor Penalty",
+          "Max Durability Bonus",
+          "Deterioration Rate Bonus",
+          "Max Durability Recovery Cost Bonus"
+        ],
+        "3": [
+          "Armor Penalty",
+          "Max Durability Bonus",
+          "Deterioration Rate Bonus",
+          "Max Durability Recovery Cost Bonus"
+        ],
+        "4": [
+          "Armor Penalty",
+          "Max Durability Bonus",
+          "Deterioration Rate Bonus",
+          "Max Durability Recovery Cost Bonus"
+        ]
+      },
+      "effectSummary": "Improves vehicle durability and recovery at the cost of armor."
+    },
+    "T6_Augment_Vehicle_MaxDurability1": {
+      "name": "Ironclad Overhaul",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU",
+        "Items.Holsters.Deployables.VehicleBase.LightOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.MediumOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Sandbike.PSU",
+        "Items.Holsters.Deployables.VehicleBase.SandcrawlerCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.TransportOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Treadwheel.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Armor Bonus Half",
+          "Max Durability Bonus",
+          "Cold Protection Bonus",
+          "Grip Penalty",
+          "Max Speed Penalty Half"
+        ],
+        "2": [
+          "Armor Bonus Half",
+          "Max Durability Bonus",
+          "Cold Protection Bonus",
+          "Grip Penalty",
+          "Max Speed Penalty Half"
+        ],
+        "3": [
+          "Armor Bonus Half",
+          "Max Durability Bonus",
+          "Cold Protection Bonus",
+          "Grip Penalty",
+          "Max Speed Penalty Half"
+        ],
+        "4": [
+          "Armor Bonus Half",
+          "Max Durability Bonus",
+          "Cold Protection Bonus",
+          "Grip Penalty",
+          "Max Speed Penalty Half"
+        ]
+      },
+      "effectSummary": "Increases vehicle armor, durability, and cold protection at the cost of handling."
+    },
+    "T6_Augment_Vehicle_GroundHandling1": {
+      "name": "Terrainmaster Handling Kit",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Grip Bonus",
+          "Max Speed Penalty Double"
+        ],
+        "2": [
+          "Grip Bonus",
+          "Max Speed Penalty Double"
+        ],
+        "3": [
+          "Grip Bonus",
+          "Max Speed Penalty Double"
+        ],
+        "4": [
+          "Grip Bonus",
+          "Max Speed Penalty Double"
+        ]
+      },
+      "effectSummary": "Improves vehicle grip at the cost of maximum speed."
+    },
+    "T6_Augment_Vehicle_AirHandling1": {
+      "name": "Slipstream Handling Kit",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.LightOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.MediumOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.TransportOrniCHOAM.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Sideways Speed Bonus",
+          "Ascend Speed Bonus"
+        ],
+        "2": [
+          "Sideways Speed Bonus",
+          "Ascend Speed Bonus"
+        ],
+        "3": [
+          "Sideways Speed Bonus",
+          "Ascend Speed Bonus"
+        ]
+      },
+      "effectSummary": "Increases sideways and ascent speed for air vehicles."
+    },
+    "T6_Augment_Vehicle_DurabilityRecovery2": {
+      "name": "Dreadnaught Reinforcement",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU",
+        "Items.Holsters.Deployables.VehicleBase.LightOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.MediumOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Sandbike.PSU",
+        "Items.Holsters.Deployables.VehicleBase.SandcrawlerCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.TransportOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Treadwheel.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Armor Bonus",
+          "Deterioration Rate Bonus",
+          "Max Speed Penalty",
+          "Max Durability Recovery Cost Bonus"
+        ],
+        "2": [
+          "Armor Bonus",
+          "Deterioration Rate Bonus",
+          "Max Speed Penalty",
+          "Max Durability Recovery Cost Bonus"
+        ],
+        "3": [
+          "Armor Bonus",
+          "Deterioration Rate Bonus",
+          "Max Speed Penalty",
+          "Max Durability Recovery Cost Bonus"
+        ],
+        "4": [
+          "Armor Bonus",
+          "Deterioration Rate Bonus",
+          "Max Speed Penalty",
+          "Max Durability Recovery Cost Bonus"
+        ]
+      },
+      "effectSummary": "Improves vehicle armor and recovery, but greatly reduces sandworm escape speed."
+    },
+    "T6_Augment_Vehicle_ScanningRange1": {
+      "name": "Longsight Scanner Array",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU",
+        "Items.Holsters.Deployables.VehicleBase.LightOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.MediumOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Sandbike.PSU",
+        "Items.Holsters.Deployables.VehicleBase.SandcrawlerCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Treadwheel.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Scanner Range Bonus",
+          "Scanner Arc Bonus"
+        ],
+        "2": [
+          "Scanner Range Bonus",
+          "Scanner Arc Bonus"
+        ],
+        "3": [
+          "Scanner Range Bonus",
+          "Scanner Arc Bonus"
+        ]
+      },
+      "effectSummary": "Increases vehicle scanning range and scanning arc."
+    },
+    "T6_Augment_Vehicle_WaterStorage1": {
+      "name": "Tanker Module",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU",
+        "Items.Holsters.Deployables.VehicleBase.LightOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.MediumOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Sandbike.PSU",
+        "Items.Holsters.Deployables.VehicleBase.SandcrawlerCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Treadwheel.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Water Storage Amount Bonus"
+        ],
+        "2": [
+          "Water Storage Amount Bonus"
+        ],
+        "3": [
+          "Water Storage Amount Bonus"
+        ]
+      },
+      "effectSummary": "Increases vehicle water storage."
+    },
+    "T6_Augment_Vehicle_SandWormDetection1": {
+      "name": "Rhythm Breaker System",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU",
+        "Items.Holsters.Deployables.VehicleBase.LightOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.MediumOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Sandbike.PSU",
+        "Items.Holsters.Deployables.VehicleBase.SandcrawlerCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.TransportOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Treadwheel.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Sandworm Threat Bonus"
+        ],
+        "2": [
+          "Sandworm Threat Bonus"
+        ],
+        "3": [
+          "Sandworm Threat Bonus"
+        ]
+      },
+      "effectSummary": "Reduces the vibrations a vehicle generates, drawing less attention from sandworms."
+    },
+    "T6_Augment_Vehicle_InventorySlots1": {
+      "name": "Freightmaster Cargo Rack",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU",
+        "Items.Holsters.Deployables.VehicleBase.LightOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.MediumOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Sandbike.PSU",
+        "Items.Holsters.Deployables.VehicleBase.SandcrawlerCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Treadwheel.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Inventory Slots Bonus",
+          "Inventory Volume Bonus",
+          "Fuel Capacity Penalty",
+          "Fuel Cost Penalty"
+        ],
+        "2": [
+          "Inventory Slots Bonus",
+          "Inventory Volume Bonus",
+          "Fuel Capacity Penalty",
+          "Fuel Cost Penalty"
+        ],
+        "3": [
+          "Inventory Slots Bonus",
+          "Inventory Volume Bonus",
+          "Fuel Capacity Penalty",
+          "Fuel Cost Penalty"
+        ]
+      },
+      "effectSummary": "Increases vehicle inventory capacity and slots at the cost of fuel efficiency and capacity."
+    },
+    "T6_Augment_Vehicle_TransportOrniSpeed1": {
+      "name": "Velox Lift Package",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.TransportOrniCHOAM.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Max Speed Bonus"
+        ],
+        "2": [
+          "Max Speed Bonus"
+        ],
+        "3": [
+          "Max Speed Bonus"
+        ]
+      },
+      "effectSummary": "Increases Transport Ornithopter speed and acceleration."
+    },
+    "T6_Augment_Vehicle_MiningYield1": {
+      "name": "Fullbore Mining Package",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU",
+        "Items.Holsters.Deployables.VehicleBase.SandcrawlerCHOAM.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Deterioration Rate Penalty Double",
+          "Crawler Harvest Bonus",
+          "Mining Bonus",
+          "Mining Speed Bonus"
+        ],
+        "2": [
+          "Deterioration Rate Penalty Double",
+          "Crawler Harvest Bonus",
+          "Mining Bonus",
+          "Mining Speed Bonus"
+        ]
+      },
+      "effectSummary": "Increases mining speed and yield at the cost of greatly increased deterioration."
+    },
+    "T6_Augment_Vehicle_IceYield1": {
+      "name": "Overcut Harvester",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Heat Loss Penalty Half",
+          "Ice Mining Bonus"
+        ],
+        "2": [
+          "Heat Loss Penalty Half",
+          "Ice Mining Bonus"
+        ]
+      },
+      "effectSummary": "Increases ice gathering yield at the cost of heat loss."
+    },
+    "T6_Augment_Vehicle_IceYield2": {
+      "name": "Icehound Mining Package",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Mining Speed Bonus",
+          "Mining Penalty",
+          "Ice Mining Bonus"
+        ],
+        "2": [
+          "Mining Speed Bonus",
+          "Mining Penalty",
+          "Ice Mining Bonus"
+        ]
+      },
+      "effectSummary": "Increases ice-gathering yield and mining speed, at the cost of mineral yield."
+    },
+    "T6_Augment_Vehicle_MiningYield2": {
+      "name": "Rockhound Mining Package",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Mining Speed Bonus",
+          "Mining Bonus",
+          "Ice Mining Penalty"
+        ],
+        "2": [
+          "Mining Speed Bonus",
+          "Mining Bonus",
+          "Ice Mining Penalty"
+        ]
+      },
+      "effectSummary": "Increases mineral gathering yield and mining speed at the cost of ice yield."
+    },
+    "T6_Augment_Vehicle_CrawlerHarvest1": {
+      "name": "Heavycut Harvester",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.SandcrawlerCHOAM.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Crawler Harvest Bonus",
+          "Max Speed Penalty Half"
+        ],
+        "2": [
+          "Crawler Harvest Bonus",
+          "Max Speed Penalty Half"
+        ]
+      },
+      "effectSummary": "Increases Sandcrawler harvesting yield at the cost of speed."
+    },
+    "T6_Augment_Vehicle_Crawler_Wormthreat1": {
+      "name": "Silent Harvest Package",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.SandcrawlerCHOAM.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Sandworm Threat Bonus"
+        ],
+        "2": [
+          "Sandworm Threat Bonus"
+        ]
+      },
+      "effectSummary": "Reduces the vibrations a Sandcrawler generates, drawing less attention from sandworms."
+    },
+    "T6_Augment_Vehicle_MaxHeat1": {
+      "name": "Heatbank System",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU",
+        "Items.Holsters.Deployables.VehicleBase.LightOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.MediumOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Sandbike.PSU",
+        "Items.Holsters.Deployables.VehicleBase.SandcrawlerCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.TransportOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Treadwheel.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Max Heat Bonus"
+        ]
+      },
+      "effectSummary": "Increases maximum vehicle heat."
+    },
+    "T6_Augment_Vehicle_HeatReduction1": {
+      "name": "Heat Exchange System",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU",
+        "Items.Holsters.Deployables.VehicleBase.LightOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.MediumOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Sandbike.PSU",
+        "Items.Holsters.Deployables.VehicleBase.SandcrawlerCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.TransportOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Treadwheel.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Heat Loss Bonus",
+          "Max Heat Penalty",
+          "Heat Gain Bonus",
+          "Fuel Capacity Penalty Half"
+        ]
+      },
+      "effectSummary": "Increases heat loss and reduces heat gain at the cost of maximum heat and fuel capacity."
+    },
+    "T6_Augment_Vehicle_OverheatCooldown1": {
+      "name": "Quickcool System",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU",
+        "Items.Holsters.Deployables.VehicleBase.LightOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.MediumOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Sandbike.PSU",
+        "Items.Holsters.Deployables.VehicleBase.SandcrawlerCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.TransportOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Treadwheel.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Deterioration Rate Penalty Half",
+          "Heat Loss Penalty",
+          "Heat Gain Bonus",
+          "Overheat Cooldown Bonus"
+        ]
+      },
+      "effectSummary": "Improves overheat performance and cooldown at the cost of deterioration and slower heat loss."
+    },
+    "T6_Augment_Vehicle_OverheatCooldown2": {
+      "name": "Deepcool System",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU",
+        "Items.Holsters.Deployables.VehicleBase.LightOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.MediumOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Sandbike.PSU",
+        "Items.Holsters.Deployables.VehicleBase.SandcrawlerCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.TransportOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Treadwheel.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Deterioration Rate Penalty Half",
+          "Heat Loss Bonus",
+          "Heat Gain Penalty",
+          "Overheat Cooldown Bonus"
+        ]
+      },
+      "effectSummary": "Reduces overheat cooldown and increases heat loss at the cost of increased heat gain and faster deterioration."
+    },
+    "T6_Augment_Vehicle_MaxHeat2": {
+      "name": "Deepheat System",
+      "category": "vehicles",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU",
+        "Items.Holsters.Deployables.VehicleBase.LightOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.MediumOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Sandbike.PSU",
+        "Items.Holsters.Deployables.VehicleBase.SandcrawlerCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.TransportOrniCHOAM.PSU",
+        "Items.Holsters.Deployables.VehicleBase.Treadwheel.PSU"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Max Heat Bonus",
+          "Fuel Capacity Penalty Half",
+          "Max Durability Recovery Cost Bonus"
+        ]
+      },
+      "effectSummary": "Increases maximum heat and durability recovery at the cost of fuel capacity."
+    },
+    "T6_Augment_Powerpack1": {
+      "name": "Rapid-Cycle Regulator",
+      "category": "utility",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.UtilityTools.Power"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Utility Powerpack Regen Bonus Half"
+        ],
+        "2": [
+          "Utility Powerpack Regen Bonus Half"
+        ]
+      },
+      "effectSummary": "Increases power regeneration."
+    },
+    "T6_Augment_Powerpack2": {
+      "name": "Deep-Reserve Capacitor",
+      "category": "utility",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.UtilityTools.Power"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Utility Powerpack Pool Half"
+        ],
+        "2": [
+          "Utility Powerpack Pool Half"
+        ],
+        "3": [
+          "Utility Powerpack Pool Half"
+        ],
+        "4": [
+          "Utility Powerpack Pool Half"
+        ],
+        "5": [
+          "Utility Powerpack Pool Half"
+        ]
+      },
+      "effectSummary": "Increases the power pool."
+    },
+    "T6_Augment_Powerpack3": {
+      "name": "Auxiliary Power Bank",
+      "category": "utility",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.UtilityTools.Power"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Utility Powerpack Regen Bonus",
+          "Utility Powerpack Pool Penalty"
+        ],
+        "2": [
+          "Utility Powerpack Regen Bonus",
+          "Utility Powerpack Pool Penalty"
+        ]
+      },
+      "effectSummary": "Increases power regeneration, but reduces the power pool."
+    },
+    "T6_Augment_Powerpack4": {
+      "name": "High-Capacity Regulator",
+      "category": "utility",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.UtilityTools.Power"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Utility Powerpack Pool Bonus",
+          "Utility Powerpack Regen Penalty"
+        ],
+        "2": [
+          "Utility Powerpack Pool Bonus",
+          "Utility Powerpack Regen Penalty"
+        ],
+        "3": [
+          "Utility Powerpack Pool Bonus",
+          "Utility Powerpack Regen Penalty"
+        ],
+        "4": [
+          "Utility Powerpack Pool Bonus",
+          "Utility Powerpack Regen Penalty"
+        ],
+        "5": [
+          "Utility Powerpack Pool Bonus",
+          "Utility Powerpack Regen Penalty"
+        ]
+      },
+      "effectSummary": "Increases the power pool, but reduces power regeneration."
+    },
+    "T6_Augment_Shield1": {
+      "name": "Field Reinforcement Module",
+      "category": "utility",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.UtilityTools.Shield"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Utility Shield Mitigation Factor Bonus Two Thirds"
+        ],
+        "2": [
+          "Utility Shield Mitigation Factor Bonus Two Thirds"
+        ],
+        "3": [
+          "Utility Shield Mitigation Factor Bonus Two Thirds"
+        ]
+      },
+      "effectSummary": "Reduces shield power drain."
+    },
+    "T6_Augment_Shield2": {
+      "name": "Field Recovery Regulator",
+      "category": "utility",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.UtilityTools.Shield"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Utility Shield Restore Time Bonus Twothirds"
+        ],
+        "2": [
+          "Utility Shield Restore Time Bonus Twothirds"
+        ],
+        "3": [
+          "Utility Shield Restore Time Bonus Twothirds"
+        ],
+        "4": [
+          "Utility Shield Restore Time Bonus Twothirds"
+        ],
+        "5": [
+          "Utility Shield Restore Time Bonus Twothirds"
+        ]
+      },
+      "effectSummary": "Shortens shield refresh time."
+    },
+    "T6_Augment_Shield3": {
+      "name": "Steadfast Field Regulator",
+      "category": "utility",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.UtilityTools.Shield"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Utility Shield Mitigation Factor Bonus",
+          "Utility Shield Restore Time Penalty"
+        ],
+        "2": [
+          "Utility Shield Mitigation Factor Bonus",
+          "Utility Shield Restore Time Penalty"
+        ],
+        "3": [
+          "Utility Shield Mitigation Factor Bonus",
+          "Utility Shield Restore Time Penalty"
+        ]
+      },
+      "effectSummary": "Reduces shield power drain, but greatly lengthens shield refresh time."
+    },
+    "T6_Augment_Shield4": {
+      "name": "Rapid-Recovery Field Module",
+      "category": "utility",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.UtilityTools.Shield"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Utility Shield Restore Time Bonus",
+          "Utility Shield Mitigation Factor Penalty"
+        ],
+        "2": [
+          "Utility Shield Restore Time Bonus",
+          "Utility Shield Mitigation Factor Penalty"
+        ],
+        "3": [
+          "Utility Shield Restore Time Bonus",
+          "Utility Shield Mitigation Factor Penalty"
+        ],
+        "4": [
+          "Utility Shield Restore Time Bonus",
+          "Utility Shield Mitigation Factor Penalty"
+        ],
+        "5": [
+          "Utility Shield Restore Time Bonus",
+          "Utility Shield Mitigation Factor Penalty"
+        ]
+      },
+      "effectSummary": "Shortens shield refresh time, but increases shield power drain."
+    },
+    "T6_Augment_Ch5_ColdProtection1": {
+      "name": "Thermal Layer",
+      "category": "armor",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Clothes.Utility",
+        "Items.Clothes.Stillsuit",
+        "Items.Clothes.ScoutArmor",
+        "Items.Clothes.HeavyArmor"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Cold Protection Bonus"
+        ],
+        "2": [
+          "Cold Protection Bonus"
+        ],
+        "3": [
+          "Cold Protection Bonus"
+        ],
+        "4": [
+          "Cold Protection Bonus"
+        ],
+        "5": [
+          "Cold Protection Bonus"
+        ]
+      },
+      "effectSummary": "A garment augmentation"
+    },
+    "T6_Augment_Ch5_Armor1": {
+      "name": "Fur-Filled Layer",
+      "category": "armor",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Clothes.Utility",
+        "Items.Clothes.Stillsuit",
+        "Items.Clothes.ScoutArmor",
+        "Items.Clothes.HeavyArmor"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Cold Protection Bonus",
+          "Volume Penalty"
+        ],
+        "2": [
+          "Cold Protection Bonus",
+          "Volume Penalty"
+        ],
+        "3": [
+          "Cold Protection Bonus",
+          "Volume Penalty"
+        ],
+        "4": [
+          "Cold Protection Bonus",
+          "Volume Penalty"
+        ],
+        "5": [
+          "Cold Protection Bonus",
+          "Volume Penalty"
+        ]
+      },
+      "effectSummary": "A garment augmentation"
+    },
+    "T6_Augment_Ch5_Armor2": {
+      "name": "Conductive Thermal Plates",
+      "category": "armor",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Clothes.Utility",
+        "Items.Clothes.Stillsuit",
+        "Items.Clothes.ScoutArmor",
+        "Items.Clothes.HeavyArmor"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Cryo Mitigation Bonus",
+          "Energy Mitigation Penalty",
+          "Base Armor Bonus Half"
+        ],
+        "2": [
+          "Cryo Mitigation Bonus",
+          "Energy Mitigation Penalty",
+          "Base Armor Bonus Half"
+        ],
+        "3": [
+          "Cryo Mitigation Bonus",
+          "Energy Mitigation Penalty",
+          "Base Armor Bonus Half"
+        ],
+        "4": [
+          "Cryo Mitigation Bonus",
+          "Energy Mitigation Penalty",
+          "Base Armor Bonus Half"
+        ],
+        "5": [
+          "Cryo Mitigation Bonus",
+          "Energy Mitigation Penalty",
+          "Base Armor Bonus Half"
+        ]
+      },
+      "effectSummary": "A garment augmentation"
+    },
+    "T6_Augment_Ch5_Armor3": {
+      "name": "Slitted Fabrics",
+      "category": "armor",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Clothes.Utility",
+        "Items.Clothes.Stillsuit",
+        "Items.Clothes.ScoutArmor",
+        "Items.Clothes.HeavyArmor"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Base Armor Penalty",
+          "Dash Stamina Bonus"
+        ],
+        "2": [
+          "Base Armor Penalty",
+          "Dash Stamina Bonus"
+        ]
+      },
+      "effectSummary": "A garment augmentation"
+    },
+    "T6_Augment_Ch5_Armor4": {
+      "name": "Flammable Thermal Plates",
+      "category": "armor",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Clothes.Utility",
+        "Items.Clothes.Stillsuit",
+        "Items.Clothes.ScoutArmor",
+        "Items.Clothes.HeavyArmor"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Cryo Mitigation Bonus",
+          "Heat Mitigation Penalty",
+          "Base Armor Bonus Half"
+        ],
+        "2": [
+          "Cryo Mitigation Bonus",
+          "Heat Mitigation Penalty",
+          "Base Armor Bonus Half"
+        ],
+        "3": [
+          "Cryo Mitigation Bonus",
+          "Heat Mitigation Penalty",
+          "Base Armor Bonus Half"
+        ],
+        "4": [
+          "Cryo Mitigation Bonus",
+          "Heat Mitigation Penalty",
+          "Base Armor Bonus Half"
+        ],
+        "5": [
+          "Cryo Mitigation Bonus",
+          "Heat Mitigation Penalty",
+          "Base Armor Bonus Half"
+        ]
+      },
+      "effectSummary": "A garment augmentation"
+    },
+    "T6_Augment_Ch5_Armor5": {
+      "name": "Quilted Lining",
+      "category": "armor",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Clothes.Utility",
+        "Items.Clothes.Stillsuit",
+        "Items.Clothes.ScoutArmor",
+        "Items.Clothes.HeavyArmor"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Cold Protection Bonus",
+          "Base Armor Penalty"
+        ],
+        "2": [
+          "Cold Protection Bonus",
+          "Base Armor Penalty"
+        ],
+        "3": [
+          "Cold Protection Bonus",
+          "Base Armor Penalty"
+        ],
+        "4": [
+          "Cold Protection Bonus",
+          "Base Armor Penalty"
+        ],
+        "5": [
+          "Cold Protection Bonus",
+          "Base Armor Penalty"
+        ]
+      },
+      "effectSummary": "A garment augmentation"
+    },
+    "T6_Augment_Ch5_Armor6": {
+      "name": "Open-Weave Joints",
+      "category": "armor",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Clothes.Utility",
+        "Items.Clothes.Stillsuit",
+        "Items.Clothes.ScoutArmor",
+        "Items.Clothes.HeavyArmor"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Dash Stamina Bonus",
+          "Cryo Mitigation Penalty",
+          "Melee Mitigation Penalty"
+        ],
+        "2": [
+          "Dash Stamina Bonus",
+          "Cryo Mitigation Penalty",
+          "Melee Mitigation Penalty"
+        ]
+      },
+      "effectSummary": "A garment augmentation"
+    },
+    "T6_Augment_Ch5_Volume1": {
+      "name": "Compression Weave",
+      "category": "armor",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Clothes.Utility",
+        "Items.Clothes.Stillsuit",
+        "Items.Clothes.ScoutArmor",
+        "Items.Clothes.HeavyArmor"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Volume Bonus Doubble"
+        ]
+      },
+      "effectSummary": "A garment augmentation"
+    },
+    "T6_Augment_Ch5_Melee2": {
+      "name": "Skeletonized Hilt",
+      "category": "weapons",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.MeleeWeapons"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Volume Bonus Doubble",
+          "Melee Damage Penalty Doubble",
+          "Stamina Block Bonus"
+        ],
+        "2": [
+          "Volume Bonus Doubble",
+          "Melee Damage Penalty Doubble",
+          "Stamina Block Bonus"
+        ],
+        "3": [
+          "Volume Bonus Doubble",
+          "Melee Damage Penalty Doubble",
+          "Stamina Block Bonus"
+        ]
+      },
+      "effectSummary": "A melee weapon augmentation"
+    },
+    "T6_Augment_Ch5_Melee4": {
+      "name": "Heavy Crossguard",
+      "category": "weapons",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.MeleeWeapons"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Volume Penalty",
+          "Melee Damage Penalty",
+          "Stamina Attack Bonus"
+        ],
+        "2": [
+          "Volume Penalty",
+          "Melee Damage Penalty",
+          "Stamina Attack Bonus"
+        ],
+        "3": [
+          "Volume Penalty",
+          "Melee Damage Penalty",
+          "Stamina Attack Bonus"
+        ],
+        "4": [
+          "Volume Penalty",
+          "Melee Damage Penalty",
+          "Stamina Attack Bonus"
+        ]
+      },
+      "effectSummary": "A melee weapon augmentation"
+    },
+    "T6_Augment_Ch5_Melee5": {
+      "name": "Forward-Weighted Balance",
+      "category": "weapons",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.MeleeWeapons"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Stamina Attack Bonus Double",
+          "Stamina Block Penalty Double"
+        ],
+        "2": [
+          "Stamina Attack Bonus Double",
+          "Stamina Block Penalty Double"
+        ],
+        "3": [
+          "Stamina Attack Bonus Double",
+          "Stamina Block Penalty Double"
+        ],
+        "4": [
+          "Stamina Attack Bonus Double",
+          "Stamina Block Penalty Double"
+        ]
+      },
+      "effectSummary": "A melee weapon augmentation"
+    },
+    "T6_Augment_Ch5_Melee6": {
+      "name": "Hilt-Weighted Balance",
+      "category": "weapons",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.MeleeWeapons"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Stamina Attack Penalty Double",
+          "Stamina Block Bonus Double"
+        ],
+        "2": [
+          "Stamina Attack Penalty Double",
+          "Stamina Block Bonus Double"
+        ],
+        "3": [
+          "Stamina Attack Penalty Double",
+          "Stamina Block Bonus Double"
+        ],
+        "4": [
+          "Stamina Attack Penalty Double",
+          "Stamina Block Bonus Double"
+        ]
+      },
+      "effectSummary": "A melee weapon augmentation"
+    },
+    "T6_Augment_Ch5_BR2": {
+      "name": "Karpov 38 Fragmenting Darts",
+      "category": "weapons",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.RangedWeapons.Light.Rifle.BattleRifle"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Shield Damage Penalty",
+          "Crit Damage Bonus"
+        ],
+        "2": [
+          "Shield Damage Penalty",
+          "Crit Damage Bonus"
+        ]
+      },
+      "effectSummary": "A Karpov 38 augmentation"
+    },
+    "T6_Augment_Ch5_SMG2": {
+      "name": "Disruptor M11 Dense-Tip Magazine",
+      "category": "weapons",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.RangedWeapons.Light.SMG"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Shield Damage Bonus",
+          "Reload Speed Penalty"
+        ],
+        "2": [
+          "Shield Damage Bonus",
+          "Reload Speed Penalty"
+        ],
+        "3": [
+          "Shield Damage Bonus",
+          "Reload Speed Penalty"
+        ],
+        "4": [
+          "Shield Damage Bonus",
+          "Reload Speed Penalty"
+        ]
+      },
+      "effectSummary": "A Disruptor M11 augmentation"
+    },
+    "T6_Augment_Ch5_Shotgun2": {
+      "name": "Drillshot FK7 Rapid Auger Feed",
+      "category": "weapons",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.RangedWeapons.Heavy.Shotgun"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Rate Of Fire Bonus",
+          "Magazine Size Penalty",
+          "Powerdrain Penalty"
+        ],
+        "2": [
+          "Rate Of Fire Bonus",
+          "Magazine Size Penalty",
+          "Powerdrain Penalty"
+        ],
+        "3": [
+          "Rate Of Fire Bonus",
+          "Magazine Size Penalty",
+          "Powerdrain Penalty"
+        ],
+        "4": [
+          "Rate Of Fire Bonus",
+          "Magazine Size Penalty",
+          "Powerdrain Penalty"
+        ]
+      },
+      "effectSummary": "A Drillshot FK7 augmentation"
+    },
+    "T6_Augment_Ch5_Scattergun2": {
+      "name": "GRDA 44 Heavy Pellet Load",
+      "category": "weapons",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.RangedWeapons.Light.Shotgun"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Accuracy Penalty",
+          "Crit Damage Bonus"
+        ],
+        "2": [
+          "Accuracy Penalty",
+          "Crit Damage Bonus"
+        ]
+      },
+      "effectSummary": "A GRDA 44 augmentation"
+    },
+    "T6_Augment_Ch5_Maulapistol2": {
+      "name": "Maula Pistol Close-Quarters Spring",
+      "category": "weapons",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.RangedWeapons.Light.Pistol"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Shield Damage Bonus",
+          "Recoil Bonus",
+          "Accuracy Bonus",
+          "Range Penalty Double"
+        ],
+        "2": [
+          "Shield Damage Bonus",
+          "Recoil Bonus",
+          "Accuracy Bonus",
+          "Range Penalty Double"
+        ],
+        "3": [
+          "Shield Damage Bonus",
+          "Recoil Bonus",
+          "Accuracy Bonus",
+          "Range Penalty Double"
+        ]
+      },
+      "effectSummary": "A Maula Pistol augmentation"
+    },
+    "T6_Augment_Ch5_Lasgun2": {
+      "name": "Lasgun Low-Draw Emitter",
+      "category": "weapons",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.RangedWeapons.Heavy.Lasgun"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Magazine Size Bonus Doubble",
+          "Powerdrain Bonus Doubble",
+          "Ranged Damage Penalty",
+          "Ranged Damage Penalty"
+        ],
+        "2": [
+          "Magazine Size Bonus Doubble",
+          "Powerdrain Bonus Doubble",
+          "Ranged Damage Penalty",
+          "Ranged Damage Penalty"
+        ],
+        "3": [
+          "Magazine Size Bonus Doubble",
+          "Powerdrain Bonus Doubble",
+          "Ranged Damage Penalty",
+          "Ranged Damage Penalty"
+        ]
+      },
+      "effectSummary": "A Lasgun augmentation"
+    },
+    "T6_Augment_Ch5_Melee7": {
+      "name": "Overlong Edge",
+      "category": "weapons",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.MeleeWeapons"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Melee Damage Bonus",
+          "Stamina Attack Penalty",
+          "Stamina Block Penalty"
+        ],
+        "2": [
+          "Melee Damage Bonus",
+          "Stamina Attack Penalty",
+          "Stamina Block Penalty"
+        ],
+        "3": [
+          "Melee Damage Bonus",
+          "Stamina Attack Penalty",
+          "Stamina Block Penalty"
+        ]
+      },
+      "effectSummary": "A melee weapon augmentation"
+    },
+    "T6_Augment_Ch5_Melee8": {
+      "name": "Weighted Core",
+      "category": "weapons",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.MeleeWeapons"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Volume Penalty",
+          "Melee Damage Bonus",
+          "Stamina Attack Penalty"
+        ],
+        "2": [
+          "Volume Penalty",
+          "Melee Damage Bonus",
+          "Stamina Attack Penalty"
+        ],
+        "3": [
+          "Volume Penalty",
+          "Melee Damage Bonus",
+          "Stamina Attack Penalty"
+        ]
+      },
+      "effectSummary": "A melee weapon augmentation"
+    },
+    "T6_Augment_Ch5_Spitdart2": {
+      "name": "JABAL Spitdart Gravity-Fed Breech",
+      "category": "weapons",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.RangedWeapons.Light.Rifle.SpitDart"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Reload Speed Bonus",
+          "Recoil Bonus",
+          "Rate Of Fire Penalty"
+        ],
+        "2": [
+          "Reload Speed Bonus",
+          "Recoil Bonus",
+          "Rate Of Fire Penalty"
+        ],
+        "3": [
+          "Reload Speed Bonus",
+          "Recoil Bonus",
+          "Rate Of Fire Penalty"
+        ],
+        "4": [
+          "Reload Speed Bonus",
+          "Recoil Bonus",
+          "Rate Of Fire Penalty"
+        ]
+      },
+      "effectSummary": "A JABAL Spitdart augmentation"
+    },
+    "T6_Augment_Ch5_Heavypistol2": {
+      "name": "Rafiq Snubnose Extended Magazine",
+      "category": "weapons",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.RangedWeapons.Heavy.Pistol"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Reload Speed Bonus",
+          "Magazine Size Bonus",
+          "Powerdrain Bonus",
+          "Ranged Damage Penalty Half"
+        ],
+        "2": [
+          "Reload Speed Bonus",
+          "Magazine Size Bonus",
+          "Powerdrain Bonus",
+          "Ranged Damage Penalty Half"
+        ]
+      },
+      "effectSummary": "A Rafiq Snubnose augmentation"
+    },
+    "T6_Augment_Ch5_Maulapistol3": {
+      "name": "Maula Pistol Weighted Spring Housing",
+      "category": "weapons",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.RangedWeapons.Light.Pistol"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Volume Penalty Doubble",
+          "Shield Damage Bonus"
+        ],
+        "2": [
+          "Volume Penalty Doubble",
+          "Shield Damage Bonus"
+        ]
+      },
+      "effectSummary": "A Maula Pistol augmentation"
+    },
+    "T6_Augment_Ch5_LMG2": {
+      "name": "Vulcan GAU-92 Overclocked Feed",
+      "category": "weapons",
+      "source": "Funcom Retail 1.6.0.0",
+      "tags": [
+        "Items.Holsters.RangedWeapons.Heavy.LMG"
+      ],
+      "gradeEffects": {
+        "1": [
+          "Ranged Damage Penalty",
+          "Shield Damage Bonus",
+          "Rate Of Fire Bonus"
+        ],
+        "2": [
+          "Ranged Damage Penalty",
+          "Shield Damage Bonus",
+          "Rate Of Fire Bonus"
+        ],
+        "3": [
+          "Ranged Damage Penalty",
+          "Shield Damage Bonus",
+          "Rate Of Fire Bonus"
+        ]
+      },
+      "effectSummary": "A Vulcan GAU-92 augmentation"
     }
   },
   "methodItems": {
@@ -3443,9 +4982,6 @@
     "Way of the Misr": [
       "Items.Holsters.RangedWeapons.Light.Pistol"
     ],
-    "Wayfinder Helm": [
-      "Items.Clothes.ScoutArmor.Head"
-    ],
     "Yueh's Reaper Gloves": [
       "Items.Clothes.ScoutArmor.Hands"
     ]
@@ -3454,74 +4990,119 @@
     "Assassin_Light06_Unique_Helmet": [
       "Items.Clothes.ScoutArmor.Head"
     ],
-    "Assassin_Light06_Unique_Helmet_Schematic": [
-      "Items.Clothes.ScoutArmor.Head"
-    ],
     "Assassin_Light06_Unique_Top": [
       "Items.Clothes.ScoutArmor.Torso"
     ],
-    "Assassin_Light06_Unique_Top_Schematic": [
-      "Items.Clothes.ScoutArmor.Torso"
-    ],
-    "B1C4_Unique_Dirk2": [
+    "B1C4_Unique_Dirk1": [
       "Items.Holsters.MeleeWeapons.Knife.Dirk"
     ],
-    "B1C4_Unique_Dirk2_Schematic": [
+    "B1C4_Unique_Dirk2": [
       "Items.Holsters.MeleeWeapons.Knife.Dirk"
     ],
     "B1C4_Unique_DualBlades1": [
       "Items.Holsters.MeleeWeapons.Knife.DualDaggers"
     ],
-    "B1C4_Unique_DualBlades1_Schematic": [
+    "B1C4_Unique_DualBlades2": [
       "Items.Holsters.MeleeWeapons.Knife.DualDaggers"
+    ],
+    "B1C4_Unique_HarkAr1": [
+      "Items.Holsters.RangedWeapons.Light.Rifle.BattleRifle"
     ],
     "B1C4_Unique_HarkAr2": [
       "Items.Holsters.RangedWeapons.Light.Rifle.BattleRifle"
     ],
-    "B1C4_Unique_HarkAr2_Schematic": [
-      "Items.Holsters.RangedWeapons.Light.Rifle.BattleRifle"
+    "B1C4_Unique_HeavyPistol1": [
+      "Items.Holsters.RangedWeapons.Heavy.Pistol"
     ],
     "B1C4_Unique_HeavyPistol2": [
       "Items.Holsters.RangedWeapons.Heavy.Pistol"
     ],
-    "B1C4_Unique_HeavyPistol2_Schematic": [
-      "Items.Holsters.RangedWeapons.Heavy.Pistol"
+    "B1C4_Unique_Kindjal1": [
+      "Items.Holsters.MeleeWeapons.Knife.Kindjal"
     ],
     "B1C4_Unique_Kindjal2": [
       "Items.Holsters.MeleeWeapons.Knife.Kindjal"
     ],
-    "B1C4_Unique_Kindjal2_Schematic": [
-      "Items.Holsters.MeleeWeapons.Knife.Kindjal"
+    "B1C4_Unique_LMG1": [
+      "Items.Holsters.RangedWeapons.Heavy.LMG"
     ],
     "B1C4_Unique_LMG2": [
       "Items.Holsters.RangedWeapons.Heavy.LMG"
     ],
-    "B1C4_Unique_LMG2_Schematic": [
-      "Items.Holsters.RangedWeapons.Heavy.LMG"
+    "B1C4_Unique_Rapier1": [
+      "Items.Holsters.MeleeWeapons.Sword.Rapier"
     ],
     "B1C4_Unique_Rapier2": [
       "Items.Holsters.MeleeWeapons.Sword.Rapier"
     ],
-    "B1C4_Unique_Rapier2_Schematic": [
-      "Items.Holsters.MeleeWeapons.Sword.Rapier"
+    "B1C4_Unique_Scattergun1": [
+      "Items.Holsters.RangedWeapons.Light.Shotgun"
     ],
-    "B1C4_Unique_SMG2": [
+    "B1C4_Unique_Sda1": [
+      "Items.Holsters.RangedWeapons.Light.Pistol"
+    ],
+    "B1C4_Unique_Shotgun1": [
+      "Items.Holsters.RangedWeapons.Heavy.Shotgun"
+    ],
+    "B1C4_Unique_SMG1": [
       "Items.Holsters.RangedWeapons.Light.SMG"
     ],
-    "B1C4_Unique_SMG2_Schematic": [
+    "B1C4_Unique_SMG2": [
       "Items.Holsters.RangedWeapons.Light.SMG"
     ],
     "B1C4_Unique_SmugDmr1": [
       "Items.Holsters.RangedWeapons.Light.Rifle.SpitDart"
     ],
-    "B1C4_Unique_SmugDmr1_Schematic": [
-      "Items.Holsters.RangedWeapons.Light.Rifle.SpitDart"
+    "B1C4_Unique_Sword1": [
+      "Items.Holsters.MeleeWeapons.Sword.Sword"
     ],
     "B1C4_Unique_Sword2": [
       "Items.Holsters.MeleeWeapons.Sword.Sword"
     ],
-    "B1C4_Unique_Sword2_Schematic": [
+    "B1C6_Unique_HarkAr1": [
+      "Items.Holsters.RangedWeapons.Light.Rifle.BattleRifle"
+    ],
+    "B1C6_Unique_HarkAr2": [
+      "Items.Holsters.RangedWeapons.Light.Rifle.BattleRifle"
+    ],
+    "B1C6_Unique_HeavyPistol1": [
+      "Items.Holsters.RangedWeapons.Heavy.Pistol"
+    ],
+    "B1C6_Unique_Kindjal1": [
+      "Items.Holsters.MeleeWeapons.Knife.Kindjal"
+    ],
+    "B1C6_Unique_LMG1": [
+      "Items.Holsters.RangedWeapons.Heavy.LMG"
+    ],
+    "B1C6_Unique_LMG2": [
+      "Items.Holsters.RangedWeapons.Heavy.LMG"
+    ],
+    "B1C6_Unique_Scattergun1": [
+      "Items.Holsters.RangedWeapons.Light.Shotgun"
+    ],
+    "B1C6_Unique_Scattergun2": [
+      "Items.Holsters.RangedWeapons.Light.Shotgun"
+    ],
+    "B1C6_Unique_Sda1": [
+      "Items.Holsters.RangedWeapons.Light.Pistol"
+    ],
+    "B1C6_Unique_Shotgun1": [
+      "Items.Holsters.RangedWeapons.Heavy.Shotgun"
+    ],
+    "B1C6_Unique_SMG1": [
+      "Items.Holsters.RangedWeapons.Light.SMG"
+    ],
+    "B1C6_Unique_SMG2": [
+      "Items.Holsters.RangedWeapons.Light.SMG"
+    ],
+    "B1C6_Unique_SmugDmr1": [
+      "Items.Holsters.RangedWeapons.Light.Rifle.SpitDart"
+    ],
+    "B1C6_Unique_Sword1": [
       "Items.Holsters.MeleeWeapons.Sword.Sword"
+    ],
+    "BuggyGenerator_PolarCap_6_Unique": [
+      "Items.Holsters.Deployables.VehicleBase.BuggyChoam.PSU"
     ],
     "ChoamLg2": [
       "Items.Holsters.RangedWeapons.Heavy.Lasgun"
@@ -3529,198 +5110,119 @@
     "Combat_Hark_MedUnique02_Boots": [
       "Items.Clothes.ScoutArmor.Feet"
     ],
-    "Combat_Hark_MedUnique02_Boots_Schematic": [
-      "Items.Clothes.ScoutArmor.Feet"
-    ],
     "Combat_Hark_MedUnique02_Bottom": [
-      "Items.Clothes.ScoutArmor.Legs"
-    ],
-    "Combat_Hark_MedUnique02_Bottom_Schematic": [
       "Items.Clothes.ScoutArmor.Legs"
     ],
     "Combat_Hark_MedUnique02_Gloves": [
       "Items.Clothes.ScoutArmor.Hands"
     ],
-    "Combat_Hark_MedUnique02_Gloves_Schematic": [
-      "Items.Clothes.ScoutArmor.Hands"
-    ],
     "Combat_Hark_MedUnique02_Helmet": [
-      "Items.Clothes.ScoutArmor.Head"
-    ],
-    "Combat_Hark_MedUnique02_Helmet_Schematic": [
       "Items.Clothes.ScoutArmor.Head"
     ],
     "Combat_Hark_MedUnique02_Top": [
       "Items.Clothes.ScoutArmor.Torso"
     ],
-    "Combat_Hark_MedUnique02_Top_Schematic": [
-      "Items.Clothes.ScoutArmor.Torso"
+    "Combat_Heavy_B1C4_Unique_Top1": [
+      "Items.Clothes.HeavyArmor.Torso"
     ],
     "Combat_Heavy_Unique_PowerEfficient_Gloves_06": [
-      "Items.Clothes.HeavyArmor.Hands"
-    ],
-    "Combat_Heavy_Unique_PowerEfficient_Gloves_06_Schematic": [
       "Items.Clothes.HeavyArmor.Hands"
     ],
     "Combat_Heavy_Unique_PowerIncrease_Top_06": [
       "Items.Clothes.HeavyArmor.Torso"
     ],
-    "Combat_Heavy_Unique_PowerIncrease_Top_06_Schematic": [
-      "Items.Clothes.HeavyArmor.Torso"
-    ],
     "Combat_Heavy_Unique_Reinforced_Boots_06": [
-      "Items.Clothes.HeavyArmor.Feet"
-    ],
-    "Combat_Heavy_Unique_Reinforced_Boots_06_Schematic": [
       "Items.Clothes.HeavyArmor.Feet"
     ],
     "Combat_Heavy_Unique_Reinforced_Bottom_06": [
       "Items.Clothes.HeavyArmor.Legs"
     ],
-    "Combat_Heavy_Unique_Reinforced_Bottom_06_Schematic": [
-      "Items.Clothes.HeavyArmor.Legs"
-    ],
     "Combat_Heavy_Unique_Reinforced_Gloves_06": [
-      "Items.Clothes.HeavyArmor.Hands"
-    ],
-    "Combat_Heavy_Unique_Reinforced_Gloves_06_Schematic": [
       "Items.Clothes.HeavyArmor.Hands"
     ],
     "Combat_Heavy_Unique_Reinforced_Helmet_06": [
       "Items.Clothes.HeavyArmor.Head"
     ],
-    "Combat_Heavy_Unique_Reinforced_Helmet_06_Schematic": [
-      "Items.Clothes.HeavyArmor.Head"
-    ],
     "Combat_Heavy_Unique_Reinforced_Top_06": [
       "Items.Clothes.HeavyArmor.Torso"
     ],
-    "Combat_Heavy_Unique_Reinforced_Top_06_Schematic": [
-      "Items.Clothes.HeavyArmor.Torso"
+    "Combat_Light_B1C4_Unique_Helmet1": [
+      "Items.Clothes.ScoutArmor.Head"
     ],
-    "Combat_Light_Unique_BiomeHeat_Top_06": [
+    "Combat_Light_B1C4_Unique_Top1": [
       "Items.Clothes.ScoutArmor.Torso"
     ],
-    "Combat_Light_Unique_BiomeHeat_Top_06_Schematic": [
+    "Combat_Light_Unique_BiomeHeat_Top_06": [
       "Items.Clothes.ScoutArmor.Torso"
     ],
     "Combat_Light_Unique_Climbing_Gloves_06": [
       "Items.Clothes.ScoutArmor.Hands"
     ],
-    "Combat_Light_Unique_Climbing_Gloves_06_Schematic": [
-      "Items.Clothes.ScoutArmor.Hands"
-    ],
     "Combat_Light_Unique_DewReap_Gloves_06": [
-      "Items.Clothes.ScoutArmor.Hands"
-    ],
-    "Combat_Light_Unique_DewReap_Gloves_06_Schematic": [
       "Items.Clothes.ScoutArmor.Hands"
     ],
     "Combat_Light_Unique_ReduceSuspensor_Top_06": [
       "Items.Clothes.ScoutArmor.Torso"
     ],
-    "Combat_Light_Unique_ReduceSuspensor_Top_06_Schematic": [
-      "Items.Clothes.ScoutArmor.Torso"
-    ],
-    "Combat_Light_Unique_Scanning_Helmet_05": [
-      "Items.Clothes.ScoutArmor.Head"
-    ],
-    "Combat_Light_Unique_Scanning_Helmet_05_Schematic": [
-      "Items.Clothes.ScoutArmor.Head"
-    ],
     "Combat_Light_Unique_Scanning_Helmet_06": [
-      "Items.Clothes.ScoutArmor.Head"
-    ],
-    "Combat_Light_Unique_Scanning_Helmet_06_Schematic": [
       "Items.Clothes.ScoutArmor.Head"
     ],
     "Combat_Light_Unique_Stamina_Bottom_06": [
       "Items.Clothes.ScoutArmor.Legs"
     ],
-    "Combat_Light_Unique_Stamina_Bottom_06_Schematic": [
-      "Items.Clothes.ScoutArmor.Legs"
-    ],
     "Combat_Light_Unique_WormThreat_Boots_06": [
-      "Items.Clothes.ScoutArmor.Feet"
-    ],
-    "Combat_Light_Unique_WormThreat_Boots_06_Schematic": [
       "Items.Clothes.ScoutArmor.Feet"
     ],
     "Combat_Neut_AtreidesDeserterUnique05_Boots": [
       "Items.Clothes.HeavyArmor.Feet"
     ],
-    "Combat_Neut_AtreidesDeserterUnique05_Boots_Schematic": [
-      "Items.Clothes.HeavyArmor.Feet"
-    ],
     "Combat_Neut_AtreidesDeserterUnique05_Bottom": [
-      "Items.Clothes.HeavyArmor.Legs"
-    ],
-    "Combat_Neut_AtreidesDeserterUnique05_Bottom_Schematic": [
       "Items.Clothes.HeavyArmor.Legs"
     ],
     "Combat_Neut_AtreidesDeserterUnique05_Gloves": [
       "Items.Clothes.HeavyArmor.Hands"
     ],
-    "Combat_Neut_AtreidesDeserterUnique05_Gloves_Schematic": [
-      "Items.Clothes.HeavyArmor.Hands"
-    ],
     "Combat_Neut_AtreidesDeserterUnique05_Helmet": [
-      "Items.Clothes.HeavyArmor.Head"
-    ],
-    "Combat_Neut_AtreidesDeserterUnique05_Helmet_Schematic": [
       "Items.Clothes.HeavyArmor.Head"
     ],
     "Combat_Neut_AtreidesDeserterUnique05_Top": [
       "Items.Clothes.HeavyArmor.Torso"
     ],
-    "Combat_Neut_AtreidesDeserterUnique05_Top_Schematic": [
-      "Items.Clothes.HeavyArmor.Torso"
-    ],
     "Combat_Neut_SmugglerDeserterUnique06_Boots": [
-      "Items.Clothes.ScoutArmor.Feet"
-    ],
-    "Combat_Neut_SmugglerDeserterUnique06_Boots_Schematic": [
       "Items.Clothes.ScoutArmor.Feet"
     ],
     "Combat_Neut_SmugglerDeserterUnique06_Bottom": [
       "Items.Clothes.ScoutArmor.Legs"
     ],
-    "Combat_Neut_SmugglerDeserterUnique06_Bottom_Schematic": [
-      "Items.Clothes.ScoutArmor.Legs"
-    ],
     "Combat_Neut_SmugglerDeserterUnique06_Gloves": [
-      "Items.Clothes.ScoutArmor.Hands"
-    ],
-    "Combat_Neut_SmugglerDeserterUnique06_Gloves_Schematic": [
       "Items.Clothes.ScoutArmor.Hands"
     ],
     "Combat_Neut_SmugglerDeserterUnique06_Helmet": [
       "Items.Clothes.ScoutArmor.Head"
     ],
-    "Combat_Neut_SmugglerDeserterUnique06_Helmet_Schematic": [
-      "Items.Clothes.ScoutArmor.Head"
-    ],
     "Combat_Neut_SmugglerDeserterUnique06_Top": [
       "Items.Clothes.ScoutArmor.Torso"
     ],
-    "Combat_Neut_SmugglerDeserterUnique06_Top_Schematic": [
-      "Items.Clothes.ScoutArmor.Torso"
+    "D_HoltzmanShield_Unique_Dashcost": [
+      "Items.Holsters.UtilityTools.Shield"
     ],
     "Exoskeleton_Heavy06_Unique_Top": [
       "Items.Clothes.HeavyArmor.Torso"
     ],
-    "Exoskeleton_Heavy06_Unique_Top_Schematic": [
-      "Items.Clothes.HeavyArmor.Torso"
+    "ExplorationSuit_Choam_06_Unique_Boots": [
+      "Items.Clothes.Stillsuit.Feet"
+    ],
+    "ExplorationSuit_Choam_06_Unique_Gloves": [
+      "Items.Clothes.Stillsuit.Hands"
+    ],
+    "ExplorationSuit_Choam_06_Unique_Mask": [
+      "Items.Clothes.Stillsuit.Head"
+    ],
+    "ExplorationSuit_Choam_06_Unique_Top": [
+      "Items.Clothes.Stillsuit.Torso"
     ],
     "Fireballer_3": [
-      "Items.Holsters.RangedWeapons.Heavy.Fireballer",
-      "Items.ExcludeFromLootSystem",
-      "Items.ExcludeFromPlayerBuyingFromVendor"
-    ],
-    "Fireballer_3_Schematic": [
-      "Items.Holsters.RangedWeapons.Heavy.Fireballer",
-      "Items.ExcludeFromLootSystem",
-      "Items.ExcludeFromPlayerBuyingFromVendor"
+      "Items.Holsters.RangedWeapons.Heavy.Fireballer"
     ],
     "Flamethrower_Prototype_2": [
       "Items.Holsters.RangedWeapons.Heavy.Flamethrower"
@@ -3728,264 +5230,238 @@
     "HeavyPistol_Unique_Bleed_06": [
       "Items.Holsters.RangedWeapons.Heavy.Pistol"
     ],
-    "HeavyPistol_Unique_Bleed_06_Schematic": [
-      "Items.Holsters.RangedWeapons.Heavy.Pistol"
-    ],
     "HeavyPistol_Unique_Headshot_06": [
       "Items.Holsters.RangedWeapons.Heavy.Pistol"
     ],
-    "HeavyPistol_Unique_Headshot_06_Schematic": [
-      "Items.Holsters.RangedWeapons.Heavy.Pistol"
+    "HoltzmanShieldActiveDrain_Unique_01": [
+      "Items.Holsters.UtilityTools.Shield"
+    ],
+    "Insulated_Combat_Choam_Heavy06_Unique_Boots": [
+      "Items.Clothes.HeavyArmor.Feet"
+    ],
+    "Insulated_Combat_Choam_Heavy06_Unique_Bottom": [
+      "Items.Clothes.HeavyArmor.Legs"
+    ],
+    "Insulated_Combat_Choam_Heavy06_Unique_Gloves": [
+      "Items.Clothes.HeavyArmor.Hands"
+    ],
+    "Insulated_Combat_Choam_Heavy06_Unique_Helmet": [
+      "Items.Clothes.HeavyArmor.Head"
+    ],
+    "Insulated_Combat_Choam_Heavy06_Unique_Top": [
+      "Items.Clothes.HeavyArmor.Torso"
+    ],
+    "Insulated_Combat_Choam_Light06_Unique_Boots": [
+      "Items.Clothes.ScoutArmor.Feet"
+    ],
+    "Insulated_Combat_Choam_Light06_Unique_Bottom": [
+      "Items.Clothes.ScoutArmor.Legs"
+    ],
+    "Insulated_Combat_Choam_Light06_Unique_Gloves": [
+      "Items.Clothes.ScoutArmor.Hands"
+    ],
+    "Insulated_Combat_Choam_Light06_Unique_Helmet": [
+      "Items.Clothes.ScoutArmor.Head"
+    ],
+    "Insulated_Combat_Choam_Light06_Unique_Top": [
+      "Items.Clothes.ScoutArmor.Torso"
+    ],
+    "InsulatedCryo_Combat_Heavy06_Unique_Boots": [
+      "Items.Clothes.HeavyArmor.Feet"
+    ],
+    "InsulatedCryo_Combat_Heavy06_Unique_Bottom": [
+      "Items.Clothes.HeavyArmor.Legs"
+    ],
+    "InsulatedCryo_Combat_Heavy06_Unique_Gloves": [
+      "Items.Clothes.HeavyArmor.Hands"
+    ],
+    "InsulatedCryo_Combat_Heavy06_Unique_Helmet": [
+      "Items.Clothes.HeavyArmor.Head"
+    ],
+    "InsulatedCryo_Combat_Heavy06_Unique_Top": [
+      "Items.Clothes.HeavyArmor.Torso"
+    ],
+    "InsulatedCryo_Combat_Light06_Unique_Boots": [
+      "Items.Clothes.ScoutArmor.Feet"
+    ],
+    "InsulatedCryo_Combat_Light06_Unique_Bottom": [
+      "Items.Clothes.ScoutArmor.Legs"
+    ],
+    "InsulatedCryo_Combat_Light06_Unique_Gloves": [
+      "Items.Clothes.ScoutArmor.Hands"
+    ],
+    "InsulatedCryo_Combat_Light06_Unique_Helmet": [
+      "Items.Clothes.ScoutArmor.Head"
+    ],
+    "InsulatedCryo_Combat_Light06_Unique_Top": [
+      "Items.Clothes.ScoutArmor.Torso"
     ],
     "Kindjal_Unique_Blood_06": [
-      "Items.Holsters.MeleeWeapons.Knife.Kindjal"
-    ],
-    "Kindjal_Unique_Blood_06_Schematic": [
       "Items.Holsters.MeleeWeapons.Knife.Kindjal"
     ],
     "Kindjal_Unique_Stamina_06": [
       "Items.Holsters.MeleeWeapons.Knife.Kindjal"
     ],
-    "Kindjal_Unique_Stamina_06_Schematic": [
-      "Items.Holsters.MeleeWeapons.Knife.Kindjal"
-    ],
     "LMG_Unique_Power_06": [
-      "Items.Holsters.RangedWeapons.Heavy.LMG"
-    ],
-    "LMG_Unique_Power_06_Schematic": [
       "Items.Holsters.RangedWeapons.Heavy.LMG"
     ],
     "LMG_Unique_RapidFire_06": [
       "Items.Holsters.RangedWeapons.Heavy.LMG"
     ],
-    "LMG_Unique_RapidFire_06_Schematic": [
-      "Items.Holsters.RangedWeapons.Heavy.LMG"
-    ],
     "LongRifle_Unique_LargeMag_06": [
-      "Items.Holsters.RangedWeapons.Light.Rifle.SpitDart"
-    ],
-    "LongRifle_Unique_LargeMag_06_Schematic": [
       "Items.Holsters.RangedWeapons.Light.Rifle.SpitDart"
     ],
     "LongRifle_Unique_Poison_06": [
       "Items.Holsters.RangedWeapons.Light.Rifle.SpitDart"
     ],
-    "LongRifle_Unique_Poison_06_Schematic": [
-      "Items.Holsters.RangedWeapons.Light.Rifle.SpitDart"
+    "OrnithopterLightGenerator_PolarCap_6_Unique": [
+      "Items.Holsters.Deployables.VehicleBase.LightOrniCHOAM.PSU"
+    ],
+    "OrnithopterMediumGenerator_PolarCap_6_Unique": [
+      "Items.Holsters.Deployables.VehicleBase.MediumOrniCHOAM.PSU"
+    ],
+    "OrnithopterTransportGenerator_PolarCap_6_Unique": [
+      "Items.Holsters.Deployables.VehicleBase.TransportOrniCHOAM.PSU"
+    ],
+    "PowerPack_Unique_Capacity_06": [
+      "Items.Holsters.UtilityTools.Power"
+    ],
+    "PowerPack_Unique_CompactorYield_06": [
+      "Items.Holsters.UtilityTools.Power"
+    ],
+    "PowerPack_Unique_Regen_06": [
+      "Items.Holsters.UtilityTools.Power"
     ],
     "Radiation_Suit_T6_Unique_Armored": [
-      "Items.Clothes.Utility"
-    ],
-    "Radiation_Suit_T6_Unique_Armored_Schematic": [
       "Items.Clothes.Utility"
     ],
     "RocketLauncher_Unique_Homing_06": [
       "Items.Holsters.RangedWeapons.Heavy.RocketLauncher"
     ],
-    "RocketLauncher_Unique_Homing_06_Schematic": [
-      "Items.Holsters.RangedWeapons.Heavy.RocketLauncher"
+    "SandbikeGenerator_PolarCap_6_Unique": [
+      "Items.Holsters.Deployables.VehicleBase.Sandbike.PSU"
+    ],
+    "SandcrawlerGenerator_PolarCap_6_Unique": [
+      "Items.Holsters.Deployables.VehicleBase.SandcrawlerCHOAM.PSU"
     ],
     "Shotgun_Unique_Blood_06": [
-      "Items.Holsters.RangedWeapons.Heavy.Shotgun"
-    ],
-    "Shotgun_Unique_Blood_06_Schematic": [
       "Items.Holsters.RangedWeapons.Heavy.Shotgun"
     ],
     "Shotgun_Unique_Explosive_06": [
       "Items.Holsters.RangedWeapons.Heavy.Shotgun"
     ],
-    "Shotgun_Unique_Explosive_06_Schematic": [
-      "Items.Holsters.RangedWeapons.Heavy.Shotgun"
-    ],
     "Shotgun_Unique_LargeMag_06": [
-      "Items.Holsters.RangedWeapons.Heavy.Shotgun"
-    ],
-    "Shotgun_Unique_LargeMag_06_Schematic": [
       "Items.Holsters.RangedWeapons.Heavy.Shotgun"
     ],
     "SMG_Unique_LargeMag_06": [
       "Items.Holsters.RangedWeapons.Light.SMG"
     ],
-    "SMG_Unique_LargeMag_06_Schematic": [
-      "Items.Holsters.RangedWeapons.Light.SMG"
+    "Stillsuit_Choam_Unique_Dashed06_Top": [
+      "Items.Clothes.Stillsuit.Torso"
     ],
-    "Stillsuit_Choam_Unique_Dashed06_Top": [],
-    "Stillsuit_Choam_Unique_Dashed06_Top_Schematic": [],
     "Stillsuit_Unique_Armored_06_Boots": [
-      "Items.Clothes.Stillsuit.Feet"
-    ],
-    "Stillsuit_Unique_Armored_06_Boots_Schematic": [
       "Items.Clothes.Stillsuit.Feet"
     ],
     "Stillsuit_Unique_Armored_06_Gloves": [
       "Items.Clothes.Stillsuit.Hands"
     ],
-    "Stillsuit_Unique_Armored_06_Gloves_Schematic": [
-      "Items.Clothes.Stillsuit.Hands"
-    ],
     "Stillsuit_Unique_Armored_06_Mask": [
-      "Items.Clothes.Stillsuit.Head"
-    ],
-    "Stillsuit_Unique_Armored_06_Mask_Schematic": [
       "Items.Clothes.Stillsuit.Head"
     ],
     "Stillsuit_Unique_Armored_06_Top": [
       "Items.Clothes.Stillsuit.Torso"
     ],
-    "Stillsuit_Unique_Armored_06_Top_Schematic": [
-      "Items.Clothes.Stillsuit.Torso"
-    ],
     "Stillsuit_Unique_Efficient_06_Boots": [
-      "Items.Clothes.Stillsuit.Feet",
-      "Items.ExcludeFromLootSystem"
-    ],
-    "Stillsuit_Unique_Efficient_06_Boots_Schematic": [
-      "Items.Clothes.Stillsuit.Feet",
-      "Items.ExcludeFromLootSystem"
+      "Items.Clothes.Stillsuit.Feet"
     ],
     "Stillsuit_Unique_Efficient_06_Gloves": [
-      "Items.Clothes.Stillsuit.Hands",
-      "Items.ExcludeFromLootSystem"
-    ],
-    "Stillsuit_Unique_Efficient_06_Gloves_Schematic": [
-      "Items.Clothes.Stillsuit.Hands",
-      "Items.ExcludeFromLootSystem"
+      "Items.Clothes.Stillsuit.Hands"
     ],
     "Stillsuit_Unique_Efficient_06_Mask": [
-      "Items.Clothes.Stillsuit.Head",
-      "Items.ExcludeFromLootSystem"
-    ],
-    "Stillsuit_Unique_Efficient_06_Mask_Schematic": [
-      "Items.Clothes.Stillsuit.Head",
-      "Items.ExcludeFromLootSystem"
+      "Items.Clothes.Stillsuit.Head"
     ],
     "Stillsuit_Unique_Efficient_06_Top": [
-      "Items.Clothes.Stillsuit.Torso",
-      "Items.ExcludeFromLootSystem"
-    ],
-    "Stillsuit_Unique_Efficient_06_Top_Schematic": [
-      "Items.Clothes.Stillsuit.Torso",
-      "Items.ExcludeFromLootSystem"
+      "Items.Clothes.Stillsuit.Torso"
     ],
     "Stillsuit_Unique_HeatMitigation_06_Mask": [
-      "Items.Clothes.Stillsuit.Head",
-      "Items.ExcludeFromLootSystem"
-    ],
-    "Stillsuit_Unique_HeatMitigation_06_Mask_Schematic": [
-      "Items.Clothes.Stillsuit.Head",
-      "Items.ExcludeFromLootSystem"
+      "Items.Clothes.Stillsuit.Head"
     ],
     "Stillsuit_Unique_HighCapacity_06_Top": [
-      "Items.Clothes.Stillsuit.Torso",
-      "Items.ExcludeFromLootSystem"
+      "Items.Clothes.Stillsuit.Torso"
     ],
-    "Stillsuit_Unique_HighCapacity_06_Top_Schematic": [
-      "Items.Clothes.Stillsuit.Torso",
-      "Items.ExcludeFromLootSystem"
+    "Stillsuit_Unique_ThermalSuit_06_Boots": [
+      "Items.Clothes.Stillsuit.Feet"
     ],
-    "T6_ChoamLg2_Schematic": [
-      "Items.Holsters.RangedWeapons.Heavy.Lasgun"
+    "Stillsuit_Unique_ThermalSuit_06_Gloves": [
+      "Items.Clothes.Stillsuit.Hands"
     ],
-    "T6_UniqueFlamethrower_Prototype_2_Schematic": [
-      "Items.Holsters.RangedWeapons.Heavy.Flamethrower"
+    "Stillsuit_Unique_ThermalSuit_06_Mask": [
+      "Items.Clothes.Stillsuit.Head"
+    ],
+    "Stillsuit_Unique_ThermalSuit_06_Top": [
+      "Items.Clothes.Stillsuit.Torso"
+    ],
+    "TreadwheelGenerator_PolarCap_6_Unique": [
+      "Items.Holsters.Deployables.VehicleBase.Treadwheel.PSU"
     ],
     "Unique_Sword_BleedyBlocky_6": [
-      "Items.Holsters.MeleeWeapons.Sword.Sword",
-      "Items.ExcludeFromLootSystem",
-      "Items.ExcludeFromPlayerBuyingFromVendor"
-    ],
-    "Unique_Sword_BleedyBlocky_6_Schematic": [
-      "Items.Holsters.MeleeWeapons.Sword.Sword",
-      "Items.ExcludeFromLootSystem",
-      "Items.ExcludeFromPlayerBuyingFromVendor"
-    ],
-    "UniqueAr_Burst_06": [
-      "Items.Holsters.RangedWeapons.Light.Rifle.BattleRifle"
-    ],
-    "UniqueAr_Burst_06_Schematic": [
-      "Items.Holsters.RangedWeapons.Light.Rifle.BattleRifle"
+      "Items.Holsters.MeleeWeapons.Sword.Sword"
     ],
     "UniqueAr4": [
-      "Items.Holsters.RangedWeapons.Light.Rifle.BattleRifle"
-    ],
-    "UniqueAr4_Schematic": [
       "Items.Holsters.RangedWeapons.Light.Rifle.BattleRifle"
     ],
     "UniqueAr6_Electric": [
       "Items.Holsters.RangedWeapons.Light.Rifle.BattleRifle"
     ],
-    "UniqueAr6_Electric_Schematic": [
+    "UniqueAr_Burst_06": [
       "Items.Holsters.RangedWeapons.Light.Rifle.BattleRifle"
     ],
     "UniqueDirk_04": [
       "Items.Holsters.MeleeWeapons.Knife.Dirk"
     ],
-    "UniqueDirk_04_Schematic": [
-      "Items.Holsters.MeleeWeapons.Knife.Dirk"
-    ],
     "UniqueDualBlades_6": [
-      "Items.Holsters.MeleeWeapons.Knife.DualDaggers",
-      "Items.ExcludeFromLootSystem",
-      "Items.ExcludeFromPlayerBuyingFromVendor"
-    ],
-    "UniqueDualBlades_6_Schematic": [
-      "Items.Holsters.MeleeWeapons.Knife.DualDaggers",
-      "Items.ExcludeFromLootSystem",
-      "Items.ExcludeFromPlayerBuyingFromVendor"
+      "Items.Holsters.MeleeWeapons.Knife.DualDaggers"
     ],
     "UniqueFlameThrower_02": [
-      "Items.Holsters.RangedWeapons.Heavy.Flamethrower"
-    ],
-    "UniqueFlameThrower_02_Schematic": [
       "Items.Holsters.RangedWeapons.Heavy.Flamethrower"
     ],
     "UniqueRapier_03": [
       "Items.Holsters.MeleeWeapons.Sword.Rapier"
     ],
-    "UniqueRapier_03_Schematic": [
-      "Items.Holsters.MeleeWeapons.Sword.Rapier"
-    ],
     "UniqueRapier_Power_06": [
       "Items.Holsters.MeleeWeapons.Sword.Rapier"
-    ],
-    "UniqueRapier_Power_06_Schematic": [
-      "Items.Holsters.MeleeWeapons.Sword.Rapier"
-    ],
-    "UniqueScattergun_Fire_06": [
-      "Items.Holsters.RangedWeapons.Light.Shotgun"
-    ],
-    "UniqueScattergun_Fire_06_Schematic": [
-      "Items.Holsters.RangedWeapons.Light.Shotgun"
     ],
     "UniqueScattergun5": [
       "Items.Holsters.RangedWeapons.Light.Shotgun"
     ],
-    "UniqueScattergun5_Schematic": [
+    "UniqueScattergun_Fire_06": [
       "Items.Holsters.RangedWeapons.Light.Shotgun"
-    ],
-    "UniqueSda_Doubleshot_06": [
-      "Items.Holsters.RangedWeapons.Light.Pistol"
-    ],
-    "UniqueSda_Doubleshot_06_Schematic": [
-      "Items.Holsters.RangedWeapons.Light.Pistol"
     ],
     "UniqueSda6": [
       "Items.Holsters.RangedWeapons.Light.Pistol"
     ],
-    "UniqueSda6_Schematic": [
+    "UniqueSda_Doubleshot_06": [
       "Items.Holsters.RangedWeapons.Light.Pistol"
     ],
     "UniqueSmg3": [
       "Items.Holsters.RangedWeapons.Light.SMG"
     ],
-    "UniqueSmg3_Schematic": [
-      "Items.Holsters.RangedWeapons.Light.SMG"
-    ],
     "UniqueSword_05": [
       "Items.Holsters.MeleeWeapons.Sword.Sword"
-    ],
-    "UniqueSword_05_Schematic": [
-      "Items.Holsters.MeleeWeapons.Sword.Sword"
     ]
+  },
+  "itemSlotLimits": {
+    "PowerPack_Unique_Capacity_06": 1,
+    "PowerPack_Unique_Regen_06": 1,
+    "HoltzmanShieldActiveDrain_Unique_01": 1,
+    "PowerPack_Unique_CompactorYield_06": 1,
+    "D_HoltzmanShield_Unique_Dashcost": 1,
+    "BuggyGenerator_PolarCap_6_Unique": 2,
+    "OrnithopterLightGenerator_PolarCap_6_Unique": 2,
+    "OrnithopterMediumGenerator_PolarCap_6_Unique": 2,
+    "OrnithopterTransportGenerator_PolarCap_6_Unique": 2,
+    "TreadwheelGenerator_PolarCap_6_Unique": 2,
+    "SandbikeGenerator_PolarCap_6_Unique": 2,
+    "SandcrawlerGenerator_PolarCap_6_Unique": 2
   }
 }

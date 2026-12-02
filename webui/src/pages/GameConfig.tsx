@@ -92,6 +92,14 @@ function scrollPageToTop(from: HTMLElement) {
 
 const SANDWORM_ENABLED_KEY = 'sandworm.dune.Enabled'
 const CORIOLIS_CYCLE_START_HOUR_KEY = 'm_CycleStartHour'
+const BASE_BACKUP_ALLOWED_MAPS_KEY = 'm_BaseBackupToolMapRestriction'
+
+function addPolarSinkToLegacyBackupList(value: string): string {
+  if (!/^\s*\(\s*\(Name="[^"]+"\)(?:\s*,\s*\(Name="[^"]+"\))*\s*\)\s*$/i.test(value)
+    || !/\(Name="DeepDesert"\)/i.test(value)
+    || /\(Name="PolarCap_1"\)/i.test(value)) return value
+  return value.replace(/(\s*\)\s*)$/, ', (Name="PolarCap_1")$1')
+}
 const CLIENT_INI_PATHS = {
   game: '%LOCALAPPDATA%\\DuneSandbox\\Saved\\Config\\Windows\\Game.ini',
   engine: '%LOCALAPPDATA%\\DuneSandbox\\Saved\\Config\\Windows\\Engine.ini',
@@ -716,7 +724,11 @@ export function GameConfig({ mode = 'standard', embedded = false, section = 'adv
       const data = await getGameConfig()
       setCfg(data)
       const seeded = seedValues(sch, data)
-      setValues(seeded)
+      const backupMaps = seeded[BASE_BACKUP_ALLOWED_MAPS_KEY]
+      const updatedBackupMaps = backupMaps && addPolarSinkToLegacyBackupList(backupMaps)
+      setValues(updatedBackupMaps && updatedBackupMaps !== backupMaps
+        ? { ...seeded, [BASE_BACKUP_ALLOWED_MAPS_KEY]: updatedBackupMaps }
+        : seeded)
       setOriginals(seeded)
       setRemovedKeys(new Set())
       setLoadState('ready')
@@ -793,6 +805,11 @@ export function GameConfig({ mode = 'standard', embedded = false, section = 'adv
       })
     return () => { cancelled = true }
   }, [experimentalPage])
+
+  const savedBackupMaps = originals[BASE_BACKUP_ALLOWED_MAPS_KEY]
+  const stagedBackupMaps = savedBackupMaps && addPolarSinkToLegacyBackupList(savedBackupMaps)
+  const hasStagedBackupUpgrade = stagedBackupMaps && stagedBackupMaps !== savedBackupMaps
+    && values[BASE_BACKUP_ALLOWED_MAPS_KEY] === stagedBackupMaps
 
   const dirtyKeys = useMemo(() => {
     const keys: string[] = []
@@ -1869,6 +1886,11 @@ export function GameConfig({ mode = 'standard', embedded = false, section = 'adv
                     </button>
                   </div>
                 )}
+                {hasStagedBackupUpgrade && cat.fields?.some(field => field.key === BASE_BACKUP_ALLOWED_MAPS_KEY) && (
+                    <p className="mt-3 text-sm text-text-muted">
+                      Polar Sink was added to your Deep Desert backup allowlist draft. Review and apply it to the server and the matching game client.
+                    </p>
+                )}
                 {/* Not an INI field, but it belongs with the base backup
                     settings: allowing the tool in the Deep Desert without this
                     means a stored base is recyclable-only after every reset. */}
@@ -2299,6 +2321,9 @@ type FieldRowProps = {
 
 // Human-friendly rendering of a raw default value for the grayed "Default:" line.
 function formatDefaultDisplay(field: GameConfigField, def: string): string {
+  if (polarLandclaimDefault(field.key) !== undefined) {
+    return readLandclaimEntries(def)?.find(entry => entry.id === 'PolarCap_1')?.limit ?? String(polarLandclaimDefault(field.key))
+  }
   if (def === '') return '(unset)'
   if (field.key === CORIOLIS_CYCLE_START_HOUR_KEY) {
     const hour = Number(def)
@@ -2315,6 +2340,94 @@ function formatDefaultDisplay(field: GameConfigField, def: string): string {
   return def
 }
 
+function polarLandclaimDefault(key: string): number | undefined {
+  if (key === 'm_MaxLandclaimSegmentsPerMap') return 1
+  if (key === 'm_MaxLandclaimVerticalLevelsPerMap') return 3
+}
+
+const LANDCLAIM_MAP_ENTRY = String.raw`\(\s*\(\s*Name\s*=\s*"([^"]+)"\s*\)\s*,\s*(\d+)\s*\)`
+const LANDCLAIM_MAP_LIST = new RegExp(String.raw`^\s*\(\s*${LANDCLAIM_MAP_ENTRY}(?:\s*,\s*${LANDCLAIM_MAP_ENTRY})*\s*\)\s*$`, 'i')
+const LANDCLAIM_MAPS = [
+  { id: 'HaggaBasin', label: 'Hagga Basin' },
+  { id: 'PolarCap_1', label: 'Polar Sink' },
+  { id: 'DeepDesert', label: 'Deep Desert' },
+]
+
+function readLandclaimEntries(raw: string): { id: string; limit: string; raw: string }[] | undefined {
+  if (!raw.trim() || /^\(\s*\)$/.test(raw.trim())) return []
+  if (!LANDCLAIM_MAP_LIST.test(raw)) return undefined
+  const entries = Array.from(raw.matchAll(new RegExp(LANDCLAIM_MAP_ENTRY, 'gi')), ([text, id, limit]) => ({ id, limit, raw: text }))
+  if (new Set(entries.map(entry => entry.id.toLowerCase())).size !== entries.length) return undefined
+  return entries
+}
+
+function LandclaimMapInputs({ value, defaultValue, field, disabled, onChange, inputClass }: {
+  value: string; defaultValue: string; field: GameConfigField; disabled: boolean
+  onChange: FieldRowProps['onChange']; inputClass: string
+}) {
+  const [emptyInput, setEmptyInput] = useState<string | null>(null)
+  const defaults = readLandclaimEntries(defaultValue) ?? []
+  const entries = readLandclaimEntries(value)
+  const activeEntries = value.trim() ? entries : defaults
+  const values = new Map(activeEntries?.map(entry => [entry.id.toLowerCase(), entry.limit]))
+  const defaultLimits = new Map(defaults.map(entry => [entry.id.toLowerCase(), entry.limit]))
+  const maps = [...LANDCLAIM_MAPS, ...(entries ?? [])
+    .filter(entry => !LANDCLAIM_MAPS.some(map => map.id.toLowerCase() === entry.id.toLowerCase()))
+    .map(entry => ({ id: entry.id, label: entry.id }))]
+
+  const update = (id: string, limit?: string) => {
+    if (!activeEntries) return
+    const key = id.toLowerCase()
+    const index = activeEntries.findIndex(entry => entry.id.toLowerCase() === key)
+    const result = activeEntries.map((entry, i) =>
+      i === index ? (limit ? `((Name="${entry.id}"), ${limit})` : '') : entry.raw).filter(Boolean)
+    if (index < 0 && limit) result.push(`((Name="${id}"), ${limit})`)
+    if (result.length) onChange(`(${result.join(', ')})`)
+    else onChange('', true)
+  }
+  const horizontal = polarLandclaimDefault(field.key) === 1
+  return (
+    <div className="space-y-2">
+      {entries ? (
+        <div className="grid gap-3 sm:grid-cols-3">
+          {maps.map(map => {
+            const key = map.id.toLowerCase()
+            const limit = values.get(key)
+            const defaultLimit = defaultLimits.get(key)
+            return <div key={map.id} className="space-y-1">
+              <label className="block space-y-1 text-sm">
+                <span>{map.label}</span>
+                <input type="number" min={1} step={1} disabled={disabled}
+                  aria-label={`${map.label} total ${horizontal ? 'horizontal segments' : 'vertical levels'}`}
+                  value={emptyInput === key ? '' : limit ?? defaultLimit ?? ''}
+                  placeholder={defaultLimit ?? 'Game default'}
+                  onBlur={() => setEmptyInput(null)}
+                  onChange={event => {
+                    const count = event.target.value
+                    setEmptyInput(count === '' ? key : null)
+                    if (/^[1-9]\d*$/.test(count) && Number(count) <= 2147483647) update(map.id, count)
+                  }}
+                  className={inputClass} />
+              </label>
+              {limit !== undefined && limit !== defaultLimit && (
+                <button type="button" disabled={disabled} className="btn-secondary text-xs"
+                  aria-label={`Reset ${map.label} to default`} onClick={() => update(map.id, defaultLimit)}>Use default</button>
+              )}
+            </div>
+          })}
+        </div>
+      ) : <p className="text-xs text-warning">The existing map list needs manual review. Edit it under Advanced INI value.</p>}
+      <p className="text-xs text-text-muted">Enter the total for each map, including the {horizontal ? 'original segment' : 'base level'}. Review &amp; Apply, then apply matching values in Player compatibility. Changes take effect after restart.</p>
+      <details open={entries ? undefined : true}>
+        <summary className="cursor-pointer text-xs text-text-muted">Advanced INI value</summary>
+        <input aria-label={`${field.label} INI value`} type="text" value={value} disabled={disabled}
+          placeholder={defaultValue} onChange={event => onChange(event.target.value, event.target.value === '')}
+          className={inputClass + ' mt-1 font-mono'} />
+      </details>
+    </div>
+  )
+}
+
 export function formatCoriolisCycleStartHour(utcHour: number, timezoneOffsetMinutes: number): string {
   const localMinutes = ((utcHour * 60 - timezoneOffsetMinutes) % 1440 + 1440) % 1440
   const localHour = Math.floor(localMinutes / 60)
@@ -2327,6 +2440,8 @@ export function formatCoriolisCycleStartHour(utcHour: number, timezoneOffsetMinu
 
 export function FieldRow({ field, value, onChange, disabled, isDirty, isSet, isCustom, defaultValue, managed, fixedHeight = false }: FieldRowProps) {
   const [copyStatus, setCopyStatus] = useState('')
+  const polarDefault = polarLandclaimDefault(field.key)
+  const isPolarLandclaim = polarDefault !== undefined
   const copySetting = async (entry: boolean) => {
     const iniValue = field.quoted && !/^".*"$/.test(value) ? JSON.stringify(value) : value
     try {
@@ -2334,7 +2449,7 @@ export function FieldRow({ field, value, onChange, disabled, isDirty, isSet, isC
       setCopyStatus(entry ? 'INI entry copied' : 'Command name copied')
     } catch { setCopyStatus('Copy unavailable. Select and copy the command name.') }
   }
-  if (/[\\/]/.test(`${defaultValue} ${value}`) || /(path|directory|folder|datatable|assetreference)(name)?$/i.test(field.key)) {
+  if (!isPolarLandclaim && (/[\\/]/.test(`${defaultValue} ${value}`) || /(path|directory|folder|datatable|assetreference)(name)?$/i.test(field.key))) {
     return <div className="space-y-1">
       <label className="text-sm font-medium">{field.label} <span className="text-xs text-text-muted">Read-only path — preserved</span></label>
       <input readOnly className="w-full p-2 rounded border border-border bg-surface-2 font-mono text-xs" value={value || defaultValue} title={value || defaultValue} aria-label={`${field.label} (read-only path)`} />
@@ -2354,7 +2469,11 @@ export function FieldRow({ field, value, onChange, disabled, isDirty, isSet, isC
   // aware), so the reset button can be disabled when there's nothing to reset.
   const atDefault = valuesEqual(value, defaultValue)
   const hasDefault = defaultValue.trim() !== ''
-  const resetToDefault = () => { if (!disabled && hasDefault && !atDefault) onChange(defaultValue) }
+  const resetToDefault = () => {
+    if (!disabled && hasDefault && !atDefault) {
+      onChange(defaultValue)
+    }
+  }
 
   return (
     <div className={fixedHeight ? 'min-h-32 min-w-0' : wide ? 'md:col-span-2 min-w-0' : 'min-w-0'}>
@@ -2367,14 +2486,14 @@ export function FieldRow({ field, value, onChange, disabled, isDirty, isSet, isC
         <span className="flex flex-wrap items-center gap-1">
           <button type="button" onClick={() => void copySetting(false)} aria-label={`Copy command name ${field.key}`} className="btn-secondary text-[10px] px-2 py-1"><Icon name="Copy" size={11} /> Copy name</button>
           {value.trim() !== '' && !field.structKey && <button type="button" onClick={() => void copySetting(true)} aria-label={`Copy INI entry ${field.key}`} className="btn-secondary text-[10px] px-2 py-1">Copy INI entry</button>}
-          <button
+          {!isPolarLandclaim && <button
             type="button"
             onClick={() => onChange('', true)}
             disabled={disabled || (value.trim() === '' && (!isSet || isDirty))}
             title="Remove this entry from the server INI on apply; local player files are not included"
             className="text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-surface-2 text-text-muted hover:text-text disabled:opacity-40"
-          >Clear</button>
-          <button
+          >Clear</button>}
+          {!isPolarLandclaim && <button
             type="button"
             onClick={resetToDefault}
             disabled={disabled || !hasDefault || atDefault}
@@ -2382,7 +2501,7 @@ export function FieldRow({ field, value, onChange, disabled, isDirty, isSet, isC
             className="text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-surface-2 text-text-muted hover:text-text hover:bg-surface-3 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1"
           >
             <Icon name="RotateCcw" size={10} /> Default
-          </button>
+          </button>}
           {managed && (
             <span className="text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-accent/15 text-accent-bright" title="DST owns this section in the managed block">
               DST
@@ -2435,7 +2554,7 @@ export function FieldRow({ field, value, onChange, disabled, isDirty, isSet, isC
       <div className="mb-1.5 text-[10px] text-text-dim">Server · {field.file === 'engine' ? 'UserEngine.ini' : 'UserGame.ini'}{field.consoleVar ? ' · startup command on restart' : ' · deploy on start/restart'}</div>
 
       {/* When this field overrides the default, show the uneditable default beneath the name. */}
-      {isCustom && (
+      {isCustom && !isPolarLandclaim && (
         <div className="mb-1.5 text-[11px] text-text-dim flex items-center gap-1.5" title="Funcom default — read-only">
           <Icon name="CornerDownRight" size={11} className="shrink-0 opacity-60" />
           <span>Default:</span>
@@ -2443,7 +2562,10 @@ export function FieldRow({ field, value, onChange, disabled, isDirty, isSet, isC
         </div>
       )}
 
-      {isCoriolisCycleStart ? (
+      {isPolarLandclaim ? (
+        <LandclaimMapInputs value={value} defaultValue={defaultValue} field={field}
+          onChange={onChange} disabled={disabled} inputClass={inputBase} />
+      ) : isCoriolisCycleStart ? (
         <select value={value} disabled={disabled} onChange={e => onChange(e.target.value)} className={inputBase}>
           <option value="">(unset)</option>
           {Array.from({ length: 24 }, (_, utcHour) => (
@@ -2488,10 +2610,13 @@ export function FieldRow({ field, value, onChange, disabled, isDirty, isSet, isC
       )}
 
       <div className="mt-1 flex items-center justify-between gap-2">
-        {field.help && <p className={fixedHeight ? 'text-xs text-text-dim line-clamp-2' : 'text-xs text-text-dim'} title={fixedHeight ? field.help : undefined}>{field.help}</p>}
+        {field.help && !isPolarLandclaim && <p className={fixedHeight ? 'text-xs text-text-dim line-clamp-2' : 'text-xs text-text-dim'} title={fixedHeight ? field.help : undefined}>{field.help}</p>}
       </div>
       {['Dune.GlobalMiningOutputMultiplier', 'Dune.GlobalVehicleMiningOutputMultiplier'].includes(field.key) && (
         <p className="mt-2 text-xs text-text-muted">Server file only. Also affects gathering alongside Gathering Amount in Official server controls. DST saves these values separately. This is not a player-PC setting.</p>
+      )}
+      {field.key === 'Hydration.SunExposureEnabled' && (
+        <p className="mt-2 text-xs text-text-muted">For the on/off control, search for Polar Sink Cold Survival in Global Game.ini.</p>
       )}
     </div>
   )

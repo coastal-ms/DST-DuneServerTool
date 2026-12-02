@@ -8,8 +8,8 @@ const source = readFileSync(
 )
 
 describe('Funcom vehicle spawn field-test list', () => {
-  it('keeps Tank hidden until its game behavior is reliable', () => {
-    expect(source).toContain("catalog.vehicles.filter(v => v.id !== 'Tank')")
-    expect(source).toContain("cat.vehicles.find(v => v.id !== 'Tank')")
+  it('excludes Tank and inventory-only kits from the spawn options and initial selection', () => {
+    expect(source).toContain("catalog.vehicles.filter(v => v.className && v.id !== 'Tank')")
+    expect(source).toContain("cat.vehicles.find(v => v.className && v.id !== 'Tank')")
   })
 })

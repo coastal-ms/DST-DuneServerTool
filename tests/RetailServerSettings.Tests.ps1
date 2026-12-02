@@ -85,15 +85,15 @@ Describe 'Official Retail Server Settings parsing' -Tag 'GameConfig', 'RetailSer
         $updated | Should -Be ([char]0xFEFF + "[$script:RetailSection]`nFiefdomLimit=4")
     }
 
-    It 'covers the complete current 47-key Retail catalogue' {
-        (Get-DuneRetailServerSettingKeyMap).Count | Should -Be 47
+    It 'covers the complete current 48-key Retail catalogue' {
+        (Get-DuneRetailServerSettingKeyMap).Count | Should -Be 48
     }
 
     It 'types all current values and keeps unknown keys read-only' {
         $result = ConvertFrom-DuneRetailServerSettingsRaw -Raw $script:RetailRaw
 
         $result.sectionFound | Should -BeTrue
-        @($result.settings).Count | Should -Be 48
+        @($result.settings).Count | Should -Be 49
         @($result.settings | Where-Object present).Count | Should -Be 7
         ($result.settings | Where-Object key -eq 'FiefdomLimit').type | Should -Be 'int'
         ($result.settings | Where-Object key -eq 'BuildingPieceLimitMultiplier').type | Should -Be 'float'
@@ -151,7 +151,7 @@ this line is malformed
 FiefdomLimit=99
 "@
         $result.sectionFound | Should -BeFalse
-        @($result.settings).Count | Should -Be 47
+        @($result.settings).Count | Should -Be 48
         @($result.settings | Where-Object present).Count | Should -Be 0
         ($result.settings | Where-Object key -eq 'FiefdomLimit').value | Should -BeExactly ''
     }
@@ -163,7 +163,7 @@ FiefdomLimit=99
     ) {
         $result = ConvertFrom-DuneRetailServerSettingsRaw -Raw $Raw
         $supported = @($result.settings | Where-Object supported)
-        $supported.Count | Should -Be 47
+        $supported.Count | Should -Be 48
         @($supported | Where-Object present).Count | Should -Be 0
         @($supported | Where-Object { $_.value -ne '' }).Count | Should -Be 0
         @($supported | Where-Object { $_.displayValue -ne 'Not configured' }).Count | Should -Be 0
@@ -213,20 +213,20 @@ FiefdomLimit=99
             Should -Throw '*not editable*'
     }
 
-    It 'initializes all 47 documented defaults including Custom difficulty from an empty source' {
+    It 'initializes all 48 documented defaults including Custom difficulty from an empty source' {
         $card = Get-Content (Join-Path (Get-DstRepoRoot) 'webui\src\pages\gameconfig\OfficialRetailServerSettingsCard.tsx') -Raw
         $guidance = [regex]::Matches($card, "(?m)^  (\w+): \{ defaultValue: '([^']+)'")
-        $guidance.Count | Should -Be 47
+        $guidance.Count | Should -Be 48
         $updates = @{}
         foreach ($entry in $guidance) {
             $definition = Get-DuneRetailServerSettingDefinition -Key $entry.Groups[1].Value
             $definition | Should -Not -BeNullOrEmpty
             $updates[$entry.Groups[1].Value] = $entry.Groups[2].Value
         }
-        $updates.Count | Should -Be 47
+        $updates.Count | Should -Be 48
         $updated = ConvertTo-DuneRetailServerSettingsUpdatedRaw -Raw '' -Updates $updates
         $parsed = ConvertFrom-DuneRetailServerSettingsRaw -Raw $updated
-        @($parsed.settings | Where-Object present).Count | Should -Be 47
+        @($parsed.settings | Where-Object present).Count | Should -Be 48
         @($parsed.settings | Where-Object { -not $_.valid }).Count | Should -Be 0
         ($parsed.settings | Where-Object key -eq 'DifficultyLevel').value | Should -BeExactly 'Custom'
         ($parsed.settings | Where-Object key -eq 'PVPMode').value | Should -BeExactly 'Limited'
@@ -374,7 +374,7 @@ Describe 'Official Retail Server Settings discovery' -Tag 'GameConfig', 'RetailS
         $result.target.persistentVolumeClaim | Should -Be 'retail-test-pvc'
         $result.applyBehavior.restartRequired | Should -BeTrue
         $result.writeBehavior.supported | Should -BeTrue
-        @($result.settings).Count | Should -Be $(if ($Empty) { 47 } else { 48 })
+        @($result.settings).Count | Should -Be $(if ($Empty) { 48 } else { 49 })
         @($result.settings | Where-Object present).Count | Should -Be $(if ($Empty) { 0 } else { 7 })
     }
 
@@ -402,7 +402,7 @@ Describe 'Official Retail Server Settings discovery' -Tag 'GameConfig', 'RetailS
         $result = Get-DuneRetailServerSettings -Ip '192.0.2.10'
 
         $result.available | Should -BeTrue
-        @($result.settings).Count | Should -Be 47
+        @($result.settings).Count | Should -Be 48
         @($result.settings | Where-Object present).Count | Should -Be 0
     }
 

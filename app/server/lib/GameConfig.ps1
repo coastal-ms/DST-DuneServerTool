@@ -52,6 +52,8 @@ $script:DuneGcSecPermission = '/Script/DuneSandbox.PermissionSettings'
 $script:DuneGcSecConsole   = 'ConsoleVariables'
 $script:DuneGcSecUrl       = 'URL'
 $script:DuneGcSecLandsraad = '/Script/DuneSandbox.LandsraadSettings'
+$script:DuneGcSecMapFeatures = '/Script/DuneSandboxCore.MapFeatures'
+$script:DuneGcPolarColdKey = 'DST.PolarSink.ColdSurvivalEnabled'
 $script:DuneGcSecHydration = '/Script/DuneSandbox.HydrationSubsystem'
 $script:DuneGcSecGameBase  = '/Script/DuneSandbox.DuneSandboxGameModeBase'
 $script:DuneGcSecSpiceAddict = '/Script/DuneSandbox.SpiceAddictionSubsystem'
@@ -404,6 +406,7 @@ $script:DuneGameConfigSchema = @(
     # community tester; the compiled default was not recovered, but sun exposure
     # is active in shipping gameplay.
     @{ Section=$script:DuneGcSecConsole; Key='Hydration.SunExposureEnabled'; File='engine'; Type='bool01'; Default='1'; Label='Sun Exposure Enabled'; Help='Whether players take sun-exposure water drain. 0 disables sun exposure; field-reported working. DST also mirrors an explicit change to this PC when reviewing this setting through DST.'; ClientApply=$true; Startup=$true; Category='Hydration' }
+    @{ Section=$script:DuneGcSecMapFeatures; Key=$script:DuneGcPolarColdKey; ClientStructKey='m_MapsSettingsOverride'; File='game'; Type='bool'; Default='True'; Label='Polar Sink Cold Survival'; Help='On enables the native Polar Sink cold-survival map feature. Off sets the game flag to False. Review and apply, then restart and apply the matching player settings. Gameplay with this flag Off has yet to be verified.'; ClientApply=$true; Category='Hydration' }
     @{ Section=$script:DuneGcSecHydration; Key='m_BiomeTierUpdateRateSeconds'; File='game'; Type='float'; Min=0; Unit='sec'; Default='2.5'; Label='Biome Tier Update Rate'; Help='How often (seconds) the biome hydration tier is re-evaluated. Also needs client-side apply.'; ClientApply=$true; Category='Hydration' }
 
     # --- Loot & Death (DuneSandboxGameModeBase) ---
@@ -424,6 +427,8 @@ $script:DuneGameConfigSchema = @(
 
     # --- Building ---
     @{ Section=$script:DuneGcSecBuilding; Key='m_MaxNumLandclaimSegments'; File='game'; Type='int'; Min=1; Default='6'; Label='Max Landclaim Segments'; Help='Maximum territory claim segments. Also needs client-side apply.'; ClientApply=$true; Category='Building' }
+    @{ Section=$script:DuneGcSecBuilding; Key='m_MaxLandclaimSegmentsPerMap'; File='game'; Type='string'; Wide=$true; Default='(((Name="PolarCap_1"), 1))'; Label='Landclaim Segments per Map'; Help='Map-specific limit on horizontal landclaim segments, including the original segment. Polar Sink defaults to 1. Edit the count after the map name and keep the other map entries. Deploy on restart and apply matching values to the client.'; ClientApply=$true; Category='Building' }
+    @{ Section=$script:DuneGcSecBuilding; Key='m_MaxLandclaimVerticalLevelsPerMap'; File='game'; Type='string'; Wide=$true; Default='(((Name="PolarCap_1"), 3))'; Label='Landclaim Vertical Levels per Map'; Help='Map-specific limit on landclaim levels, including the base level. Polar Sink defaults to 3 total levels. Edit the count after the map name and keep the other map entries. Deploy on restart and apply matching values to the client.'; ClientApply=$true; Category='Building' }
     @{ Section=$script:DuneGcSecBuilding; Key='m_BuildingBlueprintMaxExtensions'; File='game'; Type='int'; Min=0; Default='4'; Label='Blueprint Max Extensions'; Help='Maximum blueprint extension slots. Also needs client-side apply.'; ClientApply=$true; Category='Building' }
     @{ Section=$script:DuneGcSecBuilding; Key='m_bBuildingRestrictionLimitsEnabled'; File='game'; Type='bool'; Default='True'; Label='Building Restriction Limits'; Help='Enforce production-item and other building restriction caps. Turn this off to allow construction beyond the displayed caps. Also needs client-side apply.'; ClientApply=$true; Category='Building' }
     @{ Section=$script:DuneGcSecGame; Key='m_GlobalBuildingDamageMultiplier'; File='game'; Type='float'; Min=0; Default='1.0'; Label='Building Damage Multiplier'; Help='Scales damage dealt to player buildings (0.5 = stronger bases). Also needs client-side apply.'; ClientApply=$true; Category='Building' }
@@ -431,7 +436,7 @@ $script:DuneGameConfigSchema = @(
     # --- BaseBackUp ---
     # Every key here is read by the CLIENT as well as the server, so each player
     # needs the same values in their own Game.ini for the tool to behave.
-    @{ Section=$script:DuneGcSecBuilding; Key='m_BaseBackupToolMapRestriction'; File='game'; Type='string'; Wide=$true; Default='((Name="HaggaBasin"), (Name="Editor_Default"), (Name="IGW_Test_Small"))'; Label='Allowed Maps'; Help='Maps the base backup tool works on. Add (Name="DeepDesert") to allow it in the Deep Desert. Also needs client-side apply.'; ClientApply=$true; Category='BaseBackUp' }
+    @{ Section=$script:DuneGcSecBuilding; Key='m_BaseBackupToolMapRestriction'; File='game'; Type='string'; Wide=$true; Default='((Name="HaggaBasin"), (Name="Editor_Default"), (Name="IGW_Test_Small"), (Name="PolarCap_1"))'; Label='Allowed Maps'; Help='Funcom allows base backups in Hagga Basin and Polar Sink by default. If your existing custom list lacks (Name="PolarCap_1"), add it while keeping the other entries, then deploy and apply matching client settings. Deep Desert requires a separate opt-in.'; ClientApply=$true; Category='BaseBackUp' }
     @{ Section=$script:DuneGcSecBuilding; Key='m_BaseBackupToolTimeRestrictionInSeconds'; File='game'; Type='int'; Min=0; Unit='sec'; Default='604800'; Label='Cooldown Between Backups'; Help='How long a player waits between base backups. Default 604800 = 7 days. Also needs client-side apply.'; ClientApply=$true; Category='BaseBackUp' }
     @{ Section=$script:DuneGcSecBuilding; Key='m_BaseBackupMaxExtensions'; File='game'; Type='int'; Min=0; Default='8'; Label='Max Extensions'; Help='Backup (reconstruction) extension slots per base. Also needs client-side apply.'; ClientApply=$true; Category='BaseBackUp' }
     @{ Section=$script:DuneGcSecBuilding; Key='m_BuildingBlueprintSnapToOriginBaseBackupMaxAllowedDistance'; File='game'; Type='float'; Min=0; Default='5000.0'; Label='Snap-To-Origin Max Distance'; Help='How far from its original location a base backup may still snap back to that origin. Also needs client-side apply.'; ClientApply=$true; Category='BaseBackUp' }
@@ -2154,6 +2159,8 @@ function Get-DuneIniEffective {
     if (-not $eff.ContainsKey($current) -and $eff.ContainsKey($legacy)) {
         $eff[$current] = $eff[$legacy]
     }
+    $polarCold = Get-DunePolarColdFlag -Blob $eff["$($script:DuneGcSecMapFeatures)||m_MapsSettingsOverride"]
+    if ($polarCold) { $eff["$($script:DuneGcSecMapFeatures)||$($script:DuneGcPolarColdKey)"] = $polarCold }
     return $eff
 }
 
@@ -2194,6 +2201,8 @@ function Get-DuneIniEffectiveByKey {
         }
     }
     $spiceMaps = Get-DuneIniSectionScalarValue -Raw $Raw -Section $script:DuneGcSecSpice -Key 'm_PerMapSystemSettings'
+    $polarCold = Get-DunePolarColdFlag -Blob (Get-DuneIniSectionScalarValue -Raw $Raw -Section $script:DuneGcSecMapFeatures -Key 'm_MapsSettingsOverride')
+    if ($polarCold) { $eff[$script:DuneGcPolarColdKey] = $polarCold }
     $spiceFallback = Get-DuneIniSectionScalarValue -Raw $Raw -Section $script:DuneGcSecSpice -Key 'm_DefaultSystemSettings'
     foreach ($field in @($script:DuneGameConfigSchema | Where-Object { $_.ContainsKey('SpiceMap') })) {
         $state = Get-DuneSpicefieldLimitsFromBlob -Blob $spiceMaps `
@@ -2257,6 +2266,87 @@ function Find-DuneBalancedParenthesisRange {
         }
     }
     return $null
+}
+
+function Find-DunePolarColdMapEntry {
+    param([string]$Blob)
+    $range = Find-DuneBalancedParenthesisRange -Text $Blob -OpenIndex 0
+    if (-not $range -or $range.end -ne ($Blob.Length - 1)) { throw 'Invalid map-feature override list.' }
+    $polarEntry = $null
+    $index = 1
+    while ($index -lt $range.end) {
+        if ([char]::IsWhiteSpace($Blob[$index])) { $index++; continue }
+        $entry = Find-DuneBalancedParenthesisRange -Text $Blob -OpenIndex $index
+        if (-not $entry -or $entry.end -ge $range.end) { throw 'Invalid map-feature override entry.' }
+        $text = $Blob.Substring($entry.start, $entry.length)
+        if ($text -match '^\(\s*\(\s*Name\s*=\s*"PolarCap_1"\s*\)\s*,\s*(?<features>\(.*\))\s*\)$') {
+            if ($polarEntry) { throw 'Multiple Polar Sink map-feature entries need manual review.' }
+            $polarEntry = @{ range=$entry; text=$text; features=$Matches.features }
+        }
+        $index = $entry.end + 1
+        while ($index -lt $range.end -and [char]::IsWhiteSpace($Blob[$index])) { $index++ }
+        if ($index -lt $range.end) {
+            if ($Blob[$index] -ne ',' -or -not $Blob.Substring($index + 1).TrimStart().StartsWith('(')) {
+                throw 'Invalid map-feature override separator.'
+            }
+            $index++
+        }
+    }
+    return $polarEntry
+}
+
+function Get-DunePolarColdFlag {
+    param([string]$Blob)
+    if (-not $Blob) { return }
+    try {
+        $entry = Find-DunePolarColdMapEntry -Blob $Blob
+        if ($entry) {
+            $members = Get-DuneStructTopLevelMembers -Blob $entry.features
+            if ($members.m_bHasColdSurvivalGameplay -match '=\s*(True|False)\s*$') {
+                if ($Matches[1] -eq 'True') { return 'True' }
+                return 'False'
+            }
+        }
+    } catch { return }
+}
+
+function Convert-DunePolarColdUpdates {
+    param([string]$Raw, [object[]]$Updates, [string]$DefaultsRaw)
+    $edits = @($Updates | Where-Object key -eq $script:DuneGcPolarColdKey)
+    if (-not $edits.Count) { return $Updates }
+    $section = $script:DuneGcSecMapFeatures
+    $key = 'm_MapsSettingsOverride'
+    if ($edits.Count -ne 1 -or @($Updates | Where-Object key -eq $key).Count) {
+        throw 'Review one Polar Sink cold-survival edit at a time and leave the raw map-feature key unchanged.'
+    }
+    if ($edits[0].file -cne 'game' -or ($edits[0].section -and $edits[0].section -cne $section)) {
+        throw 'Polar Sink Cold Survival belongs in the Game.ini map-feature section.'
+    }
+    $value = if ($edits[0]['remove'] -or [string]::IsNullOrWhiteSpace("$($edits[0].value)")) { 'True' } else { "$($edits[0].value)" }
+    if ($value -cnotin @('True','False')) { throw 'Polar Sink Cold Survival requires On or Off.' }
+    $blob = Get-DuneIniSectionScalarValue -Raw $Raw -Section $section -Key $key
+    if (-not $blob) { $blob = Get-DuneIniSectionScalarValue -Raw $DefaultsRaw -Section $section -Key $key }
+    if (-not $blob) { throw 'Cannot safely change Polar Sink Cold Survival without the current game map settings.' }
+    $entry = Find-DunePolarColdMapEntry -Blob $blob
+    if (-not $entry) {
+        $seed = Get-DuneIniSectionScalarValue -Raw $DefaultsRaw -Section $section -Key $key
+        if ($seed -and $seed -cne $blob) {
+            $defaultEntry = Find-DunePolarColdMapEntry -Blob $seed
+            if ($defaultEntry) {
+                $separator = if ($blob.Substring(1, $blob.Length - 2).Trim()) { ',' } else { '' }
+                $blob = $blob.Insert($blob.Length - 1, $separator + $defaultEntry.text)
+                $entry = Find-DunePolarColdMapEntry -Blob $blob
+            }
+        }
+    }
+    if (-not $entry) { throw 'The current game map settings have no Polar Sink entry.' }
+    $null = Get-DuneStructTopLevelMembers -Blob $entry.features
+    $features = Set-DuneStructScalarMember -Blob $entry.features -Key 'm_bHasColdSurvivalGameplay' -Value $value
+    $replacement = $entry.text.Replace($entry.features, $features)
+    $updated = $blob.Remove($entry.range.start, $entry.range.length).Insert($entry.range.start, $replacement)
+    if ((Get-DunePolarColdFlag -Blob $updated) -cne $value) { throw 'Polar Sink Cold Survival verification failed.' }
+    $Updates | Where-Object key -ne $script:DuneGcPolarColdKey
+    @{file='game'; section=$section; key=$key; value=$updated; remove=$false}
 }
 
 function Find-DuneSpicefieldMapRange {
@@ -3057,7 +3147,9 @@ function Test-DuneUpdatesHaveStructMember {
     if (-not $Updates) { return $false }
     $structMap = Get-DuneSchemaStructFieldMap
     if ($structMap.Count -eq 0) { return $false }
-    foreach ($u in $Updates) { if ($structMap.ContainsKey("$($u.key)")) { return $true } }
+    foreach ($u in $Updates) {
+        if ($u.key -eq $script:DuneGcPolarColdKey -or $structMap.ContainsKey("$($u.key)")) { return $true }
+    }
     return $false
 }
 
@@ -3165,6 +3257,7 @@ function Merge-DuneLandsraadLegacyStruct {
 # DefaultGame.ini and pass it in; unit tests can omit $DefaultsRaw entirely.
 function Convert-DuneStructUpdates {
     param([string]$Raw, [object[]]$Updates, [string]$DefaultsRaw)
+    $Updates = @(Convert-DunePolarColdUpdates -Raw $Raw -Updates $Updates -DefaultsRaw $DefaultsRaw)
     $structMap = Get-DuneSchemaStructFieldMap
     if ($structMap.Count -eq 0) { return $Updates }
     $doc = ConvertFrom-DuneIniDoc -Raw $Raw
@@ -3620,7 +3713,8 @@ function Get-DuneLandclaimRemovalLines {
     param([string]$Key)
     $out = New-Object 'System.Collections.Generic.List[string]'
     foreach ($n in $script:DuneLandclaimDefaultRemovals) {
-        $out.Add(('-{0}={1:F6}' -f $Key, [double]$n))
+        $seconds = ([double]$n).ToString('F6', [Globalization.CultureInfo]::InvariantCulture)
+        $out.Add("-$Key=$seconds")
     }
     return ,$out.ToArray()
 }
@@ -3708,18 +3802,27 @@ function Get-DuneLandclaimTimerState {
     return @{ enabled = $enabled; seconds = "$seconds"; formattedOk = $formattedOk; hasOverrides = $hasOverrides }
 }
 
-# Read the current land-claim timer state from the server game file + the local
-# client Game.ini. Server read failure (no running VM) returns available=$false.
+function Read-DuneLandclaimServerTimer {
+    param([string]$Ip, [string]$Path)
+    $marker = '__DST_LANDCLAIM_READ_OK__'
+    $raw = (Invoke-V6Ssh -Ip $Ip -Cmd "sudo cat '$Path' 2>/dev/null && printf '\n$marker\n'") -join "`n"
+    if ($raw -cnotmatch "(?m)^$marker\r?$") { throw 'Could not read the server UserGame.ini.' }
+    $state = Get-DuneLandclaimTimerState -Raw ($raw -creplace "\r?\n?$marker\r?$",'')
+    $state.available = $true
+    $state.path = $Path
+    return $state
+}
+
 function Get-DuneLandclaimTimer {
-    param([string]$Ip)
-    $server = @{ available = $false; enabled = $false; seconds = ''; formattedOk = $false }
-    try {
-        $paths = Resolve-DuneGameConfigPaths -Ip $Ip
-        $raw   = (Invoke-V6Ssh -Ip $Ip -Cmd "sudo cat '$($paths.game)' 2>/dev/null") -join "`n"
-        $st    = Get-DuneLandclaimTimerState -Raw $raw
-        $server = @{ available = $true; enabled = $st.enabled; seconds = $st.seconds; formattedOk = $st.formattedOk; hasOverrides = $st.hasOverrides; path = $paths.game }
-    } catch {
-        $server = @{ available = $false; enabled = $false; seconds = ''; formattedOk = $false; error = "$($_.Exception.Message)" }
+    param([string]$Ip, [hashtable]$ServerState)
+    $server = $ServerState
+    if (-not $server) {
+        try {
+            $paths = Resolve-DuneGameConfigPaths -Ip $Ip
+            $server = Read-DuneLandclaimServerTimer -Ip $Ip -Path $paths.game
+        } catch {
+            $server = @{ available = $false; enabled = $false; seconds = ''; formattedOk = $false; reason = $_.Exception.Message }
+        }
     }
 
     $client = Get-DuneGameConfigClient
@@ -3755,8 +3858,13 @@ function Set-DuneLandclaimTimer {
     # --- server 'game' file (UserGame.ini) ---
     $paths = Resolve-DuneGameConfigPaths -Ip $Ip
     $ups   = Build-DuneLandclaimUpdates -Enabled $Enabled -Seconds $Seconds -File 'game'
-    Save-DuneGameConfigLocked -Ip $Ip -Updates $ups
-    $result.server = @{ ok = $true; path = $paths.game; applied = $true }
+    Save-DuneGameConfigLocked -Ip $Ip -Updates $ups -ResolvedPaths $paths
+    $verified = Read-DuneLandclaimServerTimer -Ip $Ip -Path $paths.game
+    if (($Enabled -and (-not $verified.formattedOk -or -not (Test-DuneGameConfigValuesEqual -Left $verified.seconds -Right $Seconds))) -or
+        (-not $Enabled -and $verified.hasOverrides)) {
+        throw 'The server UserGame.ini did not return the requested land-claim timer after saving. Refresh the server file before retrying.'
+    }
+    $result.server = $verified + @{ ok = $true; applied = $true }
 
     # --- local client Game.ini (best-effort) ---
     try {

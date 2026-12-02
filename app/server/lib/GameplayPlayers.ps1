@@ -156,7 +156,11 @@ function Get-DunePlayerDetailLive {
         $ammo = [string]$r['current_ammo']
         $water = [string]$r['water_amount']
         $waterType = [string]$r['water_type']
-        if ((Test-DuneTruthy $r['weapon_stats_missing']) -and $defaults.FWeaponItemStats) { $ammo='0' }
+        if ((Get-DuneGameplayItemRule -TemplateId $tmpl).uses_power_instead_of_ammo) {
+            $ammo = 'N/A'
+        } elseif ((Test-DuneTruthy $r['weapon_stats_missing']) -and $defaults.FWeaponItemStats) {
+            $ammo = '0'
+        }
         if ((Test-DuneTruthy $r['water_stats_missing']) -and $defaults.FFillableItemStats) { $water='0';$waterType='Water' }
         if ($waterType -eq 'None' -and $defaults.FFillableItemStats) { $waterType='Water' }
         $inventory += [ordered]@{
@@ -802,6 +806,13 @@ function Invoke-DunePlayerSetWeaponAmmo {
     $off = Test-DunePlayerOffline -Ip $Ip -PawnId $PawnId -RequireVerifiedStatus
     if (-not $off.ok) { return @{ ok = $false; error = "Player must be offline before changing loaded weapon ammo. $($off.reason)" } }
     $weaponDefaults = Get-DuneItemStatDefaultsSql -Block FWeaponItemStats
+    Initialize-DuneGameplayItemData
+    $powerOnlyTemplates = @($script:DuneGameplayItemRules.Keys | Where-Object {
+        $script:DuneGameplayItemRules[$_].uses_power_instead_of_ammo
+    } | Sort-Object | ForEach-Object { "'$(ConvertTo-DuneSqlString ([string]$_).ToLowerInvariant())'" })
+    $ammoEligibility = if ($powerOnlyTemplates.Count) {
+        "AND lower(i.template_id) NOT IN ($($powerOnlyTemplates -join ','))"
+    } else { '' }
 
     $sql = @"
 WITH target AS (
@@ -812,6 +823,7 @@ WITH target AS (
     JOIN dune.inventories inv ON inv.id = i.inventory_id
     WHERE inv.actor_id = $PawnId::bigint
       AND i.id = $ItemId::bigint
+      $ammoEligibility
       AND ((jsonb_typeof(i.stats->'FWeaponItemStats') = 'array'
             AND jsonb_array_length(i.stats->'FWeaponItemStats') > 1
             AND jsonb_typeof(i.stats->'FWeaponItemStats'->1) = 'object')
