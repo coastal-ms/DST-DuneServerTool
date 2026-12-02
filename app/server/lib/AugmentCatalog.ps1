@@ -104,7 +104,12 @@ function New-DuneAugmentedItemStatsJson {
     )
     $catalog = Get-DuneAugmentCatalog
     $itemTags = @(Get-DuneAugmentItemTags -Catalog $catalog -TemplateId $TemplateId)
-    $slotLimit = if (@($itemTags | Where-Object { $_ -like 'Items.Clothes*' }).Count -gt 0) {
+    $explicitLimit = Get-DuneObjectPropertyValue -Object $catalog.itemSlotLimits -Name $TemplateId
+    $slotLimit = if ($TemplateId.EndsWith('_Schematic', [StringComparison]::OrdinalIgnoreCase)) {
+        0
+    } elseif ($null -ne $explicitLimit) {
+        [int]$explicitLimit
+    } elseif (@($itemTags | Where-Object { $_ -like 'Items.Clothes*' }).Count -gt 0) {
         2
     } elseif (@($itemTags | Where-Object { $_ -like 'Items.Holsters*' }).Count -gt 0) {
         3

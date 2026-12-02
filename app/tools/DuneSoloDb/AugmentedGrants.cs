@@ -12,7 +12,8 @@ internal static partial class Program
     private sealed record GrantAugmentCatalog(
         IReadOnlyDictionary<string, GrantAugmentRule> Augments,
         IReadOnlyDictionary<string, IReadOnlyList<string>> MethodItems,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> ItemAliases);
+        IReadOnlyDictionary<string, IReadOnlyList<string>> ItemAliases,
+        IReadOnlyDictionary<string, int> ItemSlotLimits);
 
     private static GrantAugmentCatalog? ReadGrantAugmentCatalog(string? path)
     {
@@ -49,10 +50,19 @@ internal static partial class Program
                 .ToDictionary(row => row.Quality, row => row.RollCount);
             augments[property.Name] = new GrantAugmentRule(tags, rollCounts);
         }
+        var slotLimits = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        if (root.TryGetProperty("itemSlotLimits", out var slots))
+        {
+            foreach (var property in slots.EnumerateObject())
+            {
+                slotLimits.Add(property.Name, property.Value.GetInt32());
+            }
+        }
         return new GrantAugmentCatalog(
             augments,
             ReadTagMap(root.GetProperty("methodItems")),
-            ReadTagMap(root.GetProperty("itemAliases")));
+            ReadTagMap(root.GetProperty("itemAliases")),
+            slotLimits);
     }
 
     private static IReadOnlyDictionary<string, IReadOnlyList<string>> ReadTagMap(JsonElement element)
@@ -97,7 +107,9 @@ internal static partial class Program
             : catalog.MethodItems.TryGetValue(itemRule.DisplayName, out var namedTags)
                 ? namedTags
                 : Array.Empty<string>();
-        var slotLimit = itemTags.Any(tag => tag.StartsWith("Items.Clothes", StringComparison.OrdinalIgnoreCase))
+        var slotLimit = catalog.ItemSlotLimits.TryGetValue(item.TemplateId, out var explicitLimit)
+            ? explicitLimit
+            : itemTags.Any(tag => tag.StartsWith("Items.Clothes", StringComparison.OrdinalIgnoreCase))
             ? 2
             : itemTags.Any(tag => tag.StartsWith("Items.Holsters", StringComparison.OrdinalIgnoreCase))
                 ? 3

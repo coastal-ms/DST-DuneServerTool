@@ -185,7 +185,7 @@ internal static partial class Program
                     ParseBalance(RequireValue(options, "skill-points"), "Skill points"),
                     ParseBalance(RequireValue(options, "intel"), "Intel points")),
                 "self-test-post-npe" => SelfTest(postNpeOnly: true),
-                "self-test" => SelfTest(options.TryGetValue("adapter", out var selfTestAdapter) ? selfTestAdapter : null),
+                "self-test" => SelfTest(options.GetValueOrDefault("adapter"), shippedCatalogPath: options.GetValueOrDefault("catalog")),
                 _ => throw new ArgumentException($"Unknown command: {command}")
             };
             WriteJson(result);
@@ -1084,7 +1084,7 @@ internal static partial class Program
             }
         }
 
-    private static object SelfTest(string? retailAdapterPath = null, bool postNpeOnly = false)
+    private static object SelfTest(string? retailAdapterPath = null, bool postNpeOnly = false, string? shippedCatalogPath = null)
     {
         if (!postNpeOnly) { SelfTestCosmeticOwnership(); SelfTestLegitimateCustomizations(); }
         var root = Path.Combine(Path.GetTempPath(), $"dune-solo-self-test-{Guid.NewGuid():N}");
@@ -2387,7 +2387,7 @@ internal static partial class Program
                   }
                 }
                 """.Replace("__SCHEMA_FINGERPRINT__", selfTestFingerprint));
-            SelfTestAmmoEquipment(root, target, catalogPath);
+            SelfTestAmmoEquipment(root, target, catalogPath, shippedCatalogPath);
             SelfTestCharacterXp(root, target, adapterPath);
             SelfTestJourneyUnlocks(root, target, adapterPath);
             SelfTestGameActivity(root,target);
@@ -3346,7 +3346,10 @@ internal static partial class Program
                     ? categoryElement.GetString() ?? string.Empty : string.Empty;
                 var schematic = value.TryGetProperty("is_schematic", out var schematicElement)
                     && schematicElement.ValueKind == JsonValueKind.True;
-                result[property.Name] = new CatalogRule(stackMax, volume, hasVolume, displayName, category, schematic);
+                var usesPowerInsteadOfAmmo = value.TryGetProperty("uses_power_instead_of_ammo", out var powerElement)
+                    && powerElement.ValueKind == JsonValueKind.True;
+                result[property.Name] = new CatalogRule(
+                    stackMax, volume, hasVolume, displayName, category, schematic, usesPowerInsteadOfAmmo);
             }
         }
         foreach (var (templateId, stackMax) in KnownStackLimits)
@@ -3812,7 +3815,8 @@ internal static partial class Program
         bool HasVolume,
         string DisplayName,
         string Category = "",
-        bool IsSchematic = false);
+        bool IsSchematic = false,
+        bool UsesPowerInsteadOfAmmo = false);
 
     private sealed record CurrencyBalances(
         long Solari,

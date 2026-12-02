@@ -3,6 +3,7 @@
 // an empty search box, or narrow a text search to one category.
 
 import { describe, expect, it } from 'vitest'
+import sharedCatalog from '../../../app/data/item-catalog.json'
 import {
   catalogCategories,
   filterCatalog,
@@ -54,6 +55,37 @@ describe('filterCatalog category narrowing', () => {
 
   it('matches category names and normalizes separators', () => {
     expect(filterCatalog(CATALOG, 'developer_').map(i => i.template_id)).toEqual(['D_AmmoBlueprint'])
+  })
+})
+
+describe('Polar research item searches', () => {
+  const catalog = Object.entries(sharedCatalog.items).map(([template_id, item]) => ({
+    template_id,
+    name: item.name,
+    category: item.category,
+  }))
+
+  it('finds each base Polar PSU and its schematic by the in-game name', () => {
+    const vehicles = ['Buggy', 'Sandbike', 'Treadwheel', 'OrnithopterLight', 'OrnithopterMedium', 'OrnithopterTransport']
+    const expected = vehicles.flatMap(vehicle => [
+      vehicle + 'Generator_PolarCap_6',
+      vehicle + 'Generator_PolarCap_6_Schematic',
+    ])
+    expect(filterCatalog(catalog, 'polar psu').map(item => item.template_id).sort()).toEqual(expected.sort())
+  })
+
+  it('finds both finished Ice Cutterays as well as their schematics', () => {
+    const matches = filterCatalog(catalog, 'ice cutt').map(item => item.template_id)
+    expect(matches.sort()).toEqual([
+      'BuggyMining_Polarcap_6',
+      'BuggyMining_Polarcap_6_Schematic',
+      'BuggyMining_Unique_Polarcap_6',
+      'BuggyMining_Unique_Polarcap_6_Schematic',
+    ])
+    expect(filterCatalog(catalog, 'ice cutt', 20, 'Vehicle Modules').map(item => item.name)).toEqual([
+      'Buggy Ice Cutteray Mk6',
+      'Cargomaster Buggy Ice Cutteray Mk6',
+    ])
   })
 })
 

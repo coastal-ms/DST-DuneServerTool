@@ -50,7 +50,7 @@ export const RETAIL_SETTING_GUIDANCE: Record<string, RetailSettingGuidance> = {
   PlayerShieldDamageAbsorptionMultiplier: { defaultValue: '1.000000', effect: 'Higher values increase damage absorbed by player shields; lower values reduce shield absorption.' },
   NPCShieldDamageAbsorptionMultiplier: { defaultValue: '1.000000', effect: 'Higher values increase damage absorbed by NPC shields; lower values reduce shield absorption.' },
   HeatBuildupRate: { defaultValue: '1.000000', effect: 'Higher values build heat faster; lower values make heat exposure more forgiving.' },
-  ColdBuildupRate: { defaultValue: '1.000000', effect: 'Higher values build cold faster; lower values make cold exposure more forgiving.' },
+  ColdBuildupRate: { defaultValue: '1.000000', effect: 'Controls how quickly cold builds up. For the on/off control, open Global Game.ini and search for Polar Sink Cold Survival.' },
   ThirstMultiplier: { defaultValue: '1.000000', effect: 'Higher values increase thirst faster; lower values make hydration more forgiving.' },
   DropEquipmentOnDeath: { defaultValue: 'Default', effect: 'Chooses how much carried equipment is dropped when a player dies.' },
   bAllowDynamicBuildingDamage: { defaultValue: 'True', effect: 'Enabled allows dynamic gameplay damage to affect buildings; disabled prevents that damage.' },
@@ -59,7 +59,8 @@ export const RETAIL_SETTING_GUIDANCE: Record<string, RetailSettingGuidance> = {
   SandwormConsequences: { defaultValue: 'All', effect: 'Chooses how much equipment is lost to sandworm consequences.' },
   PlayerDeathLootRule: { defaultValue: 'DependsOnSecurityZone', effect: 'Controls whether other players may loot a player death, including security-zone rules.' },
   bIsBuildingRestrictionsEnabled: { defaultValue: 'True', effect: 'Enabled enforces general building restrictions; disabled is less restrictive but does not remove permanent no-build zones.' },
-  FiefdomLimit: { defaultValue: '3', effect: 'Higher values allow more sub-fiefs; lower values allow fewer.' },
+  bOverrideFiefdomMapLimits: { defaultValue: 'False', effect: 'Use Maximum Sub-Fief Amount in place of the game’s built-in per-map console limits, including Polar Sink.' },
+  FiefdomLimit: { defaultValue: '3', effect: 'Maximum number of Sub-Fief consoles. Enable Override Per-Map Sub-Fief Limits to replace the game’s built-in map limits. Landclaim extensions use separate Game.ini settings.' },
   BuildingPieceLimitMultiplier: { defaultValue: '1.000000', effect: 'Higher values allow more building pieces; lower values allow fewer.' },
   bBuildingInfiniteStability: { defaultValue: 'False', effect: 'Enabled enforces building stability limits; disabled gives buildings infinite stability.' },
   BaseBackupToolTimeRestriction: { defaultValue: '16.000000', effect: 'Window in hours after a base was built or last backed up during which its sub-fief console can still be backed up. Higher values allow a longer window. This is not a cooldown between backups.' },
@@ -199,6 +200,10 @@ function NumericSettingControl({
         title={showSlider ? `Exact value ${value}. Values outside the slider's ${rangeDescription} convenience range remain unchanged.` : 'Backup window in hours. No documented maximum; existing values are preserved.'}
         className="w-28 max-w-full shrink-0 border border-border bg-surface px-2 py-1 text-right font-mono text-xs tabular-nums text-text focus:outline-none focus:ring-2 focus:ring-ibad disabled:cursor-not-allowed disabled:opacity-60"
       />
+      {setting.key === 'ColdBuildupRate' && (
+        <button type="button" className="btn-secondary text-xs" disabled={disabled || (value.trim() !== '' && Number(value) === 0)}
+          onClick={() => onChange('0.000000')}>Set cold buildup to zero</button>
+      )}
     </div>
   )
 }

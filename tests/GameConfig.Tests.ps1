@@ -45,6 +45,34 @@ BeforeAll {
     }
 }
 
+Describe 'Polar Sink Cold Survival map feature' {
+    BeforeAll {
+        $script:ColdMapSection = '/Script/DuneSandboxCore.MapFeatures'
+        $script:ColdMapKey = 'DST.PolarSink.ColdSurvivalEnabled'
+        $script:ColdMapDefaults = @'
+[/Script/DuneSandboxCore.MapFeatures]
+m_MapsSettingsOverride=(((Name="HaggaBasin"),(m_ShiftingSands=True)),((Name="PolarCap_1"),(m_bHasColdSurvivalGameplay=True,m_SpiceAddiction=True,m_WeaponLocomotionAllowedAnimModes=(PolarStorm,Cold,Frostbite))),((Name="FacilityDungeon"),(m_bHasColdSurvivalGameplay=True)))
+'@
+    }
+
+    It 'disables the native flag while retaining other map entries and nested values' {
+        $edit = @{ file='game'; key=$script:ColdMapKey; value='False' }
+        $result = Convert-DuneStructUpdates -Raw '' -Updates @($edit) -DefaultsRaw $script:ColdMapDefaults
+        $result.key | Should -Be 'm_MapsSettingsOverride'
+        $result.value | Should -BeExactly (($script:ColdMapDefaults -split '\r?\n')[1].Substring('m_MapsSettingsOverride='.Length).Replace('"PolarCap_1"),(m_bHasColdSurvivalGameplay=True', '"PolarCap_1"),(m_bHasColdSurvivalGameplay=False'))
+        $raw = "[$($result.section)]`n$($result.key)=$($result.value)"
+        (Get-DuneIniEffective -Raw $raw)["$script:ColdMapSection||$script:ColdMapKey"] | Should -BeExactly 'False'
+        (Get-DuneIniEffectiveByKey -Raw $raw)[$script:ColdMapKey] | Should -BeExactly 'False'
+        $reset = Convert-DuneStructUpdates -Raw $raw -Updates @(@{ file='game'; key=$script:ColdMapKey; remove=$true })
+        $reset.value | Should -Match 'PolarCap_1"\),\(m_bHasColdSurvivalGameplay=True'
+    }
+
+    It 'refuses to write without a usable map-feature list' {
+        { Convert-DuneStructUpdates -Raw '' -Updates @(@{file='game'; key=$script:ColdMapKey; value='False'}) } |
+            Should -Throw '*without the current game map settings*'
+    }
+}
+
 Describe 'Deep Desert per-partition PvP' -Tag 'GameConfig' {
     BeforeEach { Mock Get-DuneGameConfigClientBackupRoot { Join-Path $TestDrive 'retained-client-backups' } }
     BeforeAll {
@@ -3276,7 +3304,56 @@ Describe 'GameConfig: Landsraad struct fields integrate with read + save' -Tag '
 }
 
 Describe 'Land-claim (staking unit) extension timer' -Tag 'GameConfig' {
+    BeforeAll { function Invoke-V6Ssh { param($Ip, $Cmd) } }
     BeforeEach { Mock Get-DuneGameConfigClientBackupRoot { Join-Path $TestDrive 'retained-client-backups' } }
+
+    It 'does not report defaults when reading the authoritative server file fails' {
+        Mock Resolve-DuneGameConfigPaths { @{game='/fixture/UserGame.ini'} }
+        Mock Invoke-V6Ssh {}
+        Mock Get-DuneGameConfigClient { @{raw=''} }
+        $state = Get-DuneLandclaimTimer -Ip fixture
+        $state.server.available | Should -BeFalse
+        $state.server.reason | Should -Match 'Could not read'
+    }
+
+    It 'reuses the save path and rejects a ten-second save that reads back defaults' {
+        Mock Resolve-DuneGameConfigPaths { @{game='/fixture/UserGame.ini'} }
+        Mock Save-DuneGameConfigLocked {}
+        Mock Read-DuneLandclaimServerTimer { @{available=$true;enabled=$false;formattedOk=$false;hasOverrides=$false} }
+        { Set-DuneLandclaimTimer -Ip fixture -Enabled $true -Seconds '10' } | Should -Throw '*did not return the requested*'
+        Should -Invoke Save-DuneGameConfigLocked -Exactly 1 -ParameterFilter { $ResolvedPaths.game -eq '/fixture/UserGame.ini' }
+        Should -Invoke Read-DuneLandclaimServerTimer -Exactly 1 -ParameterFilter { $Path -eq '/fixture/UserGame.ini' }
+    }
+
+    It 'reads both current timer entries from the verified server file after saving' {
+        Mock Resolve-DuneGameConfigPaths { @{game='/fixture/UserGame.ini'} }
+        Mock Save-DuneGameConfigLocked {}
+        Mock Resolve-DuneGameConfigClientDir { Join-Path $TestDrive 'missing-client' }
+        Mock Invoke-V6Ssh {
+            ConvertTo-DuneIniManaged -Raw '' -Updates (Build-DuneLandclaimUpdates -Enabled $true -Seconds '10.000000') -QuotedKeys @{}
+            '__DST_LANDCLAIM_READ_OK__'
+        }
+        $result = Set-DuneLandclaimTimer -Ip fixture -Enabled $true -Seconds '10'
+        $result.server.formattedOk | Should -BeTrue
+        $result.server.seconds | Should -Be '10.000000'
+        $result.client.applied | Should -BeFalse
+    }
+
+    It 'publishes the two native per-map landclaim fields with client apply' {
+        $fields = @(((Get-DuneGameConfigSchemaApi) | Where-Object category -eq 'Building').fields | Where-Object key -in 'm_MaxLandclaimSegmentsPerMap','m_MaxLandclaimVerticalLevelsPerMap')
+        $fields.Count | Should -Be 2
+        foreach ($field in $fields) {
+            $field.section | Should -Be '/Script/DuneSandbox.BuildingSettings'
+            $field.file | Should -Be 'game'
+            $field.clientApply | Should -BeTrue
+        }
+        $raw = ConvertTo-DuneIniManaged -Raw '' -Updates @(
+            @{file='game';section='/Script/DuneSandbox.BuildingSettings';key='m_MaxLandclaimSegmentsPerMap';value='(((Name="PolarCap_1"), 4), ((Name="OtherMap"), 2))'},
+            @{file='game';section='/Script/DuneSandbox.BuildingSettings';key='m_MaxLandclaimVerticalLevelsPerMap';value='(((Name="PolarCap_1"), 5))'}
+        ) -QuotedKeys @{}
+        $raw | Should -Match 'm_MaxLandclaimSegmentsPerMap=.*PolarCap_1.*4.*OtherMap.*2'
+        $raw | Should -Match 'm_MaxLandclaimVerticalLevelsPerMap=.*PolarCap_1.*5'
+    }
 
     It 'distinguishes residual timer lines from clean defaults without calling them enabled' {
         foreach ($line in @('m_StakingUnitExtensionDefaultTimes=5', '-m_StakingUnitVerticalExtensionDefaultTimes=60.000000')) {

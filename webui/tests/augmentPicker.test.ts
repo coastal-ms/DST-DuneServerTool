@@ -43,6 +43,34 @@ describe('AugmentPicker compatibility', () => {
     expect(resolveAugmentItemTags(catalog, 'ArmorTemplate_Schematic', 'Named Rifle')).toEqual([])
   })
 
+  it('grants two slots to a unique Polar PSU and one to a unique utility item', () => {
+    const shipped: AugmentCatalog = shippedAugments
+    const slotsFor = (id: string) =>
+      augmentSlotLimit(resolveAugmentItemTags(shipped, id, ''), shipped, id)
+    expect(slotsFor('BuggyGenerator_PolarCap_6_Unique')).toBe(2)
+    expect(slotsFor('PowerPack_Unique_Capacity_06')).toBe(1)
+    expect(slotsFor('BuggyGenerator_PolarCap_6')).toBe(0)
+    expect(slotsFor('BuggyGenerator_PolarCap_6_Unique_Schematic')).toBe(0)
+  })
+
+  it.each([
+    ['B1C6_Unique_Scattergun2', 'Items.Holsters.RangedWeapons.Light.Shotgun', 3],
+    ['B1C6_Unique_SmugDmr1', 'Items.Holsters.RangedWeapons.Light.Rifle.SpitDart', 3],
+    ['B1C4_Unique_Sda1', 'Items.Holsters.RangedWeapons.Light.Pistol', 3],
+    ['Insulated_Combat_Choam_Heavy06_Unique_Top', 'Items.Clothes.HeavyArmor.Torso', 2],
+  ])('uses the Retail template tags and slot count for %s', (id, tag, slots) => {
+    const shipped: AugmentCatalog = shippedAugments
+    const tags = resolveAugmentItemTags(shipped, id, '')
+    expect(tags).toEqual([tag])
+    expect(augmentSlotLimit(tags, shipped, id)).toBe(slots)
+  })
+
+  it('leaves the tier 5 Wayfinder Helm ineligible', () => {
+    const shipped: AugmentCatalog = shippedAugments
+    expect(resolveAugmentItemTags(shipped, 'Combat_Light_Unique_Scanning_Helmet_05', 'Wayfinder Helm'))
+      .toEqual([])
+  })
+
   it('maps relative effect rows to actual grades ending at grade 5', () => {
     const pressurizer = { 1: ['grade 4 effect'], 2: ['grade 5 effect'] }
     expect(augmentGrades(pressurizer)).toEqual([

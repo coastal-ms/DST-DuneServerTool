@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GameConfig, buildClientConfigDifferences } from '../src/pages/GameConfig'
+import { FieldRow, GameConfig, buildClientConfigDifferences } from '../src/pages/GameConfig'
 import { api } from '../src/api/client'
 import {
   applyGameConfigClient,
@@ -145,6 +145,51 @@ async function openComparison(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('Game Config advanced client compatibility action', () => {
+  it('seeds a readable Polar Sink limit and stages a complete map entry when edited', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<FieldRow field={{
+      key: 'm_MaxLandclaimSegmentsPerMap', file: 'game', section: '/Script/DuneSandbox.BuildingSettings',
+      label: 'Landclaim Segments per Map', type: 'string',
+    }} value="" onChange={onChange} disabled={false} isDirty={false} isSet={false}
+      isCustom={false} defaultValue='(((Name="PolarCap_1"), 1))' managed={false} />)
+    const input = screen.getByRole('spinbutton', { name: 'Polar Sink total horizontal segments' })
+    expect(input).toHaveValue(1)
+    expect(screen.getByRole('spinbutton', { name: 'Hagga Basin total horizontal segments' })).toHaveValue(null)
+    const desert = screen.getByRole('spinbutton', { name: 'Deep Desert total horizontal segments' })
+    expect(desert).toHaveValue(null)
+    expect(onChange).not.toHaveBeenCalled()
+    await user.type(desert, '8')
+    expect(onChange).toHaveBeenLastCalledWith('(((Name="PolarCap_1"), 1), ((Name="DeepDesert"), 8))')
+    await user.clear(input)
+    await user.type(input, '6')
+    expect(onChange).toHaveBeenLastCalledWith('(((Name="PolarCap_1"), 6))')
+  })
+
+  it('edits only the Polar Sink entry when other map limits are present', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<FieldRow field={{
+      key: 'm_MaxLandclaimVerticalLevelsPerMap', file: 'game', section: '/Script/DuneSandbox.BuildingSettings',
+      label: 'Landclaim Vertical Levels per Map', type: 'string',
+    }} value='(((Name="HaggaBasin"), 9), ((Name="PolarCap_1"), 5))' onChange={onChange}
+      disabled={false} isDirty={false} isSet={true} isCustom={true} defaultValue='(((Name="PolarCap_1"), 3))' managed={false} />)
+    expect(screen.getByRole('spinbutton', { name: 'Polar Sink total vertical levels' })).toHaveValue(5)
+    await user.click(screen.getByRole('button', { name: 'Reset Polar Sink to default' }))
+    expect(onChange).toHaveBeenLastCalledWith('(((Name="HaggaBasin"), 9), ((Name="PolarCap_1"), 3))')
+  })
+
+  it('stages Polar Sink for the legacy Deep Desert backup allowlist without writing either file', async () => {
+    const key = '/Script/DuneSandbox.BuildingSettings||m_BaseBackupToolMapRestriction'
+    const oldValue = '((Name="HaggaBasin"), (Name="DeepDesert"), (Name="Editor_Default"), (Name="IGW_Test_Small"))'
+    const updatedValue = oldValue.slice(0, -1) + ', (Name="PolarCap_1"))'
+    vi.mocked(getGameConfig).mockResolvedValue({ ...config, game: fileBundle('game', { [key]: oldValue }) })
+    render(<GameConfig />)
+    expect(await screen.findByDisplayValue(updatedValue)).toBeInTheDocument()
+    expect(screen.getByText(/Polar Sink was added to your Deep Desert backup allowlist draft/)).toBeInTheDocument()
+    expect(vi.mocked(api).mock.calls.some(([, request]) => request?.method === 'PUT')).toBe(false)
+  })
+
   it('ignores numeric formatting but preserves missing, empty, zero and text distinctions', () => {
     const fields = [
       { file: 'game' as const, section: 'Manual', key: 'Volume', label: 'Volume', type: 'float' as const },

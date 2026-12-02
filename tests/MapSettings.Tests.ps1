@@ -62,6 +62,32 @@ Describe 'Native per-map settings transactions' {
         $snapshot.raw | Should -BeExactly $script:globalRaw
         Should -Invoke Invoke-V6Ssh -Times 0
     }
+    It 'stages the native console limit override for Polar Sink without changing the global file' {
+        $spec = $script:bg.Bg.spec
+        $spec.serverGroup.template.spec.sets += [pscustomobject]@{map='PolarCap_1';dedicatedScaling=$true;replicas=0}
+        $spec.database.template.spec.deployment.spec.worldPartitions += @{map='PolarCap_1';partitions=@(@{id=38;disable=$false})}
+        $snapshot = Get-DuneMapSettingsSnapshot -Ip test -Target 'world-uid:2:38'
+        ($snapshot.fields | Where-Object key -eq 'bOverrideFiefdomMapLimits').type | Should -Be 'bool'
+        $saved = Save-DuneMapSettings -Ip test -Request @{target='world-uid:2:38';file='server';revision=$snapshot.revision;updates=@{bOverrideFiefdomMapLimits='True';FiefdomLimit='8'};inherit=$false}
+        $saved.raw | Should -Match 'bOverrideFiefdomMapLimits=True'
+        $saved.raw | Should -Match 'FiefdomLimit=8'
+        $saved.pendingRestart | Should -BeTrue
+        $script:globalRaw | Should -Not -Match 'Fiefdom'
+        $script:bg.Bg.spec.serverGroup.template.spec.sets[2].PSObject.Properties.Name | Should -Not -Contain 'userIniConfig'
+    }
+
+    It 'stages a zero cold buildup rate for Polar Sink without enabling the Sub-Fief override' {
+        $spec = $script:bg.Bg.spec
+        $spec.serverGroup.template.spec.sets += [pscustomobject]@{map='PolarCap_1';dedicatedScaling=$true;replicas=0}
+        $spec.database.template.spec.deployment.spec.worldPartitions += @{map='PolarCap_1';partitions=@(@{id=38;disable=$false})}
+        $snapshot = Get-DuneMapSettingsSnapshot -Ip test -Target 'world-uid:2:38'
+        $saved = Save-DuneMapSettings -Ip test -Request @{target='world-uid:2:38';file='server';revision=$snapshot.revision;updates=@{ColdBuildupRate='0'};inherit=$false}
+        $saved.raw | Should -Match '(?m)^ColdBuildupRate=0(\.0+)?\s*$'
+        $saved.raw | Should -Not -Match 'bOverrideFiefdomMapLimits'
+        $saved.pendingRestart | Should -BeTrue
+        $script:globalRaw | Should -Not -Match 'ColdBuildupRate'
+    }
+
     It 'stages only the selected map and preserves manual values, arguments and other maps' {
         $snapshot=Get-DuneMapSettingsSnapshot -Ip test -Target 'world-uid:0:1'
         $saved=Save-DuneMapSettings -Ip test -Request @{target='world-uid:0:1';file='server';revision=$snapshot.revision;updates=@{CraftingCost='0.5'};inherit=$false}

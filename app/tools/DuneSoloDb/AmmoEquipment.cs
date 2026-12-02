@@ -23,7 +23,7 @@ internal static partial class Program
         var knownRanged = false;
         if (catalog is not null && catalog.TryGetValue(templateId, out var rule))
         {
-            if (rule.IsSchematic) return false;
+            if (rule.IsSchematic || rule.UsesPowerInsteadOfAmmo) return false;
             knownRanged = RangedCategories.Contains(rule.Category);
             if (rule.Category.Length > 0 && !knownRanged) return false;
         }
@@ -71,7 +71,7 @@ internal static partial class Program
         return result.ToArray();
     }
 
-    private static void SelfTestAmmoEquipment(string root, string source, string catalogPath)
+    private static void SelfTestAmmoEquipment(string root, string source, string catalogPath, string? shippedCatalogPath)
     {
         var catalogJson = JsonNode.Parse(File.ReadAllText(catalogPath))!.AsObject();
         var rules = catalogJson["items"]!.AsObject();
@@ -81,6 +81,18 @@ internal static partial class Program
             var template = "TestRanged_" + category.Split('/').Last();
             rules[template] = new JsonObject { ["category"] = category };
             fixtures.Add((template, "{\"FCustomizationStats\":[[],{\"Keep\":7}]}", true));
+        }
+        if (shippedCatalogPath is not null)
+        {
+            var shippedRules = JsonNode.Parse(File.ReadAllText(shippedCatalogPath))!["items"]!.AsObject();
+            // These shipped Retail weapons may have no ammo stats before the first edit.
+            foreach (var template in new[] { "B1C6_Unique_Scattergun2", "B1C6_Unique_SmugDmr1" })
+            {
+                rules[template] = shippedRules[template]?.DeepClone();
+                fixtures.Add((template, "{}", true));
+            }
+            rules["B1C4_Unique_Sda1"] = shippedRules["B1C4_Unique_Sda1"]?.DeepClone();
+            fixtures.Add(("B1C4_Unique_Sda1", "{\"FWeaponItemStats\":[[],{\"CurrentAmmo\":0}]}", false));
         }
         rules["TestMelee"] = new JsonObject { ["category"] = "items/weapons/shortblades" };
         rules["TestSchematic"] = new JsonObject { ["category"] = "items/weapons/shotgun", ["is_schematic"] = true };

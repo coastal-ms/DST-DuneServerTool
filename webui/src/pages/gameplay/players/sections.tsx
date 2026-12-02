@@ -2302,7 +2302,7 @@ function FuncomSpawnVehicleForm({ busy, onSubmit }: {
       .then(cat => {
         if (cancelled) return
         setCatalog(cat)
-        const first = cat.vehicles.find(v => v.id !== 'Tank')
+        const first = cat.vehicles.find(v => v.className && v.id !== 'Tank')
         if (first) setVid(first.id)
       })
       .catch(() => { if (!cancelled) setCatErr(true) })
@@ -2314,7 +2314,7 @@ function FuncomSpawnVehicleForm({ busy, onSubmit }: {
 
   // Tank remains in the shared catalog for future retesting, but is intentionally
   // hidden from the experimental spawn action until its game behavior is reliable.
-  const spawnVehicles = catalog.vehicles.filter(v => v.id !== 'Tank')
+  const spawnVehicles = catalog.vehicles.filter(v => v.className && v.id !== 'Tank')
   const veh = spawnVehicles.find(v => v.id === vid) || spawnVehicles[0]
   if (!veh) return <div className="text-sm text-text-muted">No Funcom vehicle definitions available.</div>
 
@@ -2350,13 +2350,8 @@ function FuncomSpawnVehicleForm({ busy, onSubmit }: {
   )
 }
 
-// Self-contained vehicle-parts form. Picks a vehicle that has discrete part
-// items and previews its Mk6 parts list; submitting hands every part plus a
-// Large Vehicle Fuel Cell and a Welding Torch Mk5 into the player's inventory
-// via the normal give-item path (works online or offline). Vehicles the game
-// has no part items for (Tank / Treadwheel / Container) are omitted — there is
-// no DST kit path to deliver those because the game has no inventory-form of
-// their chassis/modules. Shared by the two existing package actions.
+// Preview an inventory kit's parts, fuel, and welding torch before delivery.
+// Both player kit actions use the same online and offline item grant path.
 function VehicleKitForm({ busy, onSubmit }: {
   busy: boolean; onSubmit: (veh: VehicleTemplate, parts: string[], allowOverflow: boolean) => void
 }) {
@@ -2420,7 +2415,7 @@ function VehicleKitForm({ busy, onSubmit }: {
       </div>
       <div className="rounded-lg border border-border bg-surface-2 p-3 text-sm">
         <div className="text-[11px] uppercase tracking-wider text-text-dim mb-1.5">
-          Delivers {veh.kit.length + veh.unique.length} part{veh.kit.length + veh.unique.length === 1 ? '' : 's'} (Mk6) + fuel + tool — into the player's inventory (online or offline). Assemble at a Vehicle Assembly.
+          Delivers {veh.kit.length + veh.unique.length} part{veh.kit.length + veh.unique.length === 1 ? '' : 's'} + fuel + tool — into the player's inventory (online or offline). Assemble at a Vehicle Assembly.
         </div>
         <ul className="space-y-0.5 text-text-muted">
           {veh.kit.map(tpl => (

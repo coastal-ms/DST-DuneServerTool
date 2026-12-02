@@ -90,3 +90,60 @@ Describe 'vehicle-kits.json per-vehicle integrity' -Tag 'Pure' {
         }
     }
 }
+
+Describe 'Blood and Ice inventory kits' -Tag 'Pure' {
+    It 'serves all nine new kits without adding Funcom spawn definitions' {
+        Import-DstLib 'Catalog.ps1'
+        $kits = @( (Get-DuneVehicleKitCatalog).vehicles | Where-Object { -not $_.className } )
+        ($kits.id | Sort-Object) | Should -Be @(
+            'ChromiumBuggy', 'ChromiumSandbike', 'LonghaulSandcrawler',
+            'PolarAssaultOrnithopter', 'PolarBuggy', 'PolarCarrierOrnithopter',
+            'PolarSandbike', 'PolarScoutOrnithopter', 'PolarTreadwheel'
+        )
+        foreach ($kit in $kits) {
+            $kit.templates | Should -BeNullOrEmpty
+            $kit.kit.Count | Should -BeGreaterThan 0
+        }
+    }
+
+    It 'keeps the Polar Buggy distinct from the ordinary and Chromium Buggy kits' {
+        $buggy = $script:Vk.vehicles | Where-Object id -eq 'Buggy'
+        $buggy.kit | Should -Contain 'BuggyGenerator_6'
+        $chromium = $script:Vk.vehicles | Where-Object id -eq 'ChromiumBuggy'
+        $chromium.kit | Should -Contain 'BuggyGenerator_7'
+        $chromium.qty.BuggyLocomotion_7 | Should -Be 4
+        $polar = $script:Vk.vehicles | Where-Object id -eq 'PolarBuggy'
+        foreach ($part in 'BuggyGenerator_PolarCap_6', 'BuggyHullFront_Insulated_6', 'BuggyMining_Polarcap_6') {
+            $polar.kit | Should -Contain $part
+        }
+        $polar.kit | Should -Not -Contain 'BuggyGenerator_6'
+        $polar.unique | Should -Contain 'BuggyMining_Unique_Polarcap_6'
+        $polar.qty.BuggyLocomotion_Unique_ArmoredFastBreaks_6 | Should -Be 4
+    }
+
+    It 'has cargo, water and a compatible booster in <Id>' -ForEach @(
+        @{ Id='PolarBuggy'; Cargo='BuggyInventory_Unique_Capacity_06'; Water='BuggyWaterStorage_Unique_1'; Boost='BuggyBoost_Unique_LessHeat_6' }
+        @{ Id='PolarScoutOrnithopter'; Cargo='OrnithopterLightInventory_4'; Water='OrnithopterLightWaterStorage_Unique_1'; Boost='OrnithopterLightBoost_Unique_LessHeat_6' }
+        @{ Id='PolarAssaultOrnithopter'; Cargo='OrnithopterMediumInventory_5'; Water='OrnithopterMediumWaterStorage_Unique_1'; Boost='OrnithopterMediumBoost_Unique_VTOLBoost_6' }
+        @{ Id='PolarCarrierOrnithopter'; Cargo='ContainerVehicle'; Water='WaterContainerVehicle'; Boost='OrnithopterTransportBoost_Unique_LessHeat_06' }
+    ) {
+        $polar = $script:Vk.vehicles | Where-Object id -eq $Id
+        $parts = @($polar.kit) + @($polar.unique)
+        $parts | Should -Contain $Cargo
+        $parts | Should -Contain $Water
+        $parts | Should -Contain $Boost
+        if ($Id -eq 'PolarCarrierOrnithopter') {
+            $parts | Should -Contain 'OrnithopterTransportHull_Unique_Armored_6'
+        }
+    }
+
+    It 'uses the Kestrel and Condor wings with the regular kit quantities' {
+        $scout = $script:Vk.vehicles | Where-Object id -eq 'PolarScoutOrnithopter'
+        $carrier = $script:Vk.vehicles | Where-Object id -eq 'PolarCarrierOrnithopter'
+        $scout.unique | Should -Contain 'OrnithopterLightLocomotion_Unique_DragonflySpeedBoost_6'
+        $scout.unique | Should -Not -Contain 'OrnithopterLightLocomotion_Unique_Speed_6'
+        $scout.qty.OrnithopterLightLocomotion_Unique_DragonflySpeedBoost_6 | Should -Be 4
+        $carrier.unique | Should -Contain 'OrnithopterTransportLocomotion_Unique_HighGlideSpeed_6'
+        $carrier.qty.OrnithopterTransportLocomotion_Unique_HighGlideSpeed_6 | Should -Be 8
+    }
+}

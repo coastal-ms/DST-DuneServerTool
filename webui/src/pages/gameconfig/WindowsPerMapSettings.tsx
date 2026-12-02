@@ -76,7 +76,9 @@ export function WindowsPerMapSettings({ target: selectedTarget, onTargetChange, 
     {message && <p role="status" className="text-success">{message}</p>}
     {matches && <>
       {snapshot.pendingRestart && <p role="status" className="text-warning">Saved on VM · pending next DST battlegroup restart or scheduled maintenance.</p>}
-      <p>{snapshot.overridden ? 'This map has its own saved file.' : 'Using inherited settings.'} {!snapshot.canSave && snapshot.saveDisabledReason}</p>
+      <p>{snapshot.overridden
+        ? 'This partition uses its own Custom Server Settings file. Later Global changes to that file apply here after you remove the override.'
+        : 'This partition inherits Custom Server Settings. Saving a map override creates a separate file for this partition.'} {!snapshot.canSave && snapshot.saveDisabledReason}</p>
       <RetailServerSettingsRows settings={fields.filter(f => `${f.label} ${f.key} ${f.group}`.toLowerCase().includes(query.toLowerCase()))} values={values} disabled={busy || disabled}
         onChange={(key, value) => setValues(previous => ({ ...previous, [key]: value }))} />
       <p className="text-sm text-text-muted" role="status">{!snapshot.canSave ? snapshot.saveDisabledReason : dirty ? 'Save stores this map’s settings without starting or restarting the battlegroup. They apply on the next battlegroup restart or scheduled maintenance through DST.' : 'No unsaved changes.'}</p>

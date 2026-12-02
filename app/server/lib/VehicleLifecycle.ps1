@@ -169,7 +169,7 @@ ORDER BY COALESCE(NULLIF(pa.actor_name, ''), a.class), a.id;
         $duplicateOwners = @($owners | Group-Object player_id | Where-Object Count -gt 1)
         $short = ConvertTo-DuneVehicleShortClass ([string]$row['class'])
         $subtypes = @($catalog.vehicles | Where-Object {
-            (ConvertTo-DuneVehicleShortClass ([string]$_.className)) -eq $short
+            $_.className -and (ConvertTo-DuneVehicleShortClass ([string]$_.className)) -eq $short
         })
         $recoveryCount = [int](ConvertTo-DuneInt $row['recovery_count'])
         $cargoHolds = [int](ConvertTo-DuneInt $row['cargo_hold_count'])

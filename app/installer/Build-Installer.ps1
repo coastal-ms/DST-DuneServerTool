@@ -320,7 +320,7 @@ if (-not $SkipSoloBuild) {
     & $dotnet.Source publish $soloProj -c Release -r win-x64 -p:PublishSingleFile=true --self-contained true --nologo
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for DuneSoloDb (exit $LASTEXITCODE)" }
     Write-Host "Running DuneSoloDb self-test..." -ForegroundColor Cyan
-    & $soloExe --command self-test
+    & $soloExe --command self-test --catalog (Join-Path $PSScriptRoot '..\data\gameplay-item-data.json')
     if ($LASTEXITCODE -ne 0) { throw "DuneSoloDb self-test failed (exit $LASTEXITCODE)" }
     Write-Host ""
 }

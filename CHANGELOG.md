@@ -13,6 +13,19 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [16.9.1] - 2026-12-01
+
+### Added
+- Add Polar, Chromium, and Longhaul vehicle kits to Give Vehicle Kit in Solo and Self-Hosted. Polar kits include cold-weather upgrades, with cargo and boosters where supported.
+- Add controls for map-specific Sub-Fief console limits and separate landclaim fields for Hagga Basin, Polar Sink, and Deep Desert.
+- Add Blood and Ice augments to Give Item for compatible vehicle PSUs, shields, power packs, apparel, and weapons.
+
+### Fixed
+- Show current Blood and Ice item names in Give Item, including the Polar PSU and Ice Cutteray.
+- Fix Set Ammo in Solo and Self-Hosted so dart weapons such as Bjondax Hunter and Clean Harvest can be edited. Power-only weapons such as Breath of the Gloom stay out of Set Ammo.
+- Verify the saved Land Claim Timer and retain the requested value when the server cannot confirm it.
+- Add the native Polar Sink Cold Survival toggle and include Polar Sink when reviewing an older Deep Desert base backup allowlist.
+
 ## [16.9.0] - 2026-12-01
 
 ### Added

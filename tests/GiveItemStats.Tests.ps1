@@ -112,6 +112,20 @@ Describe 'Get-DuneGiveItemStatsJson' -Tag 'Pure' {
         [int]$stats.FWeaponItemStats[1].CurrentAmmo | Should -Be 0
     }
 
+    It 'allows the Retail scattergun augment on both light and heavy shotguns' {
+        foreach ($templateId in 'B1C6_Unique_Scattergun2', 'B1C6_Unique_Shotgun1') {
+            $stats = Get-DuneGiveItemStatsJson -TemplateId $templateId `
+                -Augments @(@{ id='T6_Augment_Ch5_Scattergun1'; quality=5 }) | ConvertFrom-Json
+            $stats.FAugmentedItemStats[1].AppliedAugments[0].Name | Should -Be 'T6_Augment_Ch5_Scattergun1'
+        }
+    }
+
+    It 'writes all three native rolls for the corrected armor augment' {
+        $stats = Get-DuneGiveItemStatsJson -TemplateId 'Insulated_Combat_Choam_Heavy06_Unique_Top' `
+            -Augments @(@{ id='T6_Augment_Armor1'; quality=5 }) | ConvertFrom-Json
+        $stats.FAugmentedItemStats[1].AppliedAugmentRollData[0].StatRolls.Count | Should -Be 3
+    }
+
     It 'maps relative augment effect rows to their actual in-game grades' {
         $json = Get-DuneGiveItemStatsJson `
             -TemplateId 'B1C4_Unique_HarkAr2' `
@@ -134,6 +148,20 @@ Describe 'Get-DuneGiveItemStatsJson' -Tag 'Pure' {
                 -TemplateId 'SMG_Unique_LargeMag_06' `
                 -Augments @(@{ id='T6_Augment_Armor1'; quality=3 })
         } | Should -Throw '*not compatible*'
+    }
+
+    It 'uses the Retail vehicle compatibility and two-slot limit on the unique Polar PSU' {
+        $armor = @{ id='T6_Augment_Vehicle_Armor1'; quality=5 }
+        $ice = @{ id='T6_Augment_Vehicle_IceYield1'; quality=4 }
+        $cold = @{ id='T6_Augment_Vehicle_ColdProtection1'; quality=5 }
+        $template = 'BuggyGenerator_PolarCap_6_Unique'
+        $stats = Get-DuneGiveItemStatsJson -TemplateId $template -Augments @($armor,$ice) | ConvertFrom-Json
+        @($stats.FAugmentedItemStats[1].AppliedAugments).Name | Should -Be @($armor.id,$ice.id)
+        @($stats.FAugmentedItemStats[1].AppliedAugmentRollData[1].StatRolls).Count | Should -Be 2
+        { Get-DuneGiveItemStatsJson -TemplateId $template -Augments @($armor,$ice,$cold) } | Should -Throw '*supports between 1 and 2*'
+        { Get-DuneGiveItemStatsJson -TemplateId 'SandbikeGenerator_PolarCap_6_Unique' -Augments @($ice) } | Should -Throw '*not compatible*'
+        { Get-DuneGiveItemStatsJson -TemplateId 'BuggyGenerator_PolarCap_6' -Augments @($armor) } | Should -Throw '*no verified augment compatibility mapping*'
+        { Get-DuneGiveItemStatsJson -TemplateId 'BuggyMining_Polarcap_6' -Augments @($ice) } | Should -Throw '*no verified augment compatibility mapping*'
     }
 
     It 'rejects schematic aliases instead of augmenting a recipe item' {

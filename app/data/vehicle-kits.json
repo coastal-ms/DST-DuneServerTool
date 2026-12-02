@@ -1,7 +1,7 @@
 {
   "_meta": {
-    "source": "Mirror of the CHOAM vehicle blueprint catalog. Single source of truth for the Give Vehicle Kit action; served via GET /api/catalog/vehicle-kits and consumed by both the desktop web UI and the mobile app.",
-    "notes": "className is the Unreal actor-class path for the SpawnVehicleAt RMQ command; templates are optional tier loadouts. kit = base Mk6 module item template ids; unique = named/unique top-tier modules; qty = optional per-template delivery count (default 1). Tank, Treadwheel and Container have empty kits (no discrete part items) and are RMQ-spawn-only."
+    "source": "The CHOAM vehicle catalog and DST part kits, served by GET /api/catalog/vehicle-kits.",
+    "notes": "className and templates describe Funcom spawn definitions. An empty className marks a parts-only kit. kit and unique contain item template IDs; qty overrides the default of one per item."
   },
   "fuelTemplate": "FuelCanister_Large",
   "torchTemplate": "RepairTool5",
@@ -47,7 +47,7 @@
       "label": "Treadwheel",
       "className": "/Game/Dune/Systems/Vehicles/Blueprints/GroundVehicles/BP_TreadWheel.BP_TreadWheel_C",
       "templates": ["T4_Passenger", "T5_Inventory", "T6_Boost"],
-      "kit": ["TreadwheelChassis_6", "TreadwheelGenerator_6", "TreadwheelHull_6", "TreadwheelInventory_6", "TreadwheelLocomotion_6", "TreadwheelPassenger_6", "TreadwheelScanner_6"],
+      "kit": ["TreadwheelChassis_6", "TreadwheelGenerator_6", "TreadwheelHull_6", "TreadwheelInventory_2", "TreadwheelLocomotion_6", "TreadwheelPassenger_1", "TreadwheelScanner_2"],
       "unique": ["TreadwheelEngine_Unique_Speed_6", "TreadwheelBoost_Unique_LessHeat_6"],
       "qty": {"TreadwheelLocomotion_6": 2}
     },
@@ -86,6 +86,87 @@
       "kit": ["OrnithopterTransportChassis_6", "OrnithopterTransportEngine_6", "OrnithopterTransportGenerator_6", "OrnithopterTransportHull_6", "OrnithopterTransportHullFront_6", "OrnithopterTransportHullBack_6"],
       "unique": ["OrnithopterTransportLocomotion_Unique_Speed_6", "OrnithopterTransportBoost_Unique_LessHeat_06"],
       "qty": { "OrnithopterTransportLocomotion_Unique_Speed_6": 8, "OrnithopterTransportHullBack_6": 2, "OrnithopterTransportHullFront_6": 2, "FuelCanister_Large": 4 }
+    },
+    {
+      "id": "ChromiumSandbike",
+      "label": "Chromium Sandbike",
+      "className": "",
+      "templates": [],
+      "kit": ["SandbikeChassis_7", "SandbikeGenerator_7", "SandbikeHull_7", "SandbikeLocomotion_7", "SandbikeEngine_7", "SandbikeInventory_7", "SandbikeScanner_7", "SandbikeBoost_7"],
+      "unique": [],
+      "qty": {"SandbikeLocomotion_7": 3}
+    },
+    {
+      "id": "ChromiumBuggy",
+      "label": "Chromium Buggy",
+      "className": "",
+      "templates": [],
+      "kit": ["BuggyChassis_7", "BuggyGenerator_7", "BuggyHullFront_7", "BuggyHullBack_7", "BuggyHullBackExtra_7", "BuggyLocomotion_7", "BuggyEngine_7", "BuggyInventory_7", "BuggyBoost_7"],
+      "unique": ["BuggyMining_Unique_YieldIncrease_06"],
+      "qty": {"BuggyLocomotion_7": 4}
+    },
+    {
+      "id": "PolarSandbike",
+      "label": "Polar Sandbike",
+      "className": "",
+      "templates": [],
+      "kit": ["SandbikeChassis_6", "SandbikeGenerator_PolarCap_6", "SandbikeHull_Insulated_6", "SandbikeLocomotion_6"],
+      "unique": ["SandbikeGenerator_PolarCap_6_Unique", "SandbikeEngine_Unique_Speed_6", "SandbikeBoost_Unique_LessHeat_6"],
+      "qty": {"SandbikeLocomotion_6": 3}
+    },
+    {
+      "id": "PolarBuggy",
+      "label": "Polar Buggy",
+      "className": "",
+      "templates": [],
+      "kit": ["BuggyChassis_6", "BuggyGenerator_PolarCap_6", "BuggyHullFront_Insulated_6", "BuggyHullBack_6", "BuggyHullBackExtra_6", "BuggyLocomotion_Unique_ArmoredFastBreaks_6", "BuggyMining_Polarcap_6"],
+      "unique": ["BuggyGenerator_PolarCap_6_Unique", "BuggyEngine_Unique_Topspeed_6", "BuggyBoost_Unique_LessHeat_6", "BuggyInventory_Unique_Capacity_06", "BuggyWaterStorage_Unique_1", "BuggyMining_Unique_Polarcap_6"],
+      "qty": {"BuggyLocomotion_Unique_ArmoredFastBreaks_6": 4}
+    },
+    {
+      "id": "PolarTreadwheel",
+      "label": "Polar Treadwheel",
+      "className": "",
+      "templates": [],
+      "kit": ["TreadwheelChassis_6", "TreadwheelGenerator_PolarCap_6", "TreadwheelHull_Insulated_6", "TreadwheelInventory_2", "TreadwheelLocomotion_Unique_SpikedTreads_6", "TreadwheelPassenger_1", "TreadwheelScanner_2"],
+      "unique": ["TreadwheelGenerator_PolarCap_6_Unique", "TreadwheelHull_Unique_Armored_6", "TreadwheelEngine_Unique_Speed_6", "TreadwheelBoost_Unique_LessHeat_6"],
+      "qty": {"TreadwheelLocomotion_Unique_SpikedTreads_6": 2}
+    },
+    {
+      "id": "PolarScoutOrnithopter",
+      "label": "Polar Scout Ornithopter",
+      "className": "",
+      "templates": [],
+      "kit": ["OrnithopterLightChassis_6", "OrnithopterLightEngine_6", "OrnithopterLightGenerator_PolarCap_6", "OrnithopterLightHullFront_Insulated_6", "OrnithopterLightHullBack_6", "OrnithopterLightScanner_4"],
+      "unique": ["OrnithopterLightGenerator_PolarCap_6_Unique", "OrnithopterLightLocomotion_Unique_DragonflySpeedBoost_6", "OrnithopterLightBoost_Unique_LessHeat_6", "OrnithopterLightInventory_4", "OrnithopterLightWaterStorage_Unique_1"],
+      "qty": {"OrnithopterLightLocomotion_Unique_DragonflySpeedBoost_6": 4}
+    },
+    {
+      "id": "PolarAssaultOrnithopter",
+      "label": "Polar Assault Ornithopter",
+      "className": "",
+      "templates": [],
+      "kit": ["OrnithopterMediumChassis_6", "OrnithopterMediumEngine_6", "OrnithopterMediumGenerator_PolarCap_6", "OrnithopterMediumHull_6", "OrnithopterMediumHullFront_Insulated_6", "OrnithopterMediumHullBack_6"],
+      "unique": ["OrnithopterMediumGenerator_PolarCap_6_Unique", "OrnithopterMediumLocomotion_Unique_Strafe_6", "OrnithopterMediumBoost_Unique_VTOLBoost_6", "OrnithopterMediumInventory_5", "OrnithopterMediumWaterStorage_Unique_1"],
+      "qty": {"OrnithopterMediumLocomotion_Unique_Strafe_6": 6, "FuelCanister_Large": 2}
+    },
+    {
+      "id": "PolarCarrierOrnithopter",
+      "label": "Polar Carrier Ornithopter",
+      "className": "",
+      "templates": [],
+      "kit": ["OrnithopterTransportChassis_6", "OrnithopterTransportEngine_6", "OrnithopterTransportGenerator_PolarCap_6", "OrnithopterTransportHullFront_Insulated_6", "OrnithopterTransportHullFront_6", "OrnithopterTransportHullBack_6", "ContainerVehicle", "WaterContainerVehicle"],
+      "unique": ["OrnithopterTransportGenerator_PolarCap_6_Unique", "OrnithopterTransportHull_Unique_Armored_6", "OrnithopterTransportLocomotion_Unique_HighGlideSpeed_6", "OrnithopterTransportBoost_Unique_LessHeat_06"],
+      "qty": {"OrnithopterTransportLocomotion_Unique_HighGlideSpeed_6": 8, "OrnithopterTransportHullBack_6": 2, "OrnithopterTransportHullFront_6": 2, "FuelCanister_Large": 4}
+    },
+    {
+      "id": "LonghaulSandcrawler",
+      "label": "Longhaul Sandcrawler",
+      "className": "",
+      "templates": [],
+      "kit": ["SandcrawlerChassis_6", "SandcrawlerGenerator_PolarCap_6_Unique", "SandcrawlerHull_Unique_Armored_6", "SandcrawlerSpiceHeader_6"],
+      "unique": ["SandcrawlerEngine_Unique_Speed_06", "SandcrawlerLocomotion_Unique_HeavydutyTracks_6", "SandcrawlerSpiceContainer_Unique_Capacity_6"],
+      "qty": {"SandcrawlerLocomotion_Unique_HeavydutyTracks_6": 2, "FuelCanister_Large": 2}
     }
   ]
 }

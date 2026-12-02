@@ -76,6 +76,12 @@ export function LandclaimTimerCard({ vmRunning }: Props) {
     setSaving(true); setErr(null); setWarning(null); setOk(null)
     try {
       const r = await saveLandclaimTimer(enabled, enabled ? trimmed : '')
+      if (!r.server.available || r.server.enabled !== enabled ||
+          (enabled && (!r.server.formattedOk || Number(r.server.seconds) !== num)) ||
+          (!enabled && r.server.hasOverrides)) {
+        setErr('DST could not confirm the requested timer in server UserGame.ini. Your edit is still in the form.')
+        return
+      }
       setState({ server: r.server, client: r.client, clientBlock: r.clientBlock })
       seed({ server: r.server, client: r.client, clientBlock: r.clientBlock })
       const clientNote = r.result.client.applied
