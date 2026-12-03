@@ -129,7 +129,11 @@ def discover(memory, native, wanted, root):
     found = {p['entityId']: {'actor':a,'root':u64(h,568),'vtable':vtable,'entityId':p['entityId']}
              for a,h in zip(candidates,heads) for p in wanted if valid_actor(h,vtable,p['entityId'])}
     if set(found) != {p['entityId'] for p in wanted}:
-        system = next(p for p in native['systems'] if p['name'] == 'SandwormSubsystem')
+        anchor_names = ('ResourceFieldSubsystem', 'SandStormManager') if root.name == 'polar' else ('SandwormSubsystem',)
+        anchors = native['systems'] + native.get('stormManagers', [])
+        system = next((p for p in anchors if p['name'] in anchor_names), None)
+        if system is None:
+            raise ValueError('Player world anchor unavailable')
         world = u64(memory.read_many([(system['address'],64)])[0],32)
         world_head = memory.read_many([(world,64)])[0]
         if u64(world_head) != context['exeBase']+profile['symbols']['_ZTV6UWorld']+16: raise ValueError('Player world identity changed')

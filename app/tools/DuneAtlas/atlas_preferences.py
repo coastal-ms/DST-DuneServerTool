@@ -6,7 +6,7 @@ _lock=threading.Lock()
 
 def validate(value):
  if not isinstance(value,dict) or set(value)-{'region','layers','refreshSeconds'}:raise ValueError('Invalid selections')
- if value.get('region') not in ('DeepDesert','HaggaBasin'):raise ValueError('Invalid map')
+ if value.get('region') not in ('DeepDesert','HaggaBasin','PolarCap_1'):raise ValueError('Invalid map')
  layers=value.get('layers')
  if not isinstance(layers,list) or len(layers)>256:raise ValueError('Invalid selections')
  known={'players','vehicles','bases','resources','spice-small','spice-medium','spice-large','flour','worms','storms','history','grid'}

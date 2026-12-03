@@ -2,7 +2,7 @@
   "id": "dst-solo-live-map",
   "name": "Solo Live Map",
   "version": "0.1.0",
-  "description": "Local Deep Desert live map for Steam Solo.",
+  "description": "Local Deep Desert and Polar Sink live maps for Steam Solo.",
   "requires": [],
   "conflicts": [
     "dst-solo-dd-probe"

@@ -21,7 +21,8 @@ import atlas_preferences
 
 def service(root, settings):
     root.mkdir(exist_ok=True)
-    shutil.copyfile(ROOT / 'server.py', root / 'server.py')
+    for filename in ('server.py', 'inspect-reflection.py', 'remote.ps1', 'bounded-memory.py'):
+        shutil.copyfile(ROOT / filename, root / filename)
     with patch.dict(os.environ, {'DST_ATLAS_APP_ROOT': str(root), 'DST_ATLAS_SNAPSHOT_ROOT': str(root), 'DST_ATLAS_PREFERENCES_ROOT': str(settings)}):
         spec = importlib.util.spec_from_file_location('live_fixture', root / 'server.py')
         value = importlib.util.module_from_spec(spec)

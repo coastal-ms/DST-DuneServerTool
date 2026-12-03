@@ -1,20 +1,9 @@
 import importlib.util
 from pathlib import Path
 import json,math,hashlib,re,shutil,collections,datetime,os
-r=Path(__file__).resolve().parent;saved_spec=importlib.util.spec_from_file_location('saved_pois',(r.parent if r.name=='hagga' else r)/'saved-pois.py');saved_pois=importlib.util.module_from_spec(saved_spec);saved_spec.loader.exec_module(saved_pois);region='HaggaBasin' if r.name=='hagga' else 'DeepDesert';origin,span=(-457200,812800) if region=='HaggaBasin' else (-1270000,2438400);source=json.loads((r/'native-gathering-instances.json').read_text());ctx=json.loads((r/'runtime-context.json').read_text())
+r=Path(os.environ.get('DST_ATLAS_WORLD_ROOT', str(Path(__file__).resolve().parent)));saved_spec=importlib.util.spec_from_file_location('saved_pois',(r.parent if r.name in ('hagga','polar') else r)/'saved-pois.py');saved_pois=importlib.util.module_from_spec(saved_spec);saved_spec.loader.exec_module(saved_pois);region,origin,span={'hagga':('HaggaBasin',-457200,812800),'polar':('PolarCap_1',-203200,406400)}.get(r.name,('DeepDesert',-1270000,2438400));source=json.loads((r/'native-gathering-instances.json').read_text());ctx=json.loads((r/'runtime-context.json').read_text())
 if source['pid']!=ctx['pid'] or str(source['startTime'])!=str(ctx['startTime']):raise ValueError('Gathering capture belongs to another process')
-def classify(name):
- pickup='_Pickup' in name
- if pickup or any(plant in name for plant in ('BurroBush','SietchStone')):return None
- for family,ore in [('Stravidium','StravidiumOre'),('Titanium','TitaniumOre'),('Azurite','AzuriteOre'),('Bauxite','BauxiteOre'),('Basalt','BasaltOre'),('Rhyolite','RhyoliteOre'),('Magnetite','MagnetiteOre'),('Dolomite','DolomiteRock'),('Erythrite','ErythriteOre')]:
-  if family in name:return ore
- if 'ScrapMetal' in name or 'ScrapElectronics' in name:return 'ScrapMetalWreckage'
- if 'ImpureFuel' in name:return 'FuelCellWreckage'
- if 'Jasmium' in name:return 'JasmiumOre'
- if 'Saguaro' in name:return 'SaguaroPlant'
- if 'Primrose' in name:return 'PrimroseField'
- if 'Cistanche' in name:return 'CistanchePlant'
- return None
+from atlas_gathering import classify
 
 groups=collections.defaultdict(list);unknown=collections.Counter();seen=set()
 for p in source['items']:

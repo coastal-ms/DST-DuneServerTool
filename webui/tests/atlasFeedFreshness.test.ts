@@ -2,9 +2,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 const html = fs.readFileSync(path.resolve(import.meta.dirname, '../../app/tools/DuneAtlas/index.html'), 'utf8')
+const mapSource = html.slice(html.indexOf('const polarMap='), html.indexOf('const currentMap='))
 const body = html.slice(html.indexOf('function feedFreshness('), html.indexOf('let liveWait='))
-const freshness = new Function(body + ';return feedFreshness;')()
-const progress = new Function(body + ';return liveReadProgress;')()
+const freshness = new Function(mapSource + body + ';return feedFreshness;')()
+const progress = new Function(mapSource + body + ';return liveReadProgress;')()
 const now = Date.parse('2026-10-18T14:00:00Z')
 const stamp = (seconds: number) => new Date(now - seconds * 1000).toISOString()
 const fixture = () => ({ live: true, refreshSeconds: 3, snapshot: { observedAt: stamp(4), servers: [] as { map: string; alive: boolean; ready: boolean }[] }, wormFeed: { capturedAt: stamp(14139) }, haggaWormFeed: { capturedAt: stamp(3) } })

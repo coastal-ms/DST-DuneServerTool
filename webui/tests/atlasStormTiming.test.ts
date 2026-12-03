@@ -2,8 +2,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 const html = fs.readFileSync(path.resolve(import.meta.dirname, '../../app/tools/DuneAtlas/index.html'), 'utf8')
+const mapSource = html.slice(html.indexOf('const polarMap='), html.indexOf('const currentMap='))
 const body = html.slice(html.indexOf('function stormTimingGuide('), html.indexOf('function renderStormTiming('))
-const guide = new Function(body + '; return stormTimingGuide;')()
+const guide = new Function(mapSource + body + '; return stormTimingGuide;')()
 const now = Date.parse('2026-10-18T10:00:00Z')
 function fixture() {
   return { native: { pid: 11, startTime: '22', capturedAt: new Date(now).toISOString(), stormSchedule: { enabled: true, minimumSeconds: 3300, maximumSeconds: 3900 } },

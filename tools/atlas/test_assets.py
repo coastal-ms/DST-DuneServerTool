@@ -6,6 +6,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2] / 'app/tools/DuneAtlas'
 spec = importlib.util.spec_from_file_location('atlas_assets', ROOT / 'atlas_assets.py')
+TERRAIN_FILES = [f'dd-layout-{seed}.webp' for seed in range(12)] + [
+    'hagga-background-v1.webp', 'polar-sink-relief.webp',
+]
 assets = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(assets)
 
@@ -13,7 +16,7 @@ spec.loader.exec_module(assets)
 class AssetTests(unittest.TestCase):
     def test_clean_install_uses_packaged_terrain_for_every_layout(self):
         with tempfile.TemporaryDirectory() as folder:
-            for name in [f'dd-layout-{seed}.webp' for seed in range(12)] + ['hagga-background-v1.webp']:
+            for name in TERRAIN_FILES:
                 path = assets.icon_path(name, folder, ROOT / 'icons')
                 self.assertEqual(path, ROOT / 'icons' / name)
                 self.assertEqual(path.read_bytes()[8:12], b'WEBP')
@@ -29,7 +32,7 @@ class AssetTests(unittest.TestCase):
         import hashlib
         record = json.loads((ROOT / 'TERRAIN-SOURCES.json').read_text())
         companion = ROOT.parents[1] / 'resources/solo-mods/dst-solo-live-map/Companion'
-        self.assertEqual(len(record['files']), 13)
+        self.assertCountEqual([row['file'] for row in record['files']], TERRAIN_FILES)
         for row in record['files']:
             for parent in (ROOT, companion):
                 self.assertEqual(hashlib.sha256((parent / 'icons' / row['file']).read_bytes()).hexdigest(), row['sha256'])

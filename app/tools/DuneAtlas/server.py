@@ -4,6 +4,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 import datetime, json, subprocess, threading, time, secrets, urllib.parse, re, gzip, hashlib, os, sys
 from collections import deque
+from typing import NamedTuple
 import atlas_gathering
 import atlas_preferences
 import atlas_live
@@ -25,6 +26,31 @@ PREFERENCES_ROOT.mkdir(parents=True,exist_ok=True)
 access=ROOT/'access.json'
 if not access.exists():access.write_text(json.dumps({'key':secrets.token_urlsafe(24)}),encoding='utf-8')
 KEY=json.loads(access.read_text(encoding='utf-8'))['key']
+class MapRuntime(NamedTuple):
+    folder: Path
+    native: str
+    feed: str
+    feed_error: str
+    native_error: str
+    positions: str
+
+
+POLAR = 'PolarCap_1'
+POLAR_FOLDER = ROOT / 'polar'
+REGIONS = {
+    'DeepDesert': MapRuntime(ROOT, 'native', 'wormFeed', 'wormError', 'nativeError', 'positions'),
+    'HaggaBasin': MapRuntime(ROOT / 'hagga', 'haggaNative', 'haggaWormFeed', 'haggaWormError', 'haggaNativeError', 'haggaPositions'),
+    POLAR: MapRuntime(POLAR_FOLDER, 'polarNative', 'polarFeed', 'polarError', 'polarNativeError', 'polarPositions'),
+}
+POLAR_FOLDER.mkdir(exist_ok=True)
+for filename in ('inspect-reflection.py', 'remote.ps1', 'bounded-memory.py'):
+    target = POLAR_FOLDER / filename
+    content = (ROOT / filename).read_bytes()
+    if not target.exists() or target.read_bytes() != content:
+        temp = target.with_suffix(f'.{os.getpid()}.tmp')
+        temp.write_bytes(content)
+        temp.replace(target)
+
 state={'connected':False,'error':'Waiting for first read-only database snapshot','snapshot':None}
 try:
     cached_native=json.loads((ROOT/'native-snapshot-current.json').read_text())
@@ -63,7 +89,7 @@ def collect_once():
                 wanted=atlas_players.roster(snapshot,region)
                 before=atlas_players.roster(previous,region)
                 if wanted and {p['entityId'] for p in wanted}!={p['entityId'] for p in (before or [])}:
-                    job='native' if region=='DeepDesert' else 'haggaNative'
+                    job=REGIONS[region].native
                     if job not in active_jobs:
                         urgent_jobs.add(job);waiting_jobs[job]=0
             control.notify_all()
@@ -74,9 +100,8 @@ def collect_once():
         with (ROOT/'collector.log').open('a',encoding='utf-8') as f:f.write(datetime.datetime.now(datetime.timezone.utc).isoformat()+' '+str(e)+'\n')
 
 def collect_native_once(region="DeepDesert"):
-    folder=ROOT if region=="DeepDesert" else ROOT/"hagga"
-    native_key="native" if region=="DeepDesert" else "haggaNative"
-    error_key="nativeError" if region=="DeepDesert" else "haggaNativeError"
+    folder,native_key,feed_key,_,error_key,positions_job=REGIONS[region]
+    if region==POLAR and not polar_ready():return
     started=time.monotonic()
     try:
         with lock:previous=state.get(native_key)
@@ -84,7 +109,7 @@ def collect_native_once(region="DeepDesert"):
         if region in active_player_regions:
             with lock:
                 snapshot=state.get('snapshot') or {}
-                old_feed=state.get('wormFeed' if region=='DeepDesert' else 'haggaWormFeed') or {}
+                old_feed=state.get(feed_key) or {}
             wanted=atlas_players.roster(snapshot,region)
             old_players=(previous or {}).get('players',[])
             same=previous and (previous.get('pid'),str(previous.get('startTime')))==(value.get('pid'),str(value.get('startTime')))
@@ -105,9 +130,9 @@ def collect_native_once(region="DeepDesert"):
                     storm_profiles[profile_key].update(capturedAt=value['capturedAt'],source='Observed native storm zone dimensions and root transform')
                     atlas_history.save(SNAPSHOT_ROOT,storm_history,storm_profiles)
         with lock: state.update({native_key:value,error_key:None,"stormProfiles":dict(storm_profiles)})
-        atlas_checkpoint.save(SNAPSHOT_ROOT,ROOT,region,value,native=True)
+        if region!=POLAR:atlas_checkpoint.save(SNAPSHOT_ROOT,ROOT,region,value,native=True)
         with control:
-            urgent_jobs.add('positions' if region=='DeepDesert' else 'haggaPositions')
+            urgent_jobs.add(positions_job)
             control.notify_all()
         if previous and (previous.get('pid'),str(previous.get('startTime')))!=(value.get('pid'),str(value.get('startTime'))):
             gathering_queue.reset_world(region)
@@ -121,10 +146,8 @@ def collect_native_once(region="DeepDesert"):
 
 worm_readers={}
 def collect_worms_once(region="DeepDesert"):
-    folder=ROOT if region=="DeepDesert" else ROOT/"hagga"
-    native_key="native" if region=="DeepDesert" else "haggaNative"
-    feed_key="wormFeed" if region=="DeepDesert" else "haggaWormFeed"
-    error_key="wormError" if region=="DeepDesert" else "haggaWormError"
+    folder,native_key,feed_key,error_key,_,_=REGIONS[region]
+    if region==POLAR and not polar_ready():return
     if region not in worm_readers:
         import importlib.util
         spec=importlib.util.spec_from_file_location('worm_fast',ROOT/'worm-fast.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);reader=module.WormReader(folder)
@@ -138,8 +161,8 @@ def collect_worms_once(region="DeepDesert"):
         player_enabled=region in active_player_regions
         feed=reader.read(native,player_roster=atlas_players.roster(snapshot,region),player_enabled=player_enabled)
         if feed.get('playerRefreshNeeded') and not previous_feed.get('playerRefreshNeeded'):
-            with control:urgent_jobs.add('native' if region=='DeepDesert' else 'haggaNative');control.notify_all()
-        if feed.get('storms'):
+            with control:urgent_jobs.add(native_key);control.notify_all()
+        if region!=POLAR and feed.get('storms'):
             observed={'map':region,'pid':feed['pid'],'startTime':feed.get('startTime'),'capturedAt':feed['capturedAt'],'storms':feed['storms']}
             with lock:
                 storm_history.append(observed)
@@ -147,7 +170,7 @@ def collect_worms_once(region="DeepDesert"):
                 storm_history.clear();storm_history.extend(retained)
                 atlas_history.save(SNAPSHOT_ROOT,storm_history,storm_profiles)
         with lock:state.update({feed_key:feed,error_key:None,"stormHistory":list(storm_history)})
-        atlas_checkpoint.save(SNAPSHOT_ROOT,ROOT,region,feed)
+        if region!=POLAR:atlas_checkpoint.save(SNAPSHOT_ROOT,ROOT,region,feed)
     except atlas_process.Cancelled:
         raise
     except Exception as e:
@@ -179,18 +202,18 @@ def collect_pois_once():
     with lock:state['poiErrors']=errors
 
 def gathering_metadata(region='DeepDesert'):
-    if region not in ['DeepDesert','HaggaBasin']:raise ValueError('Unknown map')
-    folder=ROOT if region=='DeepDesert' else ROOT/'hagga'
+    if region not in REGIONS:raise ValueError('Unknown map')
+    folder=REGIONS[region].folder
     value=json.loads((folder/'gathering-manifest.json').read_text());context=json.loads((folder/'runtime-context.json').read_text())
     now=datetime.datetime.now(datetime.timezone.utc) if state.get('live') or state.get('refreshing') else datetime.datetime.fromisoformat(state['frozenAt']);age=(now-datetime.datetime.fromisoformat(value['capturedAt'])).total_seconds()
     with lock:feed=state.get('wormFeed');snapshot=state.get('snapshot')
     if value['pid']!=context['pid'] or str(value['startTime'])!=str(context['startTime']) or not 0<=age<1200:raise ValueError('Expired gathering geometry')
-    server='DeepDesert_1' if region=='DeepDesert' else 'Survival_1'
+    server={'DeepDesert':'DeepDesert_1','HaggaBasin':'Survival_1',POLAR:POLAR}[region]
     if not snapshot or not any(v['map']==server and v['alive'] and v['ready'] for v in snapshot['servers']):raise ValueError('World is not ready')
     if region=='DeepDesert':
         if not feed or feed['pid']!=value['pid'] or (now-datetime.datetime.fromisoformat(feed['capturedAt'])).total_seconds()>=max(12,state.get('refreshSeconds',3)*2):raise ValueError('World read is stale')
     else:
-        live=state.get('haggaWormFeed')
+        live=state.get(REGIONS[region].feed)
         if not live or live['pid']!=value['pid'] or str(live['startTime'])!=str(value['startTime']) or (now-datetime.datetime.fromisoformat(live['capturedAt'])).total_seconds()>=max(12,state.get('refreshSeconds',3)*2):raise ValueError('World read is stale')
     if not re.fullmatch('[0-9a-f]{12}',value['version']):raise ValueError('Invalid geometry version')
     return value
@@ -198,7 +221,8 @@ def gathering_metadata(region='DeepDesert'):
 def collect_gathering_once():
     key=gathering_queue.next()
     if not key:return
-    region,kind=key;folder=ROOT if region=='DeepDesert' else ROOT/'hagga'
+    region,kind=key;folder=REGIONS[region].folder
+    if region==POLAR and not state.get('polarFeed'):return
     try:
         context=json.loads((folder/'runtime-context.json').read_text())
         # Cold upgrades begin with a bootstrap identity. Waiting for native
@@ -210,10 +234,10 @@ def collect_gathering_once():
             ready=cache['pid']==context['pid'] and str(cache['startTime'])==str(context['startTime']) and (datetime.datetime.now(datetime.timezone.utc)-datetime.datetime.fromisoformat(cache['capturedAt'])).total_seconds()<900
         except (OSError,ValueError,KeyError):ready=False
         scripts=([('find-poi-sources.py',60)] if not ready else [])+[('read-gathering-instances.py',420),('publish-gathering.py',30)]
-        env={**os.environ,'DST_ATLAS_GATHERING_KIND':kind,'DST_ATLAS_SNAPSHOT_ROOT':str(SNAPSHOT_ROOT)}
+        env={**os.environ,'DST_ATLAS_WORLD_ROOT':str(folder),'DST_ATLAS_GATHERING_KIND':kind,'DST_ATLAS_SNAPSHOT_ROOT':str(SNAPSHOT_ROOT)}
         for script,timeout in scripts:
             with (folder/(script+'.log')).open('w',encoding='utf-8') as log:
-                result=atlas_process.run([sys.executable,str(folder/script)],env=env,stdout=log,stderr=subprocess.STDOUT,text=True,timeout=timeout)
+                result=atlas_process.run([sys.executable,str(folder/script if (folder/script).is_file() else ROOT/script)],env=env,stdout=log,stderr=subprocess.STDOUT,text=True,timeout=timeout)
             if result.returncode:raise ValueError(region+' gathering read unavailable')
         gathering_queue.finish(key)
         with lock:
@@ -267,11 +291,20 @@ control=threading.Condition()
 live_enabled=atlas_live.load(PREFERENCES_ROOT)
 viewers=atlas_viewers.Leases()
 
+def polar_requested():
+    return any(p and p.get('region')==POLAR for p in viewers.selections())
+
+def polar_ready():
+    return polar_requested() and any(
+        row['map']==POLAR and row['alive'] and row['ready']
+        for row in ((state.get('snapshot') or {}).get('servers') or [])
+    )
+
 def sync_viewer_demand():
     global active_player_regions
     selected=atlas_players.requested_regions(viewers.selections())
     for region in selected-active_player_regions:
-        job='native' if region=='DeepDesert' else 'haggaNative'
+        job=REGIONS[region].native
         urgent_jobs.add(job);waiting_jobs[job]=0
     active_player_regions=selected
     previous=set(gathering_queue.selected)
@@ -286,7 +319,7 @@ def touch_viewer(viewer='legacy',preferences=None):
         if not was_watching and live_enabled:
             # Re-entry must not inherit a cancelled discovery's long cooldown.
             urgent_jobs.update(('db','positions','haggaPositions','native','haggaNative'))
-            selected='haggaNative' if (preferences or {}).get('region')=='HaggaBasin' else 'native'
+            selected=REGIONS.get((preferences or {}).get('region'), REGIONS['DeepDesert']).native
             waiting_jobs[selected]=0
         sync_viewer_demand()
         control.notify_all()
@@ -300,7 +333,7 @@ waiting_jobs={}
 urgent_jobs=set()
 active_jobs=set()
 MAX_ACTIVE_JOBS=3
-JOB_PERIODS={'db':10,'native':15,'positions':3,'haggaNative':15,'haggaPositions':3,'bases':60,'pois':60,'gathering':900}
+JOB_PERIODS={'db':10,'native':15,'positions':3,'haggaNative':15,'haggaPositions':3,'polarNative':15,'polarPositions':3,'bases':60,'pois':60,'gathering':900}
 saved_preferences=atlas_preferences.load(PREFERENCES_ROOT) or {}
 state['refreshSeconds']=saved_preferences.get('refreshSeconds',3)
 gathering_queue=atlas_gathering.Queue()
@@ -319,7 +352,7 @@ for region,folder in [('DeepDesert',ROOT),('HaggaBasin',ROOT/'hagga')]:
 def job_period(name):
     seconds=state.get('refreshSeconds',3)
     if name=='gathering':return 1
-    if name in ('positions','haggaPositions'):return seconds
+    if name in ('positions','haggaPositions','polarPositions'):return seconds
     return max(JOB_PERIODS[name],seconds)
 
 marker_icon_body=None
@@ -376,11 +409,17 @@ def collection_worker(name,observe):
             if not watching and not state['refreshing'] and not any(completed.get(job,0)<refresh_generation for job in refresh_background):
                 for job in active_jobs:atlas_process.cancel_job(job)
             ready=live_enabled and watching and (name in urgent_jobs or last_finished is None or time.monotonic()-last_finished>=max(job_period(name),cooldown))
+            if name in ('polarNative','polarPositions'):
+                ready=ready and polar_ready()
+                requested=requested and completed.get('db',0)>=generation
+                if name=='polarPositions':
+                    ready=ready and bool(state.get('polarNative'))
+                    requested=requested and completed.get('polarNative',0)>=generation
             dependency='haggaNative' if name=='haggaPositions' else 'native'
             if requested and name in ('positions','haggaPositions','pois','gathering') and (completed.get(dependency,0)<generation or completed.get('db',0)<generation):ready=False;requested=False
             if requested and name in refresh_background and any(completed.get(k,0)<generation for k in refresh_required):
                 control.wait(timeout=.3);continue
-            def lane(job):return 'positions' if job in ('db','positions','haggaPositions') else 'optional' if job in ('gathering','pois') else 'core'
+            def lane(job):return 'positions' if job in ('db','positions','haggaPositions','polarPositions') else 'optional' if job in ('gathering','pois') else 'core'
             lane_busy=any(lane(job)==lane(name) for job in active_jobs)
             # Optional discovery yields its remote I/O between bounded batches;
             # it cannot hold database/native jobs behind a whole resource scan.
@@ -399,7 +438,7 @@ def collection_worker(name,observe):
         started=time.monotonic()
         cancelled=False
         try:
-            mode="positions" if name in ("db","positions","haggaPositions") else "optional" if name in ("gathering","pois") else "core"
+            mode="positions" if name in ("db","positions","haggaPositions","polarPositions") else "optional" if name in ("gathering","pois") else "core"
             with atlas_process.priority(mode,ROOT/"io-budget",name):observe()
         except atlas_process.Cancelled:
             cancelled=True
@@ -516,6 +555,7 @@ class Handler(BaseHTTPRequestHandler):
                 if live_enabled or state['refreshing'] or (active_jobs-{'gathering'}):return self.send_error(409,'Wait for current collection to finish')
                 atlas_process.reset()
                 refresh_generation+=1;refresh_required={'db','native','positions','haggaNative','haggaPositions'}
+                if polar_requested():refresh_required.update(('polarNative','polarPositions'))
                 refresh_background={'bases','pois'} | ({'gathering'} if payload.get('gathering') else set())
                 with lock:state.update(refreshing=True,refreshError=None)
                 deadline=threading.Timer(SNAPSHOT_TIMEOUT,expire_snapshot,args=(refresh_generation,))
@@ -551,13 +591,13 @@ class Handler(BaseHTTPRequestHandler):
                 touch_viewer(viewer,Handler.player_preferences(self,preferences))
             with lock:body=json.dumps(atlas_players.public_state({**state,'canSeePlayers':Handler.player_markers_allowed(self),'preferenceScope':user,'canControlTiming':self.headers.get('X-DST-Atlas-Timing')!='remote','canControlCollection':self.headers.get('X-DST-Atlas-Timing')!='remote','canStartCollection':True},Handler.player_markers_allowed(self))).encode()
             mime='application/json'
-        elif url.path in ['/gathering','/gathering/HaggaBasin']:
-            try:body=json.dumps(gathering_metadata('HaggaBasin' if url.path.endswith('/HaggaBasin') else 'DeepDesert')).encode()
+        elif url.path in ['/gathering','/gathering/HaggaBasin','/gathering/PolarCap_1']:
+            try:body=json.dumps(gathering_metadata(url.path.split('/')[2] if url.path.count('/')==2 else 'DeepDesert')).encode()
             except Exception:body=json.dumps({'counts':{},'unavailable':True}).encode()
             mime='application/json'
-        elif re.fullmatch(r'/gathering/(DeepDesert|HaggaBasin)/[A-Za-z]+',url.path):
+        elif re.fullmatch(r'/gathering/(DeepDesert|HaggaBasin|PolarCap_1)/[A-Za-z]+',url.path):
             try:
-                region=url.path.split('/')[2];manifest=gathering_metadata(region);kind=url.path.rsplit('/',1)[1];folder=ROOT if region=='DeepDesert' else ROOT/'hagga'
+                region=url.path.split('/')[2];manifest=gathering_metadata(region);kind=url.path.rsplit('/',1)[1];folder=REGIONS[region].folder
                 if kind not in manifest['counts']:return self.send_error(404)
                 body=(folder/'gathering-data'/manifest['version']/(kind+'.json')).read_bytes()
             except Exception:return self.send_error(503)
@@ -612,7 +652,7 @@ if __name__=='__main__':
     port=int(os.environ.get('DST_ATLAS_PORT','0'))
     if not 0<=port<=65535:raise ValueError('Invalid local atlas port')
     server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
-    for name,observer in [('db',collect_once),('native',collect_native_once),('positions',collect_worms_once),('haggaNative',lambda:collect_native_once('HaggaBasin')),('haggaPositions',lambda:collect_worms_once('HaggaBasin')),('bases',collect_base_models_once),('pois',collect_pois_once),('gathering',collect_gathering_once)]:
+    for name,observer in [('db',collect_once),('native',collect_native_once),('positions',collect_worms_once),('haggaNative',lambda:collect_native_once('HaggaBasin')),('haggaPositions',lambda:collect_worms_once('HaggaBasin')),('polarNative',lambda:collect_native_once(POLAR)),('polarPositions',lambda:collect_worms_once(POLAR)),('bases',collect_base_models_once),('pois',collect_pois_once),('gathering',collect_gathering_once)]:
         threading.Thread(target=collection_worker,args=(name,observer),daemon=True).start()
     import os
     (ROOT/'ready.json').write_text(json.dumps({'pid':os.getpid(),'url':f'http://127.0.0.1:{server.server_port}/?key='+KEY,'readOnly':True}),encoding='utf-8')

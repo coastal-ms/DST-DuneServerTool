@@ -4357,7 +4357,7 @@
     "SandbikeScanner_7_Schematic": "Chromium Sandbike Scanner Schematic",
     "OrnithopterLightHullFront_Insulated_6_Schematic": "Insulated Scout Ornithopter Cockpit Mk6 Schematic",
     "OrnithopterMediumHullFront_Insulated_6_Schematic": "Insulated Assault Ornithopter Cockpit Mk6 Schematic",
-    "OrnithopterTransportHullFront_Insulated_6_Schematic": "Insulated Carrier Ornithopter Side Hull Mk6 Schematic",
+    "OrnithopterTransportHullFront_Insulated_6_Schematic": "Insulated Carrier Ornithopter Main Hull Mk6 Schematic",
     "SandbikeHull_Insulated_6_Schematic": "Insulated Sandbike Hull Mk6 Schematic",
     "TreadwheelHull_Insulated_6_Schematic": "Insulated Treadwheel Hull Mk6 Schematic",
     "BuggyHullFront_Insulated_6_Schematic": "Insulated Buggy Cockpit Mk6 Schematic",
@@ -4513,7 +4513,7 @@
     "Contract_Chingo4Receiver_Schematic": "Sensor Receiver Schematic",
     "OrnithopterLightHullFront_Insulated_6": "Insulated Scout Ornithopter Cockpit Mk6",
     "OrnithopterMediumHullFront_Insulated_6": "Insulated Assault Ornithopter Cockpit Mk6",
-    "OrnithopterTransportHullFront_Insulated_6": "Insulated Carrier Ornithopter Side Hull Mk6",
+    "OrnithopterTransportHullFront_Insulated_6": "Insulated Carrier Ornithopter Main Hull Mk6",
     "SandbikeHull_Insulated_6": "Insulated Sandbike Hull Mk6",
     "TreadwheelHull_Insulated_6": "Insulated Treadwheel Hull Mk6",
     "BuggyHullFront_Insulated_6": "Insulated Buggy Cockpit Mk6",
@@ -9103,7 +9103,7 @@
     "SandbikeScanner_7_Schematic": {"name":"Chromium Sandbike Scanner Schematic","stack_max":1,"volume":0.0,"max_durability":0.0,"decayed_max_durability":100.0,"durability_known":true},
     "OrnithopterLightHullFront_Insulated_6_Schematic": {"name":"Insulated Scout Ornithopter Cockpit Mk6 Schematic","stack_max":1,"volume":0.0,"max_durability":0.0,"decayed_max_durability":100.0,"durability_known":true},
     "OrnithopterMediumHullFront_Insulated_6_Schematic": {"name":"Insulated Assault Ornithopter Cockpit Mk6 Schematic","stack_max":1,"volume":0.0,"max_durability":0.0,"decayed_max_durability":100.0,"durability_known":true},
-    "OrnithopterTransportHullFront_Insulated_6_Schematic": {"name":"Insulated Carrier Ornithopter Side Hull Mk6 Schematic","stack_max":1,"volume":0.0,"max_durability":0.0,"decayed_max_durability":100.0,"durability_known":true},
+    "OrnithopterTransportHullFront_Insulated_6_Schematic": {"name":"Insulated Carrier Ornithopter Main Hull Mk6 Schematic","stack_max":1,"volume":0.0,"max_durability":0.0,"decayed_max_durability":100.0,"durability_known":true},
     "SandbikeHull_Insulated_6_Schematic": {"name":"Insulated Sandbike Hull Mk6 Schematic","stack_max":1,"volume":0.0,"max_durability":0.0,"decayed_max_durability":100.0,"durability_known":true},
     "TreadwheelHull_Insulated_6_Schematic": {"name":"Insulated Treadwheel Hull Mk6 Schematic","stack_max":1,"volume":0.0,"max_durability":0.0,"decayed_max_durability":100.0,"durability_known":true},
     "BuggyHullFront_Insulated_6_Schematic": {"name":"Insulated Buggy Cockpit Mk6 Schematic","stack_max":1,"volume":0.0,"max_durability":0.0,"decayed_max_durability":100.0,"durability_known":true},
@@ -9259,7 +9259,7 @@
     "Contract_Chingo4Receiver_Schematic": {"name":"Sensor Receiver Schematic","stack_max":1,"volume":0.0,"max_durability":0.0,"decayed_max_durability":100.0,"durability_known":true},
     "OrnithopterLightHullFront_Insulated_6": {"name":"Insulated Scout Ornithopter Cockpit Mk6","stack_max":1,"volume":15.0,"max_durability":100.0,"decayed_max_durability":100.0,"durability_known":true},
     "OrnithopterMediumHullFront_Insulated_6": {"name":"Insulated Assault Ornithopter Cockpit Mk6","stack_max":1,"volume":23.0,"max_durability":100.0,"decayed_max_durability":100.0,"durability_known":true},
-    "OrnithopterTransportHullFront_Insulated_6": {"name":"Insulated Carrier Ornithopter Side Hull Mk6","stack_max":1,"volume":30.0,"max_durability":100.0,"decayed_max_durability":100.0,"durability_known":true},
+    "OrnithopterTransportHullFront_Insulated_6": {"name":"Insulated Carrier Ornithopter Main Hull Mk6","stack_max":1,"volume":30.0,"max_durability":100.0,"decayed_max_durability":100.0,"icon":"GUI/Textures/Icons/Gameplay/Modules/T_UI_IconVehCTOCockpitR_D.png","durability_known":true},
     "SandbikeHull_Insulated_6": {"name":"Insulated Sandbike Hull Mk6","stack_max":1,"volume":8.0,"max_durability":100.0,"decayed_max_durability":100.0,"durability_known":true},
     "TreadwheelHull_Insulated_6": {"name":"Insulated Treadwheel Hull Mk6","stack_max":1,"volume":8.0,"max_durability":100.0,"decayed_max_durability":100.0,"durability_known":true},
     "BuggyHullFront_Insulated_6": {"name":"Insulated Buggy Cockpit Mk6","stack_max":1,"volume":15.0,"max_durability":100.0,"decayed_max_durability":100.0,"durability_known":true},
@@ -9498,5 +9498,5 @@
     "T6_Augment_Shield3": {"name":"Steadfast Field Regulator","stack_max":1,"volume":0.5,"max_durability":-1.0,"decayed_max_durability":100.0,"durability_known":true},
     "T6_Augment_Shield4": {"name":"Rapid-Recovery Field Module","stack_max":1,"volume":0.5,"max_durability":-1.0,"decayed_max_durability":100.0,"durability_known":true}
   },
-  "_durabilitySource": {"gameBuild":"2194562-0-shipping","table":"CDT_BaseItems","rows":4744,"positiveCaps":1599,"exportSha256":"cc28ff98b2a008b0c4c1e037b2fca7530813f337be09d13ee19f03a21318ae4d"}
+  "_durabilitySource": {"gameBuild":"2196818-0-shipping","table":"CDT_BaseItems","rows":4744,"positiveCaps":1599,"exportSha256":"252f54903349acc48735491a80d9a05ddff2814a46a8680abb008ec5b9247b7b"}
 }

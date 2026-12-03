@@ -5,7 +5,7 @@
     "scraped": "2026-05-20",
     "gradeable": 378,
     "supplemented": "gameplay-item-data.json (including developer items, blueprints, and schematics)",
-    "gameBuild": "2194562-0-shipping"
+    "gameBuild": "2196818-0-shipping"
   },
   "items": {
     "SMG_Unique_LargeMag_06": {
@@ -15501,7 +15501,7 @@
       "category": "Schematics"
     },
     "OrnithopterTransportHullFront_Insulated_6_Schematic": {
-      "name": "Insulated Carrier Ornithopter Side Hull Mk6 Schematic",
+      "name": "Insulated Carrier Ornithopter Main Hull Mk6 Schematic",
       "category": "Schematics"
     },
     "SandbikeHull_Insulated_6_Schematic": {
@@ -16125,7 +16125,7 @@
       "category": "Vehicle Modules"
     },
     "OrnithopterTransportHullFront_Insulated_6": {
-      "name": "Insulated Carrier Ornithopter Side Hull Mk6",
+      "name": "Insulated Carrier Ornithopter Main Hull Mk6",
       "category": "Vehicle Modules"
     },
     "SandbikeHull_Insulated_6": {

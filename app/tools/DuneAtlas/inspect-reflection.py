@@ -3,7 +3,7 @@ import json,base64,re,struct,subprocess,os,sys
 try:import atlas_process
 except ModuleNotFoundError:
     sys.path.insert(0,str(Path(__file__).resolve().parent.parent));import atlas_process
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(os.environ.get('DST_ATLAS_WORLD_ROOT', str(Path(__file__).resolve().parent)))
 READ_PREFIX='read-memory-'+str(os.getpid())
 context=json.loads((ROOT/'runtime-context.json').read_text())
 PID=int(context['pid'])

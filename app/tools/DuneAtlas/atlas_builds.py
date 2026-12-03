@@ -22,7 +22,7 @@ BUILDS = LEGACY_BUILDS | set(BUNDLED_PROFILES)
 
 def profile_cache(root, digest):
     root = Path(root)
-    shared = root.parent if root.name == 'hagga' else root
+    shared = root.parent if root.name in ('hagga', 'polar') else root
     folder = Path(os.environ.get('DST_ATLAS_PROFILE_ROOT', str(shared)))
     folder.mkdir(parents=True, exist_ok=True)
     return folder / ('server-profile-' + digest + '.json')
@@ -30,7 +30,7 @@ def profile_cache(root, digest):
 
 def profile(root, digest, runtime=None):
     root = Path(root)
-    shared = root.parent if root.name == 'hagga' else root
+    shared = root.parent if root.name in ('hagga', 'polar') else root
     if not re.fullmatch('[0-9a-f]{64}', digest):
         raise ValueError('Missing server executable identity')
     if digest in BUNDLED_PROFILES:
