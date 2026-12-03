@@ -15414,51 +15414,63 @@
     },
     "T6_Augment_Ch5_Armor1_Schematic": {
       "name": "Fur-Filled Layer Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_Armor2_Schematic": {
       "name": "Conductive Thermal Plates Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_Armor3_Schematic": {
       "name": "Slitted Fabrics Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_Armor4_Schematic": {
       "name": "Flammable Thermal Plates Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_Armor5_Schematic": {
       "name": "Quilted Lining Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_Armor6_Schematic": {
       "name": "Open-Weave Joints Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_Volume1_Schematic": {
       "name": "Compression Weave Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_Melee2_Schematic": {
       "name": "Skeletonized Hilt Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_Melee4_Schematic": {
       "name": "Heavy Crossguard Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_Melee5_Schematic": {
       "name": "Forward-Weighted Balance Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_Melee6_Schematic": {
       "name": "Hilt-Weighted Balance Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_ColdProtection1_Schematic": {
       "name": "Thermal Layer Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "Heatsource_Schematic": {
       "name": "NA_Ixian Space Heater Schematic",
@@ -15730,51 +15742,63 @@
     },
     "T6_Augment_Ch5_BR2_Schematic": {
       "name": "Karpov 38 Fragmenting Darts Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_SMG2_Schematic": {
       "name": "Disruptor M11 Dense-Tip Magazine Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_Shotgun2_Schematic": {
       "name": "Drillshot FK7 Rapid Auger Feed Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_Scattergun2_Schematic": {
       "name": "GRDA 44 Heavy Pellet Load Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_Maulapistol2_Schematic": {
       "name": "Maula Pistol Close-Quarters Spring Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_Lasgun2_Schematic": {
       "name": "Lasgun Low-Draw Emitter Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_Melee7_Schematic": {
       "name": "Overlong Edge Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_Melee8_Schematic": {
       "name": "Weighted Core Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_Spitdart2_Schematic": {
       "name": "JABAL Spitdart Gravity-Fed Breech Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_Heavypistol2_Schematic": {
       "name": "Rafiq Snubnose Extended Magazine Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_Maulapistol3_Schematic": {
       "name": "Maula Pistol Weighted Spring Housing Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Ch5_LMG2_Schematic": {
       "name": "Vulcan GAU-92 Overclocked Feed Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "B1C6_Unique_HarkAr1_Schematic": {
       "name": "Consequence Schematic",
@@ -15866,131 +15890,163 @@
     },
     "T6_Augment_Vehicle_Armor1_Schematic": {
       "name": "Hardcase Plating Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_ColdProtection1_Schematic": {
       "name": "Wintercoat Plating Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_InventoryVolume1_Schematic": {
       "name": "Longhaul Cargo Expansion Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_DurabilityRecovery1_Schematic": {
       "name": "Fieldmaster Overhaul Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_MaxDurability1_Schematic": {
       "name": "Ironclad Overhaul Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_GroundHandling1_Schematic": {
       "name": "Terrainmaster Handling Kit Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_AirHandling1_Schematic": {
       "name": "Slipstream Handling Kit Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_DurabilityRecovery2_Schematic": {
       "name": "Dreadnaught Reinforcement Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_ScanningRange1_Schematic": {
       "name": "Longsight Scanner Array Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_WaterStorage1_Schematic": {
       "name": "Tanker Module Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_SandWormDetection1_Schematic": {
       "name": "Rhythm Breaker System Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_InventorySlots1_Schematic": {
       "name": "Freightmaster Cargo Rack Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_TransportOrniSpeed1_Schematic": {
       "name": "Velox Lift Package Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_MiningYield1_Schematic": {
       "name": "Fullbore Mining Package Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_IceYield1_Schematic": {
       "name": "Overcut Harvester Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_IceYield2_Schematic": {
       "name": "Icehound Mining Package Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_MiningYield2_Schematic": {
       "name": "Rockhound Mining Package Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_CrawlerHarvest1_Schematic": {
       "name": "Heavycut Harvester Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_Crawler_Wormthreat1_Schematic": {
       "name": "Silent Harvest Package Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_MaxHeat1_Schematic": {
       "name": "Heatbank System Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_HeatReduction1_Schematic": {
       "name": "Heat Exchange System Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_OverheatCooldown1_Schematic": {
       "name": "Quickcool System Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_OverheatCooldown2_Schematic": {
       "name": "Deepcool System Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Vehicle_MaxHeat2_Schematic": {
       "name": "Deepheat System Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Powerpack1_Schematic": {
       "name": "Rapid-Cycle Regulator Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Powerpack2_Schematic": {
       "name": "Deep-Reserve Capacitor Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Powerpack3_Schematic": {
       "name": "Auxiliary Power Bank Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Powerpack4_Schematic": {
       "name": "High-Capacity Regulator Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Shield1_Schematic": {
       "name": "Field Reinforcement Module Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Shield2_Schematic": {
       "name": "Field Recovery Regulator Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Shield3_Schematic": {
       "name": "Steadfast Field Regulator Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "T6_Augment_Shield4_Schematic": {
       "name": "Rapid-Recovery Field Module Schematic",
-      "category": "Schematics"
+      "category": "Schematics",
+      "gradeable": true
     },
     "HoltzmanShieldActiveDrain4_Schematic": {
       "name": "xx_notplayerfacing Schematic",

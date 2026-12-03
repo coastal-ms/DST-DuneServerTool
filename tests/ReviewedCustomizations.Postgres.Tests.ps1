@@ -79,13 +79,26 @@ WHERE NOT (r->>'m_bIsLimitedUseRecipe')::boolean;
         $normal = Get-DuneReviewedCustomizationSql 1 2 3 ObservedSchematicRecipes
         (Invoke-ReviewedFixture $normal).ExitCode | Should -Be 0
         $sql = Get-DuneReviewedCustomizationSql 1 2 3 MaxAugmentationSchematics
-        (Invoke-ReviewedFixture $sql).Output.Trim() | Should -Be '104'
+        (Invoke-ReviewedFixture $sql).Output.Trim() | Should -Be '160'
         $preview = (Get-DuneReviewedGrantStatusSql 1 2 3 MaxAugmentationSchematics).TrimEnd(';')
-        (Invoke-ReviewedFixture "WITH preview AS ($preview) SELECT total,owned,grantable FROM preview;").Output.Trim() | Should -Be '104|104|104'
-        (Invoke-ReviewedFixture $sql).Output.Trim() | Should -Be '104'
-        (Invoke-ReviewedFixture "SELECT count(*),min((r->>'m_NumberOfRecipeUses')::integer),max((r->>'m_NumberOfRecipeUses')::integer) FROM dune.actors a CROSS JOIN jsonb_array_elements(a.properties #> '{CraftingRecipesLibraryActorComponent,m_KnownItemRecipes}') r WHERE r->'m_QualityLevel'='5'::jsonb;").Output.Trim() | Should -Be '104|2|2'
+        (Invoke-ReviewedFixture "WITH preview AS ($preview) SELECT total,owned,grantable FROM preview;").Output.Trim() | Should -Be '160|160|160'
+        (Invoke-ReviewedFixture $sql).Output.Trim() | Should -Be '160'
+        (Invoke-ReviewedFixture "SELECT count(*),min((r->>'m_NumberOfRecipeUses')::integer),max((r->>'m_NumberOfRecipeUses')::integer) FROM dune.actors a CROSS JOIN jsonb_array_elements(a.properties #> '{CraftingRecipesLibraryActorComponent,m_KnownItemRecipes}') r WHERE r->'m_QualityLevel'='5'::jsonb;").Output.Trim() | Should -Be '160|2|2'
+        (Invoke-ReviewedFixture "SELECT jsonb_array_length(properties #> '{TechKnowledgePlayerComponent,m_TechKnowledge,m_TechKnowledgeData}') FROM dune.actors;").Output.Trim() | Should -Be '160'
         (Invoke-ReviewedFixture $normal).Output.Trim() | Should -Be '0'
-        (Invoke-ReviewedFixture "SELECT jsonb_array_length(properties #> '{CraftingRecipesLibraryActorComponent,m_KnownItemRecipes}'),properties->'Other' FROM dune.actors;").Output.Trim() | Should -Be '821|{"keep": 7}'
+        (Invoke-ReviewedFixture "SELECT jsonb_array_length(properties #> '{CraftingRecipesLibraryActorComponent,m_KnownItemRecipes}'),properties->'Other' FROM dune.actors;").Output.Trim() | Should -Be '877|{"keep": 7}'
+    }
+    It 'repairs existing augmentation Research without adding another use to a usable recipe' {
+        (Invoke-ReviewedFixture "UPDATE dune.actors SET properties=jsonb_set(properties,'{CraftingRecipesLibraryActorComponent}','{`"m_KnownItemRecipes`":[]}'::jsonb);").ExitCode | Should -Be 0
+        $grant = Get-DuneReviewedCustomizationSql 1 2 3 ObservedSchematicRecipes
+        (Invoke-ReviewedFixture $grant).ExitCode | Should -Be 0
+        (Invoke-ReviewedFixture "UPDATE dune.actors SET properties=properties - 'TechKnowledgePlayerComponent';").ExitCode | Should -Be 0
+        $preview = (Get-DuneReviewedGrantStatusSql 1 2 3 ObservedSchematicRecipes).TrimEnd(';')
+        (Invoke-ReviewedFixture "WITH preview AS ($preview) SELECT total,owned,grantable FROM preview;").Output.Trim() | Should -Be '717|613|104'
+        (Invoke-ReviewedFixture $grant).Output.Trim() | Should -Be '0'
+        (Invoke-ReviewedFixture "WITH preview AS ($preview) SELECT total,owned,grantable FROM preview;").Output.Trim() | Should -Be '717|717|0'
+        (Invoke-ReviewedFixture "SELECT jsonb_array_length(properties #> '{TechKnowledgePlayerComponent,m_TechKnowledge,m_TechKnowledgeData}') FROM dune.actors;").Output.Trim() | Should -Be '104'
+        (Invoke-ReviewedFixture $grant).Output.Trim() | Should -Be '0'
     }
     It 'applies both observed bulk selections atomically and preserves existing entries' {
         foreach ($selection in @('ObservedCharacterSwatches','ObservedGearAppearances')) {

@@ -13,6 +13,11 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [16.9.3] - 2026-12-03
+
+### Fixed
+- Show all 160 augmentation schematics and their remaining crafting uses in Research after granting them. Each max-level grant adds one use per schematic.
+
 ## [16.9.2] - 2026-12-03
 
 ### Added

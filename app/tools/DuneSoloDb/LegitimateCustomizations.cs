@@ -50,6 +50,20 @@ internal static partial class Program
         if (GrantReviewedRecipe(known, recipe, false) || GrantReviewedRecipe(known, recipe, true)
             || exhausted["m_NumberOfRecipeUses"]!.GetValue<int>() != -1)
             throw new InvalidDataException("Unlimited recipe was changed by reissue.");
+        const string researchKey = "RCP_T6_Augment_Armor14_Recipe";
+        var research = JsonNode.Parse("""
+            {"TechKnowledgePlayerComponent":{"m_TechKnowledgePoints":27,"m_TechKnowledge":{"m_TechKnowledgeData":[
+                {"ItemKey":"Unrelated","UnlockedState":"Discovered"},
+                {"ItemKey":"RCP_T6_Augment_Armor14_Recipe","UnlockedState":"Discovered","metadata":42}]}}}
+            """)!.AsObject();
+        var unlocks = research["TechKnowledgePlayerComponent"]!["m_TechKnowledge"]!["m_TechKnowledgeData"]!.AsArray();
+        if (!GrantReviewedResearch(research, [researchKey, "RCP_T6_Augment_Ch5_Armor2_Recipe"])
+            || GrantReviewedResearch(research, [researchKey, "RCP_T6_Augment_Ch5_Armor2_Recipe"])
+            || unlocks.Count != 3 || unlocks[0]!["UnlockedState"]!.GetValue<string>() != "Discovered"
+            || unlocks[1]!["metadata"]!.GetValue<int>() != 42 || unlocks[1]!["UnlockedState"]!.GetValue<string>() != "Purchased"
+            || unlocks[2]!["UnlockedState"]!.GetValue<string>() != "Purchased"
+            || research["TechKnowledgePlayerComponent"]!["m_TechKnowledgePoints"]!.GetValue<int>() != 27)
+            throw new InvalidDataException("Schematic Research repair changed other unlocks or duplicated entries.");
     }
 
     private static bool GrantReviewedRecipe(JsonArray known, JsonObject recipe, bool reissueAll)
@@ -72,7 +86,7 @@ internal static partial class Program
         return true;
     }
 
-    private static (string[] Ids, JsonArray? Recipes, bool ReissueAll) RequireLegitimateCustomization(string catalogPath, string id)
+    private static (string[] Ids, JsonArray? Recipes, bool ReissueAll, string[] ResearchKeys) RequireLegitimateCustomization(string catalogPath, string id)
     {
         var catalog = JsonNode.Parse(File.ReadAllText(catalogPath)) as JsonObject
             ?? throw new InvalidDataException("Invalid reviewed customization catalog.");
@@ -87,7 +101,7 @@ internal static partial class Program
             if (parents.Length != 1 || string.IsNullOrWhiteSpace(parents[0]["acquisition"]?.GetValue<string>())
                 || string.IsNullOrWhiteSpace(parents[0]["mappingEvidence"]?.GetValue<string>()))
                 throw new ArgumentException("Choose an exact supported character appearance.");
-            return ([raw], null, false);
+            return ([raw], null, false, []);
         }
         var matches = entries.OfType<JsonObject>().Where(e =>
             string.Equals(e["id"]?.GetValue<string>(), id, StringComparison.Ordinal)).ToArray();
@@ -111,14 +125,30 @@ internal static partial class Program
                 if (uses == -1 && recipe["m_bIsLimitedUseRecipe"]!.GetValue<bool>())
                     throw new InvalidDataException("Unlimited recipe sentinel conflicts with limited-use flag.");
             }
-            return ([], recipes, id == "MaxAugmentationSchematics");
+            var augmentation = entries.OfType<JsonObject>().SingleOrDefault(
+                entry => entry["id"]?.GetValue<string>() == "MaxAugmentationSchematics");
+            var researchKeys = (augmentation?["schematicUnlockKeys"] as JsonArray)?
+                .Select(key => key!.GetValue<string>()).ToHashSet(StringComparer.Ordinal)
+                ?? throw new InvalidDataException("Missing reviewed augmentation Research mapping.");
+            var augmentationRecipes = (augmentation?["recipeEntries"] as JsonArray)?
+                .Select(recipe => "RCP_" + recipe!["BaseRecipeId"]!["Name"]!.GetValue<string>()).ToArray()
+                ?? throw new InvalidDataException("Missing reviewed augmentation recipes.");
+            if (researchKeys.Count == 0 || researchKeys.Count != augmentationRecipes.Length
+                || researchKeys.Count != augmentation!["schematicUnlockKeys"]!.AsArray().Count
+                || !researchKeys.SetEquals(augmentationRecipes)
+                || researchKeys.Any(key => !key.StartsWith("RCP_T6_Augment_", StringComparison.Ordinal)
+                    || !key.EndsWith("_Recipe", StringComparison.Ordinal)))
+                throw new InvalidDataException("Invalid reviewed augmentation Research mapping.");
+            var selectedResearch = keys.Select(key => "RCP_" + key.Item1).Where(researchKeys.Contains)
+                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+            return ([], recipes, id == "MaxAugmentationSchematics", selectedResearch);
         }
         var ids = matches[0]["customizationIds"] is JsonArray mapped
             ? mapped.Select(e => e!.GetValue<string>()).ToArray() : [id];
         if (ids.Length == 0 || ids.Any(string.IsNullOrWhiteSpace)
             || ids.Distinct(StringComparer.Ordinal).Count() != ids.Length)
             throw new InvalidDataException("Invalid reviewed customization mapping.");
-        return (ids, null, false);
+        return (ids, null, false, []);
     }
 
     private static bool AppendLegitimateCustomization(JsonObject properties, string id)
@@ -132,6 +162,42 @@ internal static partial class Program
             return false;
         entries.Add(new JsonObject { ["m_CustomizationId"] = id });
         return true;
+    }
+
+    private static bool GrantReviewedResearch(JsonObject properties, string[] keys)
+    {
+        if (keys.Length == 0) return false;
+        var tech = ReadOrCreateResearchObject(properties, "TechKnowledgePlayerComponent");
+        var knowledge = ReadOrCreateResearchObject(tech, "m_TechKnowledge");
+        if (!knowledge.ContainsKey("m_TechKnowledgeData")) knowledge["m_TechKnowledgeData"] = new JsonArray();
+        if (knowledge["m_TechKnowledgeData"] is not JsonArray entries)
+            throw new InvalidDataException("Unsupported schematic Research library.");
+
+        var existing = entries.OfType<JsonObject>().ToLookup(entry => entry["ItemKey"]?.GetValue<string>(),
+            StringComparer.Ordinal);
+        var changed = false;
+        foreach (var key in keys)
+        {
+            if (!existing.Contains(key))
+            {
+                entries.Add(new JsonObject { ["ItemKey"] = key, ["bIsNewEntry"] = false, ["UnlockedState"] = "Purchased" });
+                changed = true;
+                continue;
+            }
+            foreach (var entry in existing[key])
+            {
+                if (entry["UnlockedState"]?.GetValue<string>() == "Purchased") continue;
+                entry["UnlockedState"] = "Purchased";
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private static JsonObject ReadOrCreateResearchObject(JsonObject parent, string key)
+    {
+        if (!parent.ContainsKey(key)) parent[key] = new JsonObject();
+        return parent[key] as JsonObject ?? throw new InvalidDataException("Unsupported schematic Research library.");
     }
 
     private static object GrantLegitimateCustomization(string input, string backup, string adapterPath,
@@ -161,7 +227,8 @@ internal static partial class Program
                         if (GrantReviewedRecipe(known, recipe!.AsObject(), selection.ReissueAll)) added++;
                     }
                 }
-                if (added > 0) WriteActorProperties(db, player.PawnId, properties);
+                var researchChanged = GrantReviewedResearch(properties, selection.ResearchKeys);
+                if (added > 0 || researchChanged) WriteActorProperties(db, player.PawnId, properties);
                 var verified = ReadActorProperties(db, player.PawnId);
                 if (!JsonNode.DeepEquals(properties, verified))
                     throw new InvalidDataException("Customization readback failed.");
@@ -170,7 +237,7 @@ internal static partial class Program
                     message = selection.Recipes is null
                         ? "Character customization IDs saved. Open the game and check the customization menu."
                         : selection.ReissueAll
-                            ? "Maximum-level augmentation schematic uses granted. Other recipe levels were preserved."
+                            ? "Maximum-level augmentation schematic uses and Research unlocks saved. Other recipe levels were preserved."
                             : "Missing and exhausted schematic recipes granted. Recipes with uses remaining and unlimited unlocks were preserved." };
             } catch { ExecuteNonQuery(db, "ROLLBACK;"); throw; }
         }, requireGameClosed: true);

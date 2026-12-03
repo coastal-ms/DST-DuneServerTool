@@ -6,7 +6,7 @@ namespace DuneSoloDb;
 internal static partial class Program
 {
     private sealed record RecipeGrantState(string Key, bool Limited, int? Uses);
-    private sealed record CosmeticOwnership(bool Available, string[] Unlocked, string[] Customizations, string[] Pending, string Error, string[]? RecipeKeys = null, RecipeGrantState[]? RecipeStates = null);
+    private sealed record CosmeticOwnership(bool Available, string[] Unlocked, string[] Customizations, string[] Pending, string Error, string[]? RecipeKeys = null, RecipeGrantState[]? RecipeStates = null, string[]? ResearchKeys = null);
 
     private static void SelfTestCosmeticOwnership()
     {
@@ -72,7 +72,10 @@ internal static partial class Program
                 (properties["CraftingRecipesLibraryActorComponent"]?["m_KnownItemRecipes"] as JsonArray)?.Select(recipe => new RecipeGrantState(
                     recipe?["BaseRecipeId"]?["Name"]?.GetValue<string>() + "|" + recipe?["m_QualityLevel"]?.GetValue<int>(),
                     recipe?["m_bIsLimitedUseRecipe"]?.GetValue<bool>() == true,
-                    recipe?["m_NumberOfRecipeUses"]?.GetValue<int>())).ToArray());
+                    recipe?["m_NumberOfRecipeUses"]?.GetValue<int>())).ToArray(),
+                (properties["TechKnowledgePlayerComponent"]?["m_TechKnowledge"]?["m_TechKnowledgeData"] as JsonArray)?
+                    .OfType<JsonObject>().Where(entry => entry["UnlockedState"]?.GetValue<string>() == "Purchased")
+                    .Select(entry => entry["ItemKey"]?.GetValue<string>()).OfType<string>().ToArray() ?? []);
         }
         catch (Exception error) when (error is SqliteException or InvalidOperationException or System.Text.Json.JsonException or InvalidDataException)
         {
