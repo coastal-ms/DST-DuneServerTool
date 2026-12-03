@@ -1995,7 +1995,7 @@ export function SoloMode() {
                 setNotice(null)
                 try {
                   await grantSoloReviewedCustomization(statusState.data?.profileToken ?? '', choice.id)
-                  setNotice({ kind: 'ok', text: `${choice.label} saved. ${choice.id === 'ObservedSchematicRecipes' || choice.id === 'MaxAugmentationSchematics' ? 'Open the game and check your crafting recipes.' : 'Open the game and select the appearance or swatch in the customization menu.'}` })
+                  setNotice({ kind: 'ok', text: `${choice.label} saved. ${choice.id === 'ObservedSchematicRecipes' || choice.id === 'MaxAugmentationSchematics' ? 'Open the game and check Research and your crafting recipes.' : 'Open the game and select the appearance or swatch in the customization menu.'}` })
                   await Promise.all([statusState.refresh(), backupsState.refresh()])
                 } catch (error) { setNotice({ kind: 'err', text: error instanceof Error ? error.message : String(error) }) }
                 finally { setBusy(null) }

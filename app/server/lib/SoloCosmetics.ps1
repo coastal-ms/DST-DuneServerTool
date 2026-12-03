@@ -15,10 +15,15 @@ function Get-DuneSoloCosmeticOwnership {
         $recipes = $entry.PSObject.Properties.Name -contains 'recipeEntries'
         $keys = if ($recipes) { @($entry.recipeEntries | ForEach-Object { "$($_.BaseRecipeId.Name)|$($_.m_QualityLevel)" }) } else { @($entry.customizationIds) }
         $existing = if ($recipes) { @($raw.recipeKeys) } else { @($raw.customizations) }
-        $present = @($keys | Where-Object { $existing -ccontains $_ }).Count
+        $complete = @($keys | Where-Object {
+            if ($existing -cnotcontains $_) { return $false }
+            $research = 'RCP_' + ($_ -split '[|]',2)[0]
+            return -not $recipes -or $entry.researchKeys -cnotcontains $research -or @($raw.researchKeys) -ccontains $research
+        })
+        $present = $complete.Count
         $reissuable = 0
         if ($recipes) {
-            foreach ($key in $keys) {
+            foreach ($key in $complete) {
                 $states = @($raw.recipeStates | Where-Object { $_.key -ceq $key })
                 if ($states.Count -eq 0 -or @($states | Where-Object { -not $_.limited -or $null -eq $_.uses -or $_.uses -lt 0 }).Count) { continue }
                 if ($selection -ceq 'MaxAugmentationSchematics' -or @($states | Where-Object { $_.uses -ne 0 }).Count -eq 0) { $reissuable++ }
@@ -42,7 +47,20 @@ function Get-DuneReviewedCustomization {
     if ($catalog.schemaVersion -ne 1 -or $matches.Count -ne 1 -or -not $matches[0].acquisition -or -not $matches[0].mappingEvidence) {
         throw 'Choose an exact supported character customization selection.'
     }
-    return $matches[0]
+    $selection = $matches[0]
+    if ($selection.PSObject.Properties.Name -contains 'recipeEntries') {
+        $augmentation = $catalog.entries | Where-Object id -CEQ 'MaxAugmentationSchematics'
+        $keys = @($augmentation.schematicUnlockKeys)
+        $expected = @($augmentation.recipeEntries | ForEach-Object { 'RCP_' + $_.BaseRecipeId.Name })
+        if ($keys.Count -eq 0 -or $keys.Count -ne $expected.Count -or
+            @($keys | Sort-Object -Unique -CaseSensitive).Count -ne $keys.Count -or
+            @($keys | Where-Object { $_ -cnotmatch '^RCP_T6_Augment_[A-Za-z0-9_]+_Recipe$' -or $_ -cnotin $expected }).Count) {
+            throw 'Invalid reviewed augmentation Research mapping.'
+        }
+        $selectedKeys = @($selection.recipeEntries | ForEach-Object { 'RCP_' + $_.BaseRecipeId.Name })
+        $selection | Add-Member -NotePropertyName researchKeys -NotePropertyValue @($keys | Where-Object { $_ -cin $selectedKeys })
+    }
+    return $selection
 }
 
 function Invoke-DuneSoloReviewedCustomization {
@@ -68,7 +86,7 @@ function Get-DuneReviewedCustomizationSql {
     $entry = Get-DuneReviewedCustomization -CustomizationId $CustomizationId
     if ($PawnId -le 0 -or $ControllerId -le 0 -or $AccountId -le 0) { throw 'A current character identity is required.' }
     if ($entry.PSObject.Properties.Name -contains 'recipeEntries') {
-        return Get-DuneReviewedRecipeSql -PawnId $PawnId -ControllerId $ControllerId -AccountId $AccountId -Entries @($entry.recipeEntries) -ReissueAll:($CustomizationId -ceq 'MaxAugmentationSchematics')
+        return Get-DuneReviewedRecipeSql -PawnId $PawnId -ControllerId $ControllerId -AccountId $AccountId -Entries @($entry.recipeEntries) -ResearchKeys @($entry.researchKeys) -ReissueAll:($CustomizationId -ceq 'MaxAugmentationSchematics')
     }
     $ids = if ($entry.PSObject.Properties.Name -contains 'customizationIds') { @($entry.customizationIds) } else { @([string]$entry.id) }
     if ($ids.Count -eq 0 -or @($ids | Where-Object { $_ -isnot [string] -or [string]::IsNullOrWhiteSpace($_) }).Count -or @($ids | Select-Object -Unique).Count -ne $ids.Count) { throw 'Invalid reviewed customization mapping.' }
@@ -118,7 +136,7 @@ COMMIT;
 }
 
 function Get-DuneReviewedRecipeSql {
-    param([long]$PawnId, [long]$ControllerId, [long]$AccountId, [object[]]$Entries, [switch]$ReissueAll)
+    param([long]$PawnId, [long]$ControllerId, [long]$AccountId, [object[]]$Entries, [string[]]$ResearchKeys, [switch]$ReissueAll)
     $keys = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     if (-not $Entries.Count) { throw 'Empty reviewed recipe selection.' }
     foreach ($entry in $Entries) {
@@ -132,6 +150,7 @@ function Get-DuneReviewedRecipeSql {
             -not $keys.Add("$($entry.BaseRecipeId.Name)|$($entry.m_QualityLevel)")) { throw 'Invalid reviewed recipe mapping.' }
     }
     $json = ConvertTo-DuneSqlString (ConvertTo-Json -InputObject @($Entries) -Depth 8 -Compress)
+    $researchJson = ConvertTo-DuneSqlString (ConvertTo-Json -InputObject @($ResearchKeys | Where-Object { $_ }) -Compress)
     return @'
 \set QUIET on
 BEGIN;
@@ -140,6 +159,8 @@ SET LOCAL statement_timeout='30s';
 CREATE TEMP TABLE dst_customization_result(added integer) ON COMMIT DROP;
 DO $dst$
 DECLARE props jsonb; known jsonb; selected jsonb; existing jsonb; existing_index integer; changed integer := 0;
+    tech jsonb; knowledge jsonb; unlocks jsonb; updated_unlocks jsonb;
+    research_keys jsonb := '__RESEARCH_KEYS__'::jsonb;
 BEGIN
     PERFORM pg_advisory_xact_lock(__CONTROLLER__::bigint);
     PERFORM 1 FROM dune.encrypted_player_state WHERE player_pawn_id=__PAWN__::bigint
@@ -176,15 +197,37 @@ BEGIN
     END LOOP;
     IF changed > 0 THEN
         props := jsonb_set(props,'{CraftingRecipesLibraryActorComponent,m_KnownItemRecipes}',known,false);
-        UPDATE dune.actors SET properties=props WHERE id=__PAWN__::bigint;
     END IF;
+    IF jsonb_array_length(research_keys) > 0 THEN
+        tech := COALESCE(props->'TechKnowledgePlayerComponent','{}'::jsonb);
+        knowledge := COALESCE(tech->'m_TechKnowledge','{}'::jsonb);
+        unlocks := COALESCE(knowledge->'m_TechKnowledgeData','[]'::jsonb);
+        IF jsonb_typeof(tech) <> 'object' OR jsonb_typeof(knowledge) <> 'object'
+            OR jsonb_typeof(unlocks) <> 'array' THEN
+            RAISE EXCEPTION 'Unsupported schematic Research library.';
+        END IF;
+        SELECT COALESCE(jsonb_agg(CASE WHEN research_keys ? (entry->>'ItemKey')
+                  AND entry->>'UnlockedState' IS DISTINCT FROM 'Purchased'
+                  THEN jsonb_set(entry,'{UnlockedState}','"Purchased"',true) ELSE entry END ORDER BY ord),'[]')
+            INTO updated_unlocks FROM jsonb_array_elements(unlocks) WITH ORDINALITY t(entry,ord);
+        updated_unlocks := updated_unlocks || COALESCE((
+            SELECT jsonb_agg(jsonb_build_object('ItemKey',key,'bIsNewEntry',false,'UnlockedState','Purchased') ORDER BY key)
+            FROM jsonb_array_elements_text(research_keys) AS key
+            WHERE NOT EXISTS (SELECT FROM jsonb_array_elements(unlocks) e WHERE e->>'ItemKey'=key)),'[]');
+        IF updated_unlocks IS DISTINCT FROM unlocks THEN
+            knowledge := jsonb_set(knowledge,'{m_TechKnowledgeData}',updated_unlocks,true);
+            tech := jsonb_set(tech,'{m_TechKnowledge}',knowledge,true);
+            props := jsonb_set(props,'{TechKnowledgePlayerComponent}',tech,true);
+        END IF;
+    END IF;
+    UPDATE dune.actors SET properties=props WHERE id=__PAWN__::bigint AND properties IS DISTINCT FROM props;
     IF (SELECT properties FROM dune.actors WHERE id=__PAWN__::bigint) IS DISTINCT FROM props THEN RAISE EXCEPTION 'Recipe readback failed.'; END IF;
     INSERT INTO dst_customization_result VALUES(changed);
 END
 $dst$;
 SELECT added::text AS added FROM dst_customization_result;
 COMMIT;
-'@.Replace('__PAWN__',[string]$PawnId).Replace('__CONTROLLER__',[string]$ControllerId).Replace('__ACCOUNT__',[string]$AccountId).Replace('__RECIPES__',$json).Replace('__REISSUE_ALL__',$(if($ReissueAll){'true'}else{'false'}))
+'@.Replace('__PAWN__',[string]$PawnId).Replace('__CONTROLLER__',[string]$ControllerId).Replace('__ACCOUNT__',[string]$AccountId).Replace('__RECIPES__',$json).Replace('__RESEARCH_KEYS__',$researchJson).Replace('__REISSUE_ALL__',$(if($ReissueAll){'true'}else{'false'}))
 }
 
 function Get-DuneReviewedGrantStatusSql {
@@ -195,8 +238,15 @@ function Get-DuneReviewedGrantStatusSql {
         $owned = "a.properties #> '{CraftingRecipesLibraryActorComponent,m_KnownItemRecipes}'"
         $match = "o #>> '{BaseRecipeId,Name}'=s #>> '{BaseRecipeId,Name}' AND o->'m_QualityLevel'=s->'m_QualityLevel'"
         $usesCondition = if ($CustomizationId -ceq 'MaxAugmentationSchematics') { "jsonb_typeof(present_recipe.entry->'m_NumberOfRecipeUses')='number' AND (present_recipe.entry->>'m_NumberOfRecipeUses')::integer>=0" } else { "present_recipe.entry->'m_NumberOfRecipeUses'='0'::jsonb" }
-        $eligible = "(present_recipe.entry IS NULL OR (s->'m_bIsLimitedUseRecipe'='true'::jsonb AND present_recipe.entry->'m_bIsLimitedUseRecipe'='true'::jsonb AND $usesCondition))"
-        return "SELECT count(*)::text AS total, count(*) FILTER (WHERE present_recipe.entry IS NOT NULL)::text AS owned, count(*) FILTER (WHERE $eligible)::text AS grantable, jsonb_agg(jsonb_build_object('id',s #>> '{BaseRecipeId,Name}','quality',s->'m_QualityLevel','uses',COALESCE(present_recipe.entry->'m_NumberOfRecipeUses',s->'m_NumberOfRecipeUses'),'limited',COALESCE(present_recipe.entry->'m_bIsLimitedUseRecipe',s->'m_bIsLimitedUseRecipe'),'owned',present_recipe.entry IS NOT NULL,'grantable',$eligible))::text AS entries_json FROM dune.actors a JOIN dune.encrypted_player_state p ON p.player_pawn_id=a.id CROSS JOIN jsonb_array_elements('$selected'::jsonb) s LEFT JOIN LATERAL (SELECT o AS entry FROM jsonb_array_elements($owned) o WHERE $match ORDER BY CASE WHEN o->'m_bIsLimitedUseRecipe'='false'::jsonb THEN 0 WHEN o->'m_NumberOfRecipeUses' IS DISTINCT FROM '0'::jsonb THEN 1 ELSE 2 END LIMIT 1) present_recipe ON true WHERE a.id=$PawnId AND p.player_controller_id=$ControllerId AND p.account_id=$AccountId GROUP BY a.id;"
+        $research = ConvertTo-DuneSqlString (ConvertTo-Json -InputObject @($entry.researchKeys) -Compress)
+        $missingResearch = @"
+('$research'::jsonb ? ('RCP_' || (s #>> '{BaseRecipeId,Name}')) AND NOT EXISTS (
+    SELECT 1 FROM jsonb_array_elements(COALESCE(a.properties #> '{TechKnowledgePlayerComponent,m_TechKnowledge,m_TechKnowledgeData}','[]'::jsonb)) t
+    WHERE t->>'ItemKey'='RCP_' || (s #>> '{BaseRecipeId,Name}') AND t->>'UnlockedState'='Purchased'))
+"@
+        $complete = "(present_recipe.entry IS NOT NULL AND NOT $missingResearch)"
+        $eligible = "(NOT $complete OR (s->'m_bIsLimitedUseRecipe'='true'::jsonb AND present_recipe.entry->'m_bIsLimitedUseRecipe'='true'::jsonb AND $usesCondition))"
+        return "SELECT count(*)::text AS total, count(*) FILTER (WHERE $complete)::text AS owned, count(*) FILTER (WHERE $eligible)::text AS grantable, jsonb_agg(jsonb_build_object('id',s #>> '{BaseRecipeId,Name}','quality',s->'m_QualityLevel','uses',COALESCE(present_recipe.entry->'m_NumberOfRecipeUses',s->'m_NumberOfRecipeUses'),'limited',COALESCE(present_recipe.entry->'m_bIsLimitedUseRecipe',s->'m_bIsLimitedUseRecipe'),'owned',$complete,'grantable',$eligible))::text AS entries_json FROM dune.actors a JOIN dune.encrypted_player_state p ON p.player_pawn_id=a.id CROSS JOIN jsonb_array_elements('$selected'::jsonb) s LEFT JOIN LATERAL (SELECT o AS entry FROM jsonb_array_elements($owned) o WHERE $match ORDER BY CASE WHEN o->'m_bIsLimitedUseRecipe'='false'::jsonb THEN 0 WHEN o->'m_NumberOfRecipeUses' IS DISTINCT FROM '0'::jsonb THEN 1 ELSE 2 END LIMIT 1) present_recipe ON true WHERE a.id=$PawnId AND p.player_controller_id=$ControllerId AND p.account_id=$AccountId GROUP BY a.id;"
         $detail = "jsonb_build_object('id',s #>> '{BaseRecipeId,Name}','quality',s->'m_QualityLevel','uses',CASE WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(`$owned) o WHERE `$match) THEN (SELECT o->'m_NumberOfRecipeUses' FROM jsonb_array_elements(`$owned) o WHERE `$match LIMIT 1) ELSE s->'m_NumberOfRecipeUses' END,'limited',CASE WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(`$owned) o WHERE `$match) THEN (SELECT o->'m_bIsLimitedUseRecipe' FROM jsonb_array_elements(`$owned) o WHERE `$match LIMIT 1) ELSE s->'m_bIsLimitedUseRecipe' END,'owned',EXISTS (SELECT 1 FROM jsonb_array_elements(`$owned) o WHERE `$match))"
     } else {
         $ids = if ($entry.PSObject.Properties.Name -contains 'customizationIds') { @($entry.customizationIds) } else { @([string]$entry.id) }
@@ -238,7 +288,7 @@ function Invoke-DunePlayerReviewedCustomization {
             return @{ok=$false;error='Recipe grant outcome could not be confirmed. Refresh and check remaining uses before granting again.'}
         }
         $message = if ($CustomizationId -ceq 'MaxAugmentationSchematics') {
-            "$added augmentation schematics granted at max level. Verified $owned of $total saved."
+            "$added augmentation schematic uses granted at max level. Verified $owned of $total recipes and their Research unlocks."
         } else { "$added missing or exhausted recipes granted; $($total-$added) preserved. Verified $owned of $total saved." }
         return @{ok=$true;total=$total;owned=$owned;message=$message}
     }
