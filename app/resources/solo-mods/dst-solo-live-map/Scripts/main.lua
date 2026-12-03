@@ -43,6 +43,7 @@ local native_encounter_ready=false
 local encounter_asset_offsets={
     ["B9A77E7A178CFA8D88D65743BCBB04EF9D45E13539DB0BBD148E172BDA86A9E9"]=0x450,
     ["D3433793A53359D0ADB2F4402F1AE7F6633ABE1253DFAEF57516BAC2E84C6D27"]=0x450, -- Steam 1.6.0.0
+    ["73B43146B8E0762D14C3BB076447179803FC7C227F60360C2CC71AFA9DFB6AA1"]=0x450, -- Steam 1.6.0.1
 }
 local function prepare_native_encounter()
     if native_encounter_ready then return true end
@@ -122,14 +123,14 @@ local function solo_world()
                     for _=1,8 do
                         outer=safe(function() return outer:GetOuter() end)
                         if not valid(outer) then break end
-                        if name(outer:GetClass())=="World" then matches[#matches+1]=name(outer);break end
+                        if name(outer:GetClass())=="World" then matches[#matches+1]={world=name(outer),pawn=pawn};break end
                     end
                 end
             end
         end
     end
     if #matches~=1 then return nil,"Waiting for one Solo world" end
-    return matches[1]
+    return matches[1].world,nil,matches[1].pawn
 end
 local contract_cache={}
 local function function_contract(object,wanted)
@@ -152,7 +153,7 @@ local function function_contract(object,wanted)
 end
 local function ore_kind(text)
     text=text:lower()
-    for _,v in ipairs({"titanium","stravidium","bauxite","erythrite","magnetite","azurite","jasmium","dolomite","rhyolite","basalt"}) do
+    for _,v in ipairs({"glacialice","titanium","stravidium","bauxite","erythrite","magnetite","azurite","jasmium","dolomite","rhyolite","basalt"}) do
         if text:find(v,1,true) then return v end
     end
 end
@@ -252,14 +253,23 @@ local function mesh_points(component,row,out)
     end
 end
 local function capture()
-    local world,reason=solo_world()
+    local world,reason,pawn=solo_world()
+    local polar=world and world:lower()=="polarcap_1"
     local out={schema=1,capturedAt=os.time(),world=world or "",status=reason or "",items={},oreSources={},counts={},limits={},readOnly=true}
-    if not world or not world:lower():find("deepdesert",1,true) then
-        out.status=reason or "Waiting for Deep Desert"
+    if not polar and (not world or not world:lower():find("deepdesert",1,true)) then
+        out.status=reason or "Waiting for Deep Desert or Polar Sink"
         write("runtime.json",out);report(out.status .. " (world=" .. out.world .. ")");return
     end
     out.status="observing"
-    for _,spec in ipairs(classes) do
+    if polar then
+        local loc=safe(function() return pawn:K2_GetActorLocation() end)
+        if loc then out.items[1]={id="local-player",kind="player",name="You",location={x=loc.X,y=loc.Y,z=loc.Z}} end
+    end
+    local observed=polar and {
+        {"ResourceNodeSpawner","ore"}, {"HarvestableInstancedMeshActor","ore"},
+        {"BP_PolarStorm_C","storm"},
+    } or classes
+    for _,spec in ipairs(observed) do
         local list=safe(function() return FindAllOf(spec[1]) end) or {}
         out.counts[spec[1]]=#list
         local kept=0
@@ -356,10 +366,10 @@ local function capture()
     end
     if exported_metadata_version~=metadata_version then write("reflection.json",metadata);exported_metadata_version=metadata_version end
     write("runtime.json",out)
-    report("Captured " .. tostring(#out.items) .. " selected DD objects")
+    report("Captured " .. tostring(#out.items) .. " map objects")
 end
 if type(LoopAsync)~="function" or type(ExecuteInGameThread)~="function" then print("[DSTSoloLiveMap] Required callbacks unavailable\n");return end
-print("[DSTSoloLiveMap] Read-only DD observation ready\n")
+print("[DSTSoloLiveMap] Read-only map observation ready\n")
 LoopAsync(3000,function()
     if busy then return false end
     busy=true

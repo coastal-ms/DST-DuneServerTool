@@ -4,7 +4,7 @@ import re
 
 
 def is_terrain(name):
-    return bool(re.fullmatch(r'dd-layout-(\d|1[01])\.webp', name) or name == 'hagga-background-v1.webp')
+    return bool(re.fullmatch(r'dd-layout-(\d|1[01])\.webp', name) or name in ('hagga-background-v1.webp', 'polar-sink-relief.webp'))
 
 
 FALLBACKS = {

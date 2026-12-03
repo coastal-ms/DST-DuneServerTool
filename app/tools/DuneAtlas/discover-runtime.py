@@ -4,8 +4,9 @@ sys.path.insert(0,str(Path(__file__).resolve().parent.parent if Path(__file__).r
 import atlas_builds
 import atlas_process
 from pathlib import Path
-import subprocess,json,re,struct,base64,importlib.util
-R=Path(__file__).resolve().parent
+import subprocess,json,re,struct,base64,importlib.util,os
+R=Path(os.environ.get('DST_ATLAS_WORLD_ROOT',str(Path(__file__).resolve().parent)))
+world='PolarCap_1' if R.name=='polar' else 'DeepDesert_1'
 def remote(command,output,input=None):
  cmd=R/'discovery-command.sh';cmd.write_text(command,encoding='utf-8')
  args=['pwsh','-NoProfile','-File',str(R/'remote.ps1'),'-CommandFile',str(cmd),'-OutputFile',str(R/output)]
@@ -19,9 +20,9 @@ layout=remote('''for d in /proc/[0-9]*; do
  sudo tr '\\0' '\\n' < "$d/cmdline" | grep -q DeepDesert_1 || continue
  echo PID ${d##*/}; echo START $(cut -d ' ' -f22 "$d/stat"); sudo sha256sum "$d/exe"; sudo cat "$d/maps"; break
 done
-''','discovered-layout.txt')
+'''.replace('DeepDesert_1', world),'discovered-layout.txt')
 identity=re.search(r'^PID (\d+)',layout,re.M)
-if not identity:raise RuntimeError('Deep Desert server is not running yet')
+if not identity:raise RuntimeError(world+' server is not running yet')
 pid=int(identity[1]);start=re.search(r'^START (\d+)',layout,re.M)[1]
 digest=re.search(r'^([0-9a-f]{64})\s+',layout,re.M)
 if not digest:raise RuntimeError('Server executable identity unavailable')

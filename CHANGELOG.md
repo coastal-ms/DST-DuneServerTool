@@ -13,6 +13,16 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [16.9.2] - 2026-12-03
+
+### Added
+- Add Polar Sink terrain, player positions, Glacial Ice, and blizzards to Solo and Self-Hosted Live Maps.
+
+### Fixed
+- Show the updated Insulated Carrier Ornithopter Main Hull Mk6 name in Give Item, including its schematic.
+- Restore shipwreck markers in Solo Live Maps on the Dune 1.6.0.1 Steam client.
+- Restore optional Regis Tank support on updated Self-Hosted servers.
+
 ## [16.9.1] - 2026-12-01
 
 ### Added

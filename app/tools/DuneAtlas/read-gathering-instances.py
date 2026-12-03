@@ -4,10 +4,10 @@ sys.path.insert(0,str(Path(__file__).resolve().parent.parent if Path(__file__).r
 import atlas_builds
 from atlas_gathering import classify
 import json,struct,importlib.util,math,datetime,collections
-r=Path(__file__).resolve().parent;saved_spec=importlib.util.spec_from_file_location('saved_pois',(r.parent if r.name=='hagga' else r)/'saved-pois.py');saved_pois=importlib.util.module_from_spec(saved_spec);saved_spec.loader.exec_module(saved_pois);startedAt=datetime.datetime.now(datetime.timezone.utc).isoformat();sp=importlib.util.spec_from_file_location('bounded',r/'bounded-memory.py');mod=importlib.util.module_from_spec(sp);sp.loader.exec_module(mod);reader=mod.Reader();ctx=reader.context
+r=Path(os.environ.get('DST_ATLAS_WORLD_ROOT', str(Path(__file__).resolve().parent)));saved_spec=importlib.util.spec_from_file_location('saved_pois',(r.parent if r.name in ('hagga','polar') else r)/'saved-pois.py');saved_pois=importlib.util.module_from_spec(saved_spec);saved_spec.loader.exec_module(saved_pois);startedAt=datetime.datetime.now(datetime.timezone.utc).isoformat();sp=importlib.util.spec_from_file_location('bounded',r/'bounded-memory.py');mod=importlib.util.module_from_spec(sp);sp.loader.exec_module(mod);reader=mod.Reader();ctx=reader.context
 cache=json.loads((r/'poi-source-actor-cache.json').read_text())
 if cache['pid']!=ctx['pid'] or str(cache['startTime'])!=str(ctx['startTime']):raise ValueError('Resource discovery belongs to different process')
-region='HaggaBasin' if r.name=='hagga' else 'DeepDesert';origin,span=(-457200,812800) if region=='HaggaBasin' else (-1270000,2438400)
+region,origin,span={'hagga':('HaggaBasin',-457200,812800),'polar':('PolarCap_1',-203200,406400)}.get(r.name,('DeepDesert',-1270000,2438400))
 known={str(v['address']):v for v in cache['actors']};sites=[{'id':str(v['address']),'type':v['type']} for v in cache['actors'] if v['type'] in ['_ZTV20AResourceNodeSpawner','_ZTV30AHarvestableInstancedMeshActor']];print('Reading resource actors',len(sites),flush=True)
 selected=os.environ.get('DST_ATLAS_GATHERING_KIND')
 namecache={}
@@ -61,7 +61,7 @@ for depth in range(16):
  todo=new
 else:raise ValueError('Attachment depth exceeded')
 # Use the same verified Unreal rotator/quaternion composition as the POI exporter.
-source=(r/'export-native-pois.py').read_text();exec(source[source.index('def qrot('):source.index('items=[]')])
+source=Path(__file__).with_name('export-native-pois.py').read_text();exec(source[source.index('def qrot('):source.index('\nnameSpec=')])
 requests=[];pieces=[]
 for v in records:
  for off in range(0,v['count']*128,131072):requests.append((v['data']+off,min(131072,v['count']*128-off)));pieces.append((v,off))
@@ -76,7 +76,7 @@ for (v,off),b in zip(pieces,raws):
   pos=tuple(a+c for a,c in zip(pp,qrot(pq,tuple(a*s for a,s in zip(matrix[12:15],ps)))))
   if not all(origin<=a<=origin+span for a in pos[:2]):continue
   out.append({'id':'gather:'+v['actor']+':'+str((off+local)//128),'actorName':v['name'],'location':dict(zip(['x','y','z'],pos))})
-print('Matching saved sites',len(out),flush=True);db=[v for v in saved_pois.read_saved(r) if v['map']==region and any(t in v['type'] for t in ['Ore','Pickup','Rock','BrittleBush','PrimroseField','FuelCell','ScrapMetal'])];grid=collections.defaultdict(list)
+print('Matching saved sites',len(out),flush=True);db=[v for v in saved_pois.read_saved(r) if v['map']==region and any(t in v['type'] for t in ['Ore','Pickup','Rock','BrittleBush','PrimroseField','FuelCell','ScrapMetal','GlacialIce'])];grid=collections.defaultdict(list)
 for v in out:grid[(math.floor(v['location']['x']/100),math.floor(v['location']['y']/100))].append(v)
 counts=collections.defaultdict(collections.Counter);checks=[]
 for p in db:

@@ -119,6 +119,15 @@
         1920,
         1920
       ]
+    },
+    {
+      "file": "polar-sink-relief.webp",
+      "sha256": "74ab58800990e23f906166074799329d2218f1dc52708381660778f69ebb266b",
+      "source": "DST shaded relief based on elevation samples from the PolarCap_1 cartography landscape tiles in client build 26983797. WorldMapLayer XY bounds are -2032 to +2032 meters.",
+      "dimensions": [
+        1024,
+        1024
+      ]
     }
   ]
 }

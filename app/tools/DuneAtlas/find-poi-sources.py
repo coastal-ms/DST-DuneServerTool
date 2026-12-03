@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent if Path(__file__).resolve().parent.name=="hagga" else Path(__file__).resolve().parent))
@@ -6,7 +7,7 @@ import atlas_process
 """Discover event actors from fresh process mappings, read only and build guarded."""
 from pathlib import Path
 import json,struct,base64,re,subprocess,datetime,collections
-R=Path(__file__).resolve().parent;c=json.loads((R/'runtime-context.json').read_text());pid=int(c['pid']);start=int(c['startTime'])
+R=Path(os.environ.get('DST_ATLAS_WORLD_ROOT', str(Path(__file__).resolve().parent)));c=json.loads((R/'runtime-context.json').read_text());pid=int(c['pid']);start=int(c['startTime'])
 def remote(command,output,input=None):
  (R/'poi-source-discovery.cmd').write_text(command)
  args=['pwsh','-NoProfile','-File',str(R/'remote.ps1'),'-CommandFile',str(R/'poi-source-discovery.cmd'),'-OutputFile',str(R/output)]

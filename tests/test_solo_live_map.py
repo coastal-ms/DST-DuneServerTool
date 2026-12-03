@@ -105,6 +105,24 @@ class SoloMapTests(unittest.TestCase):
     def observed(self, result):
         return [i for i in result['items'] if i.get('source') not in ('solo-reference', 'seed-reference')]
 
+    def test_polar_capture_requires_the_current_world_and_launch(self):
+        items = [
+            self.item('player', 'local'),
+            self.item('ore', 'ice', source='instance', oreType='glacialice'),
+            self.item('ore', 'spawner', source='spawner'),
+            self.item('storm', 'blizzard'),
+            self.item('worm', 'desert-worm'),
+        ]
+        self.frame(items, world='PolarCap_1')
+        snapshot = server.polar_snapshot(self.root, 'launch-one')
+        self.assertEqual(snapshot['status'], 'Live')
+        self.assertEqual([item['id'] for item in snapshot['items']], ['local', 'ice', 'blizzard'])
+        self.assertFalse(server.polar_snapshot(self.root, 'another-launch')['items'])
+        self.frame(items, world='PolarCap_1', capturedAt=self.now - 30)
+        self.assertFalse(server.polar_snapshot(self.root, 'launch-one')['items'])
+        self.frame(items)
+        self.assertFalse(server.polar_snapshot(self.root, 'launch-one')['items'])
+
     def test_completed_storm_pass_survives_travel_expiry_restart_and_is_replaced(self):
         self.frame([self.item('storm', 'first', zones=[{'warning': True}])])
         self.state.snapshot()

@@ -2,7 +2,7 @@
 import atlas_process
 from pathlib import Path
 import json,struct,base64,subprocess,os
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(os.environ.get('DST_ATLAS_WORLD_ROOT', str(Path(__file__).resolve().parent)))
 class Reader:
  def __init__(self):self.context=json.loads((ROOT/'runtime-context.json').read_text());self.prefix='gathering-read-'+str(os.getpid())
  def read(self,requests):

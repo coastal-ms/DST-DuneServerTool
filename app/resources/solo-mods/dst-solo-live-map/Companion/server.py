@@ -23,11 +23,12 @@ sys.path.insert(0, str(ROOT))
 import atlas_assets
 import vehicle_fuel
 
+POLAR_MAP = 'PolarCap_1'
 KINDS = {'spice', 'ore', 'crash', 'storm', 'vehicle', 'worm'}
 TRAIL_SECONDS = 600
 MAP_LAYERS = ('spice-large', 'spice-medium', 'spice-small', 'ore-titanium',
               'ore-stravidium', 'ore', 'wreck', 'crash', 'storm', 'storm-history',
-              'vehicle', 'worm', 'ref-testing-station', 'ref-cave', 'ref-taxi-service')
+              'vehicle', 'worm', 'ref-testing-station', 'ref-cave', 'ref-taxi-service', 'player', 'ore-glacialice')
 
 
 class MapPreferences:
@@ -276,6 +277,26 @@ class MapState:
             return visible_state(self.saved, 'Live')
 
 
+def polar_snapshot(data, launch):
+    frame = MapState.read(data / 'runtime.json')
+    result = {'world': POLAR_MAP, 'status': 'Waiting for Polar Sink', 'items': [], 'tracks': []}
+    if not frame or str(frame.get('world', '')).lower() != POLAR_MAP.lower() or frame.get('launchId') != launch:
+        return result
+    captured_at = frame.get('capturedAt')
+    if type(captured_at) not in (int, float) or not math.isfinite(captured_at) or not -5 <= time.time() - captured_at <= 10:
+        return result
+    items = frame.get('items')
+    if not isinstance(items, list):
+        return result
+    result.update(status='Live', capturedAt=captured_at, items=[
+        item for item in items[:30000]
+        if isinstance(item, dict) and position(item.get('location'))
+        and (item.get('kind') in ('player', 'storm')
+             or item.get('kind') == 'ore' and item.get('source') == 'instance')
+    ])
+    return result
+
+
 def terrain_path(preferred, assets):
     # Solo's permanent Deep Desert uses layout 11. Keep an existing override.
     if preferred.is_file():
@@ -342,13 +363,16 @@ def create_server(args):
             elif url.path == '/preferences':
                 body, mime = json.dumps(preferences.load()).encode(), 'application/json'
             elif url.path == '/state':
-                body, mime = json.dumps(state.snapshot()).encode(), 'application/json'
+                region = parse_qs(url.query).get('region', [''])[0]
+                snapshot = polar_snapshot(args.data, args.launch) if region == POLAR_MAP else state.snapshot()
+                body, mime = json.dumps(snapshot).encode(), 'application/json'
             elif url.path == '/health':
                 body, mime = json.dumps({'launchId': args.launch, 'pid': os.getpid()}).encode(), 'application/json'
             elif url.path == '/icons':
                 body, mime = icon_body, 'application/json'
-            elif url.path == '/terrain.webp':
-                terrain = terrain_path(args.terrain, args.assets)
+            elif url.path in ('/terrain.webp', '/polar-terrain.webp'):
+                terrain = (terrain_path(args.terrain, args.assets) if url.path == '/terrain.webp' else
+                           atlas_assets.icon_path('polar-sink-relief.webp', args.assets, ROOT / 'icons'))
                 if terrain is None:
                     self.send_error(404)
                     return

@@ -16,6 +16,7 @@ def vec(data,offset):
  value=struct.unpack_from('<3d',data,offset)
  if not all(math.isfinite(v) and abs(v)<1e8 for v in value):raise ValueError('Invalid world location')
  return value
+polar=r.name=='polar'
 result={'startedAt':stamp(),'pid':m.PID,'startTime':m.context['startTime'],'systems':[],'stormManagers':[],'stormSchedule':None}
 if '_ZTV18USandStormSettings' not in m.context['needles']:raise ValueError('Storm settings profile needs discovery')
 allowed={'_ZTV18USandStormSettings':'SandStormSettings','_ZTV23UResourceFieldSubsystem':'ResourceFieldSubsystem','_ZTV18USandwormSubsystem':'SandwormSubsystem','_ZTV17USandStormManager':'SandStormManager'}
@@ -26,6 +27,7 @@ for hit,head in zip(hits,heads):
  if u64(head,0)!=m.context['needles'][kind] or u32(head,8)&(0x18000 if kind=='_ZTV18USandStormSettings' else 48):raise ValueError('Native object identity changed')
  name=m.name(u32(head,24))
  if kind=='_ZTV18USandStormSettings':
+  if polar:continue
   if name!=('DA_SandstormSettings_HaggaBasin' if r.name=='hagga' else 'DA_SandstormSettings_DeepDesert'):continue
   minimum,maximum=struct.unpack_from('<2i',head,112)
   if head[48] not in (0,1) or not 0<minimum<=maximum<=2592000:continue
@@ -42,6 +44,7 @@ for hit,head in zip(hits,heads):
   if not 0<=num<=cap<=100:raise ValueError('Invalid resource map count')
   row.update(begunPlay=head[156],finishedDbLoad=head[157],groups=[]);resources=(row,ptr,num,int.from_bytes(head[64:80],'little'));result['systems'].append(row)
  else:
+  if polar:continue
   ptr,num,cap=struct.unpack_from('<Qii',head,48)
   if not 0<=num<=cap<=1000:raise ValueError('Invalid worm territory count')
   row.update(territories={'pointer':ptr,'count':num,'capacity':cap},worms=[]);worm=(row,ptr,num);result['systems'].append(row)

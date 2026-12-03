@@ -56,7 +56,7 @@ def execute(root,name,timeout):
 
 def collect_native(root,run=execute):
  root=Path(root)
- atlas_readers.ensure(root)
+ atlas_readers.ensure(root.parent if root.name=='polar' else root)
  if not run(root,'snapshot-native.py',120):
   if not run(root,'discover-runtime.py',300) or not run(root,'snapshot-native.py',120):
    raise RuntimeError('Native observation unavailable for this server build or process')
