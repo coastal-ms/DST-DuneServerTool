@@ -13,6 +13,11 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [16.9.5] - 2026-12-04
+
+### Added
+- Add manual Stop Hagga and Start Hagga controls under Map → Lifecycle for self-hosted servers. The host must start Hagga before players can travel there.
+
 ## [16.9.4] - 2026-12-03
 
 ### Fixed

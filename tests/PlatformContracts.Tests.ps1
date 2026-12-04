@@ -172,7 +172,7 @@ Describe 'Complete route classification' {
     It 'classifies the exact registered HTTP and WebSocket inventory' {
         $records = @(Get-PlatformRouteRecords)
         $manifest = Get-DuneRoutePolicyManifest
-        $records.Count | Should -Be 460
+        $records.Count | Should -Be 461
         $sources = @($records.SourceFile | Sort-Object -Unique)
         @($manifest.groups.source | Sort-Object) | Should -Be $sources
 
@@ -216,6 +216,10 @@ Describe 'Complete route classification' {
         })
         @($classifications | Where-Object { -not $_.classified }).Count | Should -Be 0
         @($classifications | Where-Object { -not $_.capabilityId }).Count | Should -Be 0
+        $haggaLifecycle = $script:DuneRoutes | Where-Object Path -eq '/api/map-spinup/hagga/lifecycle'
+        $haggaLifecycle.Classification.capabilityId | Should -Be 'map.lifecycle'
+        $haggaLifecycle.Classification.lifecycle | Should -Be 'reversible-write'
+        $haggaLifecycle.Classification.currentAccess | Should -Be 'owner-admin'
         $bundleRoutes = @($script:DuneRoutes | Where-Object Path -like '/api/db/backup-bundle/*')
         @($bundleRoutes.Path | Sort-Object) | Should -Be @(
             '/api/db/backup-bundle/download'
@@ -385,7 +389,7 @@ $result = @{
         $LASTEXITCODE | Should -Be 0 -Because ($output -join [Environment]::NewLine)
         $resultLine = @($output | Where-Object { [string]$_ -like 'ROUTE_RESULT:*' })[-1]
         $result = ([string]$resultLine).Substring('ROUTE_RESULT:'.Length) | ConvertFrom-Json
-        $result.total | Should -Be 460
+        $result.total | Should -Be 461
         $result.unclassified | Should -Be 0
         $result.incompatible | Should -Be 0
         $result.podsCleanup | Should -Be 1

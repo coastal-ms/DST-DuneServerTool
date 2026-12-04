@@ -167,6 +167,7 @@ function Test-DunePortalOwnerOnlyPath {
 
 function Test-DunePortalOwnerOrAdminPath {
     param([string]$Path, [string]$Method = 'GET')
+    if ($Method -eq 'POST' -and $Path -eq '/api/map-spinup/hagga/lifecycle') { return $true }
     if ($Path.StartsWith('/api/v1/maps/atlas/')) { return $true }
     return (
         $Method -eq 'GET' -and

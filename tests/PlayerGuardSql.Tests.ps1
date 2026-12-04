@@ -16,6 +16,12 @@ BeforeAll {
 }
 
 Describe 'Get-DuneOnlinePlayersSql' {
+    It 'limits the Hagga stop check to the specified game servers' {
+        $query = Get-DuneOnlinePlayersSql -ServerGuids @('hag-1', "hag'2")
+        $query | Should -Match "eps\.server_id IN \('hag-1','hag''2'\)"
+        $script:OnlineSql | Should -Not -Match "eps\.server_id IN \('"
+    }
+
     It 'still excludes Offline rows' {
         $script:OnlineSql | Should -Match "online_status::text <> 'Offline'"
     }

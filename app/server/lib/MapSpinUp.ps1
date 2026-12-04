@@ -32,8 +32,9 @@
 #     patching the CRD (hot-swappable — the operator reconciles it live),
 #   * ensures EnableAutomaticInstanceScaling = true is present on spin-up.
 #
-# Overmap / Survival_1 are always-on and aren't in director.ini at all, so
-# they never appear. Config-only sections ([ Battlegroup ], [ InstancingModes ])
+# Funcom ships Overmap and Survival_1 as fixed maps outside the Keep Warm list.
+# The separate manual Hagga control temporarily gives Survival_1 a zero floor.
+# Config-only sections ([ Battlegroup ], [ InstancingModes ])
 # have no NumExtraServers key and are excluded unless explicitly cataloged.
 #
 # Pattern (SSH + kubectl patch) cribbed from app/server/lib/Maps.ps1.
@@ -55,6 +56,8 @@ if ($script:DuneSpinUpK8sPath -and -not (Get-Command Get-V6Battlegroup -ErrorAct
 
 # JSON-pointer path to the director INI inside the BG CRD.
 $script:DuneDirectorIniPath = '/spec/utilities/director/spec/configFiles/files/director.ini'
+$script:DuneHaggaStopAnnotation = 'dst.duneservertool.com/hagga-stop-replicas'
+$script:DuneHaggaStopSection = "`n`n[ Survival_1 ]`nEnableAutomaticInstanceScaling = true`nNumExtraServers = 0`nMinServers=0`n"
 
 # Maps Funcom ships with native MinServers support. Used ONLY for grouping
 # (Supported vs Experimental) — kept stable so maps we add MinServers to don't
@@ -273,6 +276,126 @@ function _New-DuneSpinUpNotStartedResult {
     }
 }
 
+function _Get-DuneHaggaLifecycle {
+    param([Parameter(Mandatory)]$Read)
+
+    $bg = $Read.info.Bg
+    $sets = $bg.spec.serverGroup.template.spec.sets
+    $indices = @(for ($i = 0; $i -lt $sets.Count; $i++) {
+        if ($sets[$i].map -ceq 'Survival_1') { $i }
+    })
+    if ($indices.Count -ne 1) { return $null }
+
+    $index = $indices[0]
+    $set = $sets[$index]
+    $servers = @($bg.status.servers | Where-Object { $_.partitionMap -ceq 'Survival_1' })
+    $ready = @($servers | Where-Object { $_.phase -eq 'Running' -and $_.ready -eq $true }).Count
+    $marker = $bg.metadata.annotations.PSObject.Properties[$script:DuneHaggaStopAnnotation]
+    $priorReplicas = 0
+    $managedStop = $null -ne $marker -and [int]::TryParse([string]$marker.Value, [ref]$priorReplicas) -and $priorReplicas -gt 0
+    $sections = [regex]::Matches($Read.ini, '(?im)^\s*\[\s*Survival_1\s*\]\s*$').Count
+    $stanza = $script:DuneHaggaStopSection
+    $state = 'unavailable'
+    $reason = 'Hagga has custom scaling settings or incomplete stop information.'
+    if ($bg.spec.stop -eq $true -or $bg.status.phase -in @('Stopped','Stopping')) {
+        $reason = 'Start the battlegroup before changing Hagga.'
+    } elseif ($managedStop -and $set.dedicatedScaling -eq $true -and $set.replicas -eq 0 -and
+              $set.partitions.Count -gt 0 -and $sections -eq 1 -and $Read.ini.Contains($stanza)) {
+        $state = if ($servers.Count -gt 0) { 'stopping' } else { 'stopped' }
+        $reason = $null
+    } elseif ($null -eq $marker -and $set.dedicatedScaling -eq $false -and $set.replicas -gt 0 -and
+              $set.partitions.Count -gt 0 -and $sections -eq 0) {
+        $state = if ($ready -ge $set.replicas) { 'ready' } else { 'starting' }
+        $reason = $null
+    }
+    return @{
+        index = $index; set = $set; servers = $servers; marker = $marker
+        priorReplicas = $priorReplicas; state = $state; reason = $reason
+    }
+}
+
+function Set-DuneHaggaLifecycle {
+    param([Parameter(Mandatory)][bool]$Start)
+
+    $r = _Get-DuneDirectorIni
+    if (-not $r.ok) { return $r }
+    $hagga = _Get-DuneHaggaLifecycle -Read $r
+    if (-not $hagga) { return @{ ok = $false; status = 404; message = 'Hagga is unavailable in this battlegroup.' } }
+    if ($Start -and $hagga.state -in @('starting','ready')) {
+        return @{ ok = $true; message = 'Hagga is already starting or running.' }
+    }
+    if (-not $Start -and $hagga.state -in @('stopping','stopped')) {
+        return @{ ok = $true; message = 'Hagga is already stopping or stopped.' }
+    }
+    if (($Start -and $hagga.state -ne 'stopped') -or (-not $Start -and $hagga.state -ne 'ready')) {
+        $message = if ($hagga.reason) { $hagga.reason } else { 'Wait for Hagga to finish its current transition.' }
+        return @{ ok = $false; status = 409; message = $message }
+    }
+
+    if (-not $Start) {
+        $guids = @($hagga.servers | ForEach-Object { [string]$_.serverGuid })
+        if ($guids.Count -lt $hagga.set.replicas -or $guids -contains '') {
+            return @{ ok = $false; status = 409; message = 'DST could not verify all Hagga instances. Refresh before stopping Hagga.' }
+        }
+        try { $players = @(Get-V6OnlinePlayersStrict -Ip $r.ctx.vm.ip -ServerGuids $guids) }
+        catch { return @{ ok = $false; status = 409; message = 'DST could not verify whether anyone is on Hagga. Try again after checking the server connection.' } }
+        if ($players.Count -gt 0) {
+            return @{ ok = $false; status = 409; message = 'Players are on Hagga. Wait for them to leave before stopping it.' }
+        }
+    }
+
+    $bg = $r.info.Bg
+    $ns = [string]$r.info.Ns
+    $name = [string]$r.info.Name
+    if ($ns -notmatch '^[a-z0-9][a-z0-9-]*$' -or $name -notmatch '^[a-z0-9][a-z0-9-]*$' -or -not $bg.metadata.uid) {
+        return @{ ok = $false; status = 409; message = 'DST could not verify the selected battlegroup.' }
+    }
+    $path = "/spec/serverGroup/template/spec/sets/$($hagga.index)"
+    $annotationPath = '/metadata/annotations/' + $script:DuneHaggaStopAnnotation.Replace('/', '~1')
+    $patch = @(
+        @{ op = 'test'; path = '/metadata/uid'; value = $bg.metadata.uid }
+        @{ op = 'test'; path = $path; value = $hagga.set }
+        @{ op = 'test'; path = $script:DuneDirectorIniPath; value = $r.ini }
+    )
+    if ($Start) {
+        $patch += @(
+            @{ op = 'test'; path = $annotationPath; value = $hagga.marker.Value }
+            @{ op = 'remove'; path = $annotationPath }
+            @{ op = 'replace'; path = "$path/replicas"; value = $hagga.priorReplicas }
+            @{ op = 'replace'; path = $script:DuneDirectorIniPath; value = $r.ini.Replace($script:DuneHaggaStopSection, '') }
+        )
+    } else {
+        $savedReplicas = [string]$hagga.set.replicas
+        if ($null -ne $bg.metadata.annotations) {
+            $patch += @(
+                @{ op = 'test'; path = '/metadata/annotations'; value = $bg.metadata.annotations }
+                @{ op = 'add'; path = $annotationPath; value = $savedReplicas }
+            )
+        } else {
+            $patch += @(
+                @{ op = 'test'; path = '/metadata/resourceVersion'; value = $bg.metadata.resourceVersion }
+                @{ op = 'add'; path = '/metadata/annotations'; value = @{ $script:DuneHaggaStopAnnotation = $savedReplicas } }
+            )
+        }
+        $patch += @(
+            @{ op = 'replace'; path = "$path/replicas"; value = 0 }
+            @{ op = 'replace'; path = $script:DuneDirectorIniPath; value = $r.ini + $script:DuneHaggaStopSection }
+        )
+    }
+    $patch += @{ op = 'replace'; path = "$path/dedicatedScaling"; value = (-not $Start) }
+    $json = ConvertTo-Json -InputObject $patch -Depth 45 -Compress
+    $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json))
+    $command = "base64 -d | sudo -n kubectl -n '$ns' patch battlegroup '$name' --type=json --patch-file=/dev/stdin -o name"
+    $result = @(Invoke-V6Ssh -Ip $r.ctx.vm.ip -Cmd $command -StdinData $payload -TimeoutSec 30)
+    if ($result -notcontains "battlegroup.igw.funcom.com/$name") {
+        return @{ ok = $false; status = 409; message = 'DST could not confirm the Hagga change. Refresh Lifecycle before trying again.' }
+    }
+    return @{
+        ok = $true
+        message = if ($Start) { 'Hagga is starting. Wait for Ready before traveling.' } else { 'Hagga shutdown requested.' }
+    }
+}
+
 function Get-DuneSpinUpMaps {
     # Lists every map section with its current MinServers state, grouped into
     # supported (native MinServers) vs experimental (we'd add MinServers).
@@ -283,6 +406,7 @@ function Get-DuneSpinUpMaps {
     $sectionNames = @($sections | ForEach-Object { $_.Name })
     $maps = @()
     foreach ($s in $sections) {
+        if ($s.Name -eq 'Survival_1') { continue }
         if (-not (_Test-DuneSpinUpControllableSection -Section $s)) { continue }
         $native = $script:DuneSpinUpNativeMaps -contains $s.Name
         $targetCount = _Get-DuneSpinUpTargetCount -Map $s.Name -Bg $r.info.Bg
@@ -328,6 +452,7 @@ function Get-DuneSpinUpMaps {
         $notStartedSections += (_New-DuneSpinUpNotStartedResult -Map $known)
     }
 
+    $hagga = _Get-DuneHaggaLifecycle -Read $r
     return @{
         ok                  = $true
         ns                  = $r.info.Ns
@@ -335,6 +460,7 @@ function Get-DuneSpinUpMaps {
         maps                = $maps
         missingSections     = $missingSections
         notStartedSections  = $notStartedSections
+        hagga               = if ($hagga) { @{ state = $hagga.state; reason = $hagga.reason } } else { $null }
     }
 }
 
@@ -525,6 +651,9 @@ function Set-DuneSpinUpMap {
         [Parameter(Mandatory)][string]$Map,
         [Parameter(Mandatory)][bool]$Enabled
     )
+    if ($Map -eq 'Survival_1') {
+        return @{ ok = $false; status = 409; message = 'Use Start Hagga or Stop Hagga in Lifecycle to control Hagga.' }
+    }
     $r = _Get-DuneDirectorIni
     if (-not $r.ok) { return $r }
 

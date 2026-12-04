@@ -38,6 +38,12 @@ export interface SpinUpMapsResult {
   maps: SpinUpMap[]
   missingSections?: SpinUpMissingSection[]
   notStartedSections?: SpinUpNotStartedSection[]
+  hagga?: HaggaLifecycle | null
+}
+
+export interface HaggaLifecycle {
+  state: 'ready' | 'starting' | 'stopping' | 'stopped' | 'unavailable'
+  reason?: string | null
 }
 
 export interface SpinUpSetResult {
@@ -58,6 +64,13 @@ export interface SpinUpSetResult {
 
 export function getMapSpinUp() {
   return api<SpinUpMapsResult>('/api/map-spinup')
+}
+
+export function setHaggaLifecycle(start: boolean) {
+  return api<{ ok: boolean; message: string }>('/api/map-spinup/hagga/lifecycle', {
+    method: 'POST',
+    body: JSON.stringify({ start }),
+  })
 }
 
 export function setMapSpinUp(map: string, enabled: boolean) {
