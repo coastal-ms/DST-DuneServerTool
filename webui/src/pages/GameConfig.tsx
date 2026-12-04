@@ -51,9 +51,15 @@ import { BaseBackupGuardPanel } from './gameconfig/BaseBackupGuardPanel'
 import { isLocalViewer } from '../util/viewer'
 import { useSettingsDraft } from './gameconfig/settingsApplyContext'
 import { LabSaveReview } from './gameconfig/LabSaveReview'
+import {
+  LANDCLAIM_GLOBAL_KEY, LANDCLAIM_MAP_KEY, LANDCLAIM_MAPS,
+  LANDCLAIM_METADATA_KEY, LANDCLAIM_METADATA_SECTION,
+  explicitLandclaimSegments, readLandclaimEntries, resolveLandclaimSegments,
+} from './gameconfig/landclaimSegments'
 
 export const EXPERIMENTAL_BLOCKED_DEFAULT_TARGETS = new Set([
   'game||/script/dunesandbox.timeofdaysettings||m_starttime',
+  `game||${LANDCLAIM_METADATA_SECTION.toLowerCase()}||${LANDCLAIM_METADATA_KEY.toLowerCase()}`,
 ])
 
 const RETAIL_CLIENT_COMPATIBILITY_TARGETS = new Set([
@@ -63,6 +69,7 @@ const RETAIL_CLIENT_COMPATIBILITY_TARGETS = new Set([
   'game||playerinventorystartingvolumecapacity',
   'game||m_basebackuptoolmaprestriction',
   'game||m_maxnumlandclaimsegments',
+  'game||m_maxlandclaimsegmentspermap',
 ])
 
 type LoadState = 'idle' | 'loading' | 'ready' | 'error' | 'unavailable'
@@ -318,6 +325,7 @@ export function buildClientConfigDifferences(
       const split = identity.indexOf('||')
       if (split < 0) continue
       const section = identity.slice(0, split), key = identity.slice(split + 2)
+      if (section.toLowerCase() === LANDCLAIM_METADATA_SECTION.toLowerCase()) continue
       if (!section || !key || /^[+\-!]/.test(key) || coveredTargets.has(`${file}||${section}||${key}`.toLowerCase())) continue
       // User preferences and engine infrastructure are not server gameplay
       // overrides. Their absence on a dedicated server is expected.
@@ -371,7 +379,10 @@ export function buildCategoryClientBlocks(
 // Show the actual override. An absent entry stays empty until the user enters
 // a value or explicitly clicks this setting's Default button.
 function currentValue(data: GameConfigResponse | null, field: GameConfigField): string {
-  return liveValue(data, field)
+  const value = liveValue(data, field)
+  return field.key === LANDCLAIM_MAP_KEY
+    ? explicitLandclaimSegments(value, data?.game.effective?.[`${LANDCLAIM_METADATA_SECTION}||${LANDCLAIM_METADATA_KEY}`] ?? '')
+    : value
 }
 
 // Numeric-aware, case-insensitive equality so 4 vs 4.0 and True vs true don't
@@ -462,6 +473,7 @@ export function GameConfig({ mode = 'standard', embedded = false, section = 'adv
 
   const [schema, setSchema] = useState<GameConfigCategory[] | null>(null)
   const [cfg, setCfg] = useState<GameConfigResponse | null>(null)
+  const [landclaimDefaults, setLandclaimDefaults] = useState<GameConfigDefaultKey[]>([])
   const [values, setValues] = useState<Record<string, string>>({})
   const [originals, setOriginals] = useState<Record<string, string>>({})
   const [removedKeys, setRemovedKeys] = useState<Set<string>>(new Set())
@@ -702,11 +714,11 @@ export function GameConfig({ mode = 'standard', embedded = false, section = 'adv
     const out: Record<string, string> = {}
     for (const cat of cats ?? []) {
       for (const f of cat?.fields ?? []) {
-        if (f?.key) out[f.key] = currentValue(data, f)
+        if (f?.key) out[f.key] = experimentalPage ? liveValue(data, f) : currentValue(data, f)
       }
     }
     return out
-  }, [])
+  }, [experimentalPage])
 
   const loadAll = useCallback(async () => {
     setLoadState('loading')
@@ -836,6 +848,33 @@ export function GameConfig({ mode = 'standard', embedded = false, section = 'adv
     [schema, loadedExperimentalFields],
   )
 
+  const buildingFields = schema?.find(category => category.category === 'Building')?.fields ?? []
+  const landclaimMapField = buildingFields.find(field => field.key === LANDCLAIM_MAP_KEY)
+  const landclaimGlobalField = buildingFields.find(field => field.key === LANDCLAIM_GLOBAL_KEY)
+  useEffect(() => {
+    if (!cfg?.source || !landclaimMapField) return
+    let cancelled = false
+    void getGameConfigDefaults().then(response => {
+      if (cancelled) return
+      setLandclaimDefaults(response.sections.find(section =>
+        section.file === 'game' && section.name === landclaimMapField.section)?.keys ?? [])
+    }).catch(() => { if (!cancelled) setLandclaimDefaults([]) })
+    return () => { cancelled = true }
+  }, [cfg?.source, landclaimMapField])
+
+  const globalLandclaimLimit = values[LANDCLAIM_GLOBAL_KEY]?.trim() ||
+    landclaimDefaults.find(key => key.key === LANDCLAIM_GLOBAL_KEY)?.default || landclaimGlobalField?.default
+  const defaultLandclaimMapValue = landclaimDefaults.find(key => key.key === LANDCLAIM_MAP_KEY)?.default ??
+    landclaimMapField?.default ?? ''
+  const landclaimChanged = !experimentalPage && !!landclaimMapField &&
+    (dirtyKeys.includes(LANDCLAIM_GLOBAL_KEY) || dirtyKeys.includes(LANDCLAIM_MAP_KEY))
+  const landclaimPlan = landclaimChanged
+    ? resolveLandclaimSegments(values[LANDCLAIM_MAP_KEY] ?? '', defaultLandclaimMapValue, globalLandclaimLimit ?? '')
+    : undefined
+  const applyKeys = landclaimPlan && !dirtyKeys.includes(LANDCLAIM_MAP_KEY)
+    ? [...dirtyKeys, LANDCLAIM_MAP_KEY] : dirtyKeys
+  const valueForApply = (key: string) => (key === LANDCLAIM_MAP_KEY && landclaimPlan ? landclaimPlan.value : values[key]) ?? ''
+
   const surfacedIniTargets = useMemo(() => {
     const keys = new Set<string>(EXPERIMENTAL_BLOCKED_DEFAULT_TARGETS)
     for (const category of schemaWithLoadedExperimental) {
@@ -874,15 +913,15 @@ export function GameConfig({ mode = 'standard', embedded = false, section = 'adv
   )
   const differenceIdentity = (item: typeof allClientDifferences[number]) => JSON.stringify([
     cfg?.game.path, cfg?.engine.path, clientInfo?.dir, item.file, item.section, item.key,
-    dirtyKeys.includes(item.key) ? (values[item.key] ?? '') !== '' : item.serverPresent,
-    dirtyKeys.includes(item.key) ? values[item.key] ?? '' : item.value, item.localPresent, item.currentValue,
+    applyKeys.includes(item.key) ? valueForApply(item.key) !== '' : item.serverPresent,
+    applyKeys.includes(item.key) ? valueForApply(item.key) : item.value, item.localPresent, item.currentValue,
   ])
   const clientDifferences = allClientDifferences.filter(item => !skippedDifferences.includes(differenceIdentity(item))
-    && (compareOpen || dirtyKeys.includes(item.key)))
+    && (compareOpen || applyKeys.includes(item.key)))
   const propagationItems = schemaWithLoadedExperimental.flatMap(category => category.fields)
-    .filter(field => field.clientApply && dirtyKeys.includes(field.key) && localViewer
+    .filter(field => field.clientApply && applyKeys.includes(field.key) && localViewer
       && !allClientDifferences.some(item => item.file === field.file && item.key === field.key && skippedDifferences.includes(differenceIdentity(item))))
-    .map(field => ({ file: field.file, section: field.section, key: field.key, value: values[field.key] ?? '' }))
+    .map(field => ({ file: field.file, section: field.section, key: field.key, value: valueForApply(field.key) }))
   const skipDifferences = (items: typeof allClientDifferences) => {
     const next = [...new Set([...skippedDifferences, ...items.map(differenceIdentity)])]
     try { localStorage.setItem('dst.ini-difference-skips.v1', JSON.stringify(next)); setSkippedDifferences(next); setSkipError('') }
@@ -1129,8 +1168,12 @@ export function GameConfig({ mode = 'standard', embedded = false, section = 'adv
     setSaveError(null)
     setSavedMsg(null)
     try {
+      if (landclaimChanged && !landclaimPlan) {
+        throw new Error('Enter a valid global landclaim limit and review the per-map INI list before applying.')
+      }
       const updates: Record<string, string> = {}
-      for (const k of dirtyKeys) updates[k] = values[k] ?? ''
+      for (const k of applyKeys) updates[k] = valueForApply(k)
+      if (landclaimPlan) updates[LANDCLAIM_METADATA_KEY] = landclaimPlan.metadata
       let localSaved = false
       if (propagationItems.length > 0) {
         const localResult = await saveLabLocal(propagationItems)
@@ -1180,14 +1223,19 @@ export function GameConfig({ mode = 'standard', embedded = false, section = 'adv
 
   const applyController = useSettingsDraft('advanced', {
     ready: vmRunning && loadState === 'ready' && !!cfg?.available && !cfg.needsInitialization && !saving,
-    changes: dirtyKeys.map(key => {
+    changes: applyKeys.map(key => {
       const field = schemaWithLoadedExperimental.flatMap(category => category.fields).find(field => field.key === key)
       return {
-        label: field?.label ?? key, before: originals[key] ?? '', after: values[key]?.trim() ? values[key] : 'Remove from server file',
+        label: field?.label ?? key,
+        before: key === LANDCLAIM_MAP_KEY && field ? liveValue(cfg, field) : originals[key] ?? '',
+        after: valueForApply(key).trim() || 'Remove from server file',
         target: `${propagationItems.some(item => item.key === key) ? 'Server + this PC’s local game file' : 'Server'} · ${field?.file === 'engine' ? 'UserEngine.ini' : 'UserGame.ini'} · ${key === 'm_TaskGoalAmount' ? 'also updates current Landsraad goals on save' : 'after start/restart'}${field?.consoleVar ? ' · startup command' : ''}`,
       }
     }),
     validate: async () => {
+      if (landclaimChanged && !landclaimPlan) {
+        throw new Error('Enter a valid global landclaim limit and review the per-map INI list before applying.')
+      }
       for (const key of dirtyKeys) {
         const field = schemaWithLoadedExperimental.flatMap(category => category.fields).find(field => field.key === key)
         const value = values[key]?.trim() ?? ''
@@ -1848,7 +1896,9 @@ export function GameConfig({ mode = 'standard', embedded = false, section = 'adv
                         isDirty={dirtyKeys.includes(f.key)}
                         isSet={hasOverride(cfg, f)}
                         isCustom={isCustomized(cfg, f)}
-                        defaultValue={fieldDefault(f)}
+                        defaultValue={f.key === LANDCLAIM_MAP_KEY ? defaultLandclaimMapValue : fieldDefault(f)}
+                        inheritedLandclaimLimit={!experimentalPage ? globalLandclaimLimit : undefined}
+                        savedLandclaimMapValue={f.key === LANDCLAIM_MAP_KEY ? liveValue(cfg, f) : undefined}
                         managed={cfg ? sectionIsManaged(cfg, f) : false}
                         fixedHeight={experimentalPage}
                       />
@@ -2317,6 +2367,8 @@ type FieldRowProps = {
   defaultValue: string
   managed: boolean
   fixedHeight?: boolean
+  inheritedLandclaimLimit?: string
+  savedLandclaimMapValue?: string
 }
 
 // Human-friendly rendering of a raw default value for the grayed "Default:" line.
@@ -2345,30 +2397,16 @@ function polarLandclaimDefault(key: string): number | undefined {
   if (key === 'm_MaxLandclaimVerticalLevelsPerMap') return 3
 }
 
-const LANDCLAIM_MAP_ENTRY = String.raw`\(\s*\(\s*Name\s*=\s*"([^"]+)"\s*\)\s*,\s*(\d+)\s*\)`
-const LANDCLAIM_MAP_LIST = new RegExp(String.raw`^\s*\(\s*${LANDCLAIM_MAP_ENTRY}(?:\s*,\s*${LANDCLAIM_MAP_ENTRY})*\s*\)\s*$`, 'i')
-const LANDCLAIM_MAPS = [
-  { id: 'HaggaBasin', label: 'Hagga Basin' },
-  { id: 'PolarCap_1', label: 'Polar Sink' },
-  { id: 'DeepDesert', label: 'Deep Desert' },
-]
-
-function readLandclaimEntries(raw: string): { id: string; limit: string; raw: string }[] | undefined {
-  if (!raw.trim() || /^\(\s*\)$/.test(raw.trim())) return []
-  if (!LANDCLAIM_MAP_LIST.test(raw)) return undefined
-  const entries = Array.from(raw.matchAll(new RegExp(LANDCLAIM_MAP_ENTRY, 'gi')), ([text, id, limit]) => ({ id, limit, raw: text }))
-  if (new Set(entries.map(entry => entry.id.toLowerCase())).size !== entries.length) return undefined
-  return entries
-}
-
-function LandclaimMapInputs({ value, defaultValue, field, disabled, onChange, inputClass }: {
+function LandclaimMapInputs({ value, defaultValue, field, disabled, onChange, inputClass, inheritedLimit, canStageInheritance }: {
   value: string; defaultValue: string; field: GameConfigField; disabled: boolean
-  onChange: FieldRowProps['onChange']; inputClass: string
+  onChange: FieldRowProps['onChange']; inputClass: string; inheritedLimit?: string; canStageInheritance: boolean
 }) {
   const [emptyInput, setEmptyInput] = useState<string | null>(null)
   const defaults = readLandclaimEntries(defaultValue) ?? []
   const entries = readLandclaimEntries(value)
-  const activeEntries = value.trim() ? entries : defaults
+  const activeEntries = value.trim() ? entries : inheritedLimit
+    ? defaults.filter(entry => !LANDCLAIM_MAPS.some(map => map.id.toLowerCase() === entry.id.toLowerCase()))
+    : defaults
   const values = new Map(activeEntries?.map(entry => [entry.id.toLowerCase(), entry.limit]))
   const defaultLimits = new Map(defaults.map(entry => [entry.id.toLowerCase(), entry.limit]))
   const maps = [...LANDCLAIM_MAPS, ...(entries ?? [])
@@ -2382,7 +2420,7 @@ function LandclaimMapInputs({ value, defaultValue, field, disabled, onChange, in
     const result = activeEntries.map((entry, i) =>
       i === index ? (limit ? `((Name="${entry.id}"), ${limit})` : '') : entry.raw).filter(Boolean)
     if (index < 0 && limit) result.push(`((Name="${id}"), ${limit})`)
-    if (result.length) onChange(`(${result.join(', ')})`)
+    if (result.length || inheritedLimit) onChange(`(${result.join(', ')})`)
     else onChange('', true)
   }
   const horizontal = polarLandclaimDefault(field.key) === 1
@@ -2393,7 +2431,8 @@ function LandclaimMapInputs({ value, defaultValue, field, disabled, onChange, in
           {maps.map(map => {
             const key = map.id.toLowerCase()
             const limit = values.get(key)
-            const defaultLimit = defaultLimits.get(key)
+            const inheritsGlobal = !!inheritedLimit && LANDCLAIM_MAPS.some(known => known.id === map.id)
+            const defaultLimit = inheritsGlobal ? inheritedLimit : defaultLimits.get(key)
             return <div key={map.id} className="space-y-1">
               <label className="block space-y-1 text-sm">
                 <span>{map.label}</span>
@@ -2409,17 +2448,23 @@ function LandclaimMapInputs({ value, defaultValue, field, disabled, onChange, in
                   }}
                   className={inputClass} />
               </label>
-              {limit !== undefined && limit !== defaultLimit && (
+              {inheritsGlobal && limit === undefined && <p className="text-xs text-text-muted">Inherits global limit</p>}
+              {limit !== undefined && (inheritsGlobal || limit !== defaultLimit) && (
                 <button type="button" disabled={disabled} className="btn-secondary text-xs"
-                  aria-label={`Reset ${map.label} to default`} onClick={() => update(map.id, defaultLimit)}>Use default</button>
+                  aria-label={inheritsGlobal ? `Reset ${map.label} to global limit` : `Reset ${map.label} to default`}
+                  onClick={() => update(map.id, inheritsGlobal ? undefined : defaultLimit)}>
+                  {inheritsGlobal ? 'Use global limit' : 'Use default'}
+                </button>
               )}
             </div>
           })}
         </div>
       ) : <p className="text-xs text-warning">The existing map list needs manual review. Edit it under Advanced INI value.</p>}
+      {canStageInheritance && <button type="button" disabled={disabled} className="btn-secondary text-xs"
+        onClick={() => onChange(value, true)}>Stage inherited limits</button>}
       <p className="text-xs text-text-muted">Enter the total for each map, including the {horizontal ? 'original segment' : 'base level'}. Review &amp; Apply, then apply matching values in Player compatibility. Changes take effect after restart.</p>
       <details open={entries ? undefined : true}>
-        <summary className="cursor-pointer text-xs text-text-muted">Advanced INI value</summary>
+        <summary className="cursor-pointer text-xs text-text-muted">{inheritedLimit ? 'Advanced INI overrides' : 'Advanced INI value'}</summary>
         <input aria-label={`${field.label} INI value`} type="text" value={value} disabled={disabled}
           placeholder={defaultValue} onChange={event => onChange(event.target.value, event.target.value === '')}
           className={inputClass + ' mt-1 font-mono'} />
@@ -2438,12 +2483,17 @@ export function formatCoriolisCycleStartHour(utcHour: number, timezoneOffsetMinu
   return `${displayHour}:${String(localMinute).padStart(2, '0')} ${suffix} local (${utc} GMT/UTC)`
 }
 
-export function FieldRow({ field, value, onChange, disabled, isDirty, isSet, isCustom, defaultValue, managed, fixedHeight = false }: FieldRowProps) {
+export function FieldRow({ field, value, onChange, disabled, isDirty, isSet, isCustom, defaultValue, managed, fixedHeight = false, inheritedLandclaimLimit, savedLandclaimMapValue }: FieldRowProps) {
   const [copyStatus, setCopyStatus] = useState('')
   const polarDefault = polarLandclaimDefault(field.key)
   const isPolarLandclaim = polarDefault !== undefined
+  const inheritedLimit = field.key === LANDCLAIM_MAP_KEY ? inheritedLandclaimLimit : undefined
+  const resolvedLandclaim = inheritedLimit ? resolveLandclaimSegments(value, defaultValue, inheritedLimit) : undefined
+  const copiedValue = resolvedLandclaim?.value ?? value
+  const canStageInheritance = !isDirty && !!resolvedLandclaim?.metadata &&
+    savedLandclaimMapValue !== undefined && copiedValue !== savedLandclaimMapValue
   const copySetting = async (entry: boolean) => {
-    const iniValue = field.quoted && !/^".*"$/.test(value) ? JSON.stringify(value) : value
+    const iniValue = field.quoted && !/^".*"$/.test(copiedValue) ? JSON.stringify(copiedValue) : copiedValue
     try {
       await navigator.clipboard.writeText(entry ? `[${field.section}]\n${field.key}=${iniValue}` : field.key)
       setCopyStatus(entry ? 'INI entry copied' : 'Command name copied')
@@ -2485,7 +2535,7 @@ export function FieldRow({ field, value, onChange, disabled, isDirty, isSet, isC
         {field.label !== field.key && <code className="text-[11px] text-text-muted [overflow-wrap:anywhere] select-text">{field.key}</code>}
         <span className="flex flex-wrap items-center gap-1">
           <button type="button" onClick={() => void copySetting(false)} aria-label={`Copy command name ${field.key}`} className="btn-secondary text-[10px] px-2 py-1"><Icon name="Copy" size={11} /> Copy name</button>
-          {value.trim() !== '' && !field.structKey && <button type="button" onClick={() => void copySetting(true)} aria-label={`Copy INI entry ${field.key}`} className="btn-secondary text-[10px] px-2 py-1">Copy INI entry</button>}
+          {copiedValue.trim() !== '' && !field.structKey && <button type="button" onClick={() => void copySetting(true)} aria-label={`Copy INI entry ${field.key}`} className="btn-secondary text-[10px] px-2 py-1">Copy INI entry</button>}
           {!isPolarLandclaim && <button
             type="button"
             onClick={() => onChange('', true)}
@@ -2564,7 +2614,8 @@ export function FieldRow({ field, value, onChange, disabled, isDirty, isSet, isC
 
       {isPolarLandclaim ? (
         <LandclaimMapInputs value={value} defaultValue={defaultValue} field={field}
-          onChange={onChange} disabled={disabled} inputClass={inputBase} />
+          onChange={onChange} disabled={disabled} inputClass={inputBase} inheritedLimit={inheritedLimit}
+          canStageInheritance={canStageInheritance} />
       ) : isCoriolisCycleStart ? (
         <select value={value} disabled={disabled} onChange={e => onChange(e.target.value)} className={inputBase}>
           <option value="">(unset)</option>
@@ -2587,6 +2638,7 @@ export function FieldRow({ field, value, onChange, disabled, isDirty, isSet, isC
         <div className="flex items-center gap-2">
           <input
             type="number"
+            aria-label={field.label}
             value={value}
             disabled={disabled}
             placeholder={field.placeholder ?? ''}

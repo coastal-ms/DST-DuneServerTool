@@ -1,8 +1,9 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MapSpinUp } from '../src/pages/MapSpinUp'
 import { getMapSpinUp, setMapPartySharing, setMapSpinUp } from '../src/api/mapSpinUp'
+import { getMapState, type MapState } from '../src/api/maps'
 
 vi.mock('../src/api/mapSpinUp', () => ({
   getMapSpinUp: vi.fn(),
@@ -75,6 +76,34 @@ describe('Map Spin-Up mutation feedback', () => {
     vi.mocked(getMapSpinUp).mockResolvedValueOnce({ ok: true, maps: [{ ...deepDesert, gameReady: true }] })
     render(<MapSpinUp embedded />)
     expect(await screen.findByText('Ready for travel')).toBeInTheDocument()
+  })
+  it('lets an operator turn off a loading map and ignores its outstanding readiness result', async () => {
+    const user = userEvent.setup()
+    const polar = { ...map, map: 'PolarCap_1', label: 'Polar Sink', minServers: 1, enabled: true, gameReady: false }
+    vi.mocked(getMapSpinUp)
+      .mockResolvedValueOnce({ ok: true, maps: [polar] })
+      .mockResolvedValue({ ok: true, maps: [{ ...polar, minServers: 0, enabled: false }] })
+    vi.mocked(setMapSpinUp).mockResolvedValue({ ok: true, map: polar.map })
+    let resolveReadiness!: (state: MapState) => void
+    vi.mocked(getMapState).mockReturnValueOnce(new Promise(resolve => { resolveReadiness = resolve }))
+
+    render(<MapSpinUp embedded />)
+    await screen.findByText(/Loading… 0:01/, {}, { timeout: 3000 })
+    const toggle = screen.getByRole('checkbox', { name: /Polar Sink/ })
+    expect(toggle).toBeChecked()
+    expect(toggle).toBeEnabled()
+    expect(getMapState).toHaveBeenCalledWith('polarsink')
+    await user.click(toggle)
+    expect(setMapSpinUp).toHaveBeenCalledExactlyOnceWith(polar.map, false)
+    await screen.findByText('Polar Sink spin-up disabled.')
+
+    await act(async () => resolveReadiness({
+      ok: true, key: 'polarsink', label: 'Polar Sink', present: true, setCount: 1,
+      totalReplicas: 1, hasDisabledPart: false, running: true, sets: [],
+    }))
+    expect(toggle).not.toBeChecked()
+    expect(screen.queryByText(/ready for travel \(took/i)).not.toBeInTheDocument()
+    expect(getMapSpinUp).toHaveBeenCalledTimes(2)
   })
   it('keeps a failed toggle result visible after refresh without a success-styled duplicate', async () => {
     const user = userEvent.setup()

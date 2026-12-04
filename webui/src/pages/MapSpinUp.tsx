@@ -270,7 +270,8 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
         meta.lastPoll = now
         meta.inFlight = true
         getMapState(key).then(s => {
-          if (pollMeta.current[name]) pollMeta.current[name].inFlight = false
+          if (pollMeta.current[name] !== meta) return
+          meta.inFlight = false
           if (s.running) {
             stopTracking(name)
             setMessage(`${s.label ?? name} is ready for travel (took ${fmtElapsed(Math.floor(elapsed / 1000))}).`)
@@ -280,7 +281,7 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
             setLoadErrors(prev => ({ ...prev, [name]: `${s.label ?? name} didn’t come up: ${diagnoseStuck(s)}` }))
           }
         }).catch(e => {
-          if (pollMeta.current[name]) pollMeta.current[name].inFlight = false
+          if (pollMeta.current[name] !== meta) return
           stopTracking(name)
           const msg = e instanceof ApiError ? e.message : String(e)
           setLoadErrors(prev => ({ ...prev, [name]: `${name} couldn’t load: ${msg}` }))
@@ -638,7 +639,7 @@ function SortableMapCard({ map: m, busy, onToggle, onPartySharing, elapsed, load
     transition,
     opacity: isDragging ? 0.4 : busy === m.map ? 0.6 : undefined,
   }
-  const loading = elapsed !== undefined
+  const loading = m.enabled && elapsed !== undefined
   return (
     <div
       ref={setNodeRef}
@@ -685,7 +686,7 @@ function SortableMapCard({ map: m, busy, onToggle, onPartySharing, elapsed, load
               type="checkbox"
               className="h-4 w-4 accent-accent"
               checked={m.enabled}
-              disabled={busy !== null || loading}
+              disabled={busy !== null}
               onChange={e => onToggle(m, e.target.checked)}
             />
           </div>

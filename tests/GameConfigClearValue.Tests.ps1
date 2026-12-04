@@ -60,6 +60,25 @@ Describe 'Clearing server INI scalar overrides' {
         Mock Save-DuneGameConfigClient { throw 'Server save must not write local player INIs' }
     }
 
+    It 'persists landclaim inheritance with the resolved map values through the save and migration paths' {
+        $segments = '(((Name="HaggaBasin"), 24), ((Name="PolarCap_1"), 24), ((Name="DeepDesert"), 24), ((Name="OtherMap"), 7))'
+        $inherited = 'HaggaBasin:24,PolarCap_1:24,DeepDesert:24'
+        & $script:ClearRouteHandler $null $null @{} @{updates=@{
+            m_MaxNumLandclaimSegments = '24'
+            m_MaxLandclaimSegmentsPerMap = $segments
+            InheritedLandclaimSegments = $inherited
+        }}
+        Should -Invoke Save-DuneGameConfigLocked -Times 1 -Exactly
+        $serverRaw = ConvertTo-DuneIniManaged -Raw "[Unrelated]`nKeep=7" -Updates $script:SavedClearUpdates
+        $server = Get-DuneIniEffective -Raw $serverRaw
+        $server['/Script/DuneSandbox.BuildingSettings||m_MaxLandclaimSegmentsPerMap'] | Should -BeExactly $segments
+        $server['DST.LandclaimSegments||InheritedLandclaimSegments'] | Should -BeExactly $inherited
+        $server['Unrelated||Keep'] | Should -Be '7'
+        $migrated = Get-DuneGameConfigMigrationUpdates -GameRaw $serverRaw -EngineRaw ''
+        ($migrated | Where-Object key -eq 'InheritedLandclaimSegments').value | Should -BeExactly $inherited
+        Should -Invoke Save-DuneGameConfigClient -Times 0
+    }
+
     It 'removes a cleared curated CVar through the real save route' -ForEach @(
         @{ value='' }, @{ value='   ' }, @{ value=$null }
     ) {

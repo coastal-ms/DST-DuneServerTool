@@ -427,7 +427,7 @@ $script:DuneGameConfigSchema = @(
 
     # --- Building ---
     @{ Section=$script:DuneGcSecBuilding; Key='m_MaxNumLandclaimSegments'; File='game'; Type='int'; Min=1; Default='6'; Label='Max Landclaim Segments'; Help='Maximum territory claim segments. Also needs client-side apply.'; ClientApply=$true; Category='Building' }
-    @{ Section=$script:DuneGcSecBuilding; Key='m_MaxLandclaimSegmentsPerMap'; File='game'; Type='string'; Wide=$true; Default='(((Name="PolarCap_1"), 1))'; Label='Landclaim Segments per Map'; Help='Map-specific limit on horizontal landclaim segments, including the original segment. Polar Sink defaults to 1. Edit the count after the map name and keep the other map entries. Deploy on restart and apply matching values to the client.'; ClientApply=$true; Category='Building' }
+    @{ Section=$script:DuneGcSecBuilding; Key='m_MaxLandclaimSegmentsPerMap'; File='game'; Type='string'; Wide=$true; Default='(((Name="PolarCap_1"), 1))'; Label='Landclaim Segments per Map'; Help='Hagga Basin, Polar Sink, and Deep Desert use the global segment limit unless you set a map override. Counts include the original segment. Review and apply changes on the server and to matching client settings.'; ClientApply=$true; Category='Building' }
     @{ Section=$script:DuneGcSecBuilding; Key='m_MaxLandclaimVerticalLevelsPerMap'; File='game'; Type='string'; Wide=$true; Default='(((Name="PolarCap_1"), 3))'; Label='Landclaim Vertical Levels per Map'; Help='Map-specific limit on landclaim levels, including the base level. Polar Sink defaults to 3 total levels. Edit the count after the map name and keep the other map entries. Deploy on restart and apply matching values to the client.'; ClientApply=$true; Category='Building' }
     @{ Section=$script:DuneGcSecBuilding; Key='m_BuildingBlueprintMaxExtensions'; File='game'; Type='int'; Min=0; Default='4'; Label='Blueprint Max Extensions'; Help='Maximum blueprint extension slots. Also needs client-side apply.'; ClientApply=$true; Category='Building' }
     @{ Section=$script:DuneGcSecBuilding; Key='m_bBuildingRestrictionLimitsEnabled'; File='game'; Type='bool'; Default='True'; Label='Building Restriction Limits'; Help='Enforce production-item and other building restriction caps. Turn this off to allow construction beyond the displayed caps. Also needs client-side apply.'; ClientApply=$true; Category='Building' }
@@ -2662,6 +2662,16 @@ function Get-DuneGameConfigMigrationUpdates {
             key     = $key
             value   = $value
             remove  = $false
+        })
+    }
+    $inheritance = (Get-DuneIniEffective -Raw $GameRaw)['DST.LandclaimSegments||InheritedLandclaimSegments']
+    if ($inheritance -and @($updates | Where-Object key -eq 'm_MaxLandclaimSegmentsPerMap').Count) {
+        $updates.Add(@{
+            file = 'game'
+            section = 'DST.LandclaimSegments'
+            key = 'InheritedLandclaimSegments'
+            value = $inheritance
+            remove = $false
         })
     }
     return $updates.ToArray()
