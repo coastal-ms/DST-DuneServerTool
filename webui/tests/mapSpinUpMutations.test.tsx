@@ -2,11 +2,12 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MapSpinUp } from '../src/pages/MapSpinUp'
-import { getMapSpinUp, setMapPartySharing, setMapSpinUp } from '../src/api/mapSpinUp'
+import { getMapSpinUp, setHaggaLifecycle, setMapPartySharing, setMapSpinUp } from '../src/api/mapSpinUp'
 import { getMapState, type MapState } from '../src/api/maps'
 
 vi.mock('../src/api/mapSpinUp', () => ({
   getMapSpinUp: vi.fn(),
+  setHaggaLifecycle: vi.fn(),
   setMapSpinUp: vi.fn(),
   setMapPartySharing: vi.fn(),
 }))
@@ -46,6 +47,33 @@ afterEach(() => {
 })
 
 describe('Map Spin-Up mutation feedback', () => {
+  it('requires the manual travel warning before stopping Hagga and exposes Start after it stops', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getMapSpinUp).mockResolvedValue({ ok: true, maps: [], hagga: { state: 'ready' } })
+    vi.mocked(setHaggaLifecycle).mockResolvedValue({ ok: true, message: 'Requested.' })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    try {
+      render(<MapSpinUp embedded />)
+      const stop = await screen.findByRole('button', { name: 'Stop Hagga' })
+      expect(screen.getByText(/travel will not start hagga automatically for any player/i)).toBeVisible()
+      await user.click(stop)
+      expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/for any player/i))
+      expect(setHaggaLifecycle).not.toHaveBeenCalled()
+      confirm.mockReturnValue(true)
+      vi.mocked(getMapSpinUp).mockResolvedValue({ ok: true, maps: [], hagga: { state: 'stopped' } })
+      await user.click(stop)
+      expect(setHaggaLifecycle).toHaveBeenCalledWith(false)
+      const start = await screen.findByRole('button', { name: 'Start Hagga' })
+      vi.mocked(getMapSpinUp).mockResolvedValue({ ok: true, maps: [], hagga: { state: 'starting' } })
+      await user.click(start)
+      expect(setHaggaLifecycle).toHaveBeenCalledWith(true)
+      expect(screen.getByRole('status')).toHaveTextContent('Starting')
+      expect(screen.getByRole('button', { name: 'Start Hagga' })).toBeDisabled()
+    } finally {
+      confirm.mockRestore()
+    }
+  })
+
   it('warns about memory before enabling Polar Sink and does nothing on Cancel', async () => {
     const user = userEvent.setup()
     const polar = { ...map, map: 'PolarCap_1', label: 'Polar Sink', supportsPartySharing: false }

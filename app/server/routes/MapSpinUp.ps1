@@ -56,6 +56,25 @@ Register-DuneRoute -Method POST -Path '/api/map-spinup/{map}' -Handler {
     }
 }
 
+Register-DuneRoute -Method POST -Path '/api/map-spinup/hagga/lifecycle' -Handler {
+    param($req, $res, $routeParams, $body)
+    try {
+        $start = Get-DuneMapSpinUpJsonBoolean -Body $body -Name 'start'
+        if (-not $start.ok) {
+            Write-DuneError -Response $res -Status 400 -Message 'start must be a JSON boolean.'
+            return
+        }
+        $r = Invoke-WithDuneLock -Name 'director-ini' -Script { Set-DuneHaggaLifecycle -Start:$start.value }
+        if (-not $r.ok) {
+            Write-DuneError -Response $res -Status $r.status -Message $r.message
+            return
+        }
+        Write-DuneJson -Response $res -Body $r
+    } catch {
+        Write-DuneError -Response $res -Status 500 -Message $_.Exception.Message
+    }
+}
+
 Register-DuneRoute -Method POST -Path '/api/map-spinup/{map}/party-sharing' -Handler {
     param($req, $res, $routeParams, $body)
     try {

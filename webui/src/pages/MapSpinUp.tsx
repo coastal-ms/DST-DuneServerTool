@@ -19,7 +19,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { PageHeader } from '../components/PageHeader'
 import { Icon } from '../components/Icon'
 import { ApiError } from '../api/client'
-import { getMapSpinUp, setMapPartySharing, setMapSpinUp, type SpinUpMap, type SpinUpMissingSection, type SpinUpNotStartedSection } from '../api/mapSpinUp'
+import { getMapSpinUp, setHaggaLifecycle, setMapPartySharing, setMapSpinUp, type HaggaLifecycle, type SpinUpMap, type SpinUpMissingSection, type SpinUpNotStartedSection } from '../api/mapSpinUp'
 import { fixOnDemandPartitions, getMapState, restartMapPods, type MapState } from '../api/maps'
 import { confirmRoutineAction } from '../hooks/useReducedRoutineUi'
 import { RemoteMapQr } from './workspaces/RemoteMapQr'
@@ -45,6 +45,15 @@ const POLAR_SINK_MEMORY_WARNING = 'Keep Polar Sink warm?\n\n'
   + 'The Facility adds 2 GiB, and each extra Deep Desert instance adds 16 GiB.\n\n'
   + 'Leave additional VM memory for the OS, Kubernetes, and other services. '
   + 'If there is insufficient allocatable memory, Polar Sink will stay Pending.'
+const HAGGA_TRAVEL_WARNING = 'Travel will not start Hagga automatically for any player. '
+  + 'Use Start Hagga and wait for Ready before anyone travels there or joins on a character in Hagga.'
+const HAGGA_STATUS = {
+  ready: 'Ready',
+  starting: 'Starting…',
+  stopping: 'Stopping…',
+  stopped: 'Stopped',
+  unavailable: 'Unavailable',
+} satisfies Record<HaggaLifecycle['state'], string>
 
 // Turn a not-yet-running MapState into a plain-English reason. Mirrors the same
 // failure modes Get-DuneOnDemandMapState computes server-side.
@@ -113,6 +122,7 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
   const [maps, setMaps] = useState<SpinUpMap[] | null>(null)
   const [missingSections, setMissingSections] = useState<SpinUpMissingSection[]>([])
   const [notStartedSections, setNotStartedSections] = useState<SpinUpNotStartedSection[]>([])
+  const [hagga, setHagga] = useState<HaggaLifecycle | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -153,6 +163,7 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
       setMaps(r.maps ?? [])
       setMissingSections(r.missingSections ?? [])
       setNotStartedSections(r.notStartedSections ?? [])
+      setHagga(r.hagga ?? null)
       for (const map of r.maps ?? []) {
         if (map.enabled && map.gameReady === false && ON_DEMAND_KEY[map.map] && !pollMeta.current[map.map]) {
           startTracking(map.map)
@@ -162,6 +173,7 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
       setMaps(null)
       setMissingSections([])
       setNotStartedSections([])
+      setHagga(null)
       setError(e instanceof ApiError ? e.message : String(e))
     } finally {
       setLoading(false)
@@ -169,6 +181,42 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
   }, [startTracking])
 
   useEffect(() => { void refresh() }, [refresh])
+
+  const haggaState = hagga?.state
+  useEffect(() => {
+    if (haggaState !== 'starting' && haggaState !== 'stopping') return
+    let cancelled = false
+    let timer: number
+    const deadline = Date.now() + LOAD_TIMEOUT_MS
+    const poll = async () => {
+      try {
+        const result = await getMapSpinUp()
+        if (!cancelled) setHagga(result.hagga ?? null)
+      } catch {
+        // Keep the last observed state and let Refresh display connection errors.
+      }
+      if (!cancelled && Date.now() < deadline) timer = window.setTimeout(poll, LOAD_POLL_MS)
+    }
+    timer = window.setTimeout(poll, LOAD_POLL_MS)
+    return () => { cancelled = true; window.clearTimeout(timer) }
+  }, [haggaState])
+
+  const onHaggaLifecycle = async (start: boolean) => {
+    if (!start && !window.confirm(`Stop Hagga?\n\n${HAGGA_TRAVEL_WARNING}`)) return
+    setBusy('hagga-lifecycle'); setError(null); setMessage(null); setFixLog(null)
+    try {
+      const result = await setHaggaLifecycle(start)
+      await refresh()
+      if (result.ok) setMessage(result.message)
+      else setError(result.message)
+    } catch (e) {
+      const mutationError = e instanceof ApiError ? e.message : String(e)
+      await refresh()
+      setError(mutationError)
+    } finally {
+      setBusy(null)
+    }
+  }
 
   const onToggle = useCallback(async (m: SpinUpMap, next: boolean) => {
     if (next && m.map === 'PolarCap_1' && !window.confirm(POLAR_SINK_MEMORY_WARNING)) return
@@ -437,7 +485,7 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
         <button
           className="btn-secondary min-h-11 w-full justify-center sm:w-auto"
           onClick={() => { void onRestartPods('survival', 'Hagga (Survival_1)') }}
-          disabled={loading || busy !== null || fixBusy || restartBusy !== null}
+          disabled={loading || busy !== null || fixBusy || restartBusy !== null || (hagga != null && hagga.state !== 'ready')}
           title="Delete and recreate the Survival_1 (Hagga overworld) pod(s). Disconnects anyone on the main world; the operator brings them back in ~60-120s."
         >
           <Icon name={restartBusy === 'survival' ? 'Loader2' : 'RotateCcw'} size={15} className={restartBusy === 'survival' ? 'animate-spin' : ''} />
@@ -455,6 +503,30 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
         </div>
       </div>
 
+      {hagga && (
+        <section aria-label="Hagga Basin lifecycle" className="card mb-4 p-4 flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 basis-60">
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-text">Hagga Basin</h2>
+              <span role="status" className={hagga.state === 'ready' ? 'pill-success' : 'pill-muted'}>
+                {HAGGA_STATUS[hagga.state]}
+              </span>
+            </div>
+            <p className="mt-2 text-sm text-text-muted">{HAGGA_TRAVEL_WARNING}</p>
+            {hagga.reason && <p className="mt-1 text-sm text-text-muted">{hagga.reason}</p>}
+          </div>
+          <button
+            type="button"
+            className={`${hagga.state === 'ready' ? 'btn-danger' : 'btn-primary'} min-h-11`}
+            onClick={() => { void onHaggaLifecycle(hagga.state === 'stopped') }}
+            disabled={loading || busy !== null || fixBusy || restartBusy !== null || !['ready', 'stopped'].includes(hagga.state)}
+          >
+            <Icon name={busy === 'hagga-lifecycle' ? 'Loader2' : 'Power'} size={15} className={busy === 'hagga-lifecycle' ? 'animate-spin' : ''} />
+            {hagga.state === 'stopping' || hagga.state === 'ready' ? 'Stop Hagga' : 'Start Hagga'}
+          </button>
+        </section>
+      )}
+
       <div className="mb-4 rounded-lg border border-warning/60 bg-warning/15 px-3 py-3 sm:px-4 flex items-start gap-3">
         <Icon name="AlertTriangle" size={20} className="shrink-0 mt-0.5 text-warning" />
         <div className="text-sm text-warning">
@@ -463,10 +535,8 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
             Because the RAM allocated to each map can be customized, some maps may not spin up if the
             Hyper-V VM doesn't have enough memory to support all of them at once. OverMap, Hagga, and
             DeepDesert alone can consume <strong>31–35 GB</strong> at the default level — adjust
-            accordingly. Maps will <strong>not</strong> spin down while a player is present, and they
-            also scale on demand when a player tries to enter (though that player may see a longer
-            load while the map spins up). On-demand is the recommended approach; this Map SpinUp page
-            simply lets you start the spawn process ahead of time, before you arrive, if desired.
+            accordingly. Optional maps can start on demand when a player tries to enter, which may mean
+            a longer load while the map spins up. Keep Warm starts those maps ahead of time.
           </span>
         </div>
       </div>

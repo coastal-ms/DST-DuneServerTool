@@ -14,10 +14,79 @@ BeforeAll {
         '_Set-DuneIniMinServers',
         '_Set-DuneIniPartySharing',
         '_Cancel-DunePendingWarmScale',
+        '_Get-DuneHaggaLifecycle',
+        'Set-DuneHaggaLifecycle',
         'Set-DuneSpinUpMap',
         'Get-DuneSpinUpMaps'
     )) {
         Set-Item -Path "function:global:$name" -Value (Get-Item "function:$name").ScriptBlock
+    }
+}
+
+Describe 'Manual Hagga lifecycle' {
+    BeforeEach {
+        $script:haggaIni = "[ DeepDesert_1 ]`nMinServers=0`n"
+        $script:haggaBg = @'
+{"metadata":{"uid":"world-1","annotations":{"unrelated":"preserve"}},
+ "spec":{"serverGroup":{"template":{"spec":{"sets":[
+   {"map":"Survival_1","replicas":1,"partitions":[1],"dedicatedScaling":false},
+   {"map":"Overmap","replicas":1,"partitions":[2],"dedicatedScaling":false}
+ ]}}}},
+ "status":{"phase":"Healthy","servers":[
+   {"partitionMap":"Survival_1","phase":"Running","ready":true,"serverGuid":"hag-1"},
+   {"partitionMap":"Overmap","phase":"Running","ready":true,"serverGuid":"overmap-1"}
+ ]}}
+'@ | ConvertFrom-Json
+        function _Get-DuneDirectorIni {
+            @{ ok = $true; ctx = @{ vm = @{ ip = '192.0.2.1' } }; info = @{ Ns = 'test-ns'; Name = 'test-bg'; Bg = $script:haggaBg }; ini = $script:haggaIni }
+        }
+        $script:haggaPlayers = @()
+        $script:haggaPatch = $null
+        function Get-V6OnlinePlayersStrict {
+            param($Ip, $ServerGuids)
+            $ServerGuids | Should -BeExactly 'hag-1'
+            return $script:haggaPlayers
+        }
+        function Invoke-V6Ssh {
+            param($Ip, $Cmd, $StdinData, $TimeoutSec)
+            $Cmd | Should -Match "patch battlegroup 'test-bg'"
+            $script:haggaPatch = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($StdinData)) | ConvertFrom-Json
+            return 'battlegroup.igw.funcom.com/test-bg'
+        }
+    }
+
+    It 'refuses to stop with an active Hagga player' {
+        $script:haggaPlayers = @(@{ id = 'fixture' })
+        $r = Set-DuneHaggaLifecycle -Start $false
+        $r.status | Should -Be 409
+        $script:haggaPatch | Should -BeNullOrEmpty
+    }
+
+    It 'stops with a zero floor and preserves the fixed partition and unrelated set' {
+        (Set-DuneHaggaLifecycle -Start $false).ok | Should -BeTrue
+        $writes = @($script:haggaPatch | Where-Object op -ne 'test')
+        $writes.path | Should -Not -Match 'partitions|sets/1'
+        ($writes | Where-Object path -Like '*/dedicatedScaling').value | Should -BeTrue
+        ($writes | Where-Object path -Like '*/replicas').value | Should -Be 0
+        ($writes | Where-Object path -Like '*/director.ini').value | Should -Match '(?s)\[ Survival_1 \].*MinServers=0'
+        ($writes | Where-Object path -Like '*~1hagga-stop-replicas').value | Should -BeExactly '1'
+    }
+
+    It 'starts by removing only the injected stanza and restoring the saved replica count' {
+        $script:haggaBg.metadata.annotations | Add-Member -NotePropertyName 'dst.duneservertool.com/hagga-stop-replicas' -NotePropertyValue '1'
+        $set = $script:haggaBg.spec.serverGroup.template.spec.sets[0]
+        $set.dedicatedScaling = $true
+        $set.replicas = 0
+        $script:haggaBg.status.servers = @($script:haggaBg.status.servers[1])
+        $laterEdit = "`n[ PolarCap_1 ]`nMinServers=1`n"
+        $expectedIni = $script:haggaIni + $laterEdit
+        $script:haggaIni += $script:DuneHaggaStopSection + $laterEdit
+        (Set-DuneHaggaLifecycle -Start $true).ok | Should -BeTrue
+        $writes = @($script:haggaPatch | Where-Object op -ne 'test')
+        ($writes | Where-Object path -Like '*/director.ini').value | Should -BeExactly $expectedIni
+        ($writes | Where-Object path -Like '*/dedicatedScaling').value | Should -BeFalse
+        ($writes | Where-Object path -Like '*/replicas').value | Should -Be 1
+        ($writes | Where-Object path -Like '*~1hagga-stop-replicas').op | Should -BeExactly 'remove'
     }
 }
 

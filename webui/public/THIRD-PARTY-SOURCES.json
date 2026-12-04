@@ -327,9 +327,9 @@
   },
   {
     "name": "dompurify",
-    "version": "3.4.17",
+    "version": "3.5.0",
     "license": "(MPL-2.0 OR Apache-2.0)",
-    "packageSource": "https://registry.npmjs.org/dompurify/-/dompurify-3.4.17.tgz",
+    "packageSource": "https://registry.npmjs.org/dompurify/-/dompurify-3.5.0.tgz",
     "repository": {
       "type": "git",
       "url": "git://github.com/cure53/DOMPurify.git"
