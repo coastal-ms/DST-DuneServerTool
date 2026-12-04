@@ -418,13 +418,15 @@ function ConvertFrom-V6PsqlJson {
 # `server_id IN (<active servers>)` shape already used by Maps.ps1's on-demand
 # map player-count query.
 function Get-DuneOnlinePlayersSql {
+    param([switch]$ActiveCharactersOnly)
+    $characterFilter = if ($ActiveCharactersOnly) { "`n    AND eps.character_state::text = 'Active'" } else { '' }
     return @"
 SELECT COALESCE(json_agg(row_to_json(t)), '[]'::json) FROM (
   SELECT eps.player_pawn_id::text  AS id,
          decrypt_user_data(eps.encrypted_character_name) AS name,
          eps.online_status::text   AS status
   FROM encrypted_player_state eps
-  WHERE eps.online_status::text <> 'Offline'
+  WHERE eps.online_status::text <> 'Offline'$characterFilter
     AND (
       to_regclass('dune.active_server_ids') IS NULL
       OR (eps.server_id IS NOT NULL
@@ -462,9 +464,9 @@ function New-V6OnlinePlayerQueryException {
 }
 
 function Get-V6OnlinePlayersStrict {
-    param([string]$Ip)
+    param([string]$Ip, [switch]$ActiveCharactersOnly)
     try {
-        $raw = Invoke-V6Psql -Ip $Ip -Sql (Get-DuneOnlinePlayersSql)
+        $raw = Invoke-V6Psql -Ip $Ip -Sql (Get-DuneOnlinePlayersSql -ActiveCharactersOnly:$ActiveCharactersOnly)
     } catch {
         $failure = if ($_.Exception.Message -match '(?i)timed?\s*out|timeout') { 'timeout' } else { 'server_error' }
         $message = if ($failure -eq 'timeout') {

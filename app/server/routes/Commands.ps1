@@ -150,7 +150,7 @@ Register-DuneRoute -Method POST -Path '/api/commands/run/{name}' -Handler {
         'change-battlegroup-ip' = 'changing the battlegroup player IP'
     }
     if ($disruptiveActions.ContainsKey([string]$name)) {
-        if (-not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action $disruptiveActions[[string]$name])) { return }
+        if (-not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action $disruptiveActions[[string]$name] -ActiveCharactersOnly:($name -eq 'reboot'))) { return }
     }
 
     try {

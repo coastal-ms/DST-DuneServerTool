@@ -50,6 +50,19 @@ Describe 'Disruptive action player guard' {
         }
     }
 
+    It 'uses only active characters for the reboot check and retains the active-server check' {
+        Mock Invoke-V6Psql { '[]' }
+        $request = [pscustomobject]@{ QueryString = @{} }
+
+        Test-DuneDisruptiveActionGuard -Req $request -Res $null -Action 'rebooting the VM' -ActiveCharactersOnly |
+            Should -BeTrue
+        Should -Invoke Invoke-V6Psql -Times 1 -Exactly -ParameterFilter {
+            $Sql -match "eps\.character_state::text = 'Active'" -and
+            $Sql -match "online_status::text <> 'Offline'" -and
+            $Sql -match 'eps\.server_id IN \(SELECT \* FROM dune\.active_server_ids\)'
+        }
+    }
+
     It 'reports an unavailable VM/database context separately' {
         Mock Get-DuneDbContext { @{ ok = $false } }
         Mock Get-V6OnlinePlayersStrict { throw 'should not be called' }

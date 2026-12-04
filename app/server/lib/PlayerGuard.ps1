@@ -52,7 +52,8 @@ function Test-DuneDisruptiveActionGuard {
         $Req,
         $Res,
         [string]$Ip,
-        [Parameter(Mandatory)][string]$Action
+        [Parameter(Mandatory)][string]$Action,
+        [switch]$ActiveCharactersOnly
     )
 
     $force = $false
@@ -86,7 +87,7 @@ function Test-DuneDisruptiveActionGuard {
     }
 
     try {
-        $players = @(Get-V6OnlinePlayersStrict -Ip $Ip)
+        $players = @(Get-V6OnlinePlayersStrict -Ip $Ip -ActiveCharactersOnly:$ActiveCharactersOnly)
     } catch {
         $failure = 'server_error'
         if ($_.Exception.Data -and $_.Exception.Data.Contains('DunePlayerVerificationFailure')) {
