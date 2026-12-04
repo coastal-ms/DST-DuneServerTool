@@ -13,6 +13,7 @@ BeforeAll {
         '_New-DuneSpinUpNotStartedResult',
         '_Set-DuneIniMinServers',
         '_Set-DuneIniPartySharing',
+        '_Cancel-DunePendingWarmScale',
         'Set-DuneSpinUpMap',
         'Get-DuneSpinUpMaps'
     )) {
@@ -32,6 +33,36 @@ Describe 'Map SpinUp partition-aware floors' {
 
     It 'keeps non-Deep-Desert maps at one' {
         (_Get-DuneSpinUpTargetCount -Map 'SH_Arrakeen' -Bg ([pscustomobject]@{})) | Should -Be 1
+    }
+
+    It 'asks the runtime to cancel queued Deep Desert after the warm floor is saved off' {
+        $ini = "[DeepDesert_1]`nNumExtraServers=0`nMinServers=1"
+        function Get-DuneMapsContext { @{ ok = $true; vm = @{ ip = '192.0.2.1' } } }
+        function Get-V6Battlegroup {
+            @{ Ns = 'ns1'; Name = 'bg1'; Bg = [pscustomobject]@{
+                spec = [pscustomobject]@{ utilities = [pscustomobject]@{ director = [pscustomobject]@{
+                    spec = [pscustomobject]@{ configFiles = [pscustomobject]@{
+                        files = [pscustomobject]@{ 'director.ini' = $ini }
+                    } }
+                } } }
+            } }
+        }
+        $script:cancelWarmCalls = @()
+        function Invoke-V6Ssh {
+            param($Ip, $Cmd, $TimeoutSec, $StdinData)
+            $script:cancelWarmCalls += @{ command = $Cmd; stdin = $StdinData }
+            if ($StdinData) { return 'DST_WARM_CANCELLED' }
+            return 'battlegroup patched'
+        }
+        $result = Set-DuneSpinUpMap -Map DeepDesert_1 -Enabled $false
+        $result.ok | Should -BeTrue
+        $result.enabled | Should -BeFalse
+        $result.message | Should -Match 'queued startup request was cancelled'
+        $script:cancelWarmCalls.Count | Should -Be 2
+        $script:cancelWarmCalls[0].command | Should -Match 'patch battlegroup'
+        $script:cancelWarmCalls[1].command | Should -BeExactly "base64 -d | sh -s -- 'ns1' 'bg1' 'DeepDesert_1' 'deepdesert-1'"
+        [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($script:cancelWarmCalls[1].stdin)) |
+            Should -Match 'DST_WARM_CANCELLED'
     }
 
     It 'writes MinServers above one' {

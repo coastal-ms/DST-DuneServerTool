@@ -13,6 +13,12 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [16.9.4] - 2026-12-03
+
+### Fixed
+- Let Hagga Basin, Polar Sink, and Deep Desert inherit the global landclaim segment limit while preserving explicit map overrides.
+- Allow Keep Warm to be switched off while a map is loading and cancel its unscheduled startup request.
+
 ## [16.9.3] - 2026-12-03
 
 ### Fixed

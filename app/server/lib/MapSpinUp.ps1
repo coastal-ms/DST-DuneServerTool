@@ -497,6 +497,28 @@ function _Invoke-DuneDirectorIniPatch {
     }
 }
 
+function _Cancel-DunePendingWarmScale {
+    param(
+        [Parameter(Mandatory)]$Read,
+        [Parameter(Mandatory)][string]$Map
+    )
+    if ($Map -notin @('DeepDesert_1', 'PolarCap_1', 'SH_Arrakeen', 'SH_HarkoVillage')) { return 'skipped' }
+    $ns = [string]$Read.info.Ns
+    $bg = [string]$Read.info.Name
+    if ($ns -notmatch '^[a-z0-9][a-z0-9-]*$' -or $bg -notmatch '^[a-z0-9][a-z0-9-]*$') { return 'failed' }
+    $suffix = $Map.ToLowerInvariant().Replace('_', '-')
+    try {
+        $path = Join-Path $PSScriptRoot '..\..\resources\remote-scripts\cancel-pending-warm-map.sh'
+        $scriptText = (Get-Content -Raw -LiteralPath $path -ErrorAction Stop) -replace "`r", ''
+        $stdin = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($scriptText))
+        $cmd = "base64 -d | sh -s -- '$ns' '$bg' '$Map' '$suffix'"
+        $out = ((Invoke-V6Ssh -Ip $Read.ctx.vm.ip -Cmd $cmd -StdinData $stdin -TimeoutSec 45) -join "`n").Trim()
+        if ($out -eq 'DST_WARM_CANCELLED') { return 'cancelled' }
+        if ($out -eq 'DST_WARM_CANCEL_SKIPPED') { return 'skipped' }
+    } catch {}
+    return 'failed'
+}
+
 function Set-DuneSpinUpMap {
     # Toggles a single map's MinServers floor. $Enabled -> 1, else 0.
     param(
@@ -587,8 +609,11 @@ function Set-DuneSpinUpMap {
     $success = $patched.success
     $outText = $patched.raw
     $label = _Get-DuneSpinUpLabel -Map $Map
+    $pending = if ($success -and -not $Enabled -and $current -gt 0) {
+        _Cancel-DunePendingWarmScale -Read $r -Map $Map
+    } else { 'skipped' }
     return @{
-        ok         = $success
+        ok         = ($success -and $pending -ne 'failed')
         map        = $Map
         label      = $label
         minServers = $value
@@ -597,6 +622,8 @@ function Set-DuneSpinUpMap {
         raw        = $outText
         message    = if ($success) {
             if ($value -ge 1) { "$label will now keep $value server(s) warm (MinServers = $value)." }
+            elseif ($pending -eq 'cancelled') { "$label Keep Warm is off and its queued startup request was cancelled." }
+            elseif ($pending -eq 'failed') { "$label Keep Warm is off. DST could not verify cancellation of any queued startup." }
             else              { "$label spin-up floor disabled (MinServers = 0)." }
         } else {
             "kubectl patch may have failed: $outText"

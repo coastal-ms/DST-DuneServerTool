@@ -368,6 +368,15 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig' -Handler {
         $keys = if ($updates -is [hashtable]) { $updates.Keys } else { $updates.PSObject.Properties.Name }
         foreach ($k in $keys) {
             $v = if ($updates -is [hashtable]) { $updates[$k] } else { $updates.$k }
+            if ($k -eq 'InheritedLandclaimSegments') {
+                if ('m_MaxLandclaimSegmentsPerMap' -notin $keys -or
+                    ("$v" -and "$v" -notmatch '^(?:(?:HaggaBasin|PolarCap_1|DeepDesert):[1-9][0-9]{0,9})(?:,(?:HaggaBasin|PolarCap_1|DeepDesert):[1-9][0-9]{0,9}){0,2}$')) {
+                    Write-DuneError -Response $res -Status 400 -Message 'Landclaim inheritance must accompany the resolved per-map segment limits.'
+                    return
+                }
+                $structured.Add(@{ file = 'game'; section = 'DST.LandclaimSegments'; key = $k; value = "$v"; remove = (-not "$v") })
+                continue
+            }
             if (-not $schemaMap.ContainsKey($k)) {
                 if (-not (Test-DuneAdvancedCvarKey -Key $k)) { continue }
                 $schemaMap[$k] = @{ file = 'engine'; section = $script:DuneGcSecConsole }
@@ -430,7 +439,7 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig' -Handler {
 
         $body = @{
             ok          = $true
-            applied     = $structured.Count
+            applied     = @($structured | Where-Object { $_.section -ne 'DST.LandclaimSegments' }).Count
             source      = $cfg.source
             game        = $cfg.game
             engine      = $cfg.engine

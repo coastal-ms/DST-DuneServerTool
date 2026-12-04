@@ -7,12 +7,14 @@ import {
   applyGameConfigClient,
   getGameConfig,
   getGameConfigClient,
+  getGameConfigDefaults,
   getGameConfigSchema,
   saveGameConfig,
   saveGameConfigRaw,
   saveLabLocal,
 } from '../src/api/gameconfig'
 import { SettingsApplyContext, type SettingsDraft } from '../src/pages/gameconfig/settingsApplyContext'
+import { explicitLandclaimSegments, resolveLandclaimSegments } from '../src/pages/gameconfig/landclaimSegments'
 import type {
   GameConfigCategory,
   GameConfigClientInfo,
@@ -145,6 +147,64 @@ async function openComparison(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('Game Config advanced client compatibility action', () => {
+  it('materializes the global value over a shipped map default while keeping other map entries', () => {
+    const defaults = '(((Name="PolarCap_1"), 1), ((Name="OtherMap"), 7))'
+    const result = resolveLandclaimSegments('', defaults, '24')!
+    expect(result.value).toBe('(((Name="OtherMap"), 7), ((Name="HaggaBasin"), 24), ((Name="PolarCap_1"), 24), ((Name="DeepDesert"), 24))')
+    expect(explicitLandclaimSegments(result.value.replace('"PolarCap_1"), 24', '"PolarCap_1"), 5'), result.metadata))
+      .toBe('(((Name="OtherMap"), 7), ((Name="PolarCap_1"), 5))')
+  })
+
+  it('updates inherited maps with the global limit and sends identical server and player values', async () => {
+    const user = userEvent.setup()
+    const section = '/Script/DuneSandbox.BuildingSettings'
+    const globalKey = 'm_MaxNumLandclaimSegments'
+    const mapKey = 'm_MaxLandclaimSegmentsPerMap'
+    const metadataKey = 'InheritedLandclaimSegments'
+    const prior = '(((Name="PolarCap_1"), 24), ((Name="OtherMap"), 7), ((Name="HaggaBasin"), 24), ((Name="DeepDesert"), 24))'
+    const next = '(((Name="OtherMap"), 7), ((Name="HaggaBasin"), 30), ((Name="PolarCap_1"), 30), ((Name="DeepDesert"), 30))'
+    const game = (global: string, maps: string, inherited: string) => fileBundle('game', {
+      [`${section}||${globalKey}`]: global,
+      [`${section}||${mapKey}`]: maps,
+      [`DST.LandclaimSegments||${metadataKey}`]: inherited,
+    })
+    vi.mocked(getGameConfigSchema).mockResolvedValue({ schema: [{ category: 'Building', fields: [
+      { file: 'game', section, key: globalKey, label: 'Max Landclaim Segments', type: 'int', default: '6', clientApply: true },
+      { file: 'game', section, key: mapKey, label: 'Landclaim Segments per Map', type: 'string', default: '(((Name="PolarCap_1"), 1))', clientApply: true },
+    ] }] })
+    vi.mocked(getGameConfigDefaults).mockResolvedValue({
+      available: true, cached: true, source: { ns: 'game', pod: 'pod', fetchedAt: '' }, sections: [],
+    })
+    vi.mocked(getGameConfig).mockResolvedValue({ ...config, game: game('24', prior, 'HaggaBasin:24,DeepDesert:24') })
+    vi.mocked(saveGameConfig).mockResolvedValue({
+      ok: true, source: 'installed', game: game('30', next, 'HaggaBasin:30,PolarCap_1:30,DeepDesert:30'), engine: config.engine,
+    })
+    const drafts = new Map<string, SettingsDraft>()
+    const controller = { register: (id: string, draft: SettingsDraft | null) => { if (draft) drafts.set(id, draft); else drafts.delete(id) }, review: vi.fn(), locked: false }
+    render(<SettingsApplyContext.Provider value={controller}><GameConfig embedded /></SettingsApplyContext.Provider>)
+    const building = await screen.findByRole('button', { name: /Building/ })
+    if (building.getAttribute('aria-expanded') === 'false') await user.click(building)
+    const global = await screen.findByRole('spinbutton', { name: 'Max Landclaim Segments' })
+    expect(screen.getByRole('spinbutton', { name: 'Hagga Basin total horizontal segments' })).toHaveValue(24)
+    await user.clear(global)
+    await user.type(global, '30')
+    expect(screen.getByRole('spinbutton', { name: 'Hagga Basin total horizontal segments' })).toHaveValue(30)
+    expect(screen.getByRole('spinbutton', { name: 'Polar Sink total horizontal segments' })).toHaveValue(24)
+    await user.click(screen.getByRole('button', { name: 'Reset Polar Sink to global limit' }))
+    expect(screen.getByRole('spinbutton', { name: 'Polar Sink total horizontal segments' })).toHaveValue(30)
+    const draft = drafts.get('advanced')!
+    expect(draft.changes).toContainEqual(expect.objectContaining({ label: 'Landclaim Segments per Map', after: next }))
+    await act(async () => { await draft.validate!(); await draft.apply() })
+    expect(saveGameConfig).toHaveBeenCalledWith({
+      [globalKey]: '30', [mapKey]: next, [metadataKey]: 'HaggaBasin:30,PolarCap_1:30,DeepDesert:30',
+    })
+    expect(saveLabLocal).toHaveBeenCalledWith([
+      { file: 'game', section, key: globalKey, value: '30' },
+      { file: 'game', section, key: mapKey, value: next },
+    ])
+    expect(screen.getAllByText('Inherits global limit', { exact: true })).toHaveLength(3)
+  })
+
   it('seeds a readable Polar Sink limit and stages a complete map entry when edited', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
