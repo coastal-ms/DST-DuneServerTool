@@ -381,9 +381,9 @@ function Get-DuneWidgetStatus {
         $maps = @(foreach ($group in ($rows | Group-Object map)) {
             $current = @($group.Group | Where-Object { [string]$_.is_current -eq 't' })
             if (-not $current.Count) {
-                # Retired instances are history, not additional live maps. Keep
-                # core-map outages visible even when their DB session is gone.
-                if ($group.Name -in @('DeepDesert_1', 'Overmap', 'Survival_1')) {
+                # Deep Desert and other on-demand maps can unload normally.
+                # Keep always-on map outages visible after their DB sessions end.
+                if ($group.Name -in @('Overmap', 'Survival_1')) {
                     @{ map = [string]$group.Name; ready = $false; alive = $false }
                 }
                 continue

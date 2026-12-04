@@ -87,11 +87,17 @@ Describe 'Demand-driven widget status' {
         @($result.maps | Where-Object map -eq DeepDesert_1).Count | Should -Be 1
         @($result.maps | Where-Object { -not $_.ready -or -not $_.alive }).Count | Should -Be 0
     }
-    It 'retains a core-map outage without trusting its retired ready row' {
-        Mock Invoke-DuneSqlRaw { "map,ready,alive,is_current`nDeepDesert_1,t,t,f`nSurvival_1,t,t,t" }
-        $map = (Get-DuneWidgetStatus).maps | Where-Object map -eq DeepDesert_1
-        $map.ready | Should -BeFalse
-        $map.alive | Should -BeFalse
+    It 'omits unloaded Deep Desert while the active battlegroup maps are ready' {
+        Mock Invoke-DuneSqlRaw { "map,ready,alive,is_current`nDeepDesert_1,t,t,f`nOvermap,t,t,t`nPolarCap_1,t,t,t`nSurvival_1,t,t,t" }
+        $maps = (Get-DuneWidgetStatus).maps
+        @($maps.map) | Should -Be @('Overmap', 'PolarCap_1', 'Survival_1')
+        @($maps | Where-Object { -not $_.ready -or -not $_.alive }).Count | Should -Be 0
+    }
+    It 'retains always-on map outages after their database sessions end' {
+        Mock Invoke-DuneSqlRaw { "map,ready,alive,is_current`nOvermap,t,t,f`nSurvival_1,t,t,f" }
+        $maps = (Get-DuneWidgetStatus).maps
+        @($maps.map) | Should -Be @('Overmap', 'Survival_1')
+        @($maps | Where-Object { $_.ready -or $_.alive }).Count | Should -Be 0
     }
     It 'does not combine stale readiness with current liveness or hide an active instance' {
         Mock Invoke-DuneSqlRaw { "map,ready,alive,is_current`nDeepDesert_1,t,f,f`nDeepDesert_1,f,t,t`nSH_Arrakeen,f,t,t" }
