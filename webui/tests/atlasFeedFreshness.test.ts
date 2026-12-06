@@ -20,6 +20,15 @@ describe('map update status', () => {
     expect(freshness(fixture(), 'HaggaBasin', now).positions.text).toBe('Positions · 3s ago')
     expect(freshness({ live: true }, 'HaggaBasin', now).positions.text).toBe('Positions · waiting…')
   })
+  it('flags missed position reads using the selected refresh interval', () => {
+    const current = fixture()
+    current.haggaWormFeed.capturedAt = stamp(6)
+    expect(freshness(current, 'HaggaBasin', now).delayed).toBe(false)
+    current.haggaWormFeed.capturedAt = stamp(7)
+    expect(freshness(current, 'HaggaBasin', now).delayed).toBe(true)
+    current.refreshSeconds = 30
+    expect(freshness(current, 'HaggaBasin', now).delayed).toBe(false)
+  })
   it('shows updating while a new Live session replaces an old snapshot', () => {
     const current = { ...fixture(), liveStartedAt: stamp(5) }
     const result = freshness(current, 'DeepDesert', now)

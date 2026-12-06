@@ -122,11 +122,11 @@
     },
     {
       "file": "polar-sink-relief.webp",
-      "sha256": "74ab58800990e23f906166074799329d2218f1dc52708381660778f69ebb266b",
-      "source": "DST shaded relief based on elevation samples from the PolarCap_1 cartography landscape tiles in client build 26983797. WorldMapLayer XY bounds are -2032 to +2032 meters.",
+      "sha256": "22dd6fd4467dd5463f5faa8d3224d4a772aae85b505009642168f3597aebdc02",
+      "source": "Coastal-supplied original Polar Sink terrain from https://dune.gaming.tools/polar-sink. Cropped the outer side margins and encoded losslessly in the supplied orientation.",
       "dimensions": [
-        1024,
-        1024
+        1090,
+        1090
       ]
     }
   ]

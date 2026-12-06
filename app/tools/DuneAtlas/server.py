@@ -318,9 +318,11 @@ def touch_viewer(viewer='legacy',preferences=None):
         viewers.touch(viewer,preferences)
         if not was_watching and live_enabled:
             # Re-entry must not inherit a cancelled discovery's long cooldown.
-            urgent_jobs.update(('db','positions','haggaPositions','native','haggaNative'))
-            selected=REGIONS.get((preferences or {}).get('region'), REGIONS['DeepDesert']).native
-            waiting_jobs[selected]=0
+            selected=REGIONS.get((preferences or {}).get('region'), REGIONS['DeepDesert'])
+            urgent_jobs.update(('db',selected.positions))
+            if not state.get(selected.native):
+                urgent_jobs.add(selected.native)
+                waiting_jobs[selected.native]=0
         sync_viewer_demand()
         control.notify_all()
 state['live']=live_enabled
@@ -334,8 +336,7 @@ urgent_jobs=set()
 active_jobs=set()
 MAX_ACTIVE_JOBS=3
 JOB_PERIODS={'db':10,'native':15,'positions':3,'haggaNative':15,'haggaPositions':3,'polarNative':15,'polarPositions':3,'bases':60,'pois':60,'gathering':900}
-saved_preferences=atlas_preferences.load(PREFERENCES_ROOT) or {}
-state['refreshSeconds']=saved_preferences.get('refreshSeconds',3)
+state['refreshSeconds']=atlas_preferences.load_refresh_seconds(PREFERENCES_ROOT)
 gathering_queue=atlas_gathering.Queue()
 if gathering_queue.selected:
     urgent_jobs.add('gathering');waiting_jobs['gathering']=0
@@ -510,12 +511,16 @@ class Handler(BaseHTTPRequestHandler):
         if url.path=='/preferences':
             try:
                 with control:
-                    if self.headers.get('X-DST-Atlas-Timing')=='remote':
-                        payload['refreshSeconds']=state.get('refreshSeconds',3)
+                    change_timing=payload.pop('changeTiming',False)
+                    if type(change_timing) is not bool:raise ValueError('Invalid timing request')
+                    change_timing=change_timing and self.headers.get('X-DST-Atlas-Timing')!='remote'
+                    if not change_timing:
+                        payload['refreshSeconds']=state['refreshSeconds']
                     previous=atlas_preferences.load_user(PREFERENCES_ROOT,user) or {}
                     preferences=atlas_preferences.save_user(PREFERENCES_ROOT,user,Handler.player_preferences(self,payload))
-                    if user=='local-host':atlas_preferences.save(PREFERENCES_ROOT,preferences)
-                    with lock:state['refreshSeconds']=preferences['refreshSeconds']
+                    if change_timing:
+                        atlas_preferences.save_refresh_seconds(PREFERENCES_ROOT,preferences['refreshSeconds'])
+                        with lock:state['refreshSeconds']=preferences['refreshSeconds']
                     if self.headers.get('X-DST-Atlas-Viewer'):touch_viewer(viewer,preferences)
                     added=set(preferences['layers'])-set(previous.get('layers',[]))
                     target='pois' if any(v.startswith('poi:') and not v.startswith('poi:resource:') for v in added) else None
@@ -576,6 +581,8 @@ class Handler(BaseHTTPRequestHandler):
             preferences=Handler.player_preferences(self,atlas_preferences.load_user(PREFERENCES_ROOT,user))
             if preferences:preferences={**preferences,'refreshSeconds':state['refreshSeconds']}
             body=json.dumps(preferences).encode();mime='application/json'
+        elif url.path=='/polar-catalog':
+            body=(ROOT/'polar-static-catalog.json').read_bytes();mime='application/json'
         elif url.path=='/marker-icons':
             with marker_icon_lock:
                 if marker_icon_body is None:marker_icon_body=json.dumps(atlas_assets.marker_icons(ASSET_ROOT,ROOT/'icons')).encode()
@@ -630,9 +637,10 @@ class Handler(BaseHTTPRequestHandler):
             body=target.read_bytes();mime={'.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'}[target.suffix]
         elif url.path=='/':body=(ROOT/'index.html').read_bytes();mime='text/html; charset=utf-8'
         else:return self.send_error(404)
+        cache_control='private, no-cache' if url.path in ('/marker-icons','/polar-catalog') or url.path.startswith('/icons/') else 'no-store'
         etag='"'+hashlib.sha256(body).hexdigest()+'"'
         if self.headers.get('If-None-Match')==etag:
-            self.send_response(304);self.send_header('ETag',etag);self.send_header('Cache-Control','no-store');self.end_headers();return
+            self.send_response(304);self.send_header('ETag',etag);self.send_header('Cache-Control',cache_control);self.end_headers();return
         compressed=False
         if mime=='application/json' and len(body)>1024 and 'gzip' in self.headers.get('Accept-Encoding',''):
             with wire_lock:
@@ -642,7 +650,7 @@ class Handler(BaseHTTPRequestHandler):
                     if len(wire_cache)>80:wire_cache.pop(next(iter(wire_cache)))
                 body=entry[1]
             compressed=True
-        self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.send_header('ETag',etag);self.send_header('Vary','Accept-Encoding');self.send_header('X-Content-Type-Options','nosniff')
+        self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control',cache_control);self.send_header('ETag',etag);self.send_header('Vary','Accept-Encoding');self.send_header('X-Content-Type-Options','nosniff')
         if compressed:self.send_header('Content-Encoding','gzip')
         self.end_headers();self.wfile.write(body)
     def log_message(self,*args):pass

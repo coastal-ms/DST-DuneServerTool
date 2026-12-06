@@ -36,7 +36,7 @@ class ViewerPreferenceTests(unittest.TestCase):
                 request('account-b','viewer',{'active':False})
                 self.assertEqual(value.gathering_queue.selected,{('HaggaBasin','TitaniumOre')})
                 request('account-b','state')
-                request('local-host','preferences',{'region':'HaggaBasin','layers':['poi:resource:AzuriteOre'],'refreshSeconds':5},local=True)
+                request('local-host','preferences',{'region':'HaggaBasin','layers':['poi:resource:AzuriteOre'],'refreshSeconds':5,'changeTiming':True},local=True)
                 self.assertEqual(value.gathering_queue.selected,union|{('HaggaBasin','AzuriteOre')})
                 self.assertEqual(request('account-a','preferences')['refreshSeconds'],5)
                 # A second device restores A's choices; one closed tab does not remove its peer.
@@ -55,8 +55,29 @@ class ViewerPreferenceTests(unittest.TestCase):
                 recovered=service(root/'restarted',root/'settings')
                 self.assertEqual(recovered.atlas_preferences.load_user(root/'settings','account-a')['layers'],sorted(a['layers']))
                 self.assertEqual(recovered.gathering_queue.selected,set())
+                self.assertEqual(recovered.state['refreshSeconds'],5)
             finally:
                 http.shutdown();thread.join(3);http.server_close()
+
+    def test_browser_owner_timing_survives_other_viewers_and_runtime_reopen(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder); value=service(root/'bundle',root/'settings')
+            with value.ThreadingHTTPServer(('127.0.0.1',0),value.Handler) as http:
+                thread=threading.Thread(target=http.serve_forever);thread.start()
+                def save(user,speed,change=False,local=True):
+                    request=urllib.request.Request(f'http://127.0.0.1:{http.server_port}/preferences?key={value.KEY}',
+                        data=json.dumps({'region':'PolarCap_1','layers':[],'refreshSeconds':speed,'changeTiming':change}).encode(),
+                        headers={'Content-Type':'application/json','X-DST-Atlas-User':user,
+                                 'X-DST-Atlas-Timing':'local' if local else 'remote'})
+                    with urllib.request.urlopen(request,timeout=3) as response:return json.load(response)
+                try:
+                    self.assertEqual(save('owner-browser',1,change=True)['refreshSeconds'],1)
+                    self.assertEqual(save('other-admin',3)['refreshSeconds'],1)
+                    self.assertEqual(save('remote-viewer',60,change=True,local=False)['refreshSeconds'],1)
+                finally:
+                    http.shutdown();thread.join(3)
+            recovered=service(root/'restarted',root/'settings')
+            self.assertEqual(recovered.job_period('polarPositions'),1)
 
     def test_shared_legacy_choices_only_migrate_to_local_dst(self):
         import atlas_preferences

@@ -27,6 +27,15 @@ class AssetTests(unittest.TestCase):
             old.write_bytes(b'legacy external terrain')
             self.assertEqual(assets.icon_path(old.name, folder, ROOT / 'icons'), ROOT / 'icons' / old.name)
 
+    def test_atlas_runtime_manifest_matches_packaged_files(self):
+        import hashlib
+        import json
+
+        manifest = json.loads((ROOT / 'manifest.json').read_text(encoding='utf-8'))
+        for relative, expected in manifest['files'].items():
+            with self.subTest(relative=relative):
+                self.assertEqual(hashlib.sha256((ROOT / relative).read_bytes()).hexdigest(), expected)
+
     def test_terrain_provenance_and_both_adapters_match(self):
         import json
         import hashlib

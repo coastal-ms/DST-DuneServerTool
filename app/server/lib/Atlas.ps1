@@ -198,7 +198,7 @@ function Test-DuneAtlasPendingProcess {
 function Test-DuneAtlasProxyPath {
     param([string]$Method, [string]$Path)
     if ($Method -eq 'POST') { return $Path -in @('/preferences','/refresh','/live/start','/live/stop','/viewer') }
-    return ($Method -eq 'GET' -and ($Path -in @('/','/state','/preferences','/marker-icons','/pois','/gathering','/gathering/HaggaBasin','/gathering/PolarCap_1') -or
+    return ($Method -eq 'GET' -and ($Path -in @('/','/state','/preferences','/marker-icons','/polar-catalog','/pois','/gathering','/gathering/HaggaBasin','/gathering/PolarCap_1') -or
         $Path -cmatch '^/gathering/(DeepDesert|HaggaBasin|PolarCap_1)/[A-Za-z]+$' -or
         $Path -cmatch '^/bases/[0-9]{1,20}\.(svg|json)$' -or
         $Path -cmatch '^/icons/[a-z0-9-]+\.(svg|png|webp)$'))
@@ -338,7 +338,7 @@ function Invoke-DuneAtlasProxy {
         }
         $Response.StatusCode = [int]$upstream.StatusCode
         if ($upstream.Content.Headers.ContentType) { $Response.ContentType = [string]$upstream.Content.Headers.ContentType }
-        $Response.Headers['Cache-Control'] = 'no-store'
+        $Response.Headers['Cache-Control'] = if ($Method -eq 'GET' -and ($Path -in @('/marker-icons','/polar-catalog') -or $Path.StartsWith('/icons/')) -and [int]$upstream.StatusCode -in @(200,304)) { 'private, no-cache' } else { 'no-store' }
         $Response.Headers['Referrer-Policy'] = 'no-referrer'
         $Response.Headers['X-Content-Type-Options'] = 'nosniff'
         $Response.Headers['Vary'] = 'Accept-Encoding'
