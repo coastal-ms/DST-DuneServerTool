@@ -7922,10 +7922,1696 @@
           "m_NumberOfRecipeUses": 0,
           "m_bIsLimitedUseRecipe": false,
           "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C4_ThermalNeutralizer_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 5,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C4_Unique_Consumable_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C4_Unique_Consumable_T2_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C4_Unique_Dirk1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C4_Unique_DualBlades2_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C4_Unique_HarkAr1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C4_Unique_HeavyPistol1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C4_Unique_Kindjal1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C4_Unique_LMG1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C4_Unique_Rapier1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C4_Unique_RepairTool1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C4_Unique_SMG1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C4_Unique_Scattergun1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C4_Unique_Sda1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C4_Unique_Shotgun1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C4_Unique_StaticCompactor1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C4_Unique_Sword1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C6_Unique_HarkAr1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C6_Unique_HarkAr2_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C6_Unique_HeavyPistol1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C6_Unique_LMG2_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C6_Unique_SMG1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C6_Unique_SMG2_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C6_Unique_Scattergun1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C6_Unique_Scattergun2_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C6_Unique_Sda1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C6_Unique_Shotgun1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "B1C6_Unique_SmugDmr1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "BuggyBoost_7_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "BuggyChassis_7_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "BuggyEngine_7_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "BuggyEngine_Unique_Topspeed_6_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "BuggyGenerator_PolarCap_6_Unique_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "BuggyHullBackExtra_7_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "BuggyHullBack_7_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "BuggyHullFront_7_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "BuggyHullFront_Insulated_6_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "BuggyInventory_7_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "BuggyLocomotion_7_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "BuggyLocomotion_Unique_ArmoredFastBreaks_6_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 4,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "BuggyMining_Polarcap_6_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "BuggyMining_Unique_Polarcap_6_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "BuggyWaterStorage_1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "BuggyWaterStorage_Unique_1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "ExplorationSuit_Choam_06_Unique_Boots_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "ExplorationSuit_Choam_06_Unique_Gloves_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "ExplorationSuit_Choam_06_Unique_Mask_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "ExplorationSuit_Choam_06_Unique_Top_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "InsulatedCryo_Combat_Heavy06_Unique_Boots_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "InsulatedCryo_Combat_Heavy06_Unique_Bottom_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "InsulatedCryo_Combat_Heavy06_Unique_Gloves_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "InsulatedCryo_Combat_Heavy06_Unique_Helmet_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "InsulatedCryo_Combat_Heavy06_Unique_Top_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "InsulatedCryo_Combat_Light06_Unique_Boots_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "InsulatedCryo_Combat_Light06_Unique_Bottom_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "InsulatedCryo_Combat_Light06_Unique_Gloves_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "InsulatedCryo_Combat_Light06_Unique_Helmet_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "InsulatedCryo_Combat_Light06_Unique_Top_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "Insulated_Combat_Choam_Heavy06_Unique_Boots_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "Insulated_Combat_Choam_Heavy06_Unique_Bottom_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "Insulated_Combat_Choam_Heavy06_Unique_Gloves_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "Insulated_Combat_Choam_Heavy06_Unique_Helmet_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "Insulated_Combat_Choam_Heavy06_Unique_Top_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "Insulated_Combat_Choam_Light06_Unique_Boots_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "Insulated_Combat_Choam_Light06_Unique_Bottom_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "Insulated_Combat_Choam_Light06_Unique_Gloves_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "Insulated_Combat_Choam_Light06_Unique_Helmet_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "Insulated_Combat_Choam_Light06_Unique_Top_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "MiningTool_2h_Unique_Polarcap_recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "OrnithopterLightGenerator_PolarCap_6_Unique_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "OrnithopterLightHullFront_Insulated_6_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "OrnithopterLightLocomotion_Unique_DragonflySpeedBoost_6_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 4,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "OrnithopterLightWaterStorage_1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "OrnithopterLightWaterStorage_Unique_1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "OrnithopterMediumBoost_Unique_VTOLBoost_6_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "OrnithopterMediumGenerator_PolarCap_6_Unique_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "OrnithopterMediumHullFront_Insulated_6_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "OrnithopterMediumWaterStorage_1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "OrnithopterMediumWaterStorage_Unique_1_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "OrnithopterTransportGenerator_PolarCap_6_Unique_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "OrnithopterTransportHullFront_Insulated_6_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "OrnithopterTransportHull_Unique_Armored_6_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "OrnithopterTransportLocomotion_Unique_HighGlideSpeed_6_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 8,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "PowerPack_Unique_CompactorYield_06_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "SandbikeBoost_7_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "SandbikeChassis_7_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "SandbikeEngine_7_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "SandbikeGenerator_PolarCap_6_Unique_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "SandbikeHull_7_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "SandbikeHull_Insulated_6_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "SandbikeInventory_7_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "SandbikeLocomotion_7_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "SandbikeScanner_7_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "SandcrawlerGenerator_PolarCap_6_Unique_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "SandcrawlerHull_Unique_Armored_6_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "SandcrawlerLocomotion_Unique_HeavydutyTracks_6_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 2,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "Stillsuit_Unique_ThermalSuit_06_Boots_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "Stillsuit_Unique_ThermalSuit_06_Gloves_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "Stillsuit_Unique_ThermalSuit_06_Mask_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "Stillsuit_Unique_ThermalSuit_06_Top_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_Armor1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_Armor2_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_Armor3_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_Armor4_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_Armor5_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_Armor6_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_BR2_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_ColdProtection1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_Heavypistol2_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_LMG2_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_Lasgun2_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_Maulapistol2_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_Maulapistol3_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_Melee2_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_Melee4_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_Melee5_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_Melee6_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_Melee7_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_Melee8_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_SMG2_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_Scattergun2_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_Shotgun2_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_Spitdart2_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Ch5_Volume1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Powerpack1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Powerpack2_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Powerpack3_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Powerpack4_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Shield1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Shield2_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Shield3_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Shield4_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_AirHandling1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_Armor1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_ColdProtection1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_CrawlerHarvest1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_Crawler_Wormthreat1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_DurabilityRecovery1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_DurabilityRecovery2_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_GroundHandling1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_HeatReduction1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_IceYield1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_IceYield2_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_InventorySlots1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_InventoryVolume1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_MaxDurability1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_MaxHeat1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_MaxHeat2_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_MiningYield1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_MiningYield2_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_OverheatCooldown1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_OverheatCooldown2_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_SandWormDetection1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_ScanningRange1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_TransportOrniSpeed1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "T6_Augment_Vehicle_WaterStorage1_Recipe"
+          },
+          "m_QualityLevel": 1,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "TreadwheelGenerator_PolarCap_6_Unique_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "TreadwheelHull_Insulated_6_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 0,
+          "m_bIsLimitedUseRecipe": false,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "TreadwheelHull_Unique_Armored_6_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "TreadwheelLocomotion_Unique_SpikedTreads_6_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 2,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
+        },
+        {
+          "BaseRecipeId": {
+            "Name": "WaterContainerVehicle_Recipe"
+          },
+          "m_QualityLevel": 0,
+          "m_bIsNew": true,
+          "m_NumberOfRecipeUses": 1,
+          "m_bIsLimitedUseRecipe": true,
+          "m_Source": "SchematicPickup"
         }
       ],
-      "acquisition": "Character recipe entries persisted after the combined Wand test on 2026-10-12. This grants known recipes directly, not physical inventory items.",
-      "mappingEvidence": "Exact recipe name and quality pairs from the before/after crafting library. New limited-use grants get one use, with exact vehicle locomotion exceptions matching the vehicle-kit module counts: light ornithopter 4, medium 6, transport 8 and sandcrawler 2. Existing recipes and remaining uses are preserved; repeatable entries retain their unlimited flag with zero unused charges (or the existing -1 sentinel), without artificial 100-use counts."
+      "acquisition": "Grants reviewed character recipes directly, including the Blood and Ice 1.6.0.1 crafting schematics.",
+      "mappingEvidence": "The original recipe pairs come from the 2026-10-12 before/after crafting library. Blood and Ice additions match non-placeholder crafting schematic rows to the current recipe table, and unlock Research where a matching recipe node exists. Existing usable and unlimited recipes and their remaining uses are preserved.",
+      "schematicUnlockKeys": [
+        "RCP_B1C4_ThermalNeutralizer_Recipe",
+        "RCP_B1C4_Unique_Dirk1_Recipe",
+        "RCP_B1C4_Unique_DualBlades2_Recipe",
+        "RCP_B1C4_Unique_HarkAr1_Recipe",
+        "RCP_B1C4_Unique_HeavyPistol1_Recipe",
+        "RCP_B1C4_Unique_Kindjal1_Recipe",
+        "RCP_B1C4_Unique_LMG1_Recipe",
+        "RCP_B1C4_Unique_Rapier1_Recipe",
+        "RCP_B1C4_Unique_RepairTool1_Recipe",
+        "RCP_B1C4_Unique_SMG1_Recipe",
+        "RCP_B1C4_Unique_Scattergun1_Recipe",
+        "RCP_B1C4_Unique_Sda1_Recipe",
+        "RCP_B1C4_Unique_Shotgun1_Recipe",
+        "RCP_B1C4_Unique_StaticCompactor1_Recipe",
+        "RCP_B1C4_Unique_Sword1_Recipe",
+        "RCP_B1C6_Unique_HarkAr1_Recipe",
+        "RCP_B1C6_Unique_HarkAr2_Recipe",
+        "RCP_B1C6_Unique_HeavyPistol1_Recipe",
+        "RCP_B1C6_Unique_LMG2_Recipe",
+        "RCP_B1C6_Unique_SMG1_Recipe",
+        "RCP_B1C6_Unique_SMG2_Recipe",
+        "RCP_B1C6_Unique_Scattergun1_Recipe",
+        "RCP_B1C6_Unique_Scattergun2_Recipe",
+        "RCP_B1C6_Unique_Sda1_Recipe",
+        "RCP_B1C6_Unique_Shotgun1_Recipe",
+        "RCP_B1C6_Unique_SmugDmr1_Recipe",
+        "RCP_BuggyEngine_Unique_Topspeed_6_Recipe",
+        "RCP_BuggyGenerator_PolarCap_6_Unique_Recipe",
+        "RCP_BuggyLocomotion_Unique_ArmoredFastBreaks_6_Recipe",
+        "RCP_BuggyMining_Unique_Polarcap_6_Recipe",
+        "RCP_ExplorationSuit_Choam_06_Unique_Boots_Recipe",
+        "RCP_ExplorationSuit_Choam_06_Unique_Gloves_Recipe",
+        "RCP_ExplorationSuit_Choam_06_Unique_Mask_Recipe",
+        "RCP_ExplorationSuit_Choam_06_Unique_Top_Recipe",
+        "RCP_InsulatedCryo_Combat_Heavy06_Unique_Boots_Recipe",
+        "RCP_InsulatedCryo_Combat_Heavy06_Unique_Bottom_Recipe",
+        "RCP_InsulatedCryo_Combat_Heavy06_Unique_Gloves_Recipe",
+        "RCP_InsulatedCryo_Combat_Heavy06_Unique_Helmet_Recipe",
+        "RCP_InsulatedCryo_Combat_Heavy06_Unique_Top_Recipe",
+        "RCP_InsulatedCryo_Combat_Light06_Unique_Boots_Recipe",
+        "RCP_InsulatedCryo_Combat_Light06_Unique_Bottom_Recipe",
+        "RCP_InsulatedCryo_Combat_Light06_Unique_Gloves_Recipe",
+        "RCP_InsulatedCryo_Combat_Light06_Unique_Helmet_Recipe",
+        "RCP_InsulatedCryo_Combat_Light06_Unique_Top_Recipe",
+        "RCP_Insulated_Combat_Choam_Heavy06_Unique_Boots_Recipe",
+        "RCP_Insulated_Combat_Choam_Heavy06_Unique_Bottom_Recipe",
+        "RCP_Insulated_Combat_Choam_Heavy06_Unique_Gloves_Recipe",
+        "RCP_Insulated_Combat_Choam_Heavy06_Unique_Helmet_Recipe",
+        "RCP_Insulated_Combat_Choam_Heavy06_Unique_Top_Recipe",
+        "RCP_Insulated_Combat_Choam_Light06_Unique_Boots_Recipe",
+        "RCP_Insulated_Combat_Choam_Light06_Unique_Bottom_Recipe",
+        "RCP_Insulated_Combat_Choam_Light06_Unique_Gloves_Recipe",
+        "RCP_Insulated_Combat_Choam_Light06_Unique_Helmet_Recipe",
+        "RCP_Insulated_Combat_Choam_Light06_Unique_Top_Recipe",
+        "RCP_MiningTool_2h_Unique_Polarcap_recipe",
+        "RCP_OrnithopterLightGenerator_PolarCap_6_Unique_Recipe",
+        "RCP_OrnithopterLightLocomotion_Unique_DragonflySpeedBoost_6_Recipe",
+        "RCP_OrnithopterMediumBoost_Unique_VTOLBoost_6_Recipe",
+        "RCP_OrnithopterMediumGenerator_PolarCap_6_Unique_Recipe",
+        "RCP_OrnithopterTransportGenerator_PolarCap_6_Unique_Recipe",
+        "RCP_OrnithopterTransportHull_Unique_Armored_6_Recipe",
+        "RCP_OrnithopterTransportLocomotion_Unique_HighGlideSpeed_6_Recipe",
+        "RCP_PowerPack_Unique_CompactorYield_06_Recipe",
+        "RCP_SandbikeGenerator_PolarCap_6_Unique_Recipe",
+        "RCP_SandcrawlerGenerator_PolarCap_6_Unique_Recipe",
+        "RCP_SandcrawlerHull_Unique_Armored_6_Recipe",
+        "RCP_SandcrawlerLocomotion_Unique_HeavydutyTracks_6_Recipe",
+        "RCP_Stillsuit_Unique_ThermalSuit_06_Boots_Recipe",
+        "RCP_Stillsuit_Unique_ThermalSuit_06_Gloves_Recipe",
+        "RCP_Stillsuit_Unique_ThermalSuit_06_Mask_Recipe",
+        "RCP_Stillsuit_Unique_ThermalSuit_06_Top_Recipe",
+        "RCP_TreadwheelGenerator_PolarCap_6_Unique_Recipe",
+        "RCP_TreadwheelHull_Unique_Armored_6_Recipe",
+        "RCP_TreadwheelLocomotion_Unique_SpikedTreads_6_Recipe"
+      ]
     },
     {
       "id": "MaxAugmentationSchematics",

@@ -44,8 +44,8 @@ function Load-DuneItemCatalog {
             }
             if ($prop.Value.PSObject.Properties['gradeable'] -and $prop.Value.gradeable) {
                 $entry['gradeable'] = $true
-                if ($null -ne $prop.Value.tier) { $entry['tier'] = [int]$prop.Value.tier }
             }
+            if ($null -ne $prop.Value.tier) { $entry['tier'] = [int]$prop.Value.tier }
             [void]$list.Add($entry)
             if ($prop.Value.category) { $cats[$prop.Value.category] = $true }
         }

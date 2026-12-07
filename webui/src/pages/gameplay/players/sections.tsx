@@ -650,7 +650,7 @@ function runStoryOnlyReset(player: Player) {
 const ACTIONS: ActionDef[] = [
   { id: 'regis-tanks', group: 'Vehicle', label: 'Regis Tanks', icon: 'Truck', liveOnly: true, custom: 'regis-tanks',
     run: () => Promise.resolve({ message: '' }) },
-  { id: 'observed-schematic-recipes', group: 'Items', label: 'Grant All Schematic Recipes (717)', icon: 'BookOpen', offlineOnly: true, experimental: true,
+  { id: 'observed-schematic-recipes', group: 'Items', label: 'Grant Schematic Recipes', icon: 'BookOpen', offlineOnly: true, experimental: true,
     rowNote: 'Grant missing or exhausted crafting recipes directly. Recipes with uses remaining and unlimited unlocks are preserved; this does not deliver inventory items.',
     confirm: p => `Grant missing or exhausted schematic recipes to ${p.name}? Recipes with uses remaining and unlimited unlocks will be preserved. A backup is recommended before granting. Check crafting in-game after login.\n\n${COSMETIC_LICENSE_NOTICE}`,
     run: p => grantReviewedCustomization(p.id, p.controller_id, p.account_id, 'ObservedSchematicRecipes') },

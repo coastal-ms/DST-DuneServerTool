@@ -165,7 +165,7 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
       setNotStartedSections(r.notStartedSections ?? [])
       setHagga(r.hagga ?? null)
       for (const map of r.maps ?? []) {
-        if (map.enabled && map.gameReady === false && ON_DEMAND_KEY[map.map] && !pollMeta.current[map.map]) {
+        if (map.enabled && !map.startupQueued && map.gameReady === false && ON_DEMAND_KEY[map.map] && !pollMeta.current[map.map]) {
           startTracking(map.map)
         }
       }
@@ -737,7 +737,9 @@ function SortableMapCard({ map: m, busy, onToggle, onPartySharing, elapsed, load
             )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {loading ? (
+            {m.startupQueued ? (
+              <span className="pill-warning" title="Keep Warm is saved for the battlegroup startup sequence">Queued at startup</span>
+            ) : loading ? (
               <span className="pill-warning" title="Waiting for the game server to report ready for travel">
                 <Icon name="Loader2" size={10} className="animate-spin" /> Loading… {fmtElapsed(elapsed)}
               </span>

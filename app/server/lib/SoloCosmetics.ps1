@@ -58,7 +58,16 @@ function Get-DuneReviewedCustomization {
             throw 'Invalid reviewed augmentation Research mapping.'
         }
         $selectedKeys = @($selection.recipeEntries | ForEach-Object { 'RCP_' + $_.BaseRecipeId.Name })
-        $selection | Add-Member -NotePropertyName researchKeys -NotePropertyValue @($keys | Where-Object { $_ -cin $selectedKeys })
+        $research = @($keys | Where-Object { $_ -cin $selectedKeys })
+        if ($CustomizationId -ceq 'ObservedSchematicRecipes' -and $selection.PSObject.Properties.Name -contains 'schematicUnlockKeys') {
+            $additional = @($selection.schematicUnlockKeys)
+            if (@($additional | Sort-Object -Unique -CaseSensitive).Count -ne $additional.Count -or
+                @($additional | Where-Object { $_ -isnot [string] -or $_ -cnotin $selectedKeys }).Count) {
+                throw 'Invalid reviewed schematic Research mapping.'
+            }
+            $research = @(($research + $additional) | Sort-Object -Unique -CaseSensitive)
+        }
+        $selection | Add-Member -NotePropertyName researchKeys -NotePropertyValue $research
     }
     return $selection
 }

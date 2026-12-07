@@ -6176,6 +6176,966 @@
       "file": "2c82c70570b2f3e16ceb.webp",
       "asset": "DLC/B1C5/Ui/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResources_InfectedEyeballR_D.uasset",
       "sha256": "b5013eae7b19132398b8bffcbe1550033acecd552fbfc7bca7a515417c29806b"
+    },
+    {
+      "file": "edc6cfe3cae4ac307b90.webp",
+      "asset": "DLC/B1C4/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_AssaultAmror_MaleHead_D.uasset",
+      "sha256": "325fb34e7302f17c3028a89baee2dfb47a5c2830ccb02e6dbad4ace30c90b205",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "7406b44f273d445b8b16.webp",
+      "asset": "DLC/B1C4/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_HeavyAmror_MaleBottomR_D.uasset",
+      "sha256": "715232f3a8e2782e1412628d547f3b038ac19b688879ca5fb995fa676f02f222",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "c5318c0cde73795e4a1d.webp",
+      "asset": "DLC/B1C4/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_HeavyAmror_MaleGlovesR_D.uasset",
+      "sha256": "6e693f856e6333edfd1f77f5511e0da1faf6cecca73847bccb33702f197577db",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "3e0560fe1eac000d72d6.webp",
+      "asset": "DLC/B1C4/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_HeavyAmror_MaleHeadR_D.uasset",
+      "sha256": "ac7f7bba75d9bceb7f3a2e26e1ea7888c079837c3280521114c10719f1d8bdd7",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "4f056d22e125c4fd61ca.webp",
+      "asset": "DLC/B1C4/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_HeavyAmror_MaleShoesR_D.uasset",
+      "sha256": "3352623030fadb0d6a5e6b2b41c66e5320da44ffaacc79397deb6e292b67092d",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "6aef560b3259e607016e.webp",
+      "asset": "DLC/B1C4/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_HeavyAmror_MaleTopR_D.uasset",
+      "sha256": "53cefe5e6aefcd4160dbda34bacfde5107a7bb0473b32eb0bd84508f8e198d1d",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "bae22a0af1a0b30f8e35.webp",
+      "asset": "DLC/B1C4/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_Rusher_MaleBottomR_D.uasset",
+      "sha256": "f508f6c798cd2493c66969613cc476ee5c83ca475e07b8a7fdb843e244651a13",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "4987424d83efc434bb5d.webp",
+      "asset": "DLC/B1C4/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_Rusher_MaleGlovesR_D.uasset",
+      "sha256": "18e86fac5d95faa3a4ff35ac3a86a922a088a8a87849f665261e32b064214989",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "036bba288f6d52c8318f.webp",
+      "asset": "DLC/B1C4/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_Rusher_MaleHeadR_D.uasset",
+      "sha256": "11d1b337da598609cb5ce6716489ecd14ad272459be92d8dd3108e1b21485431",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "5920f1bac5897d862d40.webp",
+      "asset": "DLC/B1C4/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_Rusher_MaleShoesR_D.uasset",
+      "sha256": "c32c3d80be2ba35f1d0ea5abbb812f5914238d0de8e89b4b511d9a715521534e",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "aa56478449ec6c9e1b5f.webp",
+      "asset": "DLC/B1C4/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_Rusher_MaleTopR_D.uasset",
+      "sha256": "ced34e954b5933635dedb9f65ac3746bf1e1cd6b114876614da84f010e4d7676",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "69d42d970dd047f192da.webp",
+      "asset": "DLC/B1C4/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_WarmsuiMaleGlovesR_D.uasset",
+      "sha256": "99cff0dacdbf0bd45638fbf89973f8f857aca7511772a164d180ad8c0b6b9f36",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "34cdc2a5d028ea6c3872.webp",
+      "asset": "DLC/B1C4/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_WarmsuiMaleHeadR_D.uasset",
+      "sha256": "1520f82caa21b9c5b31c0a32955d80cc0da38e1c1d9d8491b695e22325b3f0c3",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "1641093056f09be312d0.webp",
+      "asset": "DLC/B1C4/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_WarmsuiMaleShoesR_D.uasset",
+      "sha256": "73c182f403dcc11b1256a5e3534ff99e6d07be16093f0837ecadec08116ad65b",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "ad134024c4ef0fcc4af9.webp",
+      "asset": "DLC/B1C4/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_WarmsuiMaleTopR_D.uasset",
+      "sha256": "e0394b682f61c73ca44ec61dd5240d3b37a53ef149edcb9495a2cee7e069b08c",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "9a81b3aed76af6ae41d1.webp",
+      "asset": "DLC/B1C4/GUI/Textures/Icons/Gameplay/Weapons/Player/T_UI_IconWpnIconUniqueSda7R_D.uasset",
+      "sha256": "cc2e5ccd8ca38b34aab9b4678cbc8208cefd1297e861b17199bb9f750eae489c",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "4f05024eacce3cea9337.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_HeavyAmror_DyePackKenola_MaleBottomR_D.uasset",
+      "sha256": "659bbebc983cf2b0d86d5ab30e0134240624f9b55486539c0c5a63f6e8f83d1c",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "67b4d45da538a880821a.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_HeavyAmror_DyePackKenola_MaleGlovesR_D.uasset",
+      "sha256": "347be3a6d9768c2c1145271be88ad07f004b021726ac5a35bd71cfac43fe5ada",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "5adf057abfb4f5766dca.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_HeavyAmror_DyePackKenola_MaleHeadR_D.uasset",
+      "sha256": "e3a4a9b37d904d8f7006dac99177423701910af102dc14ec129045625ea6199c",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "63872524d0449d7fb769.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_HeavyAmror_DyePackKenola_MaleShoesR_D.uasset",
+      "sha256": "15cd0cf17e9307e05bc33d20379f7b2aa3ce987b362ddb38ae1bd7e809baf2de",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "884ba0fbea7e0a0e46d7.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_HeavyAmror_DyePackKenola_MaleTopR_D.uasset",
+      "sha256": "0797e7c253fc251eb22a8cb239716d9a7bef824d91092398db00ef2f6a4e740a",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "1a3badc947a18a0d07e5.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_HeavyAmror_DyePackTsei_MaleBottomR_D.uasset",
+      "sha256": "b28ca7bbb5847595eef6a60815d8be1a93dcdbbd0a1a6ba0393664cf6fb75e1c",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "4bde9c8c9bb39838a257.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_HeavyAmror_DyePackTsei_MaleGlovesR_D.uasset",
+      "sha256": "1da9fdf8fcd7b9cd052b19059c5a2732a9c3541edfaf41226b5c348f1c727e1d",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "fa2964ae8f8dc7eea231.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_HeavyAmror_DyePackTsei_MaleHeadR_D.uasset",
+      "sha256": "692e19163f638d82b5604ff07c3e795e476a81b0d73ef3849fccaf9a06f92962",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "f6f6b0bd8d4276f5eb12.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_HeavyAmror_DyePackTsei_MaleShoesR_D.uasset",
+      "sha256": "a239b824bc91f02742c2cc1ecbbed8e8060266ae4d15cfa86b9a5339af00e527",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "15782f20712c191a1f65.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_HeavyAmror_DyePackTsei_MaleTopR_D.uasset",
+      "sha256": "bf54d058590d1003a1b1387bf69a58b56d59bbebd69a0c395e52675fb65ddd19",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "2c126cd4d070874e260f.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_Rusher_DyePackLindaren_MaleBottomR_D.uasset",
+      "sha256": "82a72e9bbce4561cb8705fcd31bc2a796aca928dc55032f9cba66fed83cb4dbc",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "bae1daebeb52196d1a64.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_Rusher_DyePackLindaren_MaleGlovesR_D.uasset",
+      "sha256": "f60a689422eea7a1b1c4feedc51bb1e050dd0318b27af810b644abc0d2e807a1",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "83fe1288861e457b1aca.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_Rusher_DyePackLindaren_MaleHeadR_D.uasset",
+      "sha256": "669431008f64d53be2279e6ab3c07a174bb470a5c12b0574b1f8ca0e6f8792c3",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "92d52dde67978f7b2b45.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_Rusher_DyePackLindaren_MaleShoesR_D.uasset",
+      "sha256": "99e735899b57568d1009a295734139542d6e835b36a9275f5333ed79c14ffe56",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "589431a807b166c94000.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_Rusher_DyePackLindaren_MaleTopR_D.uasset",
+      "sha256": "1054fa668d8072e590a52a5cae812b7f5514d5c7d8312879e16732b2e9e99baf",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "303b6dbc667646ebfe5d.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_Rusher_DyePackMikarrol_MaleBottomR_D.uasset",
+      "sha256": "85627fa90b146b62b4d86ccdcf8453455fceaa25b1f3ebb5908add01b31e242d",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "a394aa451a74209bf06e.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_Rusher_DyePackMikarrol_MaleGlovesR_D.uasset",
+      "sha256": "bdcbe9f67d9863004088f7ef573805969bc681723d81cd81e0b19890e9068c70",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "4493e194fe156d115b7a.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_Rusher_DyePackMikarrol_MaleHeadR_D.uasset",
+      "sha256": "4674b059d1ac8e8e7952ca0b0042395e0c1ab451969c1885de8334f9a9314c6f",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "81748afed43cbb692c82.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_Rusher_DyePackMikarrol_MaleShoesR_D.uasset",
+      "sha256": "72d3e88f1e74e10a1fb61fe788ef6ee4b8bbd32c6f91ad23497b06de81d5c52d",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "0c40ba1c9688094d5482.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_Rusher_DyePackMikarrol_MaleTopR_D.uasset",
+      "sha256": "a6cc12d6292ed4efa5a138cf7acd0707f99354a3a314f41c7c2ccf10b45537e6",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "d34e9598df986f06c18d.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_WarmsuiDyePackMaask_MaleGlovesR_D.uasset",
+      "sha256": "b002068abb15add7d0b7af431983570b1849eb318aff783553694d73d77ecc84",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "fae4d8d3de5419380c6b.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_WarmsuiDyePackMaask_MaleHeadR_D.uasset",
+      "sha256": "8601671061020e26cf210d4edbebc8a7466ef258251d02f91c47317268172969",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "c63202ae587241a85931.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_WarmsuiDyePackMaask_MaleShoesR_D.uasset",
+      "sha256": "c9db6dfbc953f7e2f3d64564774678e972ffc6380dbb3be732a23278429b57f7",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "b692c2a4ad05ca05cfe4.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_WarmsuiDyePackMaask_MaleTopR_D.uasset",
+      "sha256": "f994d855305a863b1f74d7c70c0a265effb38f8d9bf69b807ecf64eebfe9d286",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "cd87467e66d1c5146613.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_WarmsuiDyePackSlav_MaleGlovesR_D.uasset",
+      "sha256": "82d69360bb643dd99438d03a90ca90998e74a643000c1c7456b2a90d41a9c5fe",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "b9296109718f5df1ff6f.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_WarmsuiDyePackSlav_MaleHeadR_D.uasset",
+      "sha256": "5ab584b6b1ccf6c8c4d39d9b58adb52f92489bd5a75bf2f69916cbdc33abc9d7",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "a5dbe1e473bbb8868a78.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_WarmsuiDyePackSlav_MaleShoesR_D.uasset",
+      "sha256": "c31b3fdee4a8cf806c649a311f79f06031b39103e224b04a4ad2fdb396793308",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "56182294ddacf0410a60.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Clothing/T_UI_IconClothWaterS_WarmsuiDyePackSlav_MaleTopR_D.uasset",
+      "sha256": "009498ad047c0e7b588d72b9676e3fa5ee3390218dcac78925d85378c8bb7536",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "29db02bdd276231fb259.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResources_AluminumScrapsR_D.uasset",
+      "sha256": "e1e5c55ab3201978077560df8e511dd8297718e1687a98860d0e99146dd4ce71",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "db95f9ef21df83876799.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResources_BjondaxWhaleFurR_D.uasset",
+      "sha256": "0b0f18bdb746355a2766998d2d9091b76ee7e6c612fd400fcb6a1028032461c3",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "d882d6d9b0f4b022e899.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResources_ChemicalPrecursorR_D.uasset",
+      "sha256": "951039e3283430b4079ad72703b9ace1ed6a285631026c70bfe361a96a116d94",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "834b24cab43d97ba07f0.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResources_DuraluminumScrapsR_D.uasset",
+      "sha256": "270759e7ddc1d8d544ab0b20bd66e4a12a62680609f7c46ca2acbe5ccda079e5",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "0575ef6adbff19dbb3da.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResources_HeatedCoilR_D.uasset",
+      "sha256": "4e8e68af1dbbc116a79a635c11543f4e27cfe3cb42565a6c3464351d2ba28dba",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "ffec4de0f1508454e991.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResources_ImportedTextileShipmentR_D.uasset",
+      "sha256": "90fa7d9c0d4355151f0f835db1e8dd374fb81dba275d9fc5aef01536223e85aa",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "44d249d8008b11234c56.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResources_InsulatedPolymerSheetingR_D.uasset",
+      "sha256": "05a2e4e41d5a5c43f083b985c78b59a8cb00d87a1a3e90e631566b4736f57fbf",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "f32fcce26805e3908b15.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResources_IronScrapsR_D.uasset",
+      "sha256": "60f3eb80a6338596048fc29526c2946c025f0741f36bbc4c1d8c434a98b10406",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "c2c4eb8eb06fb5a6948d.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResources_MechanicsServicePartsR_D.uasset",
+      "sha256": "5671c298027635fb464f0fc3eb23c51fe993d418b5093f854ab465afe8955dd2",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "7c21e1a013ce0eac3656.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResources_PlastaniumScrapsR_D.uasset",
+      "sha256": "987db764e51208b637149f894c633dc9a4f79d938b12438a11665493fb56762f",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "fee2a9d01e41a9570abe.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResources_SpareMachineryPartsR_D.uasset",
+      "sha256": "1a61af149b6191ac5af0afd6122135352b8fa73eb16ec918130170b0b998ef3c",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "e6a59f5f1a79ed068588.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResources_SpecialtyKitR_D.uasset",
+      "sha256": "a235f2dc8d1c756516862b55ac93b96fe190b7bc71aed8217ac98cc74b63ffb3",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "0a6d6d7d814c1a95bc87.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResources_SteelScrapsR_D.uasset",
+      "sha256": "a5452d4d67c388940d2f5b287616e2fb3c992c251939a4a85c5cea4a7b02b6e0",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "2c9bfc35fd9310cb8686.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResources_WaterShipperMilitaryCacheR_D.uasset",
+      "sha256": "d04970935a443c641cc9ed7d1d870122c6d10b9a5e54fb9ba7d50063fd1fe060",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "73be74b73d99e6003b7d.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Modules/T_UI_IconCCBWaterSUR_D.uasset",
+      "sha256": "f59fb41db1720f72bfa83b21e3d74a4db28cbf47e04c5e6b82b12355dd8e8c49",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "b3067627b9ed14084512.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Modules/T_UI_IconCMOWaterSUR_D.uasset",
+      "sha256": "086949d31b5790418197833ab537bfef561e2deccdd09cebf7b4e16bef099656",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "e07abb9483a52275feb2.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Modules/T_UI_IconCOLWaterSUR_D.uasset",
+      "sha256": "c733b73db5b1a01298094100d9d2441f522558b404691777c82a4e2e4505cc48",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "45d780089e37bac65523.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Tools/T_UI_IconToolMiningTool_2h_UniqueKenolaR_D.uasset",
+      "sha256": "19356c82d96b02ce541b07497ff0ad56bfb329a2c2dd5084c782c6ddcc97de43",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "b0f9579925fe56d248bf.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Tools/T_UI_IconToolStaticCompactor_Unique_CompacMoritaniR_D.uasset",
+      "sha256": "3064648b8ea61facf49e4a3f70938e3f6374f7861beba22683ad23a5d74de728",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "534b8ded3e52b900a7db.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnHeavyPistol_Unique_NovebrunsR_D.uasset",
+      "sha256": "606eb3f3a42f8ff35ea0947d6574607b697bd6235e23a8415eb8307b3cc4fc61",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "deaf943ae3becdf37a76.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnHeavyPistol_Unique_WydrasR_D.uasset",
+      "sha256": "d9d0d495fbb72ca75478b5da7512b70d8f7940c1cc51899c67437a48b5525095",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "355c1f0cfc3d719b30ea.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnIconUniqueImotaR_D.uasset",
+      "sha256": "5b9fcc968150009b2b5a41741e6af4b333509805271e379566511a64de390c33",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "a2b7205e3fa99b443e75.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnIconUniqueMarosR_D.uasset",
+      "sha256": "a5eb08ccab6ab0afe2f1f47bc338aa446e54e06edfb7681f84ca7e5e172ac23a",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "abb12316a19800e6fd2c.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnLMG_Unique_EcazR_D.uasset",
+      "sha256": "f577444d5d5b23b6d3707bc53193258815ad263390d3dc199b9838d31ef04305",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "0e74ff6abef3d6b80227.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnLMG_Unique_VarotaR_D.uasset",
+      "sha256": "a750570b0d32150955a7d2b6d08a969afb0763bbda7a4975ec67592ac57ed3e7",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "46e3b71aa6ecfcb010ca.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnLongRifle_Unique_VarotaR_D.uasset",
+      "sha256": "1deb4c537fb16b885e6101b4e94ee30676d74548251253e45b0370534482a8b7",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "7ce3a9db3d2dc47246c2.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnMeleeHarkDagger01R5_DyePack_Tseida_01R_D.uasset",
+      "sha256": "43da56b5cf5fb8132ba49f5afb635005058ed7bd63acc2fa898396ef13d81696",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "22a8e403977922f07488.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnMeleeKindjal_Unique_TalgariR_D.uasset",
+      "sha256": "7708012a88720bb2760039250f86bc275139d0a6270818a8e37543b6eea22e5f",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "75dbb2de26e00c165e17.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnMeleeUniqueDualDaggerMikarrolR_D.uasset",
+      "sha256": "828d6a40a84ea5b17869cd76f8cdee03c04d2e7a14efe04b03b751537c6bf1ef",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "a4791415b1cc4653ede3.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnMeleeUniqueRapier_KenolaR_D.uasset",
+      "sha256": "0d3a6f6e801a10dbae22d264cf026f43e9b06aab19b92384ad7e8fad39481e76",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "46a8b94015d2cbe01874.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnMeleeUniqueSword_VerniusR_D.uasset",
+      "sha256": "0cad06e58f09a33ffbc51752d74643c7bed1288024c74fdb1bfa26d98c92546d",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "4a40383024833bdd76cf.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnShotgun_Unique_NovebrunsR_D.uasset",
+      "sha256": "abdfd42850fb324aa9402e56032466d8acbda3f5b683c36cf67d6f975fae71f8",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "d81a327179b3b712987a.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnShotgun_Unique_WallachR_D.uasset",
+      "sha256": "b390aea514c35b70814a4d5d0fbd4742c4a56ebc75714b7a1dbfb1d8d35c2b0c",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "5ad0d502d0d9a1569fcd.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnUniqueArMoritaniR_D.uasset",
+      "sha256": "e398d9a13e6c5d7b1ec44f4552201a3e9e37af78baf8850012f5ec954419e055",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "ac42a966856eb0e6f464.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnUniqueArSpinetteR_D.uasset",
+      "sha256": "8039da2ddb4243becf9dd8630cdac2e4ec053d59c474f41efa6f44defe93eb31",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "e9885192076d547e436e.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnUniqueArThorvaldR_D.uasset",
+      "sha256": "fcbc77ed839e7ee776fb12c8d805f64efe94a41b0ed2e62892170934a595abde",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "72487cdc109975e5da6a.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnUniqueScattergun_KirabR_D.uasset",
+      "sha256": "8696442f10e041a13c9e73745b260ecc469b397914abf32ec250faf25f28c1ba",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "903151e193527043c990.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnUniqueScattergun_TseidaR_D.uasset",
+      "sha256": "5c81a7d820c4935fd2d5b554ff09ae535d8f3b8096b6284a85b1c55ff4c083da",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "0fdb041930e119ff7387.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnUniqueScattergun_VerniusR_D.uasset",
+      "sha256": "17fd6bac6f927b6b8a6bfd6aef7ca9cc9d75a9d98ac339df5744d20ef1a20e80",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "8a7b6825570bcbdd27de.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnUniqueSmgMoritaniR_D.uasset",
+      "sha256": "bc14a0346fd9694a6981cc92b323f840a2e16842ab385cee88eafe60a055854c",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "2053cb58c9a08ce95f96.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnUniqueSmgSpinetteR_D.uasset",
+      "sha256": "82deed36dda0cf404f43d15ecd821ad6e52f863dda5901cb11db960bd4050633",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "fbaf515bc44c16c72e80.webp",
+      "asset": "DLC/B1C6/GUI/Textures/Icons/Gameplay/Weapons/T_UI_IconWpnUniqueSmgThorvaldR_D.uasset",
+      "sha256": "219b22ac1c06406ca565a6d3fb542f3286251e80081cea88d44d5f50c69d7f07",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "51a35a8510247d8e386b.webp",
+      "asset": "DLC/MTX/GUI/Textures/Icons/Gameplay/Vehicles/T_UI_IconMTXVehWaterSCargoContainer_D.uasset",
+      "sha256": "93bdd69e9ca27a54dc2fe550410983119e5fcc2aaadff3f37ad3c294456fd14b",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "06640b69d0508264e529.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModAccuracySchematic_D.uasset",
+      "sha256": "6da9503d2b26a5aea98f95fb690d379d092d2f6fc816effa654b697f7877d9c0",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "d54988053cdbe45cac4c.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModAscendSpeedSidewaysSpeedSchematic_D.uasset",
+      "sha256": "b4daf84c6c310d1d5c27a607db118f5a9795037a128a3d139af7361e10794d67",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "5d4ac4d1ccb9816d5933.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModAscendSpeedSidewaysSpeed_D.uasset",
+      "sha256": "f71497a48cc5442416b99681e04d956fedc841bba2e97bbf0ae5db20fc2f2370",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "41127b90f8551e45d8cb.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModBuggyMiningAmountIceNodesSchematic_D.uasset",
+      "sha256": "bf6057cf87e2e2daa5e3b5104abfbbca57924ccfa36d58e9ae3c3c8342905d09",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "40a474377c27d160d923.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModBuggyMiningAmountIceNodes_D.uasset",
+      "sha256": "96458b1ab20755e5df52c554efd8f2ad8e7325b68c83f5d5762c94ede5d167f1",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "52c154fcd00247fc730a.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModBuggyMiningAmountSchematic_D.uasset",
+      "sha256": "7bded2f1225d9fc451d94612c8f9d1f98ad2e93a1bbc30c071737ba7a3eaeaa0",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "15cc1fd2aa4d1be6cf35.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModBuggyMiningAmount_D.uasset",
+      "sha256": "45888cb0e0ccf170a098c4bcde48ca9ebcc2932efa5c19b60fae29966acc8b08",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "145066ee34491e9e1e63.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModColdProtectionBonusSchematic_D.uasset",
+      "sha256": "c189785162cc04a3c82a91326578c82f12f4e50780c91f039130a3c3e9073a5a",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "fe75c1df0c1b1f507122.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModColdProtectionBonus_D.uasset",
+      "sha256": "f973e21ff06ceb891a6da7412a86380089fe9b685238645ed4d244e373c2985b",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "574630b59cefbe3daa2b.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModColdProtection_D.uasset",
+      "sha256": "41a564afbf87fecd397b36234e672fc56e7687d9fb27987402f0d68cce7531ff",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "7d40b4d3ae85a8494a01.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModCritDmgSchematic_D.uasset",
+      "sha256": "c145de25b0b08efb0e53957522d12469c99d10d4065b3dd001c605137937314f",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "7f92e75bd01539077c9d.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModCryoDamageMitigation_D.uasset",
+      "sha256": "fb2972243a87ddf208300e2a04fd8773d7e10d72ea47046bc41a0c19d30f7532",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "e609632131fb9d0f61f2.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModDashCostLessStamina_D.uasset",
+      "sha256": "65b3793410bcdc285d26ce297eb1d1ee19c05427ef6b1bb870872a7016e556ca",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "81b317003c3017498fb5.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModDmgSchematic_D.uasset",
+      "sha256": "b344435e96ad6fe4856612982cb8ea5f168830c1520428e8a58f6bf67eafbbfb",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "98205f31852f08ccd0e7.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModGroundWheelGripSchematic_D.uasset",
+      "sha256": "7307cbbab611ae43a295b46c87feded1d87709bba64a14c94c0f2e5e41ea4b17",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "04575fd6e1d30901257f.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModGroundWheelGrip_D.uasset",
+      "sha256": "a8f8aae6bdb9c0280d12edda4e1a8b747fbab87d17659981300965b70333478b",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "927c3c07e10e3f04d5ec.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModHeatLossSchematic_D.uasset",
+      "sha256": "f7750c3c41a194852cd72e2052832464e996623cec9c22921d74b00d4f69fd34",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "3372b1b63d48ebf37a40.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModHeatLoss_D.uasset",
+      "sha256": "07cad459f2a8baa6d871163835e7aeb1dc40f3bf2ece073dbcfec4d667252035",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "4a19bf3951179e8c7f2a.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModIncreasedInventorySlotsSchematic_D.uasset",
+      "sha256": "3e7fb59adea0b644f81ab030a9eca8901167e4ed92606bee4fd057e5716a68d4",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "f58c3f94d3b2a938ab20.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModIncreasedInventorySlots_D.uasset",
+      "sha256": "8be22703ee3ea9f6565a0b1a50f24ea39eac9ca541105c2cbb50853eeb047da1",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "c9ae498beb44b30af981.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModIncreasedInventoryVolumeSchematic_D.uasset",
+      "sha256": "8616604c01c41b4c13a3600d7819d76b0c55810056c074cfa5d5d702b979afd2",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "81cc730d04d51b30f4c0.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModIncreasedInventoryVolume_D.uasset",
+      "sha256": "0ee799e78c71cdab8345cc5843e3496281450977901e3992b8d5101ffa4610a4",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "1ac82ea8302dc95e7d40.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModIncreasedWaterStorageCapacitySchematic_D.uasset",
+      "sha256": "fada0b0bfe8e52906fd27d000cb899e90b47d85be19e74ee81066c61f15ab019",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "0b1ac19e66fa197bf797.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModIncreasedWaterStorageCapacity_D.uasset",
+      "sha256": "c5845a8a15fc1a0fb0f25bd1e85a789c2b609e2664d9fb8651624d1dcda85493",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "b7e50fffdd0de02f213a.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModMagSizeSchematic_D.uasset",
+      "sha256": "a1a1be4e4d6edcbcf1e62845bb787ed78dac69b023e5f4fe924a520825b20159",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "e4c0f231c18978fb09d9.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModMaxArmorSchematic_D.uasset",
+      "sha256": "c5b03b80cbfb3a175f1bdec8b18cddb9b699bc28f29bbbb8c6e083a79d3a5ac8",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "6e8c0a1f2c3172000f68.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModMaxArmor_D.uasset",
+      "sha256": "cbdc9524b5bf39843cdb6563de42db48d14c8313cae3e1450a0ea0946005fde2",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "0e90ecf2c286340e4ac6.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModMaxDurabilitySchematic_D.uasset",
+      "sha256": "8c84c22a2cb2def8a6fb017deeb45e8793a98b39ecb2528ff9c1bcc3f43af425",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "e56b16176f128ad914a2.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModMaxDurability_D.uasset",
+      "sha256": "d0979781f62a0d966137c056f4adf8b4163656283b87ecd28a9b2c5825d08df4",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "e40869415fd737c7885b.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModMaxEnginePowerSchematic_D.uasset",
+      "sha256": "13e560e25eb854c3bb56c2dc010c40fb6b7ca627ecee10db6ccdab7cd845621d",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "0524b1a0b34b488c50b9.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModMaxEnginePower_D.uasset",
+      "sha256": "7650ac8e5551035f7d654e10a445fcf6d89e856e362194a085d38f844a0a9936",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "3e5fa43ebd253edb7832.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModMaxHeatSchematic_D.uasset",
+      "sha256": "d921749c76e2a0007efd7080ed62670452608c86c60364a36ace0324cbb78ab2",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "92b0fb5003fae75baffc.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModMaxHeat_D.uasset",
+      "sha256": "1ac3c8d20153c51ba359e0afbfdf3967d15bf1c572cb8cfffa692e3ae47e113d",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "a41ec7f576222d78ab24.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModMaxVehicleDurabilityRecoveryCostSchematic_D.uasset",
+      "sha256": "b5f76c87296b570125e205452131866ba13e07d92f6bd829e56ebf6f291ae327",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "89cc71cf29ce941790b9.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModMaxVehicleDurabilityRecoveryCost_D.uasset",
+      "sha256": "ce41017d59f4d37272e6ce45aae21ec2a101ff15e6dc15d617af199cdb9bcba1",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "a4e2f137bc90311d37d3.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModOverheatCooldownSchematic_D.uasset",
+      "sha256": "62a962f2f92012caa8b403e11582b0a081f9128845c74ee2684c94cf317ee9a9",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "144b26f6fe5a6182cfba.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModOverheatCooldown_D.uasset",
+      "sha256": "001a9ed040f954694dfe8c569789c38247b2afe9268df8441c8f805d1cb97597",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "2792a672921430120b1c.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModPowerPackMaxPowerSchematic_D.uasset",
+      "sha256": "317f6208228152249c7179ab7e1debd58c5375ab0016a52458a2de3093f8bab6",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "7d1022ac4a6d3f5cd38d.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModPowerPackMaxPower_D.uasset",
+      "sha256": "5bd47b9b54ca7c45012a56384ce89e49145974c196d65ff2c39dc859ec5db52b",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "05aaa9432e51c0b14a43.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModPowerPackRegenSchematic_D.uasset",
+      "sha256": "1b9032edb621c2d5afcd52327cec08cd47c28c8033201a66f6bb5c815f34894a",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "7a73d89f0b09fbe1d6fa.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModPowerPackRegen_D.uasset",
+      "sha256": "a7760d47c9eb90b05c8fdcda4a559297031b629fdf9907cbd0c338a3cf58022b",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "c71a2329efba4a9843b3.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModRateofFireSchematic_D.uasset",
+      "sha256": "83630e4c99571cf165ef562c619f86fa2d8b4270fa3a958e57d00e5d2d9f2b03",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "9fc475a5a9f508c0d008.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModReloadSchematic_D.uasset",
+      "sha256": "8a3716f1f3f9a4dbd1bdc5231cf846502e89757f887aeb44c6b0b8fd1cb95cd5",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "6a82b3a27a3a58bf2121.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModSandCrawlerHarvestSpeedSchematic_D.uasset",
+      "sha256": "c862984247983add80ca298fe33a9019873ebbc6b4fadf954c44819d8b9bb712",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "a41f9063a103d9a70f2d.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModSandCrawlerHarvestSpeed_D.uasset",
+      "sha256": "9ee6a0a6b10bda6715feffbf1e57124e9c49df68b43de8c0bce7e24f71e266ca",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "650fefd3998c37334acf.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModSandwormThreatSchematic_D.uasset",
+      "sha256": "2cd530c7b4a8de0921859fc84f747ef50e9aac383ca2600bb55cbc9b518ba8d9",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "9f5984077e7ca59e9988.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModSandwormThreat_D.uasset",
+      "sha256": "7fb9b02dbf4c20558f92105d1322c4862ddecb9f17eb64652ca53a9a4e989dcc",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "f2ea5dd2da846b6d65c9.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModScanningRangeAreaSchematic_D.uasset",
+      "sha256": "4a2ee8b009a83a9018ae1b5587639e7c749a731f99da6fd9fad75c39a85c5c76",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "e25de59b14093c0dce55.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModScanningRangeArea_D.uasset",
+      "sha256": "81267a106d571ab60523cd7d2700dd0b4ff8d225f0407b8f7564a57f6281b637",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "38c6c87d082cfa148fad.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModShieldDmgSchematic_D.uasset",
+      "sha256": "8a0c8430b9e975d2d10a4ca9adcf6e450009a11b08b7ff26c84374d3c9142c57",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "a2b296cf8cba3ac63974.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModShieldMitigationSchematic_D.uasset",
+      "sha256": "f65c455c46cece47041ba60193d7bf40f18e5e793895b50ab15c76018a890b20",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "46f5fe6907bd0b3312e0.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModShieldMitigation_D.uasset",
+      "sha256": "5c8afab9643dcdb96c4178490ca608ce2069e34eca9f50f42a1fd8203612713e",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "8af1070fea0b6344c0e3.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModShieldRecoveryRateSchematic_D.uasset",
+      "sha256": "fc33f715b80bc0baca55f31774931136cb12d646e10bf9053a37b290a1f40b86",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "eecbd48b27dfb95ed96a.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModShieldRecoveryRate_D.uasset",
+      "sha256": "d9812db3ff4b3a635ca21a10d87daa6441222bd9fb29237aa0e410bbd76b1efe",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "3ff489edcf22cece3496.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/AugmentMods/T_UI_IconAugmentModVolume_D.uasset",
+      "sha256": "e4fe29135d5c0fb563a091b693a43f74cffd6896115ccaa42c2364f56b021d34",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "f72f8fed1dc9afaca547.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/Contracts/T_UI_IconContractCHOAMCommuninetTransceiverR_D.uasset",
+      "sha256": "1f9ca9f4746a658225f950a15114f570b85c6f7af0fef528b85cc09146bc17a7",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "655860d5a6e525a713ce.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/Items/Consumables/T_UI_IconConsumPotentThermoCapR_D.uasset",
+      "sha256": "eeffc69cf49060fefbe94504454019d3036e5fcefc1101632f61a4d8e058ae43",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "a9dd3c50e613491483e3.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/Items/Consumables/T_UI_IconConsumThermalNeutralizerPillR_D.uasset",
+      "sha256": "46fb1716c6c2aa9c0e016870d30cafeb6e5ccc1408cf17388079ea745168a92a",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "60429d76602b2c7b7e3e.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/Items/Consumables/T_UI_IconConsumThermoCapR_D.uasset",
+      "sha256": "b9cdf36279513f84a7029d2531a499457bbb6b44a9378f022ff4d525995677f0",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "5e4bcf76cd64ca79727d.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResourceProcessedIceR_D.uasset",
+      "sha256": "b2f33a341de2899c15c4aa431017a335468451586e28aa76d917ec996fab26e7",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "1ba62ce14cb0860eaf61.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResourceRefinedDeuteriumFuelCellR_D.uasset",
+      "sha256": "54df00d03c2e5e40e1b183b7da24ac3ef11d1d1ec4a7841d6e0743f8592f875b",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "7af9a71bdea8dc7b45b0.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResourceThickFabricR_D.uasset",
+      "sha256": "06c63a2a2f1838456e7907118aaefe4f45f14a7608507f078e63847b9e8f6c6e",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "0db22d0b689a2b659f92.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResourcesChromiumIngotR_D.uasset",
+      "sha256": "15f0a3eddccedc64e9d424dce8cdebc32aa860bdad495dec526ff37d4a1e3d14",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "a3e57daa7ab3f9fc9858.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResourcesChromiumMassR_D.uasset",
+      "sha256": "d53500452dfb5ab1b6c2f445d2c9f62080bf6592185e94197caa0cf7334f945f",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "c19e52f8b8c7f3813b98.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResourcesChromiumScrapsR_D.uasset",
+      "sha256": "4e6f754466b60b261e92e2ec60219e39b09ceda7cd4e0d68b22f0de567306b35",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "672f725ded13d785edf4.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResourcesColdResistantGreaseR_D.uasset",
+      "sha256": "20e39b8689523403e1baf4fa2d778346129b5a6c94a6e7d971a650cccac74451",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "c98bb176ff14fdf81b9b.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResourcesCryoAdaptersR_D.uasset",
+      "sha256": "2858d2663ac017ba9f32e97c7227f561de5c2ee1b9e8f694058e09e4fe1b7cc0",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "6d82c600b1dd8f15ce0e.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResourcesCryoInsulatedFoamR_D.uasset",
+      "sha256": "58e7fcc39477f7c473d86d8e4122ecadef37a481751bb134254ae5742d1559a4",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "dcd0f366b3172fd204e4.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResourcesDeuteriumGasR_D.uasset",
+      "sha256": "441216e28cc1d2e570cdfe696f0dabd1afceca12dae73d11a506b7ed9b1eff1b",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "aa28fec52df42e0ac6af.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResourcesGlacialIceR_D.uasset",
+      "sha256": "b22afd13da72d9e7542a6a088fd3d6b590505a260b1e62465845c000178ffb03",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "d67355838374f67a5016.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResourcesIndustrialThermocoreR_D.uasset",
+      "sha256": "78720fc9e38d55974a7899d8645dabbb24bcac27298d4a8bf3123c05836ebab8",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "362f2802611afbbd847a.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResourcesSalvagedPlasticR_D.uasset",
+      "sha256": "5b81d2c9c6c2a1d6a9358d4225c6ed4dbff4178f0fffe6c7ed392ee9538c3fde",
+      "steamBuildId": "27097626"
+    },
+    {
+      "file": "25a2f4873687f986851f.webp",
+      "asset": "Dune/GUI/Textures/Icons/Gameplay/Items/Resources/T_UI_IconResourcesScrapThermocoreR_D.uasset",
+      "sha256": "bfa9b365f8ff85346ea0be47ecf9ae8f55d4d22b1f0a7ba415f18219f3515c27",
+      "steamBuildId": "27097626"
     }
   ]
 }

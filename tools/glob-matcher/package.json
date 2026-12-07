@@ -5,7 +5,7 @@
   "main": "index.cjs",
   "files": ["index.cjs"],
   "dependencies": {
-    "dst-glob-engine": "npm:minimatch@11.0.9",
+    "dst-glob-engine": "npm:minimatch@11.0.10",
     "globrex": "0.1.2"
   }
 }

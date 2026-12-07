@@ -22,7 +22,7 @@ param(
 # Wraps the original battlegroup.ps1 menu and adds extra tools
 # ============================================================
 
-$script:ToolVersion = "16.9.5"
+$script:ToolVersion = "16.9.6"
 
 # Cold-boot readiness budgets (seconds). A fresh battlegroup's FIRST boot can
 # take 10-30 min: k3s + funcom-operators initialize, metrics-server restarts a
@@ -1441,6 +1441,35 @@ function Sync-DuneRetailSettingsBeforeStart {
     } $retailRoot $Ip $sshKey
 }
 
+function Invoke-DuneBattlegroupStartWithWarmSequence {
+    param([string]$Ip)
+    $root = @($scriptDir, (Join-Path $scriptDir 'app')) | Where-Object {
+        Test-Path -LiteralPath (Join-Path $_ 'server\lib\MapSpinUp.ps1')
+    } | Select-Object -First 1
+    if (-not $root) { throw 'Keep Warm startup library is missing. Reinstall DST.' }
+    . (Join-Path $root 'lib\Db-Postgres.ps1')
+    . (Join-Path $root 'lib\K8s.ps1')
+    . (Join-Path $root 'server\lib\MapSpinUp.ps1')
+    $script:V6SshKeyCache = $sshKey
+    $mutex = [Threading.Mutex]::new($false, "Global\DuneServerTool-WarmStartup-$Ip")
+    $locked = $false
+    try {
+        try { $locked = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $locked = $true }
+        if (-not $locked) { throw 'A DST battlegroup startup is already in progress on this VM.' }
+        $startup = Initialize-DuneWarmStartup -Ip $Ip
+        ssh -t -o StrictHostKeyChecking=no -o LogLevel=QUIET -i "$sshKey" "$sshUser@$Ip" "$bgBinPath start" | Out-Host
+        $exitCode = $LASTEXITCODE
+        if ($exitCode -eq 0 -and $startup) {
+            try { Complete-DuneWarmStartup -Ip $Ip -Startup $startup }
+            catch { Write-Warning "Battlegroup start was accepted, but Keep Warm startup stopped. $($_.Exception.Message)" }
+        }
+        return $exitCode
+    } finally {
+        if ($locked) { $mutex.ReleaseMutex() }
+        $mutex.Dispose()
+    }
+}
+
 function Get-DuneDnatWatchScriptPath {
     $candidates = @(
         (Join-Path $scriptDir 'resources\remote-scripts\dune-dnat-watch-install.sh')
@@ -2261,8 +2290,7 @@ while ($true) {
         $t_bg = Get-Date
         Sync-DuneRetailSettingsBeforeStart -Ip $ip
         Sync-DuneBattlegroupPhaseReader -Ip $ip
-        ssh -t -o StrictHostKeyChecking=no -o LogLevel=QUIET -i "$sshKey" "$sshUser@$ip" "$bgBinPath start"
-        $bgStartExit = $LASTEXITCODE
+        $bgStartExit = Invoke-DuneBattlegroupStartWithWarmSequence -Ip $ip
         Save-PhaseTiming 'battlegroup-start' ([int]((Get-Date) - $t_bg).TotalSeconds)
 
         # ---- Step 4: wait for map pods ----
@@ -2584,8 +2612,7 @@ while ($true) {
         $t_bg = Get-Date
         Sync-DuneRetailSettingsBeforeStart -Ip $ip
         Sync-DuneBattlegroupPhaseReader -Ip $ip
-        ssh -t -o StrictHostKeyChecking=no -o LogLevel=QUIET -i "$sshKey" "$sshUser@$ip" "$bgBinPath start"
-        $bgStartExit = $LASTEXITCODE
+        $bgStartExit = Invoke-DuneBattlegroupStartWithWarmSequence -Ip $ip
         Save-PhaseTiming 'battlegroup-start' ([int]((Get-Date) - $t_bg).TotalSeconds)
 
         # Reset cached director port; it'll be resolved on next 'open-director'
@@ -3030,6 +3057,8 @@ fi
         ssh -t -o StrictHostKeyChecking=no -o LogLevel=QUIET -i "$sshKey" "$sshUser@$ip" "$bgBinPath $dispatchCommand" | Tee-Object -Variable bgUpdateOutput | Out-Host
         $bgFallbackExit = $LASTEXITCODE
         Sync-DuneTankUpdateImage -Ip $ip -UpdateExitCode $bgFallbackExit -UpdateOutput @($bgUpdateOutput)
+    } elseif ($dispatchCommand -eq 'start') {
+        $bgFallbackExit = Invoke-DuneBattlegroupStartWithWarmSequence -Ip $ip
     } else {
         ssh -t -o StrictHostKeyChecking=no -o LogLevel=QUIET -i "$sshKey" "$sshUser@$ip" "$bgBinPath $dispatchCommand"
         $bgFallbackExit = $LASTEXITCODE

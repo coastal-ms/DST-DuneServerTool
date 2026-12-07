@@ -340,9 +340,9 @@
   },
   {
     "name": "minimatch",
-    "version": "11.0.9",
+    "version": "11.0.10",
     "license": "BlueOak-1.0.0",
-    "packageSource": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.9.tgz",
+    "packageSource": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.10.tgz",
     "repository": {
       "type": "git",
       "url": "git+ssh://git@github.com/isaacs/minimatch.git"
