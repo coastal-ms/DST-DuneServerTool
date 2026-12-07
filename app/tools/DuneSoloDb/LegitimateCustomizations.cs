@@ -20,6 +20,18 @@ internal static partial class Program
                 try { RequireLegitimateCustomization(catalogFile, id); throw new InvalidDataException("Unlisted appearance was accepted."); }
                 catch (ArgumentException) { }
             }
+            File.WriteAllText(catalogFile, """
+                {"schemaVersion":1,"entries":[
+                    {"id":"ObservedSchematicRecipes","acquisition":"observed","mappingEvidence":"verified",
+                     "recipeEntries":[{"BaseRecipeId":{"Name":"B1C4_Unique_Kindjal1_Recipe"},"m_QualityLevel":0,"m_NumberOfRecipeUses":1,"m_bIsLimitedUseRecipe":true,"m_Source":"SchematicPickup"}],
+                     "schematicUnlockKeys":["RCP_B1C4_Unique_Kindjal1_Recipe"]},
+                    {"id":"MaxAugmentationSchematics","acquisition":"observed","mappingEvidence":"verified",
+                     "recipeEntries":[{"BaseRecipeId":{"Name":"T6_Augment_Armor14_Recipe"},"m_QualityLevel":5,"m_NumberOfRecipeUses":1,"m_bIsLimitedUseRecipe":true,"m_Source":"SchematicPickup"}],
+                     "schematicUnlockKeys":["RCP_T6_Augment_Armor14_Recipe"]}]}
+                """);
+            var patchSelection = RequireLegitimateCustomization(catalogFile, "ObservedSchematicRecipes");
+            if (!patchSelection.ResearchKeys.SequenceEqual(["RCP_B1C4_Unique_Kindjal1_Recipe"]) || patchSelection.ReissueAll)
+                throw new InvalidDataException("A reviewed weapon recipe must grant its own Research unlock only.");
         } finally { File.Delete(catalogFile); }
         var original = JsonNode.Parse("""
             {"Other":{"keep":7},"CustomizationLibraryActorComponent":{"other":"preserved","m_UnlockedCustomizationSerializableList":{"metadata":12,"m_UnlockedCustomizationIds":[{"m_CustomizationId":"Existing","extra":true}]}}}
@@ -139,8 +151,16 @@ internal static partial class Program
                 || researchKeys.Any(key => !key.StartsWith("RCP_T6_Augment_", StringComparison.Ordinal)
                     || !key.EndsWith("_Recipe", StringComparison.Ordinal)))
                 throw new InvalidDataException("Invalid reviewed augmentation Research mapping.");
-            var selectedResearch = keys.Select(key => "RCP_" + key.Item1).Where(researchKeys.Contains)
-                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+            var selectedKeys = keys.Select(key => "RCP_" + key.Item1).ToHashSet(StringComparer.Ordinal);
+            if (id == "ObservedSchematicRecipes" && matches[0]["schematicUnlockKeys"] is JsonArray additions)
+            {
+                var additional = additions.Select(key => key?.GetValue<string>()).ToArray();
+                if (additional.Distinct(StringComparer.Ordinal).Count() != additional.Length
+                    || additional.Any(key => key is null || !selectedKeys.Contains(key)))
+                    throw new InvalidDataException("Invalid reviewed schematic Research mapping.");
+                researchKeys.UnionWith(additional.Select(key => key!));
+            }
+            var selectedResearch = selectedKeys.Where(researchKeys.Contains).Order(StringComparer.Ordinal).ToArray();
             return ([], recipes, id == "MaxAugmentationSchematics", selectedResearch);
         }
         var ids = matches[0]["customizationIds"] is JsonArray mapped

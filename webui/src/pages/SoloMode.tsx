@@ -1986,7 +1986,7 @@ export function SoloMode() {
             {[
               { id: 'ObservedCharacterSwatches', label: 'Character Swatches (311)' },
               { id: 'ObservedGearAppearances', label: 'Gear Appearances (401)' },
-              { id: 'ObservedSchematicRecipes', label: 'Schematic Recipes (717)' },
+              { id: 'ObservedSchematicRecipes', label: 'Schematic Recipes' },
               { id: 'MaxAugmentationSchematics', label: 'Augmentation Schematics — Max Level' },
             ].map(choice => <button key={choice.id} className="btn-primary w-full flex-col gap-1 py-3 justify-center text-center whitespace-normal" disabled={!canMutateActiveProfile || gameRunning || !!busy}
               onClick={async () => {

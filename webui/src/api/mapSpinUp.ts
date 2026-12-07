@@ -7,6 +7,7 @@ export interface SpinUpMap {
   group: 'supported' | 'experimental'
   minServers: number
   enabled: boolean
+  startupQueued?: boolean
   gameReady?: boolean | null
   availablePartitions?: number
   supportsPartySharing?: boolean

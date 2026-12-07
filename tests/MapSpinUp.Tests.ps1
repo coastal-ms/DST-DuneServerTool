@@ -90,6 +90,120 @@ Describe 'Manual Hagga lifecycle' {
     }
 }
 
+Describe 'Keep Warm battlegroup startup sequence' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '../app/lib/K8s.ps1')
+    }
+
+    BeforeEach {
+        $script:warmBg = @'
+{"metadata":{"uid":"warm-world","resourceVersion":"7","annotations":{"unrelated":"preserve"}},
+ "spec":{"stop":true,"utilities":{"director":{"spec":{"configFiles":{"files":{}}}}}},
+ "status":{"phase":"Stopped","servers":[]}}
+'@ | ConvertFrom-Json
+        $script:warmIni = @'
+[ Overmap ]
+MinServers=1
+[ Survival_1 ]
+MinServers=1
+[ DeepDesert_1 ]
+NumExtraServers=0
+EnableAutomaticInstanceScaling=true
+MinServers=2
+[ SH_Arrakeen ]
+NumExtraServers=0
+EnableAutomaticInstanceScaling=true
+MinServers=1
+[ SH_HarkoVillage ]
+NumExtraServers=0
+EnableAutomaticInstanceScaling=true
+MinServers=1
+[ PolarCap_1 ]
+NumExtraServers=0
+EnableAutomaticInstanceScaling=true
+MinServers=0
+'@
+        $script:warmBg.spec.utilities.director.spec.configFiles.files | Add-Member -NotePropertyName 'director.ini' -NotePropertyValue $script:warmIni
+        $script:warmPatches = [Collections.Generic.List[object]]::new()
+        Mock Get-V6Battlegroup { @{ Ns = 'fixture'; Name = 'fixture'; Bg = $script:warmBg } }
+        Mock _Invoke-V6BgJsonPatch {
+            param($Ip, $Info, $Patches)
+            $writes = @($Patches | Where-Object op -ne 'test')
+            $script:warmPatches.Add($writes)
+            foreach ($write in $writes) {
+                if ($write.path -like '*/director.ini') { $script:warmBg.spec.utilities.director.spec.configFiles.files.'director.ini' = $write.value }
+                elseif ($write.op -eq 'remove') { $script:warmBg.metadata.annotations.PSObject.Properties.Remove('dst.duneservertool.com/warm-startup') }
+                else {
+                    $script:warmBg.metadata.annotations | Add-Member -Force -NotePropertyName 'dst.duneservertool.com/warm-startup' -NotePropertyValue $write.value
+                }
+            }
+            @{ Success = $true }
+        }
+    }
+
+    It 'stages selected floors, waits for the core before every map, and restores Deep Desert last' {
+        $startup = Initialize-DuneWarmStartup -Ip '192.0.2.1'
+        ($startup.queue.map -join ',') | Should -BeExactly 'SH_Arrakeen,SH_HarkoVillage,DeepDesert_1'
+        $staged = _Parse-DuneDirectorIni $script:warmBg.spec.utilities.director.spec.configFiles.files.'director.ini'
+        ($staged | Where-Object MinServers -gt 0).Name | Should -Be @('Overmap','Survival_1')
+        $script:warmWaits = [Collections.Generic.List[string]]::new()
+        Mock Wait-DuneWarmStartupMap {
+            param($Ip, $Startup, $Maps, $Count)
+            $script:warmWaits.Add(($Maps -join ','))
+            if ($Maps.Count -eq 2) { $script:warmPatches.Count | Should -Be 1 }
+            if ($Maps[-1] -eq 'DeepDesert_1') { $Count | Should -Be 2 }
+            Get-V6Battlegroup -Ip $Ip
+        }
+        Complete-DuneWarmStartup -Ip '192.0.2.1' -Startup $startup
+        $script:warmWaits.ToArray() | Should -Be @(
+            'Overmap,Survival_1'
+            'Overmap,Survival_1,SH_Arrakeen'
+            'Overmap,Survival_1,SH_HarkoVillage'
+            'Overmap,Survival_1,DeepDesert_1'
+        )
+        $script:warmBg.spec.utilities.director.spec.configFiles.files.'director.ini' | Should -BeExactly $script:warmIni
+        $script:warmBg.metadata.annotations.unrelated | Should -BeExactly 'preserve'
+        @(Get-DuneWarmStartupQueue -Bg $script:warmBg).Count | Should -Be 0
+    }
+
+    It 'retains the selected floors when a map is not game-ready and can stage them again' {
+        $startup = Initialize-DuneWarmStartup -Ip '192.0.2.1'
+        Mock Wait-DuneWarmStartupMap {
+            param($Ip, $Startup, $Maps)
+            if ($Maps[-1] -eq 'SH_Arrakeen') { throw 'fixture readiness timeout' }
+            Get-V6Battlegroup -Ip $Ip
+        }
+        { Complete-DuneWarmStartup -Ip '192.0.2.1' -Startup $startup } | Should -Throw '*fixture readiness timeout*'
+        $script:warmPatches.Count | Should -Be 2
+        $retry = Initialize-DuneWarmStartup -Ip '192.0.2.1'
+        ($retry.queue.map -join ',') | Should -BeExactly 'SH_Arrakeen,SH_HarkoVillage,DeepDesert_1'
+        ($retry.queue | Where-Object map -eq 'DeepDesert_1').floor | Should -Be 2
+    }
+
+    It 'requires actual game readiness for both core maps' {
+        $startup = Initialize-DuneWarmStartup -Ip '192.0.2.1'
+        $script:warmBg.spec.stop = $false
+        $script:warmBg.status.phase = 'Healthy'
+        $script:warmBg.status.servers = @(
+            @{ partitionMap = 'Overmap'; phase = 'Running'; ready = $true }
+            @{ partitionMap = 'Survival_1'; phase = 'Running'; ready = $false }
+        )
+        { Wait-DuneWarmStartupMap -Ip '192.0.2.1' -Startup $startup -Maps @('Overmap','Survival_1') -TimeoutSec 0 } |
+            Should -Throw '*timed out for Survival_1*'
+        $script:warmBg.status.servers[1].ready = $true
+        (Wait-DuneWarmStartupMap -Ip '192.0.2.1' -Startup $startup -Maps @('Overmap','Survival_1') -TimeoutSec 0).Name | Should -BeExactly 'fixture'
+    }
+
+    It 'leaves floors alone on a running world and with an intentional Hagga stop' {
+        $script:warmBg.status.phase = 'Healthy'
+        Initialize-DuneWarmStartup -Ip '192.0.2.1' | Should -BeNullOrEmpty
+        $script:warmBg.status.phase = 'Stopped'
+        $script:warmBg.metadata.annotations | Add-Member -NotePropertyName 'dst.duneservertool.com/hagga-stop-replicas' -NotePropertyValue '1'
+        Initialize-DuneWarmStartup -Ip '192.0.2.1' | Should -BeNullOrEmpty
+        $script:warmPatches.Count | Should -Be 0
+    }
+}
+
 Describe 'Map SpinUp partition-aware floors' {
     It 'uses every configured Deep Desert partition' {
         $bg = @'

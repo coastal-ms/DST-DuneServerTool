@@ -13,6 +13,15 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [16.9.6] - 2026-12-06
+
+### Changed
+- Start Keep Warm maps one at a time after Overmap and Hagga are ready, with Deep Desert last.
+
+### Fixed
+- Correct Blood and Ice item categories, tiers, grade options, and icons in the item picker.
+- Include Blood and Ice weapons, armor, vehicle parts, and augmentations in schematic recipe grants.
+
 ## [16.9.5] - 2026-12-04
 
 ### Added

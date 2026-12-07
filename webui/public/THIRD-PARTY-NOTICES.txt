@@ -1122,9 +1122,9 @@ Source package: https://registry.npmjs.org/dompurify/-/dompurify-3.5.0.tgz
 
 
 ========================================================================
-minimatch 11.0.9
+minimatch 11.0.10
 License: BlueOak-1.0.0
-Source package: https://registry.npmjs.org/minimatch/-/minimatch-11.0.9.tgz
+Source package: https://registry.npmjs.org/minimatch/-/minimatch-11.0.10.tgz
 
 --- LICENSE.md ---
 # Blue Oak Model License

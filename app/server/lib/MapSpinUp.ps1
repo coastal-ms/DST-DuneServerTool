@@ -57,6 +57,8 @@ if ($script:DuneSpinUpK8sPath -and -not (Get-Command Get-V6Battlegroup -ErrorAct
 # JSON-pointer path to the director INI inside the BG CRD.
 $script:DuneDirectorIniPath = '/spec/utilities/director/spec/configFiles/files/director.ini'
 $script:DuneHaggaStopAnnotation = 'dst.duneservertool.com/hagga-stop-replicas'
+$script:DuneWarmStartupAnnotation = 'dst.duneservertool.com/warm-startup'
+$script:DuneWarmStartupAnnotationPath = '/metadata/annotations/dst.duneservertool.com~1warm-startup'
 $script:DuneHaggaStopSection = "`n`n[ Survival_1 ]`nEnableAutomaticInstanceScaling = true`nNumExtraServers = 0`nMinServers=0`n"
 
 # Maps Funcom ships with native MinServers support. Used ONLY for grouping
@@ -201,6 +203,137 @@ function _Parse-DuneDirectorIni {
 function _Test-DuneSpinUpControllableSection {
     param([Parameter(Mandatory)]$Section)
     return ($Section.IsMap -or $script:DuneSpinUpRetailMaps -contains $Section.Name)
+}
+
+function Get-DuneWarmStartupQueue {
+    param($Bg)
+    if ($Bg.metadata.annotations) {
+        $saved = $Bg.metadata.annotations.PSObject.Properties[$script:DuneWarmStartupAnnotation]
+        if ($saved) { $saved.Value | ConvertFrom-Json -ErrorAction Stop }
+    }
+}
+
+function Set-DuneWarmStartupFloor {
+    param([string]$Ini, [string]$Map, [ValidateRange(0,2147483647)][int]$Floor)
+    # Only the effective floor line changes during a startup. Retain all of
+    # the surrounding INI text so the final restore does not reformat it.
+    $sectionPattern = '(?im)^[^\S\r\n]*\[[^\S\r\n]*' + [regex]::Escape($Map) +
+        '[^\S\r\n]*\][^\S\r\n]*(?:\r?\n|$)[\s\S]*?(?=^[^\S\r\n]*\[|\z)'
+    $section = [regex]::Match($Ini, $sectionPattern)
+    if (-not $section.Success) { throw "Keep Warm section for $Map could not be located." }
+    $floorPattern = [regex]'(?im)^(?<prefix>[^\S\r\n]*MinServers[^\S\r\n]*=[^\S\r\n]*)\d+(?<suffix>[^\r\n]*)'
+    $floorLines = $floorPattern.Matches($section.Value)
+    if ($floorLines.Count -ne 1) { throw "Expected one Keep Warm floor for $Map." }
+    $line = $floorLines[0]
+    return $Ini.Remove($section.Index + $line.Index, $line.Length).Insert(
+        $section.Index + $line.Index, "$($line.Groups['prefix'].Value)$Floor$($line.Groups['suffix'].Value)"
+    )
+}
+
+function Invoke-DuneWarmStartupPatch {
+    param([string]$Ip, $Info, [array]$Changes)
+    $bg = $Info.Bg
+    $patches = @(
+        @{ op = 'test'; path = '/metadata/uid'; value = [string]$bg.metadata.uid }
+        @{ op = 'test'; path = $script:DuneDirectorIniPath; value = [string]$bg.spec.utilities.director.spec.configFiles.files.'director.ini' }
+        if ($bg.metadata.annotations) {
+            @{ op = 'test'; path = '/metadata/annotations'; value = $bg.metadata.annotations }
+        } else {
+            # Adding the annotations object must not overwrite new annotations.
+            @{ op = 'test'; path = '/metadata/resourceVersion'; value = [string]$bg.metadata.resourceVersion }
+        }
+        if ($bg.spec.PSObject.Properties['stop']) {
+            @{ op = 'test'; path = '/spec/stop'; value = $bg.spec.stop }
+        }
+    ) + $Changes
+    $result = _Invoke-V6BgJsonPatch -Ip $Ip -Info $Info -Patches $patches
+    if (-not $result.Success) { throw "Keep Warm startup change was not confirmed. $($result.Error)" }
+}
+
+function Initialize-DuneWarmStartup {
+    param([string]$Ip)
+    $info = Get-V6Battlegroup -Ip $Ip
+    $bg = $info.Bg
+    if ($bg.status.phase -ne 'Stopped' -or
+        ($bg.metadata.annotations -and $bg.metadata.annotations.PSObject.Properties[$script:DuneHaggaStopAnnotation])) { return }
+    $ini = [string]$bg.spec.utilities.director.spec.configFiles.files.'director.ini'
+    if (-not $ini) { return }
+    $sections = @(_Parse-DuneDirectorIni -Ini $ini)
+    # An interrupted startup keeps its requested floors in the battlegroup so a
+    # subsequent DST restart can sequence them again.
+    $floors = [ordered]@{}
+    foreach ($entry in @(Get-DuneWarmStartupQueue -Bg $bg)) { $floors[[string]$entry.map] = [int]$entry.floor }
+    foreach ($section in $sections) {
+        if ($section.Name -notin @('Overmap', 'Survival_1') -and $section.MinServers -gt 0 -and
+            $section.HasEnableAutoScaling -and (_Test-DuneSpinUpControllableSection -Section $section)) {
+            $floors[$section.Name] = [int]$section.MinServers
+        }
+    }
+    if ($floors.Count -eq 0) { return }
+    $queue = @(foreach ($map in ($floors.Keys | Sort-Object -Stable { $_ -match '^DeepDesert_' })) {
+        $section = $sections | Where-Object Name -eq $map | Select-Object -First 1
+        if (-not $section -or -not $section.HasEnableAutoScaling -or $map -in @('Overmap', 'Survival_1') -or $floors[$map] -lt 1) {
+            throw "Cannot resume Keep Warm startup for $map because its director settings changed."
+        }
+        $ini = Set-DuneWarmStartupFloor -Ini $ini -Map $map -Floor 0
+        @{ map = $map; floor = $floors[$map] }
+    })
+    $json = ConvertTo-Json -InputObject $queue -Compress
+    $change = if ($null -eq $bg.metadata.annotations) {
+        @{ op = 'add'; path = '/metadata/annotations'; value = @{ $script:DuneWarmStartupAnnotation = $json } }
+    } else { @{ op = 'add'; path = $script:DuneWarmStartupAnnotationPath; value = $json } }
+    Invoke-DuneWarmStartupPatch -Ip $Ip -Info $info -Changes @(
+        $change
+        @{ op = 'replace'; path = $script:DuneDirectorIniPath; value = $ini }
+    )
+    return @{ uid = [string]$bg.metadata.uid; queue = $queue; marker = $json }
+}
+
+function Wait-DuneWarmStartupMap {
+    param([string]$Ip, $Startup, [string[]]$Maps, [int]$Count = 1, [int]$TimeoutSec = 300)
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSec)
+    do {
+        $info = Get-V6Battlegroup -Ip $Ip
+        $bg = $info.Bg
+        if ($bg.metadata.uid -cne $Startup.uid -or $bg.spec.stop -eq $true -or -not $bg.metadata.annotations -or
+            $bg.metadata.annotations.PSObject.Properties[$script:DuneHaggaStopAnnotation] -or
+            $bg.metadata.annotations.PSObject.Properties[$script:DuneWarmStartupAnnotation].Value -cne $Startup.marker) {
+            throw 'The battlegroup or its Keep Warm startup changed while waiting.'
+        }
+        $ready = @(if ($bg.status.phase -notin @('Stopped', 'Stopping')) {
+            $bg.status.servers | Where-Object { $_.phase -eq 'Running' -and $_.ready -eq $true }
+        })
+        $waiting = @($Maps | Where-Object {
+            $map = $_
+            $expected = if ($map -eq 'Survival_1') {
+                $set = $bg.spec.serverGroup.template.spec.sets | Where-Object map -eq $map | Select-Object -First 1
+                [Math]::Max(1, [int]$set.replicas)
+            } elseif ($map -eq 'Overmap') { 1 } else { $Count }
+            @($ready | Where-Object partitionMap -eq $map).Count -lt $expected
+        })
+        if ($waiting.Count -eq 0) { return $info }
+        if ([DateTime]::UtcNow -lt $deadline) { Start-Sleep -Seconds 5 }
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "Game readiness timed out for $($waiting -join ', '). The remaining Keep Warm maps are saved for the next DST battlegroup restart."
+}
+
+function Complete-DuneWarmStartup {
+    param([string]$Ip, $Startup)
+    Write-Host 'Waiting for Overmap and Hagga before starting Keep Warm maps...'
+    $info = Wait-DuneWarmStartupMap -Ip $Ip -Startup $Startup -Maps @('Overmap', 'Survival_1')
+    foreach ($entry in $Startup.queue) {
+        $ini = [string]$info.Bg.spec.utilities.director.spec.configFiles.files.'director.ini'
+        $section = _Parse-DuneDirectorIni -Ini $ini | Where-Object Name -eq $entry.map | Select-Object -First 1
+        if (-not $section -or -not $section.HasEnableAutoScaling -or $section.MinServers -ne 0) {
+            throw "The Keep Warm settings for $($entry.map) changed during startup."
+        }
+        $nextIni = Set-DuneWarmStartupFloor -Ini $ini -Map $entry.map -Floor $entry.floor
+        Invoke-DuneWarmStartupPatch -Ip $Ip -Info $info -Changes @(@{ op = 'replace'; path = $script:DuneDirectorIniPath; value = $nextIni })
+        Write-Host "Waiting for $(_Get-DuneSpinUpLabel -Map $entry.map) to report game-ready..."
+        $info = Wait-DuneWarmStartupMap -Ip $Ip -Startup $Startup -Maps @('Overmap', 'Survival_1', $entry.map) -Count $entry.floor
+    }
+    Invoke-DuneWarmStartupPatch -Ip $Ip -Info $info -Changes @(@{ op = 'remove'; path = $script:DuneWarmStartupAnnotationPath })
+    Write-Host 'All Keep Warm maps are game-ready.'
 }
 
 function _Test-DuneSpinUpKnownMap {
@@ -403,6 +536,8 @@ function Get-DuneSpinUpMaps {
     if (-not $r.ok) { return $r }
 
     $sections = _Parse-DuneDirectorIni -Ini $r.ini
+    $queued = @{}
+    foreach ($entry in @(Get-DuneWarmStartupQueue -Bg $r.info.Bg)) { $queued[$entry.map] = $true }
     $sectionNames = @($sections | ForEach-Object { $_.Name })
     $maps = @()
     foreach ($s in $sections) {
@@ -422,7 +557,8 @@ function Get-DuneSpinUpMaps {
             label      = _Get-DuneSpinUpLabel -Map $s.Name
             group      = if ($native) { 'supported' } else { 'experimental' }
             minServers = [int]$s.MinServers
-            enabled    = ([int]$s.MinServers -ge 1)
+            enabled    = ([int]$s.MinServers -ge 1 -or $queued.ContainsKey($s.Name))
+            startupQueued = ([int]$s.MinServers -eq 0 -and $queued.ContainsKey($s.Name))
             gameReady  = $gameReady
             availablePartitions = $targetCount
             supportsPartySharing = ($script:DuneSpinUpPartySharingMaps -contains $s.Name)
@@ -609,7 +745,10 @@ function _Invoke-DuneDirectorIniPatch {
         [Parameter(Mandatory)]$Read,
         [Parameter(Mandatory)][string]$Ini
     )
-    $patch = @(@{ op = 'replace'; path = $script:DuneDirectorIniPath; value = $Ini })
+    $patch = @(
+        @{ op = 'test'; path = $script:DuneDirectorIniPath; value = $Read.ini }
+        @{ op = 'replace'; path = $script:DuneDirectorIniPath; value = $Ini }
+    )
     $patchJson = $patch | ConvertTo-Json -Depth 30 -Compress
     if ($patchJson -notmatch '^\s*\[') { $patchJson = "[$patchJson]" }
     $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($patchJson))
@@ -661,6 +800,29 @@ function Set-DuneSpinUpMap {
     $target = $sections |
         Where-Object { (_Test-DuneSpinUpControllableSection -Section $_) -and $_.Name -eq $Map } |
         Select-Object -First 1
+    $queue = @(Get-DuneWarmStartupQueue -Bg $r.info.Bg)
+    if ($queue.Count -gt 0) {
+        if ($Enabled) {
+            return @{ ok = $false; status = 409; message = 'Keep Warm startup has saved maps. Wait for it to finish or use Restart BG Only to retry the sequence.' }
+        }
+        if ($target -and @($queue | Where-Object map -eq $Map).Count -gt 0) {
+            $remaining = @($queue | Where-Object map -ne $Map)
+            $nextIni = Set-DuneWarmStartupFloor -Ini $r.ini -Map $Map -Floor 0
+            $change = if ($remaining.Count -gt 0) {
+                @{ op = 'replace'; path = $script:DuneWarmStartupAnnotationPath; value = (ConvertTo-Json -InputObject $remaining -Compress) }
+            } else { @{ op = 'remove'; path = $script:DuneWarmStartupAnnotationPath } }
+            Invoke-DuneWarmStartupPatch -Ip $r.ctx.vm.ip -Info $r.info -Changes @(
+                $change
+                @{ op = 'replace'; path = $script:DuneDirectorIniPath; value = $nextIni }
+            )
+            if ($target.MinServers -gt 0 -and (_Cancel-DunePendingWarmScale -Read $r -Map $Map) -eq 'failed') {
+                return @{ ok = $false; status = 502; message = 'Keep Warm is off. DST could not verify cancellation of the active startup request.' }
+            }
+            $message = 'Keep Warm is off for this map.'
+            if ($remaining.Count -gt 0) { $message += ' Use Restart BG Only to retry the remaining saved maps.' }
+            return @{ ok = $true; map = $Map; minServers = 0; enabled = $false; message = $message }
+        }
+    }
     if (-not $target) {
         # Distinguish "the section is entirely missing from director.ini"
         # (a config gap on a map DST expects to manage) from "this isn't a

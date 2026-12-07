@@ -31,7 +31,7 @@ Describe 'Reviewed ordinary customizations' {
     It 'does not attach finite charge counts to repeatable recipe unlocks' {
         $recipes = (Get-DuneReviewedCustomization ObservedSchematicRecipes).recipeEntries
         $repeatable = @($recipes | Where-Object { -not $_.m_bIsLimitedUseRecipe })
-        $repeatable.Count | Should -Be 236
+        $repeatable.Count | Should -Be 263
         foreach ($recipe in $repeatable) {
             $recipe.m_NumberOfRecipeUses | Should -BeIn @(0,-1) -Because "$($recipe.BaseRecipeId.Name) is a repeatable unlock, not a bundle of charges"
         }
@@ -47,9 +47,31 @@ Describe 'Reviewed ordinary customizations' {
                 $module = @($vehicle.qty.PSObject.Properties | Where-Object Name -match 'Locomotion')[0]
                 $recipe.m_NumberOfRecipeUses | Should -Be $module.Value -Because "$name should craft one complete vehicle's locomotion modules"
             } else {
-                $recipe.m_NumberOfRecipeUses | Should -Be 1 -Because "$name should receive one limited schematic use"
+                $uses = @{
+                    BuggyLocomotion_Unique_ArmoredFastBreaks_6_Recipe = 4
+                    TreadwheelLocomotion_Unique_SpikedTreads_6_Recipe = 2
+                    B1C4_ThermalNeutralizer_Recipe = 5
+                }
+                $expectedUses = if ($uses.ContainsKey($name)) { $uses[$name] } else { 1 }
+                $recipe.m_NumberOfRecipeUses | Should -Be $expectedUses -Because "$name has a verified permit count"
             }
         }
+    }
+    It 'grants Blood and Ice recipes with verified Research keys and excludes placeholders' {
+        $grant = Get-DuneReviewedCustomization ObservedSchematicRecipes
+        $recipes = @{}
+        foreach ($entry in $grant.recipeEntries) {
+            $recipes[$entry.BaseRecipeId.Name] = $entry
+        }
+        foreach ($recipe in @('B1C4_Unique_Kindjal1_Recipe','B1C4_Unique_Dirk1_Recipe','B1C4_Unique_DualBlades2_Recipe','B1C6_Unique_Scattergun1_Recipe')) {
+            $recipes[$recipe].m_QualityLevel | Should -Be 0
+            $recipes[$recipe].m_NumberOfRecipeUses | Should -Be 1
+            $grant.researchKeys | Should -Contain ('RCP_' + $recipe)
+        }
+        $recipes.Keys | Should -Not -Contain 'B1C6_Unique_Kindjal1_Recipe'
+        $recipes['T6_Augment_Powerpack1_Recipe'].m_QualityLevel | Should -Be 1
+        $recipes['BuggyLocomotion_Unique_ArmoredFastBreaks_6_Recipe'].m_NumberOfRecipeUses | Should -Be 4
+        $recipes['OrnithopterLightWaterStorage_1_Recipe'].m_bIsLimitedUseRecipe | Should -BeFalse
     }
     It 'counts exact saved Solo swatches, gear appearances and recipe quality pairs' {
         Mock Add-DuneCosmeticCatalogOwnership {}
@@ -57,12 +79,12 @@ Describe 'Reviewed ordinary customizations' {
         $gear = (Get-DuneReviewedCustomization ObservedGearAppearances).customizationIds[0]
         $recipe = (Get-DuneReviewedCustomization ObservedSchematicRecipes).recipeEntries[0]
         $inspection = @{cosmetics=@{available=$true;unlocked=@();pending=@();customizations=@($swatch,$gear);recipeKeys=@("$($recipe.BaseRecipeId.Name)|$($recipe.m_QualityLevel)")}}
-        (Get-DuneSoloCosmeticOwnership $inspection).reviewedCounts.ObservedSchematicRecipes.remaining | Should -Be 717
+        (Get-DuneSoloCosmeticOwnership $inspection).reviewedCounts.ObservedSchematicRecipes.remaining | Should -Be 878
         $inspection.cosmetics.researchKeys = @("RCP_$($recipe.BaseRecipeId.Name)")
         $ownership = Get-DuneSoloCosmeticOwnership $inspection
         $ownership.reviewedCounts.ObservedCharacterSwatches.remaining | Should -Be 310
         $ownership.reviewedCounts.ObservedGearAppearances.remaining | Should -Be 400
-        $ownership.reviewedCounts.ObservedSchematicRecipes.remaining | Should -Be 716
+        $ownership.reviewedCounts.ObservedSchematicRecipes.remaining | Should -Be 877
     }
     It 'rejects malformed recipe mappings and a conflicting unlimited sentinel' {
         foreach ($kind in @('blank','string-quality','limited-sentinel','duplicate')) {
@@ -178,12 +200,12 @@ Describe 'Reviewed ordinary customizations' {
     }
     It 'reports exhausted recipe grants separately from preserved recipes' {
         Mock Invoke-DuneSqlQuery {
-            if ($ReadOnly) { @{ok=$true;columns=@('total','owned');rows=,@('717','717')} }
+            if ($ReadOnly) { @{ok=$true;columns=@('total','owned');rows=,@('878','878')} }
             else { ConvertFrom-DunePsqlCsv -Output "added`n2`n" -MaxRows 1 }
         }
         $result = Invoke-DunePlayerReviewedCustomization fixture 1 2 3 ObservedSchematicRecipes
         $result.ok | Should -BeTrue
-        $result.message | Should -Match '2 missing or exhausted recipes granted; 715 preserved'
+        $result.message | Should -Match '2 missing or exhausted recipes granted; 876 preserved'
     }
 }
 

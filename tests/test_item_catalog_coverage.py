@@ -14,6 +14,26 @@ spec.loader.exec_module(tool)
 
 
 class ItemCoverageTests(unittest.TestCase):
+    def test_blood_and_ice_items_keep_the_game_category_and_grade_in_the_picker(self):
+        catalog = {row['templateId']: row for row in tool.runtime_catalogs(ROOT / 'app/data')['items']}
+        expectations = {
+            'B1C4_Unique_Kindjal1': 'Weapons - Melee',
+            'B1C4_Unique_Rapier1': 'Weapons - Melee',
+            'B1C6_Unique_Scattergun1': 'Weapons - Ranged',
+            'B1C4_Unique_Kindjal1_Schematic': 'Schematics',
+            'InsulatedCryo_Combat_Heavy06_Unique_Boots': 'Garments - Feet',
+            'T6_Augment_Powerpack1': 'Augments',
+        }
+        for template, category in expectations.items():
+            with self.subTest(template=template):
+                self.assertEqual(catalog[template]['category'], category)
+                self.assertEqual(catalog[template]['tier'], 6)
+                self.assertTrue(catalog[template]['gradeable'])
+        self.assertEqual(catalog['B1C6_Unique_Kindjal1_Schematic']['category'], 'Developer - Internal')
+        self.assertEqual(catalog['T6DiamodineBladeParts']['category'], 'Resources')
+        self.assertEqual(catalog['BuggyGenerator_PolarCap_6_Unique']['tier'], 6)
+        self.assertFalse(catalog['BuggyGenerator_PolarCap_6_Unique'].get('gradeable', False))
+
     def test_schematic_names_follow_game_action_class_instead_of_a_template_prefix(self):
         with tempfile.TemporaryDirectory() as folder:
             data = Path(folder) / 'data'
