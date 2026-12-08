@@ -22,7 +22,7 @@ param(
 # Wraps the original battlegroup.ps1 menu and adds extra tools
 # ============================================================
 
-$script:ToolVersion = "16.9.6"
+$script:ToolVersion = "16.9.6.1"
 
 # Cold-boot readiness budgets (seconds). A fresh battlegroup's FIRST boot can
 # take 10-30 min: k3s + funcom-operators initialize, metrics-server restarts a
@@ -1456,7 +1456,9 @@ function Invoke-DuneBattlegroupStartWithWarmSequence {
     try {
         try { $locked = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $locked = $true }
         if (-not $locked) { throw 'A DST battlegroup startup is already in progress on this VM.' }
-        $startup = Initialize-DuneWarmStartup -Ip $Ip
+        $startupConfig = Load-Config
+        $sequence = $startupConfig -and $startupConfig['KeepWarmStartupSequence'] -eq 'true'
+        $startup = Initialize-DuneWarmStartup -Ip $Ip -Parallel:(-not $sequence)
         ssh -t -o StrictHostKeyChecking=no -o LogLevel=QUIET -i "$sshKey" "$sshUser@$Ip" "$bgBinPath start" | Out-Host
         $exitCode = $LASTEXITCODE
         if ($exitCode -eq 0 -and $startup) {

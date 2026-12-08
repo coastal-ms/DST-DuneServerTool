@@ -166,14 +166,14 @@ MinServers=0
         @(Get-DuneWarmStartupQueue -Bg $script:warmBg).Count | Should -Be 0
     }
 
-    It 'retains the selected floors when a map is not game-ready and can stage them again' {
+    It 'retains the selected floors when startup is interrupted and can stage them again' {
         $startup = Initialize-DuneWarmStartup -Ip '192.0.2.1'
         Mock Wait-DuneWarmStartupMap {
             param($Ip, $Startup, $Maps)
-            if ($Maps[-1] -eq 'SH_Arrakeen') { throw 'fixture readiness timeout' }
+            if ($Maps[-1] -eq 'SH_Arrakeen') { throw 'fixture startup interrupted' }
             Get-V6Battlegroup -Ip $Ip
         }
-        { Complete-DuneWarmStartup -Ip '192.0.2.1' -Startup $startup } | Should -Throw '*fixture readiness timeout*'
+        { Complete-DuneWarmStartup -Ip '192.0.2.1' -Startup $startup } | Should -Throw '*fixture startup interrupted*'
         $script:warmPatches.Count | Should -Be 2
         $retry = Initialize-DuneWarmStartup -Ip '192.0.2.1'
         ($retry.queue.map -join ',') | Should -BeExactly 'SH_Arrakeen,SH_HarkoVillage,DeepDesert_1'
@@ -188,10 +188,79 @@ MinServers=0
             @{ partitionMap = 'Overmap'; phase = 'Running'; ready = $true }
             @{ partitionMap = 'Survival_1'; phase = 'Running'; ready = $false }
         )
-        { Wait-DuneWarmStartupMap -Ip '192.0.2.1' -Startup $startup -Maps @('Overmap','Survival_1') -TimeoutSec 0 } |
-            Should -Throw '*timed out for Survival_1*'
-        $script:warmBg.status.servers[1].ready = $true
-        (Wait-DuneWarmStartupMap -Ip '192.0.2.1' -Startup $startup -Maps @('Overmap','Survival_1') -TimeoutSec 0).Name | Should -BeExactly 'fixture'
+        Mock Start-Sleep { $script:warmBg.status.servers[1].ready = $true }
+        (Wait-DuneWarmStartupMap -Ip '192.0.2.1' -Startup $startup -Maps @('Overmap','Survival_1')).Name | Should -BeExactly 'fixture'
+        Should -Invoke Start-Sleep -Times 1 -Exactly
+    }
+
+    It 'starts without staging an ordinary battlegroup and restores a previously held queue' {
+        Initialize-DuneWarmStartup -Ip '192.0.2.1' -Parallel | Should -BeNullOrEmpty
+        $script:warmPatches.Count | Should -Be 0
+
+        $null = Initialize-DuneWarmStartup -Ip '192.0.2.1'
+        Initialize-DuneWarmStartup -Ip '192.0.2.1' -Parallel | Should -BeNullOrEmpty
+        $script:warmPatches.Count | Should -Be 2
+        $script:warmBg.spec.utilities.director.spec.configFiles.files.'director.ini' | Should -BeExactly $script:warmIni
+        @(Get-DuneWarmStartupQueue -Bg $script:warmBg).Count | Should -Be 0
+        $script:warmBg.metadata.annotations.unrelated | Should -BeExactly 'preserve'
+    }
+
+    It 'restores later maps after one map reports an explicit startup error' {
+        $startup = Initialize-DuneWarmStartup -Ip '192.0.2.1'
+        $script:warmWaits = [Collections.Generic.List[string]]::new()
+        Mock Wait-DuneWarmStartupMap {
+            param($Ip, $Startup, $Maps, $Count, $OptionalMap)
+            $script:warmWaits.Add(($Maps -join ','))
+            $info = Get-V6Battlegroup -Ip $Ip
+            if ($OptionalMap -eq 'SH_Arrakeen') { $info.WarmStartupMapFailed = $true }
+            $info
+        }
+        Complete-DuneWarmStartup -Ip '192.0.2.1' -Startup $startup
+        $script:warmWaits.ToArray() | Should -Be @(
+            'Overmap,Survival_1'
+            'Overmap,Survival_1,SH_Arrakeen'
+            'Overmap,Survival_1,SH_HarkoVillage'
+            'Overmap,Survival_1,DeepDesert_1'
+        )
+        $script:warmBg.spec.utilities.director.spec.configFiles.files.'director.ini' | Should -BeExactly $script:warmIni
+        @(Get-DuneWarmStartupQueue -Bg $script:warmBg).Count | Should -Be 0
+    }
+
+    It 'distinguishes an explicit current-pod failure from a slow map or an old pod event' {
+        $startup = Initialize-DuneWarmStartup -Ip '192.0.2.1'
+        $script:warmBg.spec.stop = $false
+        $script:warmBg.status.phase = 'Healthy'
+        $script:warmBg.status.servers = @(
+            @{ partitionMap = 'Overmap'; phase = 'Running'; ready = $true }
+            @{ partitionMap = 'Survival_1'; phase = 'Running'; ready = $true }
+        )
+        $script:eventPodUid = 'deleted-pod'
+        function Invoke-V6Ssh {
+            param($Ip, $Cmd, $TimeoutSec)
+            if ($Cmd -match 'get pods') {
+                return '{"items":[{"metadata":{"name":"fixture-sg-sh-arrakeen-pod-0","uid":"current-pod"},"status":{"phase":"Pending"}}]}'
+            }
+            return '{"items":[{"type":"Warning","reason":"FailedMount","involvedObject":{"uid":"' +
+                $script:eventPodUid + '"}}]}'
+        }
+        $argsForWait = @{ Ip = '192.0.2.1'; Startup = $startup; Maps = @('Overmap', 'Survival_1', 'SH_Arrakeen')
+            OptionalMap = 'SH_Arrakeen' }
+        $script:loadingPolls = 0
+        Mock Start-Sleep {
+            $script:loadingPolls++
+            if ($script:loadingPolls -eq 61) {
+                $script:warmBg.status.servers += @{ partitionMap = 'SH_Arrakeen'; phase = 'Running'; ready = $true }
+            }
+        }
+        (Wait-DuneWarmStartupMap @argsForWait).WarmStartupMapFailed | Should -BeNullOrEmpty
+        Should -Invoke Start-Sleep -Times 61 -Exactly -ParameterFilter { $Seconds -eq 5 }
+
+        $script:warmBg.status.servers = $script:warmBg.status.servers[0..1]
+        $script:eventPodUid = 'current-pod'
+        (Wait-DuneWarmStartupMap @argsForWait).WarmStartupMapFailed | Should -BeTrue
+        $script:warmBg.status.servers[1].ready = $false
+        Mock Start-Sleep { $script:warmBg.spec.stop = $true }
+        { Wait-DuneWarmStartupMap @argsForWait } | Should -Throw '*Keep Warm startup changed*'
     }
 
     It 'leaves floors alone on a running world and with an intentional Hagga stop' {
@@ -347,6 +416,32 @@ Describe 'Map SpinUp partition-aware floors' {
             & $route.handler $null $null @{ map = 'CB_Story_DestroyedZanovar' } @{ shared = $false }
 
             $script:capturedShared | Should -BeFalse
+        }
+
+        It 'defaults startup sequencing to disabled, saves a boolean, and reads the saved value' {
+            $script:routeConfig = @{}
+            $script:routeValue = $null
+            $script:routeStatus = 0
+            function Read-DuneConfigRaw { return $script:routeConfig }
+            function Save-DuneConfig {
+                param($Config)
+                $script:routeConfig = $Config
+                return $Config
+            }
+            function Invoke-WithDuneLock { param($Name, $Script); & $Script }
+            function Write-DuneJson { param($Response, $Body); $script:routeValue = $Body.enabled }
+            function Write-DuneError { param($Response, $Status, $Message); $script:routeStatus = $Status }
+            $get, $put = $script:MapSpinUpRoutes | Where-Object path -eq '/api/map-spinup/startup-sequence'
+            & $get.handler $null $null $null $null
+            $script:routeValue | Should -BeFalse
+            & $put.handler $null $null $null @{ enabled = 'true' }
+            $script:routeStatus | Should -Be 400
+            & $put.handler $null $null $null @{ enabled = $true }
+            & $get.handler $null $null $null $null
+            $script:routeValue | Should -BeTrue
+            & $put.handler $null $null $null @{ enabled = $false }
+            & $get.handler $null $null $null $null
+            $script:routeValue | Should -BeFalse
         }
 
         It 'applies the same strict JSON boolean validation to the sibling enabled route' {

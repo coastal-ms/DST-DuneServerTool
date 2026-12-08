@@ -251,18 +251,41 @@ function Invoke-DuneWarmStartupPatch {
 }
 
 function Initialize-DuneWarmStartup {
-    param([string]$Ip)
+    param([string]$Ip, [switch]$Parallel)
     $info = Get-V6Battlegroup -Ip $Ip
     $bg = $info.Bg
-    if ($bg.status.phase -ne 'Stopped' -or
-        ($bg.metadata.annotations -and $bg.metadata.annotations.PSObject.Properties[$script:DuneHaggaStopAnnotation])) { return }
+    if ($bg.status.phase -ne 'Stopped') { return }
+    if (-not $Parallel -and $bg.metadata.annotations -and
+        $bg.metadata.annotations.PSObject.Properties[$script:DuneHaggaStopAnnotation]) { return }
+    $savedQueue = @(Get-DuneWarmStartupQueue -Bg $bg)
+    if ($Parallel -and $savedQueue.Count -eq 0) { return }
     $ini = [string]$bg.spec.utilities.director.spec.configFiles.files.'director.ini'
-    if (-not $ini) { return }
+    if (-not $ini) {
+        if ($savedQueue.Count) { throw 'Missing director settings for the saved Keep Warm queue.' }
+        return
+    }
     $sections = @(_Parse-DuneDirectorIni -Ini $ini)
+    if ($Parallel) {
+        foreach ($entry in $savedQueue) {
+            $section = $sections | Where-Object Name -eq $entry.map | Select-Object -First 1
+            if (-not $section -or -not $section.HasEnableAutoScaling -or
+                $entry.map -in @('Overmap', 'Survival_1') -or [int]$entry.floor -lt 1) {
+                throw "Cannot restore Keep Warm settings for $($entry.map) because its director settings changed."
+            }
+            if ($section.MinServers -eq 0) {
+                $ini = Set-DuneWarmStartupFloor -Ini $ini -Map $entry.map -Floor $entry.floor
+            }
+        }
+        Invoke-DuneWarmStartupPatch -Ip $Ip -Info $info -Changes @(
+            @{ op = 'replace'; path = $script:DuneDirectorIniPath; value = $ini }
+            @{ op = 'remove'; path = $script:DuneWarmStartupAnnotationPath }
+        )
+        return
+    }
     # An interrupted startup keeps its requested floors in the battlegroup so a
     # subsequent DST restart can sequence them again.
     $floors = [ordered]@{}
-    foreach ($entry in @(Get-DuneWarmStartupQueue -Bg $bg)) { $floors[[string]$entry.map] = [int]$entry.floor }
+    foreach ($entry in $savedQueue) { $floors[[string]$entry.map] = [int]$entry.floor }
     foreach ($section in $sections) {
         if ($section.Name -notin @('Overmap', 'Survival_1') -and $section.MinServers -gt 0 -and
             $section.HasEnableAutoScaling -and (_Test-DuneSpinUpControllableSection -Section $section)) {
@@ -289,11 +312,62 @@ function Initialize-DuneWarmStartup {
     return @{ uid = [string]$bg.metadata.uid; queue = $queue; marker = $json }
 }
 
+function Get-DuneWarmStartupMapError {
+    param([string]$Ip, $Info, [string]$Map)
+
+    $failurePhases = @('Failed', 'Error', 'CrashLoopBackOff')
+    $failed = $Info.Bg.status.servers | Where-Object {
+        $_.partitionMap -ceq $Map -and $_.phase -in $failurePhases
+    } | Select-Object -First 1
+    if ($failed) { return [string]$failed.phase }
+
+    $namespace = [string]$Info.Ns
+    $name = [string]$Info.Name
+    if ($namespace -cnotmatch '^[a-z0-9][a-z0-9.-]{0,252}$' -or
+        $name -cnotmatch '^[a-z0-9][a-z0-9.-]{0,252}$') { return }
+    $slug = $Map.ToLowerInvariant().Replace('_', '-')
+    $podPattern = '^' + [regex]::Escape("$name-sg-$slug-pod-") + '[0-9]+$'
+    $badContainerStates = @('CrashLoopBackOff', 'ErrImagePull', 'ImagePullBackOff', 'InvalidImageName',
+        'CreateContainerConfigError', 'CreateContainerError', 'RunContainerError')
+    try {
+        $raw = Invoke-V6Ssh -Ip $Ip -Cmd "sudo kubectl get pods -n $namespace -o json 2>/dev/null" -TimeoutSec 15
+        $pods = ($raw -join "`n") | ConvertFrom-Json -ErrorAction Stop
+        $pending = @()
+        foreach ($pod in $pods.items) {
+            if ($pod.metadata.name -cnotmatch $podPattern -or $pod.metadata.deletionTimestamp) { continue }
+            if ($pod.status.phase -eq 'Failed') { return 'Failed pod' }
+            foreach ($container in @($pod.status.initContainerStatuses) + @($pod.status.containerStatuses)) {
+                $reason = [string]$container.state.waiting.reason
+                if ($reason -in $badContainerStates) { return $reason }
+            }
+            if ($pod.status.phase -eq 'Pending' -and $pod.metadata.uid) {
+                $pending += [string]$pod.metadata.uid
+            }
+        }
+        if ($pending.Count) {
+            $raw = Invoke-V6Ssh -Ip $Ip -Cmd "sudo kubectl get events -n $namespace --field-selector involvedObject.kind=Pod -o json 2>/dev/null" -TimeoutSec 15
+            $events = ($raw -join "`n") | ConvertFrom-Json -ErrorAction Stop
+            $event = $events.items | Where-Object {
+                [string]$_.involvedObject.uid -in $pending -and $_.type -eq 'Warning' -and
+                $_.reason -in @('FailedMount', 'FailedAttachVolume', 'FailedScheduling', 'FailedCreatePodSandBox')
+            } | Select-Object -First 1
+            if ($event) { return [string]$event.reason }
+        }
+    } catch {
+        Write-Verbose "Could not read the current startup diagnostics for ${Map}: $($_.Exception.Message)"
+    }
+}
+
 function Wait-DuneWarmStartupMap {
-    param([string]$Ip, $Startup, [string[]]$Maps, [int]$Count = 1, [int]$TimeoutSec = 300)
-    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSec)
-    do {
-        $info = Get-V6Battlegroup -Ip $Ip
+    param([string]$Ip, $Startup, [string[]]$Maps, [int]$Count = 1, [string]$OptionalMap)
+    while ($true) {
+        try {
+            $info = Get-V6Battlegroup -Ip $Ip
+        } catch {
+            Write-Verbose "Waiting for a fresh battlegroup status: $($_.Exception.Message)"
+            Start-Sleep -Seconds 5
+            continue
+        }
         $bg = $info.Bg
         if ($bg.metadata.uid -cne $Startup.uid -or $bg.spec.stop -eq $true -or -not $bg.metadata.annotations -or
             $bg.metadata.annotations.PSObject.Properties[$script:DuneHaggaStopAnnotation] -or
@@ -312,15 +386,23 @@ function Wait-DuneWarmStartupMap {
             @($ready | Where-Object partitionMap -eq $map).Count -lt $expected
         })
         if ($waiting.Count -eq 0) { return $info }
-        if ([DateTime]::UtcNow -lt $deadline) { Start-Sleep -Seconds 5 }
-    } while ([DateTime]::UtcNow -lt $deadline)
-    throw "Game readiness timed out for $($waiting -join ', '). The remaining Keep Warm maps are saved for the next DST battlegroup restart."
+        if ($OptionalMap -and $waiting.Count -eq 1 -and $waiting[0] -ceq $OptionalMap) {
+            $failure = Get-DuneWarmStartupMapError -Ip $Ip -Info $info -Map $OptionalMap
+            if ($failure) {
+                Write-Warning "$(_Get-DuneSpinUpLabel -Map $OptionalMap) reported a startup error ($failure). Continuing with the Keep Warm queue."
+                $info.WarmStartupMapFailed = $true
+                return $info
+            }
+        }
+        Start-Sleep -Seconds 5
+    }
 }
 
 function Complete-DuneWarmStartup {
     param([string]$Ip, $Startup)
     Write-Host 'Waiting for Overmap and Hagga before starting Keep Warm maps...'
     $info = Wait-DuneWarmStartupMap -Ip $Ip -Startup $Startup -Maps @('Overmap', 'Survival_1')
+    $mapFailed = $false
     foreach ($entry in $Startup.queue) {
         $ini = [string]$info.Bg.spec.utilities.director.spec.configFiles.files.'director.ini'
         $section = _Parse-DuneDirectorIni -Ini $ini | Where-Object Name -eq $entry.map | Select-Object -First 1
@@ -330,10 +412,15 @@ function Complete-DuneWarmStartup {
         $nextIni = Set-DuneWarmStartupFloor -Ini $ini -Map $entry.map -Floor $entry.floor
         Invoke-DuneWarmStartupPatch -Ip $Ip -Info $info -Changes @(@{ op = 'replace'; path = $script:DuneDirectorIniPath; value = $nextIni })
         Write-Host "Waiting for $(_Get-DuneSpinUpLabel -Map $entry.map) to report game-ready..."
-        $info = Wait-DuneWarmStartupMap -Ip $Ip -Startup $Startup -Maps @('Overmap', 'Survival_1', $entry.map) -Count $entry.floor
+        $info = Wait-DuneWarmStartupMap -Ip $Ip -Startup $Startup -Maps @('Overmap', 'Survival_1', $entry.map) -Count $entry.floor -OptionalMap $entry.map
+        if ($info.WarmStartupMapFailed) { $mapFailed = $true }
     }
     Invoke-DuneWarmStartupPatch -Ip $Ip -Info $info -Changes @(@{ op = 'remove'; path = $script:DuneWarmStartupAnnotationPath })
-    Write-Host 'All Keep Warm maps are game-ready.'
+    if ($mapFailed) {
+        Write-Host 'Keep Warm startup queue finished. See startup warnings for maps that reported errors.'
+    } else {
+        Write-Host 'All Keep Warm maps are game-ready.'
+    }
 }
 
 function _Test-DuneSpinUpKnownMap {
