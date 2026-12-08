@@ -19,7 +19,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { PageHeader } from '../components/PageHeader'
 import { Icon } from '../components/Icon'
 import { ApiError } from '../api/client'
-import { getMapSpinUp, setHaggaLifecycle, setMapPartySharing, setMapSpinUp, type HaggaLifecycle, type SpinUpMap, type SpinUpMissingSection, type SpinUpNotStartedSection } from '../api/mapSpinUp'
+import { getKeepWarmStartupSequence, getMapSpinUp, setKeepWarmStartupSequence, setHaggaLifecycle, setMapPartySharing, setMapSpinUp, type HaggaLifecycle, type SpinUpMap, type SpinUpMissingSection, type SpinUpNotStartedSection } from '../api/mapSpinUp'
 import { fixOnDemandPartitions, getMapState, restartMapPods, type MapState } from '../api/maps'
 import { confirmRoutineAction } from '../hooks/useReducedRoutineUi'
 import { RemoteMapQr } from './workspaces/RemoteMapQr'
@@ -119,6 +119,9 @@ function reconcileOrder(saved: string[] | null, maps: SpinUpMap[]): string[] {
 }
 
 export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
+  const [sequenceEnabled, setSequenceEnabled] = useState<boolean | null>(null)
+  const [sequenceSaving, setSequenceSaving] = useState(false)
+  const [sequenceError, setSequenceError] = useState<string | null>(null)
   const [maps, setMaps] = useState<SpinUpMap[] | null>(null)
   const [missingSections, setMissingSections] = useState<SpinUpMissingSection[]>([])
   const [notStartedSections, setNotStartedSections] = useState<SpinUpNotStartedSection[]>([])
@@ -138,6 +141,27 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
   const [loadElapsed, setLoadElapsed] = useState<Record<string, number>>({})
   const [loadErrors, setLoadErrors] = useState<Record<string, string>>({})
   const pollMeta = useRef<Record<string, { lastPoll: number; inFlight: boolean }>>({})
+
+  useEffect(() => {
+    let cancelled = false
+    void getKeepWarmStartupSequence()
+      .then(result => { if (!cancelled) setSequenceEnabled(result.enabled) })
+      .catch(() => { if (!cancelled) setSequenceError('Could not load startup sequencing. Reload this page to try again.') })
+    return () => { cancelled = true }
+  }, [])
+
+  async function onSequenceChange(enabled: boolean) {
+    setSequenceSaving(true)
+    setSequenceError(null)
+    try {
+      const result = await setKeepWarmStartupSequence(enabled)
+      setSequenceEnabled(result.enabled)
+    } catch (err) {
+      setSequenceError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setSequenceSaving(false)
+    }
+  }
 
   const stopTracking = useCallback((mapName: string) => {
     delete pollMeta.current[mapName]
@@ -540,6 +564,28 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
           </span>
         </div>
       </div>
+
+      <section className="card p-4 mb-4">
+        <label className="flex items-start gap-3">
+          <input
+            type="checkbox"
+            className="mt-1 accent-ibad"
+            checked={sequenceEnabled === true}
+            disabled={sequenceEnabled === null || sequenceSaving}
+            onChange={event => { void onSequenceChange(event.target.checked) }}
+            aria-describedby="keep-warm-startup-description"
+          />
+          <span>
+            <span className="block font-medium text-text">Sequence Keep Warm maps on startup</span>
+            <span id="keep-warm-startup-description" className="block mt-1 text-sm text-text-muted">
+              Starts optional maps one at a time after Overmap and Hagga are ready, with Deep Desert last.
+              DST waits for each map to become game-ready and moves on if an optional map reports a startup error.
+              With sequencing off, Keep Warm maps start as part of normal battlegroup startup.
+            </span>
+          </span>
+        </label>
+        {sequenceError && <p className="mt-2 text-sm text-danger" role="alert">{sequenceError}</p>}
+      </section>
 
       {error && (
         <div className="card p-4 mb-4 border-danger/40">

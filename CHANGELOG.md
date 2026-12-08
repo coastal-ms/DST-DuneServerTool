@@ -13,6 +13,12 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [16.9.6.1] - 2026-12-07
+
+### Changed
+- Make Keep Warm startup sequencing optional on the Keep Warm page. It is off by default.
+- When sequencing is enabled, continue past an optional map that reports a startup error. A map that is still loading keeps its place in the queue.
+
 ## [16.9.6] - 2026-12-06
 
 ### Changed

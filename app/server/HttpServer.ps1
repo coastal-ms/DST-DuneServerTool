@@ -151,6 +151,7 @@ function Test-DunePortalOwnerOnlyPath {
     return $Path -in @(
         '/api/server/name',
         '/api/maps/fix-partitions',
+        '/api/map-spinup/startup-sequence',
         '/api/diagnostics/bundle',
         '/api/diagnostics/cleanup-old-images',
         '/api/diagnostics/cleanup-failed-database-operations',

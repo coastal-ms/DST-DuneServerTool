@@ -39,7 +39,8 @@ $script:DuneConfigKeys = @(
     'HyperVHostIp',
     'LastKnownVmIp',
     'LastKnownVmHost',
-    'DdBaseBackupGuard'
+    'DdBaseBackupGuard',
+    'KeepWarmStartupSequence'
 )
 
 # Default in-pod PostgreSQL port. All DST DB access runs as

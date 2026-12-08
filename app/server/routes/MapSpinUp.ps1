@@ -35,6 +35,29 @@ Register-DuneRoute -Method GET -Path '/api/map-spinup' -Handler {
     }
 }
 
+Register-DuneRoute -Method GET -Path '/api/map-spinup/startup-sequence' -Handler {
+    param($req, $res, $routeParams, $body)
+    $config = Read-DuneConfigRaw
+    Write-DuneJson -Response $res -Body @{ enabled = ($config['KeepWarmStartupSequence'] -eq 'true') }
+}
+
+Register-DuneRoute -Method PUT -Path '/api/map-spinup/startup-sequence' -Handler {
+    param($req, $res, $routeParams, $body)
+    $enabledInput = Get-DuneMapSpinUpJsonBoolean -Body $body -Name 'enabled'
+    if (-not $enabledInput.ok) {
+        Write-DuneError -Response $res -Status 400 -Message 'enabled must be a JSON boolean.'
+        return
+    }
+    try {
+        $saved = Invoke-WithDuneLock -Name 'config' -Script {
+            Save-DuneConfig -Config @{ KeepWarmStartupSequence = ([string]$enabledInput.value).ToLowerInvariant() }
+        }
+        Write-DuneJson -Response $res -Body @{ enabled = ($saved['KeepWarmStartupSequence'] -eq 'true') }
+    } catch {
+        Write-DuneError -Response $res -Status 500 -Message 'Could not save the Keep Warm startup setting.'
+    }
+}
+
 Register-DuneRoute -Method POST -Path '/api/map-spinup/{map}' -Handler {
     param($req, $res, $routeParams, $body)
     try {

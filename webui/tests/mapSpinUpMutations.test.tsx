@@ -2,10 +2,11 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MapSpinUp } from '../src/pages/MapSpinUp'
-import { getMapSpinUp, setHaggaLifecycle, setMapPartySharing, setMapSpinUp } from '../src/api/mapSpinUp'
+import { getKeepWarmStartupSequence, getMapSpinUp, setHaggaLifecycle, setMapPartySharing, setMapSpinUp } from '../src/api/mapSpinUp'
 import { getMapState, type MapState } from '../src/api/maps'
 
 vi.mock('../src/api/mapSpinUp', () => ({
+  getKeepWarmStartupSequence: vi.fn(),
   getMapSpinUp: vi.fn(),
   setHaggaLifecycle: vi.fn(),
   setMapSpinUp: vi.fn(),
@@ -38,6 +39,7 @@ const map = {
 
 beforeEach(() => {
   localStorage.clear()
+  vi.mocked(getKeepWarmStartupSequence).mockResolvedValue({ enabled: false })
   vi.mocked(getMapSpinUp).mockResolvedValue({ ok: true, maps: [map] })
 })
 
@@ -143,7 +145,7 @@ describe('Map Spin-Up mutation feedback', () => {
     render(<MapSpinUp embedded />)
 
     await screen.findByText('Zanovar')
-    await user.click(screen.getAllByRole('checkbox')[0])
+    await user.click(screen.getByRole('checkbox', { name: /Zanovar CB_Story_DestroyedZanovar/ }))
 
     await waitFor(() => expect(getMapSpinUp).toHaveBeenCalledTimes(2))
     expect(screen.getByText('Spin-up update failed.')).toHaveClass('text-danger')

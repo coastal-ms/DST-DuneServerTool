@@ -67,6 +67,17 @@ export function getMapSpinUp() {
   return api<SpinUpMapsResult>('/api/map-spinup')
 }
 
+export function getKeepWarmStartupSequence() {
+  return api<{ enabled: boolean }>('/api/map-spinup/startup-sequence')
+}
+
+export function setKeepWarmStartupSequence(enabled: boolean) {
+  return api<{ enabled: boolean }>('/api/map-spinup/startup-sequence', {
+    method: 'PUT',
+    body: JSON.stringify({ enabled }),
+  })
+}
+
 export function setHaggaLifecycle(start: boolean) {
   return api<{ ok: boolean; message: string }>('/api/map-spinup/hagga/lifecycle', {
     method: 'POST',
