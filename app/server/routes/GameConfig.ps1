@@ -321,7 +321,12 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig' -Handler {
             }
             if (-not $sec -or -not $file) { continue }
             if (Test-DuneGameConfigRawTargetBlocked -File $file -Section $sec -Key $key) {
-                Write-DuneError -Response $res -Status 400 -Message "Use the Time of day phase controls to change m_StartTime."
+                $message = if ($key -ieq 'm_StartTime') {
+                    'Use the Time of day phase controls to change m_StartTime.'
+                } else {
+                    'Use the Polar Sink vertical landclaim control to edit the Polar Sink limit.'
+                }
+                Write-DuneError -Response $res -Status 400 -Message $message
                 return
             }
             # Array-entry payload: rebuild the full set of +/-key= lines for

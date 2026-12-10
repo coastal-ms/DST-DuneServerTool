@@ -232,11 +232,13 @@ describe('Game Config advanced client compatibility action', () => {
     render(<FieldRow field={{
       key: 'm_MaxLandclaimVerticalLevelsPerMap', file: 'game', section: '/Script/DuneSandbox.BuildingSettings',
       label: 'Landclaim Vertical Levels per Map', type: 'string',
-    }} value='(((Name="HaggaBasin"), 9), ((Name="PolarCap_1"), 5))' onChange={onChange}
+    }} value='(((Name="HaggaBasin"), 9), ((Name="PolarCap_1"), 5), ((Name="DeepDesert"), 8))' onChange={onChange}
       disabled={false} isDirty={false} isSet={true} isCustom={true} defaultValue='(((Name="PolarCap_1"), 3))' managed={false} />)
     expect(screen.getByRole('spinbutton', { name: 'Polar Sink total vertical levels' })).toHaveValue(5)
+    expect(screen.queryByRole('spinbutton', { name: 'Hagga Basin total vertical levels' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('spinbutton', { name: 'Deep Desert total vertical levels' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Reset Polar Sink to default' }))
-    expect(onChange).toHaveBeenLastCalledWith('(((Name="HaggaBasin"), 9), ((Name="PolarCap_1"), 3))')
+    expect(onChange).toHaveBeenLastCalledWith('(((Name="HaggaBasin"), 9), ((Name="PolarCap_1"), 3), ((Name="DeepDesert"), 8))')
   })
 
   it('stages Polar Sink for the legacy Deep Desert backup allowlist without writing either file', async () => {

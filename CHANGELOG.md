@@ -13,6 +13,13 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [16.9.6.2] - 2026-12-10
+
+### Fixed
+- Restore Solo Live Maps shipwreck markers on the Steam build of Dune: Awakening 1.6.0.2.
+- Update optional Self-Hosted Regis Tank support for Funcom server build 2201293.
+- Remove vertical landclaim level controls for Hagga Basin and Deep Desert. Polar Sink retains its vertical limit control.
+
 ## [16.9.6.1] - 2026-12-07
 
 ### Changed

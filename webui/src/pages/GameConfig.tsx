@@ -59,6 +59,7 @@ import {
 
 export const EXPERIMENTAL_BLOCKED_DEFAULT_TARGETS = new Set([
   'game||/script/dunesandbox.timeofdaysettings||m_starttime',
+  'game||/script/dunesandbox.buildingsettings||m_maxlandclaimverticallevelspermap',
   `game||${LANDCLAIM_METADATA_SECTION.toLowerCase()}||${LANDCLAIM_METADATA_KEY.toLowerCase()}`,
 ])
 
@@ -2409,9 +2410,10 @@ function LandclaimMapInputs({ value, defaultValue, field, disabled, onChange, in
     : defaults
   const values = new Map(activeEntries?.map(entry => [entry.id.toLowerCase(), entry.limit]))
   const defaultLimits = new Map(defaults.map(entry => [entry.id.toLowerCase(), entry.limit]))
-  const maps = [...LANDCLAIM_MAPS, ...(entries ?? [])
+  const horizontal = field.key === LANDCLAIM_MAP_KEY
+  const maps = horizontal ? [...LANDCLAIM_MAPS, ...(entries ?? [])
     .filter(entry => !LANDCLAIM_MAPS.some(map => map.id.toLowerCase() === entry.id.toLowerCase()))
-    .map(entry => ({ id: entry.id, label: entry.id }))]
+    .map(entry => ({ id: entry.id, label: entry.id }))] : LANDCLAIM_MAPS.filter(map => map.id === 'PolarCap_1')
 
   const update = (id: string, limit?: string) => {
     if (!activeEntries) return
@@ -2423,7 +2425,6 @@ function LandclaimMapInputs({ value, defaultValue, field, disabled, onChange, in
     if (result.length || inheritedLimit) onChange(`(${result.join(', ')})`)
     else onChange('', true)
   }
-  const horizontal = polarLandclaimDefault(field.key) === 1
   return (
     <div className="space-y-2">
       {entries ? (
@@ -2459,16 +2460,16 @@ function LandclaimMapInputs({ value, defaultValue, field, disabled, onChange, in
             </div>
           })}
         </div>
-      ) : <p className="text-xs text-warning">The existing map list needs manual review. Edit it under Advanced INI value.</p>}
+      ) : <p className="text-xs text-warning">{horizontal ? 'The existing map list needs manual review. Edit it under Advanced INI value.' : 'The existing map list needs manual review in UserGame.ini.'}</p>}
       {canStageInheritance && <button type="button" disabled={disabled} className="btn-secondary text-xs"
         onClick={() => onChange(value, true)}>Stage inherited limits</button>}
-      <p className="text-xs text-text-muted">Enter the total for each map, including the {horizontal ? 'original segment' : 'base level'}. Review &amp; Apply, then apply matching values in Player compatibility. Changes take effect after restart.</p>
-      <details open={entries ? undefined : true}>
+      <p className="text-xs text-text-muted">{horizontal ? 'Enter the total for each map, including the original segment.' : 'Enter the Polar Sink total, including the base level.'} Review &amp; Apply, then apply matching values in Player compatibility. Changes take effect after restart.</p>
+      {horizontal && <details open={entries ? undefined : true}>
         <summary className="cursor-pointer text-xs text-text-muted">{inheritedLimit ? 'Advanced INI overrides' : 'Advanced INI value'}</summary>
         <input aria-label={`${field.label} INI value`} type="text" value={value} disabled={disabled}
           placeholder={defaultValue} onChange={event => onChange(event.target.value, event.target.value === '')}
           className={inputClass + ' mt-1 font-mono'} />
-      </details>
+      </details>}
     </div>
   )
 }
