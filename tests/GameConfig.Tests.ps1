@@ -3339,20 +3339,21 @@ Describe 'Land-claim (staking unit) extension timer' -Tag 'GameConfig' {
         $result.client.applied | Should -BeFalse
     }
 
-    It 'publishes the two native per-map landclaim fields with client apply' {
-        $fields = @(((Get-DuneGameConfigSchemaApi) | Where-Object category -eq 'Building').fields | Where-Object key -in 'm_MaxLandclaimSegmentsPerMap','m_MaxLandclaimVerticalLevelsPerMap')
-        $fields.Count | Should -Be 2
-        foreach ($field in $fields) {
-            $field.section | Should -Be '/Script/DuneSandbox.BuildingSettings'
-            $field.file | Should -Be 'game'
-            $field.clientApply | Should -BeTrue
-        }
-        $raw = ConvertTo-DuneIniManaged -Raw '' -Updates @(
-            @{file='game';section='/Script/DuneSandbox.BuildingSettings';key='m_MaxLandclaimSegmentsPerMap';value='(((Name="PolarCap_1"), 4), ((Name="OtherMap"), 2))'},
-            @{file='game';section='/Script/DuneSandbox.BuildingSettings';key='m_MaxLandclaimVerticalLevelsPerMap';value='(((Name="PolarCap_1"), 5))'}
+    It 'offers horizontal landclaim limits and preserves existing vertical overrides' {
+        $building = ((Get-DuneGameConfigSchemaApi) | Where-Object category -eq 'Building').fields
+        $field = $building | Where-Object key -eq 'm_MaxLandclaimSegmentsPerMap'
+        $field.section | Should -Be '/Script/DuneSandbox.BuildingSettings'
+        $field.file | Should -Be 'game'
+        $field.clientApply | Should -BeTrue
+        $verticalKey = 'm_MaxLandclaimVerticalLevelsPerMap'
+        ($building | Where-Object key -eq $verticalKey).label | Should -Be 'Polar Sink Vertical Landclaim Levels'
+        Test-DuneGameConfigRawTargetBlocked -File 'game' -Section $field.section -Key $verticalKey | Should -BeTrue
+        $existing = "[$($field.section)]" + [Environment]::NewLine + "$verticalKey=(((Name=""HaggaBasin""), 9))"
+        $raw = ConvertTo-DuneIniManaged -Raw $existing -Updates @(
+            @{file='game';section=$field.section;key=$field.key;value='(((Name="PolarCap_1"), 4), ((Name="OtherMap"), 2))'}
         ) -QuotedKeys @{}
         $raw | Should -Match 'm_MaxLandclaimSegmentsPerMap=.*PolarCap_1.*4.*OtherMap.*2'
-        $raw | Should -Match 'm_MaxLandclaimVerticalLevelsPerMap=.*PolarCap_1.*5'
+        $raw | Should -Match 'm_MaxLandclaimVerticalLevelsPerMap=.*HaggaBasin.*9'
     }
 
     It 'distinguishes residual timer lines from clean defaults without calling them enabled' {

@@ -72,9 +72,10 @@ function Test-DuneGameConfigRawTargetBlocked {
     )
     $canonicalKey = ([string]$Key).Trim() -replace '^[+-]+', ''
     return (
-        ([string]$File).Trim() -ieq 'game' -and
-        ([string]$Section).Trim() -ieq $script:DuneGcSecTimeOfDay -and
-        $canonicalKey -ieq 'm_StartTime'
+        ([string]$File).Trim() -ieq 'game' -and (
+            (([string]$Section).Trim() -ieq $script:DuneGcSecTimeOfDay -and $canonicalKey -ieq 'm_StartTime') -or
+            (([string]$Section).Trim() -ieq $script:DuneGcSecBuilding -and $canonicalKey -ieq 'm_MaxLandclaimVerticalLevelsPerMap')
+        )
     )
 }
 
@@ -428,7 +429,7 @@ $script:DuneGameConfigSchema = @(
     # --- Building ---
     @{ Section=$script:DuneGcSecBuilding; Key='m_MaxNumLandclaimSegments'; File='game'; Type='int'; Min=1; Default='6'; Label='Max Landclaim Segments'; Help='Maximum territory claim segments. Also needs client-side apply.'; ClientApply=$true; Category='Building' }
     @{ Section=$script:DuneGcSecBuilding; Key='m_MaxLandclaimSegmentsPerMap'; File='game'; Type='string'; Wide=$true; Default='(((Name="PolarCap_1"), 1))'; Label='Landclaim Segments per Map'; Help='Hagga Basin, Polar Sink, and Deep Desert use the global segment limit unless you set a map override. Counts include the original segment. Review and apply changes on the server and to matching client settings.'; ClientApply=$true; Category='Building' }
-    @{ Section=$script:DuneGcSecBuilding; Key='m_MaxLandclaimVerticalLevelsPerMap'; File='game'; Type='string'; Wide=$true; Default='(((Name="PolarCap_1"), 3))'; Label='Landclaim Vertical Levels per Map'; Help='Map-specific limit on landclaim levels, including the base level. Polar Sink defaults to 3 total levels. Edit the count after the map name and keep the other map entries. Deploy on restart and apply matching values to the client.'; ClientApply=$true; Category='Building' }
+    @{ Section=$script:DuneGcSecBuilding; Key='m_MaxLandclaimVerticalLevelsPerMap'; File='game'; Type='string'; Wide=$true; Default='(((Name="PolarCap_1"), 3))'; Label='Polar Sink Vertical Landclaim Levels'; Help='Polar Sink defaults to three total levels, including the base. Existing overrides for other maps are preserved. Apply matching server and player PC values, then restart.'; ClientApply=$true; Category='Building' }
     @{ Section=$script:DuneGcSecBuilding; Key='m_BuildingBlueprintMaxExtensions'; File='game'; Type='int'; Min=0; Default='4'; Label='Blueprint Max Extensions'; Help='Maximum blueprint extension slots. Also needs client-side apply.'; ClientApply=$true; Category='Building' }
     @{ Section=$script:DuneGcSecBuilding; Key='m_bBuildingRestrictionLimitsEnabled'; File='game'; Type='bool'; Default='True'; Label='Building Restriction Limits'; Help='Enforce production-item and other building restriction caps. Turn this off to allow construction beyond the displayed caps. Also needs client-side apply.'; ClientApply=$true; Category='Building' }
     @{ Section=$script:DuneGcSecGame; Key='m_GlobalBuildingDamageMultiplier'; File='game'; Type='float'; Min=0; Default='1.0'; Label='Building Damage Multiplier'; Help='Scales damage dealt to player buildings (0.5 = stronger bases). Also needs client-side apply.'; ClientApply=$true; Category='Building' }
