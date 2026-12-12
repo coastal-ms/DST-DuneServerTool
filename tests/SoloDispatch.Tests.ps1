@@ -37,7 +37,17 @@ Describe 'Solo dispatch isolation' {
         $script:DuneRoutes = [Collections.Generic.List[object]]::new()
         $script:DuneWsRoutes = [Collections.Generic.List[object]]::new()
     }
-    It 'dispatches shared Help requests in Solo-only mode' -TestCases @(
+    It 'allows the shared Solo package library only through its supported methods' {
+        foreach ($method in @('GET','PUT','DELETE')) {
+            Test-DuneSoloServerApiPath -Path '/api/gameplay/item-packages' -Method $method | Should -BeFalse
+        }
+        Test-DuneSoloServerApiPath -Path '/api/gameplay/item-packages' -Method POST | Should -BeTrue
+        Test-DuneSoloServerApiPath -Path '/api/gameplay/players/give-items' -Method POST | Should -BeTrue
+    }
+    It 'dispatches shared local requests in Solo-only mode' -TestCases @(
+        @{Method='GET';Path='/api/gameplay/item-packages'},
+        @{Method='PUT';Path='/api/gameplay/item-packages'},
+        @{Method='DELETE';Path='/api/gameplay/item-packages'},
         @{Method='GET';Path='/api/game/launch-preferences'},@{Method='POST';Path='/api/game/launch-preferences'},
         @{Method='GET';Path='/api/autostart'},@{Method='POST';Path='/api/autostart'},
         @{Method='GET';Path='/api/service-mode'},@{Method='POST';Path='/api/service-mode'},
