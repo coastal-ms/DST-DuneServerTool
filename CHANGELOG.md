@@ -13,6 +13,11 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [16.9.6.3] - 2026-12-12
+
+### Fixed
+- Restore Give Package in Solo-only installations.
+
 ## [16.9.6.2] - 2026-12-10
 
 ### Fixed

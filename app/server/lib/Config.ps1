@@ -136,6 +136,7 @@ function Test-DuneSoloServerApiPath {
     if ($Path -in @('/api/game/launch-preferences','/api/autostart','/api/service-mode','/api/console') -and $Method -in @('GET','POST')) { return $false }
     if ($Path -eq '/api/diagnostics/bundle' -and $Method -eq 'POST') { return $false }
     if ($Path -eq '/api/config' -and $Method -in @('GET','PUT')) { return $false }
+    if ($Path -eq '/api/gameplay/item-packages' -and $Method -in @('GET','PUT','DELETE')) { return $false }
     if ($Method -eq 'GET' -and $Path -in @(
         '/api/installation', '/api/status', '/api/portal-auth/status',
         '/api/system/install-location', '/api/v1/capabilities', '/api/gameconfig/backup-folder',
