@@ -12,6 +12,8 @@ BeforeAll {
     . (Join-Path $PSScriptRoot '_TestHelpers.ps1')
     Import-DstLib 'Status.ps1'
 
+    function Invoke-DuneWorldListQuery { param($Ip,$World,$Sql,$MaxRows,$TimeoutSec) }
+    Import-DstLib 'Gameplay.ps1'
     $script:Info = @{ status = 'Healthy'; database = 'Healthy'; gateway = 'Running'; director = 'Ready'; uptime = '3d4h' }
 
     # Extract the single data row under the "Battlegroup Info" header.
@@ -75,6 +77,23 @@ No resources found in funcom-seabass-sh-example namespace.
         $parsed = ConvertFrom-BgStatusText -Text $text
         Get-BgStateFromStatusText -Text $text | Should -Be 'stopped'
         @($parsed.gameServers).Count | Should -Be 0
+    }
+
+    It 'recovers the rotated Testing Station row during a pod reset' {
+        $text = "Game Servers`nMap Phase Ready Players Age`n--- ----- ----- ------- ---`n30m 0 21 CB_Ecolab_Bronze_Green_024`nOvermap Running true 1 33m"
+        $json = '{"items":[{"status":{"servers":[{"partitionMap":"CB_Ecolab_Bronze_Green_024","ordinalIndex":21,"phase":"Startup","ready":false}]}}]}'
+        $rows = @( (ConvertFrom-BgStatusText -Text $text -BgJson $json).gameServers )
+        $rows.Count | Should -Be 2
+        $rows[0].map | Should -Be 'CB_Ecolab_Bronze_Green_024'
+        $rows[0].phase | Should -Be 'Startup'
+        $rows[0].players | Should -Be 'Unknown'
+        $rows[0].age | Should -Be '30m'
+        $rows[1].players | Should -Be '1'
+    }
+
+    It 'ignores a rotated row when the map and ordinal cannot both be confirmed' {
+        $known = @{'21' = [pscustomobject]@{partitionMap='Survival_1';phase='Running';ready=$true}}
+        @(Get-BgGameServerValues -Line '30m 0 21 CB_Ecolab_Bronze_Green_024' -StructuredServers $known).Count | Should -Be 0
     }
 
     It 'keeps actual draining server rows while ignoring an ANSI-colored empty-table notice' {
@@ -164,5 +183,43 @@ Describe 'ConvertFrom-DuneBgJsonStatus server title' {
         } | ConvertTo-Json -Depth 6
 
         (ConvertFrom-DuneBgJsonStatus -JsonText $json).title | Should -Be 'Annotated title'
+    }
+}
+
+Describe 'Overview player placement' {
+    It 'maps separate Kubernetes shards to the same serverstats order as the table' {
+        $text = "Game Servers`nMap Phase Ready Players Age`n--- ----- ----- ------- ---`nSurvival_1 Running true 1 11m`nSurvival_1 Running true 1 22m"
+        $json = '{"status":{"servers":[{"partitionMap":"Survival_1","ordinalIndex":1,"partitionIndex":1},{"partitionMap":"Survival_1","ordinalIndex":11,"partitionIndex":11}]}}'
+        $rows = (ConvertFrom-BgStatusText -Text $text -BgJson $json -ServerStatsRows @("Survival_1`t11","Survival_1`t1")).gameServers
+        $rows.overviewPartition -join ',' | Should -Be '11,1'
+    }
+
+    It 'counts the occupied map once and retains lifecycle counts on <Backend>' -ForEach @(
+        @{Backend='Kubernetes';World='';Ip='192.0.2.20'}
+        @{Backend='NextGen';World='sh-0123456789abcdef-abcdef';Ip=''}
+    ) {
+        $bg = @{available=$true;gameServers=@(
+            @{map='Overmap';overviewPartition=2;players='1';ready='true'}
+            @{map='CB_Ecolab_Bronze_Green_024';overviewPartition=21;players='1';ready='false'}
+        )}
+        Mock Invoke-DuneWorldListQuery {
+            @{ok=$true; columns=@('partition_id','players'); rows=@(, @('21','1'))}
+        }
+        $result = Add-DuneOverviewPlayerCounts -Battlegroup $bg -Ip $Ip -World $World
+        $result.gameServers.overviewPlayers -join ',' | Should -Be '0,1'
+        $result.gameServers.players -join ',' | Should -Be '1,1'
+        $result.gameServers[1].ready | Should -Be 'false'
+        $bg.gameServers[0].ContainsKey('overviewPlayers') | Should -BeFalse
+        Should -Invoke Invoke-DuneWorldListQuery -Exactly -Times 1 -ParameterFilter {
+            $Sql -match "online_status::text = 'Online'" -and $Sql -match 'COALESCE\(NULLIF\(pawn.partition_id'
+        }
+    }
+
+    It 'shows unknown rather than replaying overlapping pod counts when the roster read fails' {
+        Mock Invoke-DuneWorldListQuery { @{ok=$false} }
+        $bg = @{available=$true;gameServers=@(@{map='Overmap';overviewPartition=2;players='1'})}
+        $result = Add-DuneOverviewPlayerCounts -Battlegroup $bg -Ip '192.0.2.20'
+        $result.gameServers[0].overviewPlayers | Should -Be 'Unknown'
+        $result.gameServers[0].players | Should -Be '1'
     }
 }

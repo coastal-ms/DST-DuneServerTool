@@ -24,7 +24,7 @@ function Test-DuneDemoRequested {
 Register-DuneRoute -Method GET -Path '/api/gameplay/status' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        Write-DuneJson -Response $res -Body (Get-DuneGameplayStatus)
+        Write-DuneJson -Response $res -Body (Get-DuneGameplayStatus -World (Get-DuneSelectedNextGenWorld $req))
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Gameplay status failed: $($_.Exception.Message)"
     }
@@ -44,7 +44,13 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/market/items' -Handler {
         $source = 'demo'
         $items = $null
         $liveError = $null
-        if (-not (Test-DuneDemoRequested $req)) {
+        $world = Get-DuneSelectedNextGenWorld $req
+        if ($world -and -not (Test-DuneDemoRequested $req)) {
+            $live = Get-DuneMarketItemsLive -World $world
+            if (-not $live.ok) { Write-DuneError -Response $res -Status 503 -Message $live.error; return }
+            $items = $live.items
+            $source = 'live'
+        } elseif (-not (Test-DuneDemoRequested $req)) {
             $ctx = Get-DuneDbContext
             if ($ctx.ok) {
                 $noCache = [bool](Get-DuneQ $req 'nocache')
@@ -80,7 +86,13 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/market/listings' -Handler {
         $source = 'demo'
         $listings = $null
         $liveError = $null
-        if (-not (Test-DuneDemoRequested $req)) {
+        $world = Get-DuneSelectedNextGenWorld $req
+        if ($world -and -not (Test-DuneDemoRequested $req)) {
+            $live = Get-DuneMarketListingsLive -World $world -TemplateId $tmpl
+            if (-not $live.ok) { Write-DuneError -Response $res -Status 503 -Message $live.error; return }
+            $listings = $live.listings
+            $source = 'live'
+        } elseif (-not (Test-DuneDemoRequested $req)) {
             $ctx = Get-DuneDbContext
             if ($ctx.ok) {
                 $live = Get-DuneMarketListingsLive -Ip $ctx.ip -TemplateId $tmpl
@@ -109,7 +121,13 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/market/sales' -Handler {
         $source = 'demo'
         $sales = $null
         $liveError = $null
-        if (-not (Test-DuneDemoRequested $req)) {
+        $world = Get-DuneSelectedNextGenWorld $req
+        if ($world -and -not (Test-DuneDemoRequested $req)) {
+            $live = Get-DuneMarketSalesLive -World $world
+            if (-not $live.ok) { Write-DuneError -Response $res -Status 503 -Message $live.error; return }
+            $sales = $live.sales
+            $source = 'live'
+        } elseif (-not (Test-DuneDemoRequested $req)) {
             $ctx = Get-DuneDbContext
             if ($ctx.ok) {
                 $live = Get-DuneMarketSalesLive -Ip $ctx.ip
@@ -135,7 +153,13 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/market/stats' -Handler {
         $source = 'demo'
         $stats = $null
         $liveError = $null
-        if (-not (Test-DuneDemoRequested $req)) {
+        $world = Get-DuneSelectedNextGenWorld $req
+        if ($world -and -not (Test-DuneDemoRequested $req)) {
+            $live = Get-DuneMarketStatsLive -World $world
+            if (-not $live.ok) { Write-DuneError -Response $res -Status 503 -Message $live.error; return }
+            $stats = $live.stats
+            $source = 'live'
+        } elseif (-not (Test-DuneDemoRequested $req)) {
             $ctx = Get-DuneDbContext
             if ($ctx.ok) {
                 $live = Get-DuneMarketStatsLive -Ip $ctx.ip
@@ -200,7 +224,7 @@ function Test-DuneBodyTruthy {
 Register-DuneRoute -Method GET -Path '/api/gameplay/market-bot/status' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        Write-DuneJson -Response $res -Body (Get-DuneNativeBotStatus)
+        Write-DuneJson -Response $res -Body (Get-DuneNativeBotStatus -World (Get-DuneSelectedNextGenWorld $req))
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Bot status failed: $($_.Exception.Message)"
     }
@@ -212,7 +236,7 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/market-bot/status' -Handler 
 Register-DuneRoute -Method GET -Path '/api/gameplay/market-bot/config' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $cfg = Read-DuneBotConfig
+        $cfg = Read-DuneBotConfig -World (Get-DuneSelectedNextGenWorld $req)
         $out = @{}
         foreach ($k in $cfg.Keys) { $out[$k] = $cfg[$k] }
         $out['configured'] = $true
@@ -226,7 +250,10 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/market-bot/config' -Handler 
 Register-DuneRoute -Method PUT -Path '/api/gameplay/market-bot/config' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $saved = Save-DuneBotConfig -Incoming $body
+        $world = Get-DuneSelectedNextGenWorld $req
+        $saved = if ($world) {
+            Invoke-WithDuneLock -Name "market-bot-config-$world" -Script { Save-DuneBotConfig -World $world -Incoming $body }
+        } else { Save-DuneBotConfig -Incoming $body }
         $out = @{}
         foreach ($k in $saved.Keys) { $out[$k] = $saved[$k] }
         $out['configured'] = $true
@@ -242,7 +269,10 @@ Register-DuneRoute -Method PUT -Path '/api/gameplay/market-bot/config' -Handler 
 Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/config/reset' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $saved = Reset-DuneBotConfig
+        $world = Get-DuneSelectedNextGenWorld $req
+        $saved = if ($world) {
+            Invoke-WithDuneLock -Name "market-bot-config-$world" -Script { Reset-DuneBotConfig -World $world }
+        } else { Reset-DuneBotConfig }
         $out = @{}
         foreach ($k in $saved.Keys) { $out[$k] = $saved[$k] }
         $out['configured'] = $true
@@ -261,14 +291,15 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/config/reset' -H
 Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/exec' -Handler {
     param($req, $res, $routeParams, $body)
     try {
+        $world = Get-DuneSelectedNextGenWorld $req
         $action = ''
         if ($body -is [System.Collections.IDictionary]) { if ($body.Contains('action')) { $action = [string]$body['action'] } }
         elseif ($body -and $body.PSObject.Properties['action']) { $action = [string]$body.action }
         $action = $action.Trim().ToLower()
         switch ($action) {
-            'start'   { $saved = Save-DuneBotConfig -Incoming @{ enabled = $true } }
-            'stop'    { $saved = Save-DuneBotConfig -Incoming @{ enabled = $false } }
-            'restart' { $saved = Read-DuneBotConfig }
+            'start'   { $saved = Save-DuneBotConfig -World $world -Incoming @{ enabled = $true } }
+            'stop'    { $saved = Save-DuneBotConfig -World $world -Incoming @{ enabled = $false } }
+            'restart' { $saved = Read-DuneBotConfig -World $world }
             default {
                 Write-DuneError -Response $res -Status 400 -Message "Unknown action '$action' (expected start|stop|restart)."
                 return
@@ -287,11 +318,12 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/exec' -Handler {
 Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/tick' -Handler {
     param($req, $res, $routeParams, $body)
     try {
+        $world = Get-DuneSelectedNextGenWorld $req
         $dry = $false
         $q = (Get-DuneQ -Request $req -Name 'dry').ToLower()
         if ($q -eq '1' -or $q -eq 'true' -or $q -eq 'yes') { $dry = $true }
         if (Test-DuneBodyTruthy -Body $body -Name 'dryRun') { $dry = $true }
-        $summary = Invoke-DuneBotBuyTick -DryRun:$dry
+        $summary = Invoke-DuneBotBuyTick -World $world -DryRun:$dry
         $status = 200
         if (-not $summary.ok) { $status = 503 }
         Write-DuneJson -Response $res -Status $status -Body $summary
@@ -307,14 +339,15 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/tick' -Handler {
 Register-DuneRoute -Method GET -Path '/api/gameplay/market-bot/balance' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $ctx = Get-DuneDbContext
+        $world = Get-DuneSelectedNextGenWorld $req
+        $ctx = if ($world) { @{ok=$true;ip=''} } else { Get-DuneDbContext }
         if (-not $ctx.ok) { Write-DuneError -Response $res -Status 503 -Message $ctx.message; return }
-        $ident = Get-DuneBotIdentity -Ip $ctx.ip
-        if (-not $ident.ok) {
+        $ident = Get-DuneBotIdentity -Ip $ctx.ip -World $world
+        if (-not $ident.ok -or ($world -and $ident.ownerId -le 0)) {
             Write-DuneJson -Response $res -Body @{ ok = $true; provisioned = $false; balance = $null; message = $ident.error }
             return
         }
-        $bal = Get-DuneBotBalance -Ip $ctx.ip -OwnerId $ident.ownerId
+        $bal = Get-DuneBotBalance -Ip $ctx.ip -World $world -OwnerId $ident.ownerId
         if (-not $bal.ok) { Write-DuneError -Response $res -Status 503 -Message $bal.error; return }
         Write-DuneJson -Response $res -Body @{ ok = $true; provisioned = $true; balance = $bal.balance; owner_id = $ident.ownerId }
     } catch {
@@ -325,11 +358,12 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/market-bot/balance' -Handler
 Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/balance' -Handler {
     param($req, $res, $routeParams, $body)
     try {
+        $world = Get-DuneSelectedNextGenWorld $req
         $target = $null
         if ($body -is [System.Collections.IDictionary]) { if ($body.Contains('target_balance')) { $target = $body['target_balance'] } }
         elseif ($body -and $body.PSObject.Properties['target_balance']) { $target = $body.target_balance }
         if ($null -eq $target) {
-            $cfg = Read-DuneBotConfig
+            $cfg = Read-DuneBotConfig -World $world
             $target = $cfg.target_balance
         }
         $t = 0L
@@ -338,7 +372,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/balance' -Handle
             return
         }
         if ($t -lt 0) { $t = 0L }
-        $r = Set-DuneBotBalance -TargetBalance $t
+        $r = Set-DuneBotBalance -World $world -TargetBalance $t
         if (-not $r.ok) { Write-DuneError -Response $res -Status 503 -Message $r.error; return }
         Write-DuneJson -Response $res -Body @{ ok = $true; before = $r.before; after = $r.after; delta = $r.delta }
     } catch {
@@ -353,8 +387,17 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/balance' -Handle
 Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/clear-listings' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $r = Clear-DuneBotListings
-        if (-not $r.ok) { Write-DuneError -Response $res -Status 503 -Message $r.error; return }
+        $world = Get-DuneSelectedNextGenWorld $req
+        $r = if ($world) {
+            Invoke-DuneNextGenBotLaunchLock -World $world -Script {
+                $state = Read-DuneBotState -World $world
+                if ($state.seed_progress.running -or $state.list_tick_progress.running) {
+                    return @{ok=$false;running=$true;error='Wait for the current listing update to finish.'}
+                }
+                Clear-DuneBotListings -World $world
+            }
+        } else { Clear-DuneBotListings }
+        if (-not $r.ok) { Write-DuneError -Response $res -Status $(if ($r.running) { 409 } else { 503 }) -Message $r.error; return }
         Write-DuneJson -Response $res -Body @{ ok = $true; cleared = $r.cleared; message = $r.message }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Clear listings failed: $($_.Exception.Message)"
@@ -369,8 +412,17 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/clear-listings' 
 Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/clear-legacy-listings' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $r = Clear-DuneBotLegacyListings
-        if (-not $r.ok) { Write-DuneError -Response $res -Status 503 -Message $r.error; return }
+        $world = Get-DuneSelectedNextGenWorld $req
+        $r = if ($world) {
+            Invoke-DuneNextGenBotLaunchLock -World $world -Script {
+                $state = Read-DuneBotState -World $world
+                if ($state.seed_progress.running -or $state.list_tick_progress.running) {
+                    return @{ok=$false;running=$true;error='Wait for the current listing update to finish.'}
+                }
+                Clear-DuneBotLegacyListings -World $world
+            }
+        } else { Clear-DuneBotLegacyListings }
+        if (-not $r.ok) { Write-DuneError -Response $res -Status $(if ($r.running) { 409 } else { 503 }) -Message $r.error; return }
         Write-DuneJson -Response $res -Body @{ ok = $true; cleared = $r.cleared; message = $r.message }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Clear legacy listings failed: $($_.Exception.Message)"
@@ -384,13 +436,14 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/clear-legacy-lis
 Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/tick/list' -Handler {
     param($req, $res, $routeParams, $body)
     try {
+        $world = Get-DuneSelectedNextGenWorld $req
         $dry = $false
         $q = (Get-DuneQ -Request $req -Name 'dry').ToLower()
         if ($q -eq '1' -or $q -eq 'true' -or $q -eq 'yes') { $dry = $true }
         if (Test-DuneBodyTruthy -Body $body -Name 'dryRun') { $dry = $true }
 
         if ($dry) {
-            $summary = Invoke-DuneBotListTick -DryRun
+            $summary = Invoke-DuneBotListTick -World $world -DryRun
             $status = if ($summary.ok) { 200 } else { 503 }
             Write-DuneJson -Response $res -Status $status -Body $summary
             return
@@ -400,7 +453,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/tick/list' -Hand
         # single HTTP server runspace stays free to handle status polls and
         # other UI traffic. The button spinner clears on the 202; progress
         # comes back via Get-DuneNativeBotStatus.list_tick_progress.
-        $launch = Start-DuneBotListTickAsync
+        $launch = Start-DuneBotListTickAsync -World $world
         if (-not $launch.ok) {
             $status = if ($launch.running) { 409 } else { 500 }
             Write-DuneJson -Response $res -Status $status -Body $launch
@@ -420,7 +473,8 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/tick/list' -Hand
 Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/clear-error' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $r = Clear-DuneBotError
+        $world = Get-DuneSelectedNextGenWorld $req
+        $r = Clear-DuneBotError -World $world
         Write-DuneJson -Response $res -Body $r
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Clear bot error failed: $($_.Exception.Message)"
@@ -444,19 +498,20 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/clear-error' -Ha
 Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/seed' -Handler {
     param($req, $res, $routeParams, $body)
     try {
+        $world = Get-DuneSelectedNextGenWorld $req
         $dry = $false
         $q = (Get-DuneQ -Request $req -Name 'dry').ToLower()
         if ($q -eq '1' -or $q -eq 'true' -or $q -eq 'yes') { $dry = $true }
         if (Test-DuneBodyTruthy -Body $body -Name 'dryRun') { $dry = $true }
 
         if ($dry) {
-            $summary = Invoke-DuneBotSeedMarket -DryRun
+            $summary = Invoke-DuneBotSeedMarket -World $world -DryRun
             $status = if ($summary.ok) { 200 } else { 503 }
             Write-DuneJson -Response $res -Status $status -Body $summary
             return
         }
 
-        $launch = Start-DuneBotSeedAsync
+        $launch = Start-DuneBotSeedAsync -World $world
         if (-not $launch.ok) {
             $status = if ($launch.running) { 409 } else { 500 }
             Write-DuneJson -Response $res -Status $status -Body $launch
@@ -475,7 +530,8 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/seed' -Handler {
 Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/seed/abort' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $r = Stop-DuneBotSeedAsync
+        $world = Get-DuneSelectedNextGenWorld $req
+        $r = Stop-DuneBotSeedAsync -World $world
         Write-DuneJson -Response $res -Body $r
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Bot seed abort failed: $($_.Exception.Message)"
@@ -490,15 +546,16 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/market-bot/seed/abort' -Han
 Register-DuneRoute -Method GET -Path '/api/gameplay/market-bot/vendor-snapshot' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $ctx = Get-DuneDbContext
+        $world = Get-DuneSelectedNextGenWorld $req
+        $ctx = if ($world) { @{ok=$true;ip=''} } else { Get-DuneDbContext }
         if (-not $ctx.ok) { Write-DuneError -Response $res -Status 503 -Message $ctx.message; return }
-        $ident = Get-DuneBotIdentity -Ip $ctx.ip
+        $ident = Get-DuneBotIdentity -Ip $ctx.ip -World $world
         if (-not $ident.ok) {
             Write-DuneJson -Response $res -Body @{ ok = $true; provisioned = $false; candidates = @(); message = $ident.error }
             return
         }
-        $cfg = Read-DuneBotConfig
-        $vs = Get-DuneBotVendorSnapshot -Ip $ctx.ip -ExchangeId $ident.exchangeId
+        $cfg = Read-DuneBotConfig -World $world
+        $vs = Get-DuneBotVendorSnapshot -Ip $ctx.ip -World $world -ExchangeId $ident.exchangeId
         if (-not $vs.ok) { Write-DuneError -Response $res -Status 503 -Message $vs.error; return }
         $cands = Resolve-DuneBotListingCandidates -Snapshot $vs.snapshot -Cfg $cfg
         $rows = @()

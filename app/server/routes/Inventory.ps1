@@ -1,9 +1,10 @@
 Register-DuneRoute -Method GET -Path '/api/v1/inventory/players' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $ctx = Get-DuneDbContext
+        $world = Get-DuneSelectedNextGenWorld $req
+        $ctx = if ($world) { @{ ok = $true; ip = '' } } else { Get-DuneDbContext }
         if (-not $ctx.ok) { throw $ctx.message }
-        $result = Invoke-DuneSqlQuery -Ip $ctx.ip -ReadOnly $true -MaxRows 10000 -TimeoutSec 30 -Sql @'
+        $result = Invoke-DuneWorldListQuery -World $world -Ip $ctx.ip -MaxRows 10000 -TimeoutSec 30 -Sql @'
 SELECT player_pawn_id AS id, COALESCE(character_name, '') AS name
 FROM dune.player_state WHERE player_pawn_id > 0 ORDER BY character_name, player_pawn_id;
 '@
@@ -36,6 +37,7 @@ Register-DuneRoute -Method POST -Path '/api/v1/inventory/refresh' -Handler {
 Register-DuneRoute -Method GET -Path '/api/v1/inventory/items' -Handler {
     param($req, $res, $routeParams, $body)
     try {
+        $world = Get-DuneSelectedNextGenWorld $req
         $query = (Get-DuneQ $req 'q').Trim()
         if ($query.Length -gt 200) {
             Write-DuneError -Response $res -Status 400 -Message 'q must be 200 characters or fewer.'
@@ -90,6 +92,7 @@ Register-DuneRoute -Method GET -Path '/api/v1/inventory/items' -Handler {
         $limit = Get-DuneInventoryLimit -Value (Get-DuneQ $req 'limit')
         $principal = Get-DuneRouteRequestPrincipal $routeParams
         $bindingScope = "$scopeType`:$scopeId|player:$playerId|location:$locationType`:$locationId|sort:$([string]$groupSort.value)"
+        if ($world) { $bindingScope += "|world:$world" }
         $afterItemId = 0L
         $afterSortValue = ''
         $afterSortSecondary = ''
@@ -142,7 +145,7 @@ Register-DuneRoute -Method GET -Path '/api/v1/inventory/items' -Handler {
             return
         }
         if ($grouped) {
-            $groupResult = Invoke-DuneInventoryGroupedPage -Mode ([string]$requestedMode.mode) `
+            $groupResult = Invoke-DuneInventoryGroupedPage -World $world -Mode ([string]$requestedMode.mode) `
                 -Query $query -EntityTypes $entityTypes -ScopeType $scopeType -ScopeId $scopeId `
                 -PlayerId $playerId -LocationType $locationType -LocationId $locationId `
                 -Sort ([string]$groupSort.value) -AfterSortValue $afterSortValue `
@@ -218,7 +221,7 @@ Register-DuneRoute -Method GET -Path '/api/v1/inventory/items' -Handler {
             Write-DuneJson -Response $res -Body $envelope
             return
         }
-        $pageResult = Invoke-DuneInventoryRequestedPage -Mode ([string]$requestedMode.mode) `
+        $pageResult = Invoke-DuneInventoryRequestedPage -World $world -Mode ([string]$requestedMode.mode) `
             -Query $query -EntityTypes $entityTypes -ScopeType $scopeType -ScopeId $scopeId `
             -AfterItemId $afterItemId -Limit ($limit + 1)
         if (-not $pageResult.ok) {
@@ -267,6 +270,7 @@ Register-DuneRoute -Method GET -Path '/api/v1/inventory/items' -Handler {
 $script:DuneInventoryOccurrencesHandler = {
     param($req, $res, $routeParams, $body)
     try {
+        $world = Get-DuneSelectedNextGenWorld $req
         $templateId = if ([string]$routeParams.templateId) {
             [Uri]::UnescapeDataString([string]$routeParams.templateId).Trim()
         } else {
@@ -320,6 +324,7 @@ $script:DuneInventoryOccurrencesHandler = {
         $limit = [Math]::Min(100, (Get-DuneInventoryLimit -Value (Get-DuneQ $req 'limit')))
         $principal = Get-DuneRouteRequestPrincipal $routeParams
         $bindingScope = "$scopeType`:$scopeId|player:$playerId|location:$locationType`:$locationId|sort:$([string]$occurrenceSort.value)"
+        if ($world) { $bindingScope += "|world:$world" }
         $afterItemId = 0L
         $afterOccurrenceSortValue = ''
         $cacheOffset = 0
@@ -360,7 +365,7 @@ $script:DuneInventoryOccurrencesHandler = {
             Write-DuneError -Response $res -Status 400 -Message ([string]$requestedMode.error)
             return
         }
-        $result = Invoke-DuneInventoryOccurrencesPage `
+        $result = Invoke-DuneInventoryOccurrencesPage -World $world `
             -Mode ([string]$requestedMode.mode) `
             -TemplateId $templateId `
             -EntityTypes $entityTypes `

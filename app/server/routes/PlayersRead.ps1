@@ -6,6 +6,13 @@
 Register-DuneRoute -Method GET -Path '/api/gameplay/players/online' -Handler {
     param($req, $res, $routeParams, $body)
     try {
+        $nextGen = Get-DuneSelectedNextGenWorld $req
+        if ($nextGen) {
+            $roster = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action players-online
+            $players = @($roster.players)
+            Write-DuneJson -Response $res -Body @{ source = 'live'; players = $players; total = $players.Count }
+            return
+        }
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
             -LiveBlock { param($ip) Get-DunePlayersOnlineLive -Ip $ip } `
             -DemoBlock { @{ ok = $true; players = @(); total = 0 } } `
@@ -20,7 +27,8 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/factions' -Handler {
     param($req, $res, $routeParams, $body)
     try {
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
-            -LiveBlock { param($ip) Get-DunePlayerFactionsLive -Ip $ip } `
+            -World (Get-DuneSelectedNextGenWorld $req) `
+            -LiveBlock { param($ip,$world) Get-DunePlayerFactionsLive -Ip $ip -World $world } `
             -DemoBlock { @{ ok = $true; factions = @(); scrip_currency_id = -1 } } `
             -PayloadKey 'factions'
     } catch {
@@ -33,7 +41,8 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/specs' -Handler {
     param($req, $res, $routeParams, $body)
     try {
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
-            -LiveBlock { param($ip) Get-DunePlayerSpecsLive -Ip $ip } `
+            -World (Get-DuneSelectedNextGenWorld $req) `
+            -LiveBlock { param($ip,$world) Get-DunePlayerSpecsLive -Ip $ip -World $world } `
             -DemoBlock { @{ ok = $true; specs = @() } } `
             -PayloadKey 'specs'
     } catch {
@@ -49,7 +58,8 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/journey' -Handler {
         [void][Int64]::TryParse((Get-DuneQ $req 'account_id'), [ref]$aid)
         if ($aid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'account_id is required.'; return }
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
-            -LiveBlock { param($ip) Get-DunePlayerJourneyLive -Ip $ip -AccountId $aid } `
+            -World (Get-DuneSelectedNextGenWorld $req) `
+            -LiveBlock { param($ip,$world) Get-DunePlayerJourneyLive -Ip $ip -World $world -AccountId $aid } `
             -DemoBlock { @{ ok = $true; nodes = @(); total = 0 } } `
             -PayloadKey 'nodes'
     } catch {
@@ -65,7 +75,8 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/codex' -Handler {
         [void][Int64]::TryParse((Get-DuneQ $req 'account_id'), [ref]$aid)
         if ($aid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'account_id is required.'; return }
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
-            -LiveBlock { param($ip) Get-DunePlayerCodexLive -Ip $ip -AccountId $aid } `
+            -World (Get-DuneSelectedNextGenWorld $req) `
+            -LiveBlock { param($ip,$world) Get-DunePlayerCodexLive -Ip $ip -World $world -AccountId $aid } `
             -DemoBlock { @{ ok = $true; fragments = @(); total = 0; owned = 0; missing = 0 } } `
             -PayloadKey 'fragments'
     } catch {
@@ -80,6 +91,13 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/cosmetics-owned' -Ha
         $aid = 0L
         [void][Int64]::TryParse((Get-DuneQ $req 'account_id'), [ref]$aid)
         if ($aid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'account_id is required.'; return }
+        $world = Get-DuneSelectedNextGenWorld $req
+        if ($world) {
+            $result = Get-DunePlayerOwnedCosmeticsLive -World $world -AccountId $aid
+            if (-not $result.ok) { Write-DuneError -Response $res -Status 503 -Message $result.error; return }
+            Write-DuneJson -Response $res -Body ($result + @{ source='live' })
+            return
+        }
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
             -LiveBlock { param($ip) Get-DunePlayerOwnedCosmeticsLive -Ip $ip -AccountId $aid } `
             -DemoBlock { @{ ok = $true; account_id = $aid; owned = @(); total = 0 } } `
@@ -101,9 +119,14 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/export' -Handler {
             Write-DuneJson -Response $res -Body @{ source='demo'; export_json='{}'; account_id=$aid; funcom_id='' }
             return
         }
-        $ctx = Get-DuneDbContext
-        if (-not $ctx.ok) { Write-DuneError -Response $res -Status 503 -Message $ctx.message; return }
-        $live = Get-DunePlayerExportLive -Ip $ctx.ip -AccountId $aid
+        $world = Get-DuneSelectedNextGenWorld $req
+        if ($world) {
+            $live = Get-DunePlayerExportLive -World $world -AccountId $aid
+        } else {
+            $ctx = Get-DuneDbContext
+            if (-not $ctx.ok) { Write-DuneError -Response $res -Status 503 -Message $ctx.message; return }
+            $live = Get-DunePlayerExportLive -Ip $ctx.ip -AccountId $aid
+        }
         if (-not $live.ok) {
             $status = if ($live.error -match 'player_online|must be Offline') { 409 } else { 502 }
             Write-DuneError -Response $res -Status $status -Message $live.error
@@ -124,7 +147,8 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/keystones' -Handler 
         [void][Int64]::TryParse((Get-DuneQ $req 'player_id'), [ref]$playerId)
         if ($playerId -le 0) { Write-DuneError -Response $res -Status 400 -Message 'player_id is required.'; return }
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
-            -LiveBlock { param($ip) Get-DunePlayerKeystonesLive -Ip $ip -PlayerId $playerId } `
+            -World (Get-DuneSelectedNextGenWorld $req) `
+            -LiveBlock { param($ip,$world) Get-DunePlayerKeystonesLive -Ip $ip -World $world -PlayerId $playerId } `
             -DemoBlock { @{ ok = $true; keystones = @(); total = 0 } } `
             -PayloadKey 'keystones'
     } catch {
@@ -139,6 +163,13 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/vehicles' -Handler {
         $cid = 0L
         [void][Int64]::TryParse((Get-DuneQ $req 'controller_id'), [ref]$cid)
         if ($cid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'controller_id is required.'; return }
+        $world = Get-DuneSelectedNextGenWorld $req
+        if ($world) {
+            $result = Get-DunePlayerVehiclesLive -World $world -ControllerId $cid
+            if (-not $result.ok) { Write-DuneError -Response $res -Status 503 -Message $result.error; return }
+            Write-DuneJson -Response $res -Body @{source='live'; vehicles=@($result.vehicles); total=$result.total}
+            return
+        }
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
             -LiveBlock { param($ip) Get-DunePlayerVehiclesLive -Ip $ip -ControllerId $cid } `
             -DemoBlock { @{ ok = $true; vehicles = @(); total = 0 } } `
@@ -148,7 +179,7 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/vehicles' -Handler {
     }
 }
 
-# GET /api/gameplay/players/dungeons?player_id=<id>
+# GET /api/gameplay/players/dungeons?player_id=<controller id>&latest_real=1
 Register-DuneRoute -Method GET -Path '/api/gameplay/players/dungeons' -Handler {
     param($req, $res, $routeParams, $body)
     try {
@@ -157,7 +188,8 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/dungeons' -Handler {
         [void][Int64]::TryParse((Get-DuneQ $req 'player_id'), [ref]$playerId)
         if ($playerId -le 0) { Write-DuneError -Response $res -Status 400 -Message 'player_id is required.'; return }
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
-            -LiveBlock { param($ip) Get-DunePlayerDungeonsLive -Ip $ip -PlayerId $playerId } `
+            -World (Get-DuneSelectedNextGenWorld $req) `
+            -LiveBlock { param($ip,$world) Get-DunePlayerDungeonsLive -Ip $ip -World $world -PlayerId $playerId -LatestReal:((Get-DuneQ $req 'latest_real') -ceq '1') } `
             -DemoBlock { @{ ok = $true; dungeons = @(); total = 0 } } `
             -PayloadKey 'dungeons'
     } catch {
@@ -173,7 +205,8 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/player-ids' -Handler
         [void][Int64]::TryParse((Get-DuneQ $req 'actor_id'), [ref]$aid)
         if ($aid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'actor_id is required.'; return }
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
-            -LiveBlock { param($ip) Get-DunePlayerIdsLive -Ip $ip -ActorId $aid } `
+            -World (Get-DuneSelectedNextGenWorld $req) `
+            -LiveBlock { param($ip,$world) Get-DunePlayerIdsLive -Ip $ip -World $world -ActorId $aid } `
             -DemoBlock { @{ ok = $true; actor_id = $aid; display_name = ''; hex_id = ''; account_id = 0 } } `
             -PayloadKey 'player_ids'
     } catch {
@@ -220,7 +253,8 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/trainer-status' -Han
         [void][Int64]::TryParse((Get-DuneQ $req 'account_id'), [ref]$aid)
         if ($aid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'account_id is required.'; return }
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
-            -LiveBlock { param($ip) Get-DunePlayerTrainerStatusLive -Ip $ip -AccountId $aid } `
+            -World (Get-DuneSelectedNextGenWorld $req) `
+            -LiveBlock { param($ip,$world) Get-DunePlayerTrainerStatusLive -Ip $ip -World $world -AccountId $aid } `
             -DemoBlock { @{ ok = $true; account_id = $aid; has_pawn = $false; jobs = @(); total = 0 } } `
             -PayloadKey 'jobs'
     } catch {

@@ -95,8 +95,10 @@ export function BaseBackupGuardPanel({ vmRunning }: Props) {
 
       {drifted && (
         <div className="mt-2 px-3 py-2 rounded border border-warning/40 bg-warning/10 text-warning text-xs">
-          A game update has replaced the cleanup routine and removed the protection. DST puts it
-          back automatically within ~10 minutes, or untick and re-tick to do it now.
+          {state?.backend === 'podman'
+            ? 'The cleanup routine currently lacks stored-base protection. DST reapplies it at battlegroup startup. You can also turn it off and back on while all players are logged out.'
+            : <>A game update has replaced the cleanup routine and removed the protection. DST puts it
+              back automatically within ~10 minutes, or untick and re-tick to do it now.</>}
         </div>
       )}
     </div>

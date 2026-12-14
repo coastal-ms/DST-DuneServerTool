@@ -540,6 +540,7 @@ Describe 'Official Retail Server Settings route safety' -Tag 'GameConfig', 'Reta
         $script:RouteResult = $null
         $script:RouteError = $null
         function Get-DuneGameConfigContext {}
+        function Get-DuneSelectedNextGenWorld { param($Request) }
         function Test-DunePlayerGuard {}
         Mock Get-DuneGameConfigContext { @{ ok = $true; ip = '192.0.2.10' } }
         Mock Test-DunePlayerGuard { $true }

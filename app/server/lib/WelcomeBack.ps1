@@ -41,6 +41,13 @@
 # ---------------------------------------------------------------------------
 
 function Get-DuneWelcomeBackStatePath {
+    param([string]$World)
+    if ($World) {
+        if ($World -cnotmatch '^sh-[a-f0-9]+-[a-z]{6}$') { throw 'Invalid NextGen Welcome Back world.' }
+        $directory = Join-Path $env:APPDATA "DuneServer\nextgen\$World"
+        [void][IO.Directory]::CreateDirectory($directory)
+        return Join-Path $directory 'welcome-back.json'
+    }
     $dir = if ($env:APPDATA) { Join-Path $env:APPDATA 'DuneServer' } else { $env:TEMP }
     if ($dir -and -not (Test-Path -LiteralPath $dir)) {
         try { New-Item -ItemType Directory -Path $dir -Force | Out-Null } catch {}
@@ -114,7 +121,8 @@ function Get-DuneWelcomeBackPackage {
 }
 
 function Read-DuneWelcomeBackState {
-    $path = Get-DuneWelcomeBackStatePath
+    param([string]$World)
+    $path = Get-DuneWelcomeBackStatePath -World $World
     $def = New-DuneWelcomeBackDefault
     if (-not (Test-Path -LiteralPath $path)) { return $def }
     try {
@@ -122,6 +130,7 @@ function Read-DuneWelcomeBackState {
         $out = $def
         if ($null -ne $obj.enabled)  { $out.enabled = [bool]$obj.enabled }
         if ($null -ne $obj.announce) { $out.announce = [bool]$obj.announce }
+        if ($World) { $out.seedPending = [bool]$obj.seedPending }
         if ($obj.packageId) { $out.packageId = [string]$obj.packageId }
         if ($null -ne $obj.daysAway) {
             $d = 0
@@ -164,9 +173,44 @@ function Read-DuneWelcomeBackState {
     }
 }
 
+function Invoke-DuneWelcomeBackWorldLock {
+    param([string]$World, [scriptblock]$Script)
+    $mutex = [Threading.Mutex]::new($false, "Local\DST.NextGenWelcomeBack.$World")
+    $held = $false
+    try {
+        try { $held = $mutex.WaitOne(5000) } catch [Threading.AbandonedMutexException] { $held = $true }
+        if (-not $held) { throw 'Welcome Back is processing a login. Try again in a moment.' }
+        return & $Script
+    } finally {
+        if ($held) { $mutex.ReleaseMutex() }
+        $mutex.Dispose()
+    }
+}
+
 function Save-DuneWelcomeBackState {
-    param([hashtable]$State)
-    $path = Get-DuneWelcomeBackStatePath
+    param([hashtable]$State, [string]$World, [switch]$SettingsOnly)
+    $path = Get-DuneWelcomeBackStatePath -World $World
+    if ($World) {
+        return Invoke-DuneWelcomeBackWorldLock -World $World -Script {
+            $current = if ($SettingsOnly) { Read-DuneWelcomeBackState -World $World } else { $State }
+            if ($SettingsOnly) {
+                if ($State.enabled -and -not $current.enabled) { $current.seedPending = $true }
+                foreach ($key in @('enabled','packageId','daysAway','announce')) { $current[$key] = $State[$key] }
+            }
+            $temporary = "$path.$([guid]::NewGuid().ToString('N')).tmp"
+            $previous = "$temporary.previous"
+            try {
+                [IO.File]::WriteAllText($temporary, ($current | ConvertTo-Json -Depth 8))
+                if ([IO.File]::Exists($path)) { [IO.File]::Replace($temporary,$path,$previous) }
+                else { [IO.File]::Move($temporary,$path) }
+                return $true
+            } finally {
+                foreach ($file in @($temporary, $previous)) {
+                    if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) }
+                }
+            }
+        }
+    }
     try {
         ($State | ConvertTo-Json -Depth 8) | Set-Content -LiteralPath $path -Encoding UTF8
         return $true
@@ -280,7 +324,7 @@ function Get-DuneWelcomeBackPlan {
 # between ticks and them logging straight back out does not make the absence
 # untrue - the package still lands via the SQL path and is there when they return.
 function Get-DuneWelcomeBackPlayers {
-    param([string]$Ip)
+    param([string]$Ip, [string]$World)
     $sql = @'
 SELECT COALESCE(ps.account_id::text, '')                                   AS account_id,
        COALESCE(ps.character_name, '')                                     AS name,
@@ -292,7 +336,11 @@ WHERE ps.account_id IS NOT NULL
   AND ps.last_login_time IS NOT NULL
 ORDER BY ps.last_login_time DESC;
 '@
-    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 5000 -TimeoutSec 20
+    $r = if ($World) {
+        Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 5000 -TimeoutSec 20
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 5000 -TimeoutSec 20
+    }
     if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
     $rows = ConvertTo-DuneRowMaps -Result $r
     $list = New-Object System.Collections.Generic.List[object]
@@ -313,17 +361,22 @@ function Invoke-DuneWelcomeBackGrant {
     param(
         [string]$Ip,
         [hashtable]$Grant,
-        $Package
+        $Package,
+        [string]$World
     )
     if ([int64]$Grant.pawn_id -le 0) {
         return @{ ok = $false; message = "No character to give to (pawn id missing)." }
     }
-    if (-not (Get-Command Invoke-DunePlayerGiveItemsBulk -ErrorAction SilentlyContinue)) {
+    if (-not $World -and -not (Get-Command Invoke-DunePlayerGiveItemsBulk -ErrorAction SilentlyContinue)) {
         return @{ ok = $false; message = 'Give-items helper unavailable.' }
     }
     try {
-        $r = Invoke-DunePlayerGiveItemsBulk -Ip $Ip -PawnId ([int64]$Grant.pawn_id) `
-             -Items @($Package.items) -AllowOverflow $true
+        $r = if ($World) {
+            if ([long]$Grant.account_id -le 0) { return @{ok=$false;message='The account could not be verified.'} }
+            Invoke-DuneNextGenGiveItems -World $World -PawnId ([long]$Grant.pawn_id) -Items @($Package.items) -OnlineAccount ([long]$Grant.account_id)
+        } else {
+            Invoke-DunePlayerGiveItemsBulk -Ip $Ip -PawnId ([int64]$Grant.pawn_id) -Items @($Package.items) -AllowOverflow $true
+        }
         return @{ ok = [bool]$r.ok; message = [string]$r.message }
     } catch {
         return @{ ok = $false; message = $_.Exception.Message }
@@ -331,11 +384,17 @@ function Invoke-DuneWelcomeBackGrant {
 }
 
 function Send-DuneWelcomeBackAnnounce {
-    param([hashtable]$Grant, $Package)
-    if (-not (Get-Command Send-V6GenericBroadcast -ErrorAction SilentlyContinue)) { return }
+    param([hashtable]$Grant, $Package, [string]$World)
+    if (-not $World -and -not (Get-Command Send-V6GenericBroadcast -ErrorAction SilentlyContinue)) { return }
     $who = [string]$Grant.name
     if (-not $who) { return }
     try {
+        if ($World) {
+            [void](Invoke-DuneNextGenRequest -ExpectedWorld $World -Action 'broadcast-generic' -Payload @{
+                title='Welcome Back';body="$who has been away and received $($Package.name).";durationSec=10
+            })
+            return
+        }
         [void](Send-V6GenericBroadcast -Title 'Welcome Back' `
               -Body "$who has been away and received $($Package.name)." -DurationSec 10)
     } catch {}
@@ -384,30 +443,40 @@ function Invoke-DuneNativeWelcomeBackCleanupTick {
 }
 
 function Invoke-DuneWelcomeBackTick {
-    param([switch]$Force)
+    param([switch]$Force, [string]$World, [switch]$WorldLocked)
+    if ($World -and -not $WorldLocked) {
+        return Invoke-DuneWelcomeBackWorldLock -World $World -Script {
+            Invoke-DuneWelcomeBackTick -Force:$Force -World $World -WorldLocked
+        }
+    }
     try {
         # Funcom's native returning-player service cannot deliver award packs to
         # self-hosted servers. Failed claims leave an event latched and show the
         # empty popup again on every login. Mark only offline pending characters
         # handled; online state remains untouched and the update is idempotent.
-        $nativeCleanup = Invoke-DuneNativeWelcomeBackCleanupTick -Force:$Force
+        $nativeCleanup = if ($World) { @{ok=$true;cleaned=0} } else { Invoke-DuneNativeWelcomeBackCleanupTick -Force:$Force }
         if (-not $nativeCleanup.ok -and (Get-Command Write-DuneLog -ErrorAction SilentlyContinue)) {
             try { Write-DuneLog "native welcome-back cleanup failed: $($nativeCleanup.error)" 'WARN' } catch {}
         }
 
-        $state = Read-DuneWelcomeBackState
+        $state = Read-DuneWelcomeBackState -World $World
         if (-not $state.enabled) {
             return @{ ok = $true; acted = ([int]$nativeCleanup.cleaned -gt 0)
                       cleanedNative = [int]$nativeCleanup.cleaned; message = 'disabled' }
         }
 
         if (-not $Force) {
-            $since = ([datetime]::UtcNow - $script:DuneWelcomeBackLastRun).TotalMinutes
+            $lastRun = $script:DuneWelcomeBackLastRun
+            if ($World) {
+                $lastRun = [datetime]::MinValue
+                if ($state.lastRunAt) { $lastRun = ([datetimeoffset]$state.lastRunAt).UtcDateTime }
+            }
+            $since = ([datetime]::UtcNow - $lastRun).TotalMinutes
             if ($since -lt $script:DuneWelcomeBackIntervalMin) {
                 return @{ ok = $true; acted = $false; message = 'throttled' }
             }
         }
-        $script:DuneWelcomeBackLastRun = [datetime]::UtcNow
+        if (-not $World) { $script:DuneWelcomeBackLastRun = [datetime]::UtcNow }
 
         $ready = Test-DuneWelcomeBackReady -State $state
         if (-not $ready.ready) {
@@ -415,31 +484,44 @@ function Invoke-DuneWelcomeBackTick {
             # to go looking in a log for why nothing is happening.
             if ($state.lastError -ne [string]$ready.message) {
                 $state.lastError = [string]$ready.message
-                [void](Save-DuneWelcomeBackState -State $state)
+                [void](Save-DuneWelcomeBackState -World $World -State $state)
             }
             return @{ ok = $false; acted = $false; message = [string]$ready.message }
         }
 
-        if (-not (Get-Command Get-DuneDbContext -ErrorAction SilentlyContinue)) {
+        if (-not $World -and -not (Get-Command Get-DuneDbContext -ErrorAction SilentlyContinue)) {
             return @{ ok = $false; acted = $false; message = 'db context helper unavailable' }
         }
-        $ctx = Get-DuneDbContext
+        $ctx = if ($World) { @{ok=$true;ip=''} } else { Get-DuneDbContext }
         if (-not $ctx.ok) { return @{ ok = $false; acted = $false; message = $ctx.message } }
 
-        $fetch = Get-DuneWelcomeBackPlayers -Ip $ctx.ip
+        $fetch = Get-DuneWelcomeBackPlayers -Ip $ctx.ip -World $World
         if (-not $fetch.ok) {
             $state.lastError = "Could not read players: $($fetch.error)"
-            [void](Save-DuneWelcomeBackState -State $state)
+            [void](Save-DuneWelcomeBackState -World $World -State $state)
             return @{ ok = $false; acted = $false; message = $state.lastError }
         }
 
         $package = Get-DuneWelcomeBackPackage -PackageId $state.packageId
         $plan = Get-DuneWelcomeBackPlan -Players $fetch.players -Ledger $state.players -DaysAway ([int]$state.daysAway)
 
+        if ($World -and $state.seedPending) {
+            $plan.grants = @()
+            $state.seedPending = $false
+        }
+        if ($World) {
+            # Claim the observed login before handing off to the broker.
+            # A lost broker reply or process stop cannot duplicate a grant.
+            $state.players = $plan.ledger
+            $state.lastRunAt = ([datetime]::UtcNow).ToString('o')
+            if (-not (Save-DuneWelcomeBackState -World $World -State $state)) {
+                return @{ok=$false;acted=$false;message='The Welcome Back login ledger could not be saved.'}
+            }
+        }
         $recent = New-Object System.Collections.Generic.List[object]
         $granted = 0
         foreach ($g in @($plan.grants)) {
-            $res = Invoke-DuneWelcomeBackGrant -Ip $ctx.ip -Grant $g -Package $package
+            $res = Invoke-DuneWelcomeBackGrant -Ip $ctx.ip -World $World -Grant $g -Package $package
             $stamp = ([datetime]::UtcNow).ToString('o')
             if ($res.ok) {
                 $granted++
@@ -448,7 +530,7 @@ function Invoke-DuneWelcomeBackTick {
                     $entry.lastGrantedAt = $stamp
                     $entry.grants = [int]$entry.grants + 1
                 }
-                if ($state.announce) { Send-DuneWelcomeBackAnnounce -Grant $g -Package $package }
+                if ($state.announce) { Send-DuneWelcomeBackAnnounce -World $World -Grant $g -Package $package }
             } else {
                 # A failed give must NOT hold the ledger back - if it did, the same
                 # broken grant would be retried on every tick forever. It is
@@ -473,7 +555,7 @@ function Invoke-DuneWelcomeBackTick {
         }
         $state.lastRunAt = ([datetime]::UtcNow).ToString('o')
         $state.lastError = ''
-        [void](Save-DuneWelcomeBackState -State $state)
+        [void](Save-DuneWelcomeBackState -World $World -State $state)
 
         return @{
             ok = $true; acted = ($granted -gt 0)

@@ -67,5 +67,26 @@ class ViewerPreferenceTests(unittest.TestCase):
             self.assertIsNone(atlas_preferences.load_user(folder,'account-new'))
             with self.assertRaises(ValueError):atlas_preferences.load_user(folder,'../../other-user')
 
+    def test_keep_live_and_independent_map_layers_survive_new_viewers(self):
+        import atlas_preferences
+        import atlas_players
+        with tempfile.TemporaryDirectory() as folder:
+            first={'region':'HaggaBasin','layers':['poi:lab','players'],'refreshSeconds':5}
+            atlas_preferences.save(folder,first)
+            second={'region':'DeepDesert','layers':['bases','poi:resource:StravidiumOre'],
+                    'refreshSeconds':5,'keepLive':True}
+            atlas_preferences.save_user(folder,'local-host',second)
+            result=atlas_preferences.load_user(folder,'local-host')
+            self.assertTrue(result['keepLive'])
+            self.assertEqual(result['layersByRegion'],{
+                'HaggaBasin':sorted(first['layers']),'DeepDesert':second['layers']})
+            visible=atlas_players.viewer_preferences(result,False)
+            self.assertEqual(visible['layersByRegion']['HaggaBasin'],['poi:lab'])
+            atlas_preferences.save_user(folder,'local-host',{**first,'layers':[],'keepLive':False})
+            result=atlas_preferences.load_user(folder,'local-host')
+            self.assertFalse(result['keepLive'])
+            self.assertEqual(result['layersByRegion']['HaggaBasin'],[])
+            self.assertEqual(result['layersByRegion']['DeepDesert'],second['layers'])
+
 
 if __name__=='__main__':unittest.main()

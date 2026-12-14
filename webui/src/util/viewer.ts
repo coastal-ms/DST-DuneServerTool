@@ -15,6 +15,17 @@ export function isLocalViewer(): boolean {
   return host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === ''
 }
 
+export function desktopTargetCookieName(): string {
+  const port = window.location.port || (window.location.protocol === 'https:' ? '443' : '80')
+  return `DuneNextGen${port}`
+}
+
+export function desktopServerTarget(): string | undefined {
+  if (typeof window === 'undefined' || !['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) return undefined
+  const prefix = `${desktopTargetCookieName()}=`
+  return document.cookie.split(';').map(cookie => cookie.trim()).find(cookie => cookie.startsWith(prefix))?.slice(prefix.length) || 'windows'
+}
+
 export function isWindowsViewer(): boolean {
   if (typeof navigator === 'undefined') return true
   const details = navigator as Navigator & { userAgentData?: { platform?: string } }

@@ -28,7 +28,7 @@ import {
   applyProgressionPreset,
   progressionUnlock, progressionReverse,
   deleteAccount, deleteInventoryItem, deleteTutorials,
-  fillWater, getPlayerEvents, getPlayerSpecs,
+  fillWater, getPlayerDungeons, getPlayerEvents, getPlayerSpecs, type DungeonRunRow,
   getPlayerStats, getPlayerTags, giveFactionRep, giveItem,
   giveScrip, giveSolari, grantAllKeystones, grantMaxSpec,
   kickPlayer, maxAugmentAttributes, refuelVehicle, renamePlayer, repairGear, repairInventoryItem,
@@ -647,6 +647,64 @@ function runStoryOnlyReset(player: Player) {
   return resetStoryOnly(player.account_id)
 }
 
+const DUNGEON_OPTIONS = [
+  { value: 'all', label: 'All seven dungeons' },
+  { value: 'DA_Dgn_024_Darkness', label: 'Imperial Testing Station No. 24' },
+  { value: 'DA_Dgn_089_Radiation', label: 'Imperial Testing Station No. 89' },
+  { value: 'DA_Dgn_136_Fire', label: 'Imperial Testing Station No. 136' },
+  { value: 'DA_Dgn_152_Electric', label: 'Imperial Testing Station No. 152' },
+  { value: 'DA_Dgn_195_Poison', label: 'Imperial Testing Station No. 195' },
+  { value: 'DA_Dgn_Pit', label: 'The Old Quarry' },
+  { value: 'DA_Dgn_Facility', label: 'The Facility' },
+]
+
+export function LastDungeonRuns({ player, demo, refreshKey }: SectionProps) {
+  const [runs, setRuns] = useState<DungeonRunRow[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    setRuns(null)
+    setError(null)
+    getPlayerDungeons(player.controller_id, demo, true)
+      .then(result => {
+        if (!active) return
+        if (result.source === 'live') setRuns(result.dungeons)
+        else setError(result.liveError || 'Dungeon runs are unavailable without a live connection.')
+      })
+      .catch(error => { if (active) setError(error instanceof Error ? error.message : String(error)) })
+    return () => { active = false }
+  }, [player.controller_id, demo, refreshKey])
+
+  return (
+    <section className="card p-3 space-y-3" aria-label={`Last dungeon clears for ${player.name}`}>
+      <h3 className="font-medium">Last dungeon clears for {player.name}</h3>
+      {error ? <ErrorBox msg={error} />
+        : !runs ? <Loading label="Loading dungeon runs…" />
+        : !runs.length ? <EmptyBox msg="No real clears recorded for this player." />
+        : <table className="w-full text-left text-sm">
+          <thead className="text-text-muted">
+            <tr><th scope="col">Dungeon</th><th scope="col">Level</th><th scope="col">Clear time</th></tr>
+          </thead>
+          <tbody>
+            {runs.map(run => {
+              const seconds = Math.floor(run.duration_ms / 1000)
+              const milliseconds = String(run.duration_ms % 1000).padStart(3, '0')
+              const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}.${milliseconds}`
+              return (
+                <tr key={run.dungeon_id} className="border-t border-border">
+                  <td className="py-2">{DUNGEON_OPTIONS.find(option => option.value === run.dungeon_id)?.label ?? run.dungeon_id}</td>
+                  <td>{run.difficulty}</td>
+                  <td className="tabular-nums">{time}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>}
+    </section>
+  )
+}
+
 const ACTIONS: ActionDef[] = [
   { id: 'regis-tanks', group: 'Vehicle', label: 'Regis Tanks', icon: 'Truck', liveOnly: true, custom: 'regis-tanks',
     run: () => Promise.resolve({ message: '' }) },
@@ -707,18 +765,10 @@ const ACTIONS: ActionDef[] = [
   { id: 'progression-unlock', group: 'Progression', label: 'Faction Progression Unlocks', icon: 'Milestone', custom: 'progression-unlock',
     rowNote: 'Completes DA_FQ_ClimbTheRanks journey nodes + writes faction tier tags',
     run: () => Promise.resolve({ message: '' }) },
-  { id: 'unlock-testing-stations', group: 'Progression', label: 'Testing Stations', icon: 'Milestone', offlineOnly: true,
-    rowNote: 'Unlock selectable difficulties for one station or all six. A database backup is recommended; existing higher progress is preserved. Faction requirements still apply.',
-    fields: [{ key: 'station', label: 'Station', type: 'select', options: [
-      { value: 'all', label: 'All six stations' },
-      { value: 'DA_Dgn_024_Darkness', label: 'Station 24 — Darkness' },
-      { value: 'DA_Dgn_089_Radiation', label: 'Station 89 — Radiation' },
-      { value: 'DA_Dgn_136_Fire', label: 'Station 136 — Fire' },
-      { value: 'DA_Dgn_152_Electric', label: 'Station 152 — Electric' },
-      { value: 'DA_Dgn_195_Poison', label: 'Station 195 — Poison' },
-      { value: 'DA_Dgn_Pit', label: 'The Quarry' },
-    ] }],
-    confirm: p => `Unlock the selected Testing Station difficulties for ${p.name}? A database backup is recommended before making this change. You can take one from Database → Take Backup, or continue now. The character must be fully offline. Existing higher progress is preserved; faction requirements still apply.`,
+  { id: 'unlock-testing-stations', group: 'Progression', label: 'Dungeon Unlock Overrides', icon: 'Milestone', offlineOnly: true,
+    rowNote: 'Unlock challenge levels 1–999 for one dungeon or all seven. Choose your difficulty at the dungeon door.',
+    fields: [{ key: 'station', label: 'Dungeon', type: 'select', options: DUNGEON_OPTIONS }],
+    confirm: p => `Unlock challenge levels 1–999 in the selected dungeons for ${p.name}? A database backup is recommended before making this change. You can take one from Database → Take Backup, or continue now. The character must be fully offline. The game may show a DST placeholder clear as the personal best. Existing earned clears are kept and faction requirements still apply.`,
     run: (p, v) => unlockTestingStations(p.id, p.controller_id, p.account_id, v.station || 'all') },
   { id: 'complete-tutorials', group: 'Progression', label: 'Complete Tutorials', icon: 'BookOpen', custom: 'tutorial-completion', offlineOnly: true,
     rowNote: 'Complete a selected tutorial journey.', run: () => Promise.resolve({ message: '' }) },
@@ -1293,7 +1343,7 @@ function ActionRow({ def, player, busy, stats, open, danger, onToggle, runAction
             </div></div>
           ) : def.custom === 'progression-unlock' ? (
             <ProgressionUnlockForm busy={busy}
-              onComplete={faction => runAction(def, () => applyProgressionPreset(player.account_id, `faction_${faction}_complete`))}
+              onComplete={(faction, includeContracts) => runAction(def, () => applyProgressionPreset(player.account_id, `faction_${faction}_complete`, includeContracts))}
               onUnlock={(faction, preset, presetName) => runAction(def, async () => {
                 const r = await progressionUnlock(player.id, faction, preset)
                 return { message: r.message || `Progression unlock (${presetName}) applied for ${player.name}.` }
@@ -1441,7 +1491,7 @@ function FreshStartForm({ busy, player, runAction }: {
 
       <div className="card p-3 space-y-2">
         <div className="font-medium text-text flex items-center gap-2"><Icon name="Save" size={14} /> Step 1 - Snapshot purchases</div>
-        <div className="text-text-dim text-xs">Saves {player.name}'s purchased CHOAM/MTX sets, pieces, and cosmetics to <code className="text-text">%APPDATA%\DuneServer\fresh-start-snapshots.json</code>. Do this <b className="text-text">before</b> deleting in-game (the data goes with the character).</div>
+        <div className="text-text-dim text-xs">Saves {player.name}'s purchased CHOAM/MTX sets, pieces, and cosmetics in DST’s local storage for the selected server. Do this <b className="text-text">before</b> deleting in-game (the data goes with the character).</div>
         <button type="button" disabled={busy}
           className="px-3 py-2 rounded-lg bg-ibad/20 border border-ibad/50 text-text hover:bg-ibad/30 disabled:opacity-50 text-sm font-medium"
           onClick={() => runAction(localDef, async () => {
@@ -2768,14 +2818,14 @@ function ResetFactionForm({ busy, playerName, onReset }: {
   const go = () => {
     const extra = deep ? '\nDEEP RESET: also wipes faction-related Dunipedia lore fragments (House Atreides/Harkonnen/Leto/Paul/Baron/Feyd/etc.).' : ''
     const typed = window.prompt(
-      `Reset ALL faction progression for ${playerName} — zeroes rep, removes every faction tag (rank grid, MaasKharet, storyline milestones), and resets ClimbTheRanks journey nodes (revealed AND completed) for both factions. Cannot be undone.${extra}\n\nType  reset faction  to proceed:`
+      `Reset faction progression for ${playerName}? This clears allegiance, reputation, faction journeys, and active faction contracts for both Houses. Cannot be undone.${extra}\n\nType  reset faction  to proceed:`
     ) || ''
     if (typed.trim().toLowerCase() !== 'reset faction') return
     onReset(deep)
   }
   return (
     <div className="space-y-2">
-      <p className="text-[11px] text-text-dim">Removes Atreides + Harkonnen rep, tags, and faction journey nodes (both revealed &amp; completed state). Player must be offline; takes effect on next login.</p>
+      <p className="text-[11px] text-text-dim">Resets both Houses’ reputation, faction journeys, and Landsraad onboarding. It also clears active faction contracts. The player must be offline.</p>
       <label className="flex items-start gap-2 text-[12px] text-text cursor-pointer select-none">
         <input type="checkbox" checked={deep} disabled={busy}
           onChange={e => setDeep(e.target.checked)}
@@ -2800,15 +2850,17 @@ function ResetFactionForm({ busy, playerName, onReset }: {
 const PROGRESSION_PRESETS: { value: string; label: string }[] = [
   { value: 'ch3_start', label: 'Ch3 Start' },
   { value: 'rank19_eligible', label: 'Rank 19 Eligible' },
+  { value: 'rank20', label: 'Rank 20' },
 ]
 function ProgressionUnlockForm({ busy, onUnlock, onReverse, onComplete }: {
   busy: boolean
-  onComplete: (faction: string) => void
+  onComplete: (faction: string, includeContracts: boolean) => void
   onUnlock: (faction: string, preset: string, presetName: string) => void
   onReverse: (faction: string, preset: string, presetName: string) => void
 }) {
   const [faction, setFaction] = useState('atreides')
   const [preset, setPreset] = useState('ch3_start')
+  const [includeContracts, setIncludeContracts] = useState(true)
   const presetName = PROGRESSION_PRESETS.find(p => p.value === preset)?.label || preset
   const selectCls = 'w-full px-3 py-2 rounded-lg bg-surface-2 border border-border text-text text-sm focus:outline-none focus:ring-2 focus:ring-ibad focus:border-ibad/50'
   return (
@@ -2829,20 +2881,32 @@ function ProgressionUnlockForm({ busy, onUnlock, onReverse, onComplete }: {
         </div>
       </div>
       <div className="text-[11px] text-text-muted">
-        Completes the <span className="text-text">DA_FQ_ClimbTheRanks</span> journey nodes and writes the faction tier tags + reputation.
-        {' '}<span className="text-text">Ch3 Start</span> sets tier 5; <span className="text-text">Rank 19 Eligible</span> sets tier 19 and adds the Landsraad onboarding nodes. Takes effect on next login.
+        {preset === 'rank20'
+          ? 'Sets Rank 20 reputation. On an aligned character, quest progress is preserved.'
+          : preset === 'rank19_eligible'
+            ? 'Sets Rank 19 and completes Landsraad onboarding.'
+            : 'Sets Rank 5 and completes the faction journey prerequisites for Chapter 3.'}
+        {' '}Takes effect on next login.
       </div>
       <div className="flex gap-2">
         <button className="btn-primary flex-1" disabled={busy}
           onClick={() => onUnlock(faction, preset, presetName)}>
           {busy ? <Icon name="Loader2" size={13} className="animate-spin" /> : <Icon name="Milestone" size={13} />} Apply Unlock
         </button>
-        <button className="btn-ghost flex-1" disabled={busy}
+        <button className="btn-ghost flex-1" disabled={busy || preset === 'rank20'}
           onClick={() => onReverse(faction, preset, presetName)}>
           {busy ? <Icon name="Loader2" size={13} className="animate-spin" /> : <Icon name="Undo2" size={13} />} Reverse Unlock
         </button>
       </div>
-      <button className="btn-primary w-full" disabled={busy} onClick={() => onComplete(faction)}>Complete faction journeys</button>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={includeContracts} disabled={busy}
+          onChange={event => setIncludeContracts(event.target.checked)} />
+        Include faction contracts
+      </label>
+      <button className="btn-primary w-full" disabled={busy}
+        onClick={() => onComplete(faction, includeContracts)}>
+        {includeContracts ? 'Complete faction journeys and contracts' : 'Complete faction journeys'}
+      </button>
       <p className="text-xs text-text-muted">Includes the selected faction’s Rank 20 mission. Keeps current reputation and allegiance.</p>
     </div>
   )

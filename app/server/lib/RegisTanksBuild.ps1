@@ -35,12 +35,8 @@ function Send-DuneRegisTankFile {
     if ($result -cnotmatch "^__DST_UPLOAD_OK__$hash\s") { throw 'Tank preparation upload verification failed.' }
 }
 
-function New-DuneRegisTankServerImage {
-    param([string]$Ip, [ValidateSet('2147284','2156652','2160922','2162777','2168446','2173753','2177228','2180427','2181988','2194562','2196818','2201293')][string]$Build = '2147284')
-    $recipe = Get-DuneRegisTankRecipe -Build $Build
-    if ($recipe.schema -ne 1 -or $recipe.build -cne $Build -or $recipe.baseImage -cne "registry.funcom.com/funcom/self-hosting/seabass-server:$Build-0-shipping" -or $recipe.baseDigest -cnotmatch '^sha256:[a-f0-9]{64}$' -or $recipe.cleanExecutableSha256 -cnotmatch '^[a-f0-9]{64}$' -or $recipe.patchedExecutableSha256 -cnotmatch '^[a-f0-9]{64}$') { throw 'Unsupported Tank compatibility recipe.' }
-    $cache = Get-DuneRegisTankCacheRoot
-    New-Item -ItemType Directory -Path $cache -Force | Out-Null
+function Get-DuneRegisTankBuildTools {
+    param($Recipe, [string]$Cache)
     foreach ($tool in $recipe.tools) {
         if ($tool.name -cnotmatch '^[a-zA-Z0-9_.-]+$' -or $tool.url -cnotmatch '^https://github\.com/(?:trumank/retoc|atenfyr/UAssetGUI|WorkingRobot/OodleUE)/' -or $tool.sha256 -cnotmatch '^[a-f0-9]{64}$') { throw 'Invalid Tank tool pin.' }
         $file = Join-Path $cache $tool.name
@@ -51,6 +47,81 @@ function New-DuneRegisTankServerImage {
             Move-Item -LiteralPath $temporary -Destination $file -Force
         }
     }
+}
+
+function Convert-DuneRegisTankAssets {
+    param([string]$Local, [string]$Cache)
+    $helper = Join-Path (Get-DuneRegisTankAppRoot) 'tools\tanks\DuneRegisTanks.exe'
+    if (-not (Test-Path -LiteralPath $helper)) { $helper = Join-Path (Get-DuneRegisTankAppRoot) 'tools\DuneRegisTanks\bin\Release\net10.0-windows\win-x64\publish\DuneRegisTanks.exe' }
+    if (-not (Test-Path -LiteralPath $helper)) { throw 'Reinstall DST with Regis Tank support.' }
+    $gui = Join-Path $cache 'UAssetGUI.exe'
+    $generated = [ordered]@{}
+    foreach ($kind in @('modules','blueprint')) {
+        $stem = if ($kind -eq 'modules') { 'DuneSandbox/Content/Dune/Systems/Vehicles/Modules/DT_Tank_Modules' } else { 'DuneSandbox/Content/Dune/Systems/Vehicles/Blueprints/GroundVehicles/BP_Tank_CHOAM' }
+        $input = Join-Path $local "$stem.uasset"
+        $json = Join-Path $local "$kind-stock.json"
+        $changed = Join-Path $local "$kind-generated.json"
+        $output = Join-Path $local "generated/$stem.uasset"
+        New-Item -ItemType Directory -Path (Split-Path -Parent $output) -Force | Out-Null
+        & $gui tojson $input $json VER_UE5_2 | Out-Null
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $json)) { throw 'Could not decode stock Tank package.' }
+        & $helper $kind $json $changed | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'Could not generate Tank compatibility properties.' }
+        & $gui fromjson $changed $output | Out-Null
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $output)) { throw 'Could not serialize Tank compatibility package.' }
+        $generated[$kind] = $output
+    }
+    return $generated
+}
+
+function Enable-DuneNextGenRegisTankCompatibility {
+    param([string]$World, [bool]$Enabled, [bool]$AcknowledgeStoredTanks)
+    if (-not $Enabled) {
+        return Invoke-DuneNextGenRequest -ExpectedWorld $World -Action regis-disable -Payload @{acknowledgeStoredTanks=$AcknowledgeStoredTanks}
+    }
+    $guest = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action regis-status
+    if (-not $guest.supported) { throw 'The installed game build has no verified Regis Tank recipe.' }
+    if ($guest.compatible) { return @{ok=$true;enabled=$true;message='Regis Tank compatibility is already enabled.'} }
+    $recipe = Get-DuneRegisTankRecipe -Build ([string]$guest.build)
+    $cache = Get-DuneRegisTankCacheRoot
+    New-Item -ItemType Directory -Path $cache -Force | Out-Null
+    Get-DuneRegisTankBuildTools -Recipe $recipe -Cache $cache
+    $working = Join-Path $cache ("nextgen-build-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $working | Out-Null
+    $bundle = Join-Path $working 'prepare.zip'
+    try {
+        $recipePath = Join-Path (Get-DuneRegisTankAppRoot) "resources\regis-tanks\$($guest.build).json"
+        Copy-Item -LiteralPath $recipePath -Destination (Join-Path $working 'recipe.json')
+        Compress-Archive -LiteralPath @((Join-Path $working 'recipe.json'),(Join-Path $cache 'retoc.tar.xz'),(Join-Path $cache 'liboo2corelinux64.so.9')) -DestinationPath $bundle
+        $stage = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action regis-prepare -SourceFile $bundle
+        if (-not $stage.ok -or $stage.job -cnotmatch '^[a-f0-9]{32}$') { throw 'The selected guest did not verify its stock Regis Tank files.' }
+        foreach ($entry in $recipe.stockFiles.PSObject.Properties) {
+            $bytes = [Convert]::FromBase64String([string]$stage.stock.PSObject.Properties[$entry.Name].Value)
+            $destination = Join-Path $working $entry.Name
+            New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+            [IO.File]::WriteAllBytes($destination, $bytes)
+            if ((Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant() -cne $entry.Value) {
+                throw 'The stock assets returned by the guest did not match the verified recipe.'
+            }
+        }
+        $null = Convert-DuneRegisTankAssets -Local $working -Cache $cache
+        $assets = @{}
+        foreach ($entry in $recipe.stockFiles.PSObject.Properties) {
+            $assets[$entry.Name] = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $working "generated/$($entry.Name)")))
+        }
+        Invoke-DuneNextGenRequest -ExpectedWorld $World -Action regis-finish -Payload @{job=[string]$stage.job;assets=$assets}
+    } finally {
+        if (Test-Path -LiteralPath $bundle -PathType Leaf) { Remove-Item -LiteralPath $bundle -Force }
+    }
+}
+
+function New-DuneRegisTankServerImage {
+    param([string]$Ip, [ValidateSet('2147284','2156652','2160922','2162777','2168446','2173753','2177228','2180427','2181988','2194562','2196818','2201293')][string]$Build = '2147284')
+    $recipe = Get-DuneRegisTankRecipe -Build $Build
+    if ($recipe.schema -ne 1 -or $recipe.build -cne $Build -or $recipe.baseImage -cne "registry.funcom.com/funcom/self-hosting/seabass-server:$Build-0-shipping" -or $recipe.baseDigest -cnotmatch '^sha256:[a-f0-9]{64}$' -or $recipe.cleanExecutableSha256 -cnotmatch '^[a-f0-9]{64}$' -or $recipe.patchedExecutableSha256 -cnotmatch '^[a-f0-9]{64}$') { throw 'Unsupported Tank compatibility recipe.' }
+    $cache = Get-DuneRegisTankCacheRoot
+    New-Item -ItemType Directory -Path $cache -Force | Out-Null
+    Get-DuneRegisTankBuildTools -Recipe $recipe -Cache $cache
     $job = 'build-' + [guid]::NewGuid().ToString('N')
     $work = "/home/dune/.dst-regis-tanks/$job"
     $local = Join-Path $cache $job
@@ -114,23 +185,11 @@ cp /home/dune/server/DuneSandbox/Binaries/Linux/DuneSandboxServer-Linux-Shipping
         [IO.File]::WriteAllBytes($destination,[Convert]::FromBase64String($encoded))
         if ((Get-FileHash -LiteralPath $destination).Hash.ToLowerInvariant() -cne $file.Value) { throw 'Stock Tank asset checksum mismatch.' }
     }
-    $helper = Join-Path (Get-DuneRegisTankAppRoot) 'tools\tanks\DuneRegisTanks.exe'
-    if (-not (Test-Path -LiteralPath $helper)) { $helper = Join-Path (Get-DuneRegisTankAppRoot) 'tools\DuneRegisTanks\bin\Release\net10.0-windows\win-x64\publish\DuneRegisTanks.exe' }
-    if (-not (Test-Path -LiteralPath $helper)) { throw 'Reinstall DST with Regis Tank support.' }
-    $gui = Join-Path $cache 'UAssetGUI.exe'
-    foreach ($kind in @('modules','blueprint')) {
-        $stem = if ($kind -eq 'modules') { 'DuneSandbox/Content/Dune/Systems/Vehicles/Modules/DT_Tank_Modules' } else { 'DuneSandbox/Content/Dune/Systems/Vehicles/Blueprints/GroundVehicles/BP_Tank_CHOAM' }
-        $input = Join-Path $local "$stem.uasset"
-        $json = Join-Path $local "$kind-stock.json"
-        $changed = Join-Path $local "$kind-generated.json"
-        $output = Join-Path $local "generated/$stem.uasset"
-        New-Item -ItemType Directory -Path (Split-Path -Parent $output) -Force | Out-Null
-        & $gui tojson $input $json VER_UE5_2 | Out-Null
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $json)) { throw 'Could not decode stock Tank package.' }
-        & $helper $kind $json $changed | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw 'Could not generate Tank compatibility properties.' }
-        & $gui fromjson $changed $output | Out-Null
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $output)) { throw 'Could not serialize Tank compatibility package.' }
+    $generated = Convert-DuneRegisTankAssets -Local $local -Cache $cache
+    foreach ($kind in $generated.Keys) {
+        $output = $generated[$kind]
+        $stem = $output.Substring((Join-Path $local 'generated').Length + 1).Replace('\', '/')
+        $stem = [IO.Path]::ChangeExtension($stem, $null)
         foreach ($extension in @('uasset','uexp')) {
             $payload = [IO.Path]::ChangeExtension($output,$extension)
             $remote = "$work/$kind.$extension"

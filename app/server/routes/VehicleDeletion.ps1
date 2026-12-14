@@ -5,9 +5,10 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/vehicles' -Handler {
     try {
         $player = Resolve-DuneInventoryPlayerId -HasPlayerId (Test-DuneInventoryQueryParameterPresent -Request $req -Name 'player_id') -Value (Get-DuneQ $req 'player_id')
         if (-not $player.ok) { Write-DuneError -Response $res -Status 400 -Message $player.error; return }
-        $ctx = Get-DuneDbContext
+        $world = Get-DuneSelectedNextGenWorld $req
+        $ctx = if ($world) { @{ ok=$true; ip='' } } else { Get-DuneDbContext }
         if (-not $ctx.ok) { Write-DuneError -Response $res -Status 503 -Message $ctx.message; return }
-        $result = Get-DuneVehicleFleetLive -Ip $ctx.ip -PlayerId ([long]$player.playerId)
+        $result = Get-DuneVehicleFleetLive -Ip $ctx.ip -World $world -PlayerId ([long]$player.playerId)
         if (-not $result.ok) { Write-DuneError -Response $res -Status 503 -Message $result.error; return }
         Write-DuneJson -Response $res -Body @{
             vehicles = @($result.vehicles); total = $result.total; source = 'live'
@@ -26,9 +27,10 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/vehicles/{id}/integrity' -Ha
         if (-not [long]::TryParse([string]$routeParams.id, [ref]$vehicleId) -or $vehicleId -le 0 -or $vehicleId -gt 9007199254740991) {
             Write-DuneError -Response $res -Status 400 -Message 'A valid vehicle id is required.'; return
         }
-        $ctx = Get-DuneDbContext
+        $world = Get-DuneSelectedNextGenWorld $req
+        $ctx = if ($world) { @{ ok=$true; ip='' } } else { Get-DuneDbContext }
         if (-not $ctx.ok) { Write-DuneError -Response $res -Status 503 -Message $ctx.message; return }
-        $result = Get-DuneVehicleIntegrityLive -Ip $ctx.ip -VehicleId $vehicleId
+        $result = Get-DuneVehicleIntegrityLive -Ip $ctx.ip -World $world -VehicleId $vehicleId
         if (-not $result.ok) { Write-DuneError -Response $res -Status 503 -Message $result.error; return }
         Write-DuneJson -Response $res -Body $result
     } catch {
@@ -47,12 +49,13 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/vehicles/names' -Handler {
         if ($databaseScope -cnotmatch '^[a-f0-9]{64}$') {
             Write-DuneError -Response $res -Status 400 -Message 'Refresh the fleet before saving vehicle names.'; return
         }
-        if (-not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action 'saving vehicle names and restarting the battlegroup')) { return }
+        $world = Get-DuneSelectedNextGenWorld $req
+        if (-not $world -and -not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action 'saving vehicle names and restarting the battlegroup')) { return }
 
-        $ctx = Get-DuneDbContext
+        $ctx = if ($world) { @{ ok=$true; ip='' } } else { Get-DuneDbContext }
         if (-not $ctx.ok) { Write-DuneError -Response $res -Status 503 -Message $ctx.message; return }
-        $result = Invoke-WithDuneLock -Name 'vehicle-lifecycle' -TimeoutSec 5 -Script {
-            Invoke-DuneVehicleRenameBatch -Ip $ctx.ip -Changes $changes -DatabaseScope $databaseScope
+        $result = Invoke-WithDuneLock -Name (Get-DuneVehicleLifecycleLockName -World $world) -TimeoutSec 5 -Script {
+            Invoke-DuneVehicleRenameBatch -Ip $ctx.ip -Changes $changes -DatabaseScope $databaseScope -World $world
         }
         if (-not $result.ok) {
             $status = if ($result.status) { [int]$result.status } else { 409 }
@@ -68,6 +71,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/vehicles/names' -Handler {
 Register-DuneRoute -Method POST -Path '/api/gameplay/vehicles/delete' -LocalOnly -Handler {
     param($req, $res, $routeParams, $body)
     try {
+        $world = Get-DuneSelectedNextGenWorld $req
         if (-not [bool](Get-DuneBodyValue -Body $body -Name 'confirmed')) {
             Write-DuneError -Response $res -Status 400 -Message 'Confirmation is required before deleting vehicles.'; return
         }
@@ -82,11 +86,11 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/vehicles/delete' -LocalOnly
         if ($vehicleIds.Count -eq 0 -or $vehicleIds.Count -gt 100) {
             Write-DuneError -Response $res -Status 400 -Message 'Select between 1 and 100 vehicles.'; return
         }
-        if (-not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action 'deleting vehicles with one protected backup and battlegroup restart')) { return }
+        if (-not $world -and -not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action 'deleting vehicles with one protected backup and battlegroup restart')) { return }
 
-        $ctx = Get-DuneDbContext
+        $ctx = if ($world) { @{ok=$true;ip=''} } else { Get-DuneDbContext }
         if (-not $ctx.ok) { Write-DuneError -Response $res -Status 503 -Message $ctx.message; return }
-        $fleet = Get-DuneVehicleFleetLive -Ip $ctx.ip
+        $fleet = Get-DuneVehicleFleetLive -Ip $ctx.ip -World $world
         if (-not $fleet.ok) { Write-DuneError -Response $res -Status 503 -Message $fleet.error; return }
         $selected = @($fleet.vehicles | Where-Object { [int64]$_.id -in $vehicleIds })
         if ($selected.Count -ne $vehicleIds.Count) {
@@ -95,22 +99,31 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/vehicles/delete' -LocalOnly
         $blocked = @($selected | Where-Object deletion_blocked_reason | Select-Object -First 1)
         if ($blocked.Count) { Write-DuneError -Response $res -Status 409 -Message ([string]$blocked[0].deletion_blocked_reason); return }
 
-        $result = Invoke-WithDuneLock -Name 'vehicle-lifecycle' -TimeoutSec 5 -Script {
-            $existing = Get-DuneVehicleDeletionQueue
+        $result = Invoke-WithDuneLock -Name (Get-DuneVehicleLifecycleLockName -World $world) -TimeoutSec 5 -Script {
+            $existing = Get-DuneVehicleDeletionQueue -World $world
             if ($existing.running) { return @{ ok = $false; error = 'A vehicle deletion is already running.' } }
-            foreach ($entry in @($existing.entries)) {
-                [void](Remove-DuneVehicleDeletion -EntryId ([string]$entry.id))
+            if (-not $world) {
+                foreach ($entry in @($existing.entries)) {
+                    [void](Remove-DuneVehicleDeletion -EntryId ([string]$entry.id))
+                }
             }
             $queuedIds = @()
+            $newIds = @()
             foreach ($v in $selected) {
-                $queued = Add-DuneVehicleDeletion -VehicleId $v.id -VehicleClass $v.class -VehicleName $v.vehicle_name -Map $v.map -Owners $v.owners -ActorState $v.actor_state -TargetRevision $v.target_revision -ModuleCount $v.module_count -CargoStackCount $v.cargo_stack_count -DatabaseScope $fleet.database_scope
+                $queued = Add-DuneVehicleDeletion -World $world -VehicleId $v.id -VehicleClass $v.class -VehicleName $v.vehicle_name -Map $v.map -Owners $v.owners -ActorState $v.actor_state -TargetRevision $v.target_revision -ModuleCount $v.module_count -CargoStackCount $v.cargo_stack_count -DatabaseScope $fleet.database_scope
                 if (-not $queued.ok) { return $queued }
                 $queuedIds += [string]$queued.entry.id
+                if (-not $queued.duplicate) { $newIds += [string]$queued.entry.id }
             }
-            $current = Get-DuneVehicleDeletionQueue
-            $processed = Invoke-DuneVehicleDeletionWindow -Ip $ctx.ip -QueueRevision $current.revision
+            $current = Get-DuneVehicleDeletionQueue -World $world
+            $processed = if ($world) {
+                $reviewed = @($current.entries | Where-Object { $_.id -in $queuedIds })
+                Invoke-DuneVehicleDeletionWindow -Ip $ctx.ip -World $world -EntryIds $queuedIds -QueueRevision (Get-DuneVehicleDeletionRevision -Entries $reviewed)
+            } else {
+                Invoke-DuneVehicleDeletionWindow -Ip $ctx.ip -QueueRevision $current.revision
+            }
             if (-not $processed.ok) {
-                foreach ($entryId in $queuedIds) { [void](Remove-DuneVehicleDeletion -EntryId $entryId) }
+                foreach ($entryId in $newIds) { [void](Remove-DuneVehicleDeletion -World $world -EntryId $entryId) }
             }
             return $processed
         }
@@ -124,7 +137,8 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/vehicles/delete' -LocalOnly
 Register-DuneRoute -Method GET -Path '/api/gameplay/vehicles/deletions' -LocalOnly -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        Write-DuneJson -Response $res -Body (Get-DuneVehicleDeletionQueue)
+        $world = Get-DuneSelectedNextGenWorld $req
+        Write-DuneJson -Response $res -Body (Get-DuneVehicleDeletionQueue -World $world)
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Vehicle deletion queue failed: $($_.Exception.Message)"
     }
@@ -133,6 +147,7 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/vehicles/deletions' -LocalOn
 Register-DuneRoute -Method POST -Path '/api/gameplay/vehicles/deletions' -LocalOnly -Handler {
     param($req, $res, $routeParams, $body)
     try {
+        $world = Get-DuneSelectedNextGenWorld $req
         $vehicleId = Get-DuneBodyInt -Body $body -Name 'vehicle_id'
         $confirm = [string](Get-DuneBodyValue -Body $body -Name 'confirm')
         if ($null -eq $vehicleId -or $vehicleId -le 0) { Write-DuneError -Response $res -Status 400 -Message 'vehicle_id is required.'; return }
@@ -140,9 +155,9 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/vehicles/deletions' -LocalO
         $revision = [string](Get-DuneBodyValue -Body $body -Name 'target_revision')
         if ($revision -cnotmatch '^[a-f0-9]{32}$') { Write-DuneError -Response $res -Status 400 -Message 'Refresh the fleet and confirm the exact target snapshot.'; return }
 
-        $ctx = Get-DuneDbContext
+        $ctx = if ($world) { @{ok=$true;ip=''} } else { Get-DuneDbContext }
         if (-not $ctx.ok) { Write-DuneError -Response $res -Status 503 -Message $ctx.message; return }
-        $fleet = Get-DuneVehicleFleetLive -Ip $ctx.ip -VehicleId $vehicleId
+        $fleet = Get-DuneVehicleFleetLive -Ip $ctx.ip -World $world -VehicleId $vehicleId
         if (-not $fleet.ok) { Write-DuneError -Response $res -Status 503 -Message $fleet.error; return }
         $vehicle = @($fleet.vehicles | Where-Object { [int64]$_.id -eq [int64]$vehicleId } | Select-Object -First 1)
         if ($vehicle.Count -eq 0) { Write-DuneError -Response $res -Status 404 -Message "Vehicle $vehicleId was not found."; return }
@@ -150,8 +165,8 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/vehicles/deletions' -LocalO
         if ($v.target_revision -cne $revision -or $v.deletion_blocked_reason) {
             Write-DuneError -Response $res -Status 409 -Message "Vehicle changed or cannot be removed. Refresh and review it. $($v.deletion_blocked_reason)"; return
         }
-        $result = Invoke-WithDuneLock -Name 'vehicle-lifecycle' -TimeoutSec 5 -Script {
-            Add-DuneVehicleDeletion -VehicleId $vehicleId -VehicleClass $v.class -VehicleName $v.vehicle_name -Map $v.map -Owners $v.owners -ActorState $v.actor_state -TargetRevision $revision -ModuleCount $v.module_count -CargoStackCount $v.cargo_stack_count -DatabaseScope $fleet.database_scope
+        $result = Invoke-WithDuneLock -Name (Get-DuneVehicleLifecycleLockName -World $world) -TimeoutSec 5 -Script {
+            Add-DuneVehicleDeletion -World $world -VehicleId $vehicleId -VehicleClass $v.class -VehicleName $v.vehicle_name -Map $v.map -Owners $v.owners -ActorState $v.actor_state -TargetRevision $revision -ModuleCount $v.module_count -CargoStackCount $v.cargo_stack_count -DatabaseScope $fleet.database_scope
         }
         if (-not $result.ok) { Write-DuneError -Response $res -Status 500 -Message $result.error; return }
         Write-DuneJson -Response $res -Body $result
@@ -163,9 +178,10 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/vehicles/deletions' -LocalO
 Register-DuneRoute -Method DELETE -Path '/api/gameplay/vehicles/deletions/{id}' -LocalOnly -Handler {
     param($req, $res, $routeParams, $body)
     try {
+        $world = Get-DuneSelectedNextGenWorld $req
         $entryId = [string]$routeParams.id
-        $result = Invoke-WithDuneLock -Name 'vehicle-lifecycle' -TimeoutSec 5 -Script {
-            Remove-DuneVehicleDeletion -EntryId $entryId
+        $result = Invoke-WithDuneLock -Name (Get-DuneVehicleLifecycleLockName -World $world) -TimeoutSec 5 -Script {
+            Remove-DuneVehicleDeletion -World $world -EntryId $entryId
         }
         if (-not $result.ok) { Write-DuneError -Response $res -Status 404 -Message $result.error; return }
         Write-DuneJson -Response $res -Body $result
@@ -177,6 +193,7 @@ Register-DuneRoute -Method DELETE -Path '/api/gameplay/vehicles/deletions/{id}' 
 Register-DuneRoute -Method POST -Path '/api/gameplay/vehicles/deletions/process' -LocalOnly -Handler {
     param($req, $res, $routeParams, $body)
     try {
+        $world = Get-DuneSelectedNextGenWorld $req
         $confirm = [string](Get-DuneBodyValue -Body $body -Name 'confirm')
         if ($confirm -cne 'RESTART AND DELETE') {
             Write-DuneError -Response $res -Status 400 -Message 'Type RESTART AND DELETE exactly to open the safe deletion window.'
@@ -186,11 +203,11 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/vehicles/deletions/process'
         if ($queueRevision -cnotmatch '^[a-f0-9]{64}$') {
             Write-DuneError -Response $res -Status 400 -Message 'Refresh the queue and confirm its exact current target list.'; return
         }
-        if (-not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action 'opening the vehicle deletion restart window')) { return }
-        $ctx = Get-DuneDbContext
+        if (-not $world -and -not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action 'opening the vehicle deletion restart window')) { return }
+        $ctx = if ($world) { @{ok=$true;ip=''} } else { Get-DuneDbContext }
         if (-not $ctx.ok) { Write-DuneError -Response $res -Status 503 -Message $ctx.message; return }
-        $result = Invoke-WithDuneLock -Name 'vehicle-lifecycle' -TimeoutSec 5 -Script {
-            Invoke-DuneVehicleDeletionWindow -Ip $ctx.ip -QueueRevision $queueRevision
+        $result = Invoke-WithDuneLock -Name (Get-DuneVehicleLifecycleLockName -World $world) -TimeoutSec 5 -Script {
+            Invoke-DuneVehicleDeletionWindow -Ip $ctx.ip -World $world -QueueRevision $queueRevision
         }
         if (-not $result.ok) { Write-DuneJson -Response $res -Status 503 -Body $result; return }
         Write-DuneJson -Response $res -Body $result

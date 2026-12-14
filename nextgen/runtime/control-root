@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+[ "$#" -eq 0 ] || exit 2
+export DST_NEXTGEN_WORLD_ROOT=/home/dstlab/nextgen-world
+exec /usr/bin/python3 -I -c 'import runpy,sys; sys.path.insert(0,"/opt/dst-nextgen-preview"); runpy.run_path("/opt/dst-nextgen-preview/control.py",run_name="__main__")'

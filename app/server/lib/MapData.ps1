@@ -222,7 +222,8 @@ function New-DuneMapDataParameterizedSql {
 
 function Invoke-DuneMapDataQuery {
     param(
-        [Parameter(Mandatory)][string]$Ip,
+        [string]$Ip,
+        [string]$World,
         [Parameter(Mandatory)][string]$Sql,
         [Parameter(Mandatory)][hashtable]$Parameters,
         [Parameter(Mandatory)][hashtable]$ParameterTypes,
@@ -243,6 +244,9 @@ function Invoke-DuneMapDataQuery {
         return @{ ok = $false; error = "Could not bind map query parameters: $($_.Exception.Message)" }
     }
 
+    if ($World) {
+        return Invoke-DuneWorldListQuery -World $World -Sql $effectiveSql -MaxRows $MaxRows -TimeoutSec $TimeoutSec
+    }
     return Invoke-DuneSqlQuery `
         -Ip $Ip `
         -Sql $effectiveSql `
@@ -303,7 +307,7 @@ function New-DuneMapDataFreshness {
 }
 
 function Invoke-DuneMapDataCapabilitiesProbe {
-    param([Parameter(Mandatory)][string]$Ip)
+    param([string]$Ip, [string]$World)
 
     $sql = @'
 /* dst-source:maps.schema */
@@ -334,7 +338,11 @@ WHERE n.nspname = 'dune'
 ORDER BY item_kind, object_name, member_name
 LIMIT 128;
 '@
-    $result = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 128 -TimeoutSec 15
+    $result = if ($World) {
+        Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 128 -TimeoutSec 15
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 128 -TimeoutSec 15
+    }
     if (-not $result.ok) {
         return @{
             ok         = $false
@@ -453,14 +461,15 @@ LIMIT 128;
 
 function Get-DuneMapDataCapabilities {
     param(
-        [Parameter(Mandatory)][string]$Ip,
+        [string]$Ip,
+        [string]$World,
         [switch]$ForceRefresh,
         [ValidateRange(1,86400)][int]$CacheTtlSec = $script:DuneMapDataCapabilityCacheTtlSec,
         [datetime]$Now = [datetime]::UtcNow
     )
 
     $cache = Get-DuneMapDataCapabilityCache
-    $key = $Ip.Trim().ToLowerInvariant()
+    $key = if ($World) { "nextgen:$World" } else { $Ip.Trim().ToLowerInvariant() }
     $nowUtc = $Now.ToUniversalTime()
     $entry = $null
     [Threading.Monitor]::Enter($cache.SyncRoot)
@@ -484,7 +493,7 @@ function Get-DuneMapDataCapabilities {
             -Stale $false
     }
 
-    $result = Invoke-DuneMapDataCapabilitiesProbe -Ip $Ip
+    $result = Invoke-DuneMapDataCapabilitiesProbe -Ip $Ip -World $World
     $observedAt = $nowUtc
     $expiresAt = $null
     # Failed probes keep any prior evidence only for the explicit stale fallback.
@@ -516,14 +525,15 @@ function Get-DuneMapDataCapabilities {
 
 function Get-DuneActiveSpiceLive {
     param(
-        [Parameter(Mandatory)][string]$Ip,
+        [string]$Ip,
+        [string]$World,
         [int]$Limit = $script:DuneMapDataSpiceMaxRows,
         $Capability,
         [ValidateRange(1,120)][int]$TimeoutSec = 20
     )
 
     $Limit = [Math]::Max(1, [Math]::Min($Limit, $script:DuneMapDataSpiceMaxRows))
-    if (-not $Capability) { $Capability = Get-DuneMapDataCapabilities -Ip $Ip }
+    if (-not $Capability) { $Capability = Get-DuneMapDataCapabilities -Ip $Ip -World $World }
     if (-not $Capability.ok) {
         return @{
             ok = $false; status = 'error'; capability = 'active-spice'
@@ -568,6 +578,7 @@ ORDER BY map, dimension_index, field_id;
 "@
     $result = Invoke-DuneMapDataQuery `
         -Ip $Ip `
+        -World $World `
         -Sql $sql `
         -Parameters @{ row_limit = $Limit; map_prefix = 'DeepDesert' } `
         -ParameterTypes @{ row_limit = 'integer'; map_prefix = 'text' } `
@@ -679,7 +690,8 @@ ORDER BY map, dimension_index, field_id;
 
 function Get-DuneSpicefieldStateLive {
     param(
-        [Parameter(Mandatory)][string]$Ip,
+        [string]$Ip,
+        [string]$World,
         [Parameter(Mandatory)]
         [ValidateSet('HaggaBasin', 'DeepDesert')]
         [string]$MapName,
@@ -694,7 +706,7 @@ function Get-DuneSpicefieldStateLive {
     )
 
     $Limit = [Math]::Max(1, [Math]::Min($Limit, $script:DuneSpicefieldStateMaxRows))
-    if (-not $Capability) { $Capability = Get-DuneMapDataCapabilities -Ip $Ip }
+    if (-not $Capability) { $Capability = Get-DuneMapDataCapabilities -Ip $Ip -World $World }
     if (-not $Capability.ok) {
         return @{
             ok = $false; status = 'error'; capability = 'spicefield-state'
@@ -737,6 +749,7 @@ LIMIT ((SELECT row_limit FROM _dst_parameters) + 1);
 "@
     $result = Invoke-DuneMapDataQuery `
         -Ip $Ip `
+        -World $World `
         -Sql $sql `
         -Parameters @{
             row_limit = $Limit

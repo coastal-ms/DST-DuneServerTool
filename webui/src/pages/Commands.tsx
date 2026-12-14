@@ -22,14 +22,18 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { PageHeader } from '../components/PageHeader'
 import { Icon } from '../components/Icon'
+import { NextGenDirectorSettings, directorSettingsEndpoint, type DirectorSettings } from './commands/NextGenDirectorSettings'
+import { NextGenSsh } from './commands/NextGenSsh'
 import { CommandCategoryPages } from './commands/CommandCategoryPages'
 import { COMMAND_CATEGORIES, getCommandCategory, type CommandCategory } from './commands/categories'
 import { useCommandDeck } from '../hooks/useCommandDeck'
 import { useStatus } from '../hooks/useStatus'
 import { useApi } from '../hooks/useApi'
 import { api, PlayerGuardCancelledError, withOnlinePlayerGuard } from '../api/client'
+import { getNextGenWebLink, type DuneLink } from '../api/links'
 import { showRoutineSuccess } from '../hooks/useReducedRoutineUi'
 import { isLocalViewer } from '../util/viewer'
+import { isShellHost, openShellExternal } from '../util/shellBridge'
 import type { Command, CommandsResponse } from '../api/types'
 import { usePortalAuth } from '../auth/PortalAuthGate'
 import { canAccessCommand } from '../auth/commandAccess'
@@ -37,12 +41,34 @@ import { Link, useNavigate, useSearch } from '../router'
 import { getVisibleCommandPageLinks, type CommandPageLink } from '../util/commandPageLinks'
 
 type LaunchResult = {
+  message?: string
+  nextGenBgState?: 'running' | 'starting' | 'stopped'
+  reviewSettings?: boolean
+  reviewRestore?: boolean
+  nextGenDirectorSettings?: boolean
+  nextGenEditor?: 'ssh' | 'service-shell'
+  nextGenPage?: string
+  nextGenTool?: NonNullable<DuneLink['nextGenTool']>
   ok: boolean
   name: string
   mode: string
   pid: number | null
   started: string
 }
+
+const UPDATE_PHASE_LABELS: Record<string, string> = {
+  downloading: 'Downloading Funcom server files',
+  validating: 'Verifying the downloaded files',
+  stopping: 'Stopping the battlegroup',
+  'backing-up': 'Backing up the world',
+  migrating: 'Migrating and verifying the world database',
+  switching: 'Applying the new server build',
+  starting: 'Restoring the previous battlegroup state',
+  done: 'Server update complete',
+  error: 'Server update failed',
+  'rolled-back': 'Previous build restored',
+}
+const UPDATE_COMMANDS = ['update', 'update-with-tanks']
 
 type SectionIndex = 0 | 1 | 2
 type CommandTask = {
@@ -370,10 +396,22 @@ export function Commands() {
   }, [requestedCategory])
   const portalAuth = usePortalAuth()
   const portalRole = portalAuth?.status.account?.role ?? null
-  const { forceRefresh } = useStatus()
-  const cmdsState = useApi<CommandsResponse>('/api/commands', { intervalMs: 30_000 })
+  const { status, refresh: refreshStatus, forceRefresh } = useStatus()
+  const catalogue = useApi<CommandsResponse>('/api/commands?catalogue=1')
+  const liveCommands = useApi<CommandsResponse>('/api/commands', {
+    intervalMs: 30_000,
+    enabled: catalogue.data !== null || catalogue.error !== null,
+  })
+  const cmdsState = { ...liveCommands, data: liveCommands.data ?? catalogue.data }
+  const isNextGen = (liveCommands.data?.state.vm.backend ?? status?.vm.backend) === 'nextgen'
+  const guestUpdate = isNextGen ? status?.nextGenUpdate : null
+  const updateStartedAt = guestUpdate?.steps?.[0]?.time
+  const [observedUpdate, setObservedUpdate] = useState<string>()
+  const [updateResult, setUpdateResult] = useState<{ ok: boolean; message: string } | null>(null)
 
   const [running, setRunning] = useState<Set<string>>(new Set())
+  const pendingCommand = useRef(false)
+  const [restartFeedback, setRestartFeedback] = useState<{ kind: 'pending' | 'ok' | 'err'; message: string } | null>(null)
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; msg: string } | null>(null)
 
   // Local optimistic copy of the layout. When non-null, this overrides the
@@ -390,13 +428,28 @@ export function Commands() {
 
   const [activeDrag, setActiveDrag] = useState<{ id: string; cmd: Command } | null>(null)
   const [overSection, setOverSection] = useState<SectionIndex | null>(null)
+  const launchingUpdate = isNextGen && UPDATE_COMMANDS.some(name => running.has(name))
+  const watchingUpdate = launchingUpdate || guestUpdate?.running === true
+  const updateProgress = guestUpdate?.running || (updateStartedAt && observedUpdate === updateStartedAt)
+    ? guestUpdate : null
+
+  useEffect(() => {
+    if (guestUpdate?.running && updateStartedAt) setObservedUpdate(updateStartedAt)
+  }, [guestUpdate?.running, updateStartedAt])
+
+  useEffect(() => {
+    if (!watchingUpdate) return
+    void refreshStatus()
+    const timer = window.setInterval(() => { void refreshStatus() }, 3000)
+    return () => window.clearInterval(timer)
+  }, [watchingUpdate, refreshStatus])
 
   // Track when the server payload changes — clear locals only if the most
   // recent save has already been observed (otherwise we'd flicker back to old
   // server state for a single refresh tick).
   useEffect(() => {
-    if (cmdsState.data) setServerSeenAt(Date.now())
-  }, [cmdsState.data])
+    if (liveCommands.data) setServerSeenAt(Date.now())
+  }, [liveCommands.data])
 
   useEffect(() => {
     if (serverSeenAt >= lastSavedRef.current) {
@@ -410,19 +463,101 @@ export function Commands() {
     window.setTimeout(() => setToast(t => (t?.msg === msg ? null : t)), 4000)
   }
 
+  const [directorSettings, setDirectorSettings] = useState<DirectorSettings | null>(null)
+  const [sshEditor, setSshEditor] = useState<'ssh' | 'service-shell' | null>(null)
+
   async function runCommand(c: Command) {
+    if (!c.available || pendingCommand.current) return
+    const nextGenRestart = isNextGen && c.name === 'restart'
+    const nextGenUpdate = isNextGen && UPDATE_COMMANDS.includes(c.name)
+    const opensGuestTool = isNextGen && ['open-file-browser', 'open-director'].includes(c.name)
+    const desktopTool = opensGuestTool && isShellHost()
+    const guestWindow = opensGuestTool && !desktopTool ? window.open('about:blank', '_blank') : null
+    if (guestWindow) guestWindow.opener = null
+    if (nextGenUpdate) {
+      setObservedUpdate(undefined)
+      setUpdateResult(null)
+    }
+    pendingCommand.current = true
+    if (nextGenRestart) setRestartFeedback({ kind: 'pending', message: 'Restart BG requested. Waiting for the server to respond…' })
     setRunning(s => new Set(s).add(c.name))
     try {
+      if (opensGuestTool && !desktopTool && !guestWindow) throw new Error('Allow pop-ups for DST, then try again.')
       const r = await withOnlinePlayerGuard(force =>
         api<LaunchResult>(`/api/commands/run/${encodeURIComponent(c.name)}${force ? '?force=true' : ''}`, { method: 'POST' }),
       )
-      showToast('ok', `Launched '${r.name}'${r.pid ? ` (PID ${r.pid})` : ''} in a new console window.`)
-      window.setTimeout(() => { void forceRefresh(); void cmdsState.refresh() }, 1500)
+      if (r.nextGenDirectorSettings) {
+        setDirectorSettings(await api<DirectorSettings>(directorSettingsEndpoint))
+        return
+      }
+      if (r.nextGenEditor) {
+        setSshEditor(r.nextGenEditor)
+        return
+      }
+      if (r.nextGenTool) {
+        const { url } = await getNextGenWebLink(r.nextGenTool)
+        if (guestWindow) guestWindow.location.replace(url)
+        else if (!desktopTool || !openShellExternal(url)) throw new Error('The desktop browser launcher is unavailable.')
+        return
+      }
+      guestWindow?.close()
+      if (r.nextGenPage) {
+        navigate(r.nextGenPage)
+        return
+      }
+      if (r.reviewSettings) {
+        navigate('/server-settings?review=apply')
+        return
+      }
+      if (r.reviewRestore) {
+        navigate('/database?review=restore')
+        return
+      }
+      if (nextGenRestart) {
+        setRestartFeedback({ kind: 'ok', message: r.message ?? 'Battlegroup restart accepted. Check Server Overview for map readiness.' })
+      } else if (nextGenUpdate) {
+        setUpdateResult({ ok: true, message: r.message ?? 'Server update complete.' })
+        void refreshStatus()
+      } else {
+        showToast('ok', r.message || `Launched '${r.name}'${r.pid ? ` (PID ${r.pid})` : ''} in a new console window.`)
+      }
+      if (r.nextGenBgState && cmdsState.data) {
+        const bgState = r.nextGenBgState
+        cmdsState.replaceData({
+          ...cmdsState.data,
+          state: { ...cmdsState.data.state, bgState },
+          commands: cmdsState.data.commands.map(command => {
+            if (command.name === 'start') return {
+              ...command, available: bgState !== 'running', reason: bgState === 'running' ? 'Battlegroup already running' : '',
+            }
+            if (command.name === 'stop') return {
+              ...command, available: bgState !== 'stopped', reason: bgState === 'stopped' ? 'Battlegroup is stopped' : '',
+            }
+            return command
+          }),
+        })
+        void forceRefresh()
+      } else {
+        window.setTimeout(() => { void forceRefresh(); void cmdsState.refresh() }, 1500)
+      }
     } catch (e) {
-      if (e instanceof PlayerGuardCancelledError) return
+      guestWindow?.close()
+      if (e instanceof PlayerGuardCancelledError) {
+        if (nextGenRestart) setRestartFeedback(null)
+        return
+      }
       const msg = e instanceof Error ? e.message : String(e)
-      showToast('err', `Launch failed: ${msg}`)
+      if (nextGenRestart) {
+        setRestartFeedback({ kind: 'err', message: `Restart BG failed: ${msg}` })
+        void cmdsState.refresh()
+      } else if (nextGenUpdate) {
+        setUpdateResult({ ok: false, message: msg })
+        void refreshStatus()
+      } else {
+        showToast('err', `Launch failed: ${msg}`)
+      }
     } finally {
+      pendingCommand.current = false
       setRunning(s => { const n = new Set(s); n.delete(c.name); return n })
     }
   }
@@ -623,6 +758,8 @@ export function Commands() {
 
   return (
     <>
+      {directorSettings && <NextGenDirectorSettings initial={directorSettings} onClose={() => setDirectorSettings(null)} />}
+      {sshEditor && <NextGenSsh kind={sshEditor} onClose={() => setSshEditor(null)} />}
       <PageHeader
         title={updatesOnly ? 'Server updates' : 'Commands'}
         icon="Zap"
@@ -662,7 +799,14 @@ export function Commands() {
             )}
             <button
               className="btn-secondary"
-              onClick={() => { void cmdsState.refresh(); void forceRefresh() }}
+              onClick={() => {
+                if (!watchingUpdate) {
+                  setObservedUpdate(undefined)
+                  setUpdateResult(null)
+                }
+                void cmdsState.refresh()
+                void forceRefresh()
+              }}
               disabled={cmdsState.loading}
             >
               <Icon name="RefreshCw" size={15} className={cmdsState.loading ? 'animate-spin' : ''} /> Refresh
@@ -670,6 +814,13 @@ export function Commands() {
           </div>
         }
       />
+
+      {restartFeedback && (
+        <div role={restartFeedback.kind === 'err' ? 'alert' : 'status'} className="card p-3 mb-4 text-sm flex items-center gap-2">
+          {restartFeedback.kind === 'pending' && <Icon name="RefreshCw" size={14} className="animate-spin" />}
+          {restartFeedback.message}
+        </div>
+      )}
 
       {toast && (
         <div className={`card p-3 mb-4 text-sm flex items-center gap-2 ${
@@ -682,16 +833,52 @@ export function Commands() {
         </div>
       )}
 
-      {cmdsState.error && (
+      {catalogue.data && !liveCommands.data && !liveCommands.error && (
+        <p role="status" className="mb-4 text-sm text-text-muted">Checking command availability…</p>
+      )}
+
+      {(cmdsState.error || (!cmdsState.data && catalogue.error)) && (
         <div className="card p-3 mb-4 border-danger/40 bg-danger/10 text-danger text-sm flex items-center gap-2">
-          <Icon name="AlertCircle" size={14} /> {cmdsState.error}
+          <Icon name="AlertCircle" size={14} /> {cmdsState.error ?? catalogue.error}
         </div>
+      )}
+
+      {updatesOnly && isNextGen && (watchingUpdate || updateProgress?.phase || updateResult) && (
+        <section className="card p-4 mb-4" aria-label="Server update console">
+          <h2 className="text-sm font-semibold text-text mb-2">Server update console</h2>
+          {(updateProgress?.previous && updateProgress.current) && (
+            <p className="text-xs text-text-muted mb-2">Build {updateProgress.previous} → {updateProgress.current}</p>
+          )}
+          <div className="rounded bg-surface p-3 font-mono text-xs leading-relaxed" role="log">
+            {launchingUpdate && !updateProgress?.running ? (
+              <p>Connecting to the server and checking for an update…</p>
+            ) : (
+              (updateProgress?.steps ?? []).map(step => (
+                <p key={`${step.time}-${step.phase}`}>
+                  <time dateTime={step.time}>{new Date(step.time).toLocaleTimeString()}</time>{' '}
+                  {UPDATE_PHASE_LABELS[step.phase] ?? step.phase}
+                </p>
+              ))
+            )}
+            {updateProgress?.steam && (
+              <p className="text-text-muted">Steam · {updateProgress.steam.action} {updateProgress.steam.percent.toFixed(1)}%</p>
+            )}
+            {!launchingUpdate && (updateResult?.message ?? updateProgress?.message) && (
+              <p className={updateResult?.ok === false || updateProgress?.phase === 'error' ? 'text-danger' : undefined}>
+                {updateResult?.message ?? updateProgress?.message}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+      {updatesOnly && guestUpdate?.recoveryRequired && (
+        <p role="alert" className="card p-3 mb-4 text-sm text-danger">Recovery is required before another update.</p>
       )}
 
       {showWorkbench ? (
         <>
           <CommandCategoryPages
-            tasks={updatesOnly ? tasks.filter(task => task.kind === 'command' && ['update', 'update-with-tanks'].includes(task.command.name)) : tasks}
+            tasks={updatesOnly ? tasks.filter(task => task.kind === 'command' && UPDATE_COMMANDS.includes(task.command.name)) : tasks}
             category={updatesOnly ? 'battlegroup' : commandCategory}
             onCategory={setCommandCategory}
             busy={running.size > 0}
@@ -700,7 +887,7 @@ export function Commands() {
                 contextual
                 cmd={task.command}
                 busy={running.has(task.command.name)}
-                blocked={running.size > 0}
+                blocked={running.size > 0 || (watchingUpdate && UPDATE_COMMANDS.includes(task.command.name))}
                 onLaunch={() => { void runCommand(task.command) }}
               />
             ) : (

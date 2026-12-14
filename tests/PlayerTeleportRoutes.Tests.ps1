@@ -1,4 +1,5 @@
 BeforeAll {
+    function Get-DuneSelectedNextGenWorld { '' }
  . "$PSScriptRoot\_TestHelpers.ps1"
  $script:routes=@(& {
   function Register-DuneRoute {param($Method,$Path,$Handler) @{method=$Method;path=$Path;handler=$Handler}}

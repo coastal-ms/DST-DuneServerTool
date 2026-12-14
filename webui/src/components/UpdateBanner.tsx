@@ -172,7 +172,7 @@ export function UpdateBanner() {
       <Icon name="Download" size={16} className="text-amber-300 shrink-0" />
       <div className="flex-1 min-w-0">
         <strong className="font-semibold">
-          {data.identityMismatch ? 'Published build available:' : 'Update available:'}
+          {data.identityMismatch ? 'Published DST build available' : 'DST update available'}
         </strong>{' '}
         <span className="text-amber-50">{fmtToolVersion(data.latestVersion)}</span>
         <span className="text-amber-200/70">
@@ -208,8 +208,8 @@ export function UpdateBanner() {
             {installing
               ? 'Installing…'
               : data.identityMismatch
-                ? 'Install published build'
-                : 'Update now'}
+                ? 'Install published DST build'
+                : 'Update DST'}
           </button>
         ) : (
           <a

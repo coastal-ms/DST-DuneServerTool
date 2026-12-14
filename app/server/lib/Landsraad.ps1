@@ -27,10 +27,18 @@ function Get-DuneLandsraadHouseDisplay {
 }
 
 # Resolve the current Landsraad term id (0/null when the system isn't running).
+function Invoke-DuneLandsraadQuery {
+    param([string]$Ip, [string]$World, [string]$Sql, [int]$MaxRows, [int]$TimeoutSec, [bool]$ReadOnly=$true)
+    if ($World) {
+        return Invoke-DuneWorldListQuery -World $World -Sql $Sql -ReadOnly $ReadOnly -MaxRows $MaxRows -TimeoutSec $TimeoutSec
+    }
+    return Invoke-DuneSqlQuery -Ip $Ip -Sql $Sql -ReadOnly $ReadOnly -MaxRows $MaxRows -TimeoutSec $TimeoutSec
+}
+
 function Get-DuneLandsraadCurrentTermId {
-    param([string]$Ip)
+    param([string]$Ip, [string]$World)
     $sql = 'SELECT term_id FROM dune.landsraad_load_current_term();'
-    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 15
+    $r = Invoke-DuneLandsraadQuery -World $World -Ip $Ip -Sql $sql -MaxRows 1 -TimeoutSec 15
     if (-not $r.ok) { return @{ ok = $false; error = "current term: $($r.error)" } }
     $maps = ConvertTo-DuneRowMaps -Result $r
     if ($maps.Count -eq 0 -or $null -eq $maps[0]['term_id']) {
@@ -60,11 +68,16 @@ $script:DuneLandsraadIniKeys = @(
 )
 
 function Get-DuneLandsraadIniSettings {
-    param([string]$Ip)
+    param([string]$Ip, [string]$World)
     $settings = New-Object 'System.Collections.Generic.List[object]'
     try {
-        $paths = Resolve-DuneGameConfigPaths -Ip $Ip
-        $raw = (Invoke-V6Ssh -Ip $Ip -Cmd "sudo cat '$($paths.game)' 2>/dev/null") -join "`n"
+        if ($World) {
+            $snapshot = Invoke-DuneNextGenRequest -Action ini-read -ExpectedWorld $World
+            $raw = [string]$snapshot.files.game
+        } else {
+            $paths = Resolve-DuneGameConfigPaths -Ip $Ip
+            $raw = (Invoke-V6Ssh -Ip $Ip -Cmd "sudo cat '$($paths.game)' 2>/dev/null") -join "`n"
+        }
     } catch {
         return @{ ok = $false; error = "read UserGame.ini: $($_.Exception.Message)"; settings = @() }
     }
@@ -89,8 +102,8 @@ function Get-DuneLandsraadIniSettings {
 
 # Overview: current term + every House (task) for that term + the INI settings.
 function Get-DuneLandsraadOverview {
-    param([string]$Ip)
-    $term = Get-DuneLandsraadCurrentTermId -Ip $Ip
+    param([string]$Ip, [string]$World)
+    $term = Get-DuneLandsraadCurrentTermId -Ip $Ip -World $World
     if (-not $term.ok) { return @{ ok = $false; error = $term.error } }
     $houses = @()
     if ($term.term_id -gt 0) {
@@ -101,7 +114,7 @@ FROM dune.landsraad_tasks
 WHERE term_id = $($term.term_id)::bigint
 ORDER BY board_index;
 "@
-        $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 200 -TimeoutSec 20
+        $r = Invoke-DuneLandsraadQuery -World $World -Ip $Ip -Sql $sql -MaxRows 200 -TimeoutSec 20
         if (-not $r.ok) { return @{ ok = $false; error = "houses: $($r.error)" } }
         foreach ($row in (ConvertTo-DuneRowMaps -Result $r)) {
             $hn = [string]$row['house_name']
@@ -116,7 +129,7 @@ ORDER BY board_index;
             }
         }
     }
-    $ini = Get-DuneLandsraadIniSettings -Ip $Ip
+    $ini = Get-DuneLandsraadIniSettings -Ip $Ip -World $World
     return @{
         ok       = $true
         term_id  = $term.term_id
@@ -128,9 +141,9 @@ ORDER BY board_index;
 
 # A player's PRESENT per-House contribution for the current term, keyed by task_id.
 function Get-DuneLandsraadPlayerContributions {
-    param([string]$Ip, [long]$ControllerId)
+    param([string]$Ip, [long]$ControllerId, [string]$World)
     if ($ControllerId -le 0) { return @{ ok = $false; error = 'controller_id is required.' } }
-    $term = Get-DuneLandsraadCurrentTermId -Ip $Ip
+    $term = Get-DuneLandsraadCurrentTermId -Ip $Ip -World $World
     if (-not $term.ok) { return @{ ok = $false; error = $term.error } }
     if ($term.term_id -le 0) { return @{ ok = $true; term_id = 0; contributions = @() } }
     $sql = @"
@@ -140,7 +153,7 @@ JOIN dune.landsraad_tasks t ON t.id = pc.task_id
 WHERE t.term_id = $($term.term_id)::bigint AND pc.player_id = $ControllerId::bigint
 ORDER BY t.board_index;
 "@
-    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 200 -TimeoutSec 20
+    $r = Invoke-DuneLandsraadQuery -World $World -Ip $Ip -Sql $sql -MaxRows 200 -TimeoutSec 20
     if (-not $r.ok) { return @{ ok = $false; error = "contributions: $($r.error)" } }
     $out = @()
     foreach ($row in (ConvertTo-DuneRowMaps -Result $r)) {
@@ -156,9 +169,9 @@ ORDER BY t.board_index;
 
 # Resolve a player's faction id from player_faction (actor_id == controller id).
 function Get-DuneLandsraadPlayerFactionId {
-    param([string]$Ip, [long]$ControllerId)
+    param([string]$Ip, [long]$ControllerId, [string]$World)
     $sql = "SELECT faction_id FROM dune.player_faction WHERE actor_id = $ControllerId::bigint;"
-    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+    $r = Invoke-DuneLandsraadQuery -World $World -Ip $Ip -Sql $sql -MaxRows 1 -TimeoutSec 10
     if (-not $r.ok) { return @{ ok = $false; error = "faction: $($r.error)" } }
     $maps = ConvertTo-DuneRowMaps -Result $r
     if ($maps.Count -eq 0 -or $null -eq $maps[0]['faction_id']) {
@@ -182,8 +195,42 @@ function Get-DuneLandsraadPlayerFactionId {
 # Players NOT in a faction-aligned guild cannot go through the cascade (it
 # raises, and they have no guild voting power to refresh anyway), so those fall
 # back to a direct player-row write + faction/guild aggregate rebuild.
+function Invoke-DuneNextGenContributionWrite {
+    param([string]$World, [long]$ControllerId, [long]$TaskId, [long]$TermId, [double]$Current,
+          [long]$GuildId, [int]$GuildFaction, [string]$Statements)
+    $priorAmount = Format-DuneFloatForSql -Value $Current
+    $delimiter = '$dst_' + [guid]::NewGuid().ToString('N') + '$'
+    if ($Statements.Contains($delimiter)) { return @{ok=$false;error='Reload the Landsraad before saving.'} }
+    $sql = @"
+DO $delimiter
+BEGIN
+    SET LOCAL search_path TO pg_catalog, dune;
+    SET LOCAL lock_timeout TO '5s';
+    PERFORM 1 FROM dune.landsraad_tasks
+    WHERE id=$TaskId AND term_id=$TermId AND term_id=(SELECT term_id FROM dune.landsraad_load_current_term())
+    FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'The Landsraad term changed. Reload before saving.'; END IF;
+    PERFORM 1 FROM dune.player_state WHERE player_controller_id=$ControllerId FOR SHARE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'The selected player no longer exists.'; END IF;
+    IF (SELECT COALESCE(SUM(amount),0) FROM dune.landsraad_task_player_contributions
+        WHERE player_id=$ControllerId AND task_id=$TaskId)::real <> $priorAmount::real THEN
+        RAISE EXCEPTION 'The contribution changed. Reload before saving.';
+    END IF;
+    IF COALESCE((SELECT g.guild_id FROM dune.guild_members gm JOIN dune.guilds g ON g.guild_id=gm.guild_id
+                 WHERE gm.player_id=$ControllerId LIMIT 1),0) <> $GuildId OR
+       COALESCE((SELECT g.guild_faction FROM dune.guild_members gm JOIN dune.guilds g ON g.guild_id=gm.guild_id
+                 WHERE gm.player_id=$ControllerId LIMIT 1),0) <> $GuildFaction THEN
+        RAISE EXCEPTION 'The player''s guild changed. Reload before saving.';
+    END IF;
+    $Statements
+END;
+$delimiter;
+"@
+    return Invoke-DuneWorldListQuery -World $World -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+}
+
 function Set-DuneLandsraadPlayerContribution {
-    param([string]$Ip, [long]$ControllerId, [long]$TaskId, [double]$Amount)
+    param([string]$Ip, [long]$ControllerId, [long]$TaskId, [double]$Amount, [string]$World)
     if ($ControllerId -le 0) { return @{ ok = $false; error = 'controller_id is required.' } }
     if ($TaskId -le 0) { return @{ ok = $false; error = 'task_id is required.' } }
     if ([double]::IsNaN($Amount) -or [double]::IsInfinity($Amount)) { return @{ ok = $false; error = 'amount must be a finite number.' } }
@@ -191,17 +238,22 @@ function Set-DuneLandsraadPlayerContribution {
 
     # Validate the task exists + grab its term + (full) house name.
     $tsql = "SELECT term_id, house_name FROM dune.landsraad_tasks WHERE id = $TaskId::bigint;"
-    $tr = Invoke-DuneSqlQuery -Ip $Ip -Sql $tsql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+    $tr = Invoke-DuneLandsraadQuery -World $World -Ip $Ip -Sql $tsql -MaxRows 1 -TimeoutSec 10
     if (-not $tr.ok) { return @{ ok = $false; error = "task lookup: $($tr.error)" } }
     $tmaps = ConvertTo-DuneRowMaps -Result $tr
     if ($tmaps.Count -eq 0) { return @{ ok = $false; error = "No Landsraad task with id $TaskId." } }
     $termId    = [long](ConvertTo-DuneInt $tmaps[0]['term_id'])
+    if ($World) {
+        $term = Get-DuneLandsraadCurrentTermId -World $World
+        if (-not $term.ok) { return $term }
+        if ($term.term_id -ne $termId) { return @{ok=$false;error='This House belongs to a past Landsraad term. Reload the board.'} }
+    }
     $houseFull = [string]$tmaps[0]['house_name']
     $house     = Get-DuneLandsraadHouseDisplay $houseFull
 
     # The player's CURRENT contribution to this task (for the additive delta).
     $csql = "SELECT COALESCE(SUM(amount), 0) AS amt FROM dune.landsraad_task_player_contributions WHERE player_id = $ControllerId::bigint AND task_id = $TaskId::bigint;"
-    $cr = Invoke-DuneSqlQuery -Ip $Ip -Sql $csql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+    $cr = Invoke-DuneLandsraadQuery -World $World -Ip $Ip -Sql $csql -MaxRows 1 -TimeoutSec 10
     if (-not $cr.ok) { return @{ ok = $false; error = "current contribution: $($cr.error)" } }
     $cmaps = ConvertTo-DuneRowMaps -Result $cr
     $current = if ($cmaps.Count -gt 0 -and $null -ne $cmaps[0]['amt']) { [double]([string]$cmaps[0]['amt']) } else { 0.0 }
@@ -215,7 +267,7 @@ JOIN dune.guilds g ON g.guild_id = gm.guild_id
 WHERE gm.player_id = $ControllerId::bigint
 LIMIT 1;
 "@
-    $gr = Invoke-DuneSqlQuery -Ip $Ip -Sql $gsql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+    $gr = Invoke-DuneLandsraadQuery -World $World -Ip $Ip -Sql $gsql -MaxRows 1 -TimeoutSec 10
     if (-not $gr.ok) { return @{ ok = $false; error = "guild lookup: $($gr.error)" } }
     $gmaps = ConvertTo-DuneRowMaps -Result $gr
     $guildId = [long]0; $guildFac = 0
@@ -231,17 +283,26 @@ LIMIT 1;
             return @{ ok = $true; message = "House $house already at $Amount for player $ControllerId; no change."; task_id = $TaskId; amount = $Amount; faction = $fName; house = $house }
         }
         $deltaReal = Format-DuneFloatForSql -Value $delta
+        if ($World -and ([math]::Abs($delta) -gt [int]::MaxValue)) {
+            return @{ok=$false;error='The contribution change exceeds the game limit.'}
+        }
         $facDelta  = [int][math]::Round($delta, [System.MidpointRounding]::AwayFromZero)
         # Drive the game's real cascade: insert the progress row (resolves guild +
         # guild_faction, links player + guild) then process it (upserts the
         # player/guild/faction totals + fires guild_vote_changed so the pod
         # refreshes voting power).
+        $houseValue = if ($World) { ConvertTo-DuneSqlString $houseFull } else { $houseFull }
         $sql = @"
 SET search_path = dune;
-SELECT landsraad_insert_task_progress($termId::bigint, $ControllerId::bigint, $guildId::bigint, '$houseFull', $facDelta::int, $deltaReal::real, $deltaReal::real, (now() AT TIME ZONE 'UTC'));
+SELECT landsraad_insert_task_progress($termId::bigint, $ControllerId::bigint, $guildId::bigint, '$houseValue', $facDelta::int, $deltaReal::real, $deltaReal::real, (now() AT TIME ZONE 'UTC'));
 SELECT landsraad_process_task_progress(1000);
 "@
-        $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+        $r = if ($World) {
+            $statements = $sql.Replace('SET search_path = dune;', '').Replace('SELECT landsraad_', 'PERFORM landsraad_')
+            Invoke-DuneNextGenContributionWrite -World $World -ControllerId $ControllerId -TaskId $TaskId -TermId $termId -Current $current -GuildId $guildId -GuildFaction $guildFac -Statements $statements
+        } else {
+            Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+        }
         if (-not $r.ok) { return @{ ok = $false; error = "set contribution (cascade): $($r.error)" } }
         $fName = Get-DuneFactionDisplayName $guildFac
         return @{
@@ -257,7 +318,7 @@ SELECT landsraad_process_task_progress(1000);
     # Fallback: player not in a faction-aligned guild. No guild voting power to
     # refresh, so write the player row directly and rebuild faction + guild
     # aggregates for the task from the (now updated) player rows.
-    $fac = Get-DuneLandsraadPlayerFactionId -Ip $Ip -ControllerId $ControllerId
+    $fac = Get-DuneLandsraadPlayerFactionId -World $World -Ip $Ip -ControllerId $ControllerId
     if (-not $fac.ok) { return @{ ok = $false; error = $fac.error } }
     $fid = $fac.faction_id
     $amtSql = Format-DuneFloatForSql -Value $Amount
@@ -280,7 +341,11 @@ JOIN dune.guild_members gm ON gm.player_id = pc.player_id
 WHERE pc.task_id = $TaskId::bigint
 GROUP BY gm.guild_id, pc.faction_id;
 "@
-    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    $r = if ($World) {
+        Invoke-DuneNextGenContributionWrite -World $World -ControllerId $ControllerId -TaskId $TaskId -TermId $termId -Current $current -GuildId $guildId -GuildFaction $guildFac -Statements $sql
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    }
     if (-not $r.ok) { return @{ ok = $false; error = "set contribution: $($r.error)" } }
 
     $fName = Get-DuneFactionDisplayName $fid
@@ -302,8 +367,8 @@ GROUP BY gm.guild_id, pc.faction_id;
 # grouped by task (house). Returns @{ ok; term_id; houses=@( @{ task_id; house_name;
 # display_name; tiers=@( @{ threshold; template_id; amount } ) } ) }.
 function Get-DuneLandsraadRewards {
-    param([string]$Ip)
-    $term = Get-DuneLandsraadCurrentTermId -Ip $Ip
+    param([string]$Ip, [string]$World)
+    $term = Get-DuneLandsraadCurrentTermId -Ip $Ip -World $World
     if (-not $term.ok) { return @{ ok = $false; error = $term.error } }
     if ($term.term_id -le 0) { return @{ ok = $true; term_id = 0; houses = @() } }
     
@@ -316,7 +381,7 @@ JOIN dune.landsraad_tasks t ON t.id = r.task_id
 WHERE t.term_id = $($term.term_id)::bigint
 ORDER BY t.board_index, r.threshold;
 "@
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 500 -TimeoutSec 20
+    $res = Invoke-DuneLandsraadQuery -World $World -Ip $Ip -Sql $sql -MaxRows 500 -TimeoutSec 20
     if (-not $res.ok) { return @{ ok = $false; error = "rewards: $($res.error)" } }
     
     $rows = ConvertTo-DuneRowMaps -Result $res
@@ -352,11 +417,11 @@ ORDER BY t.board_index, r.threshold;
 # Updates every row where threshold matches an 'old' value to its 'new' value.
 # Returns @{ ok; message; updated_count; thresholds=@(distinct new thresholds) }.
 function Set-DuneLandsraadRewardThresholds {
-    param([string]$Ip, [array]$Mappings)
+    param([string]$Ip, [array]$Mappings, [string]$World)
     if ($null -eq $Mappings -or $Mappings.Count -eq 0) {
         return @{ ok = $false; error = 'mappings array is required (e.g. @( @{old=700;new=250}, ... )).' }
     }
-    $term = Get-DuneLandsraadCurrentTermId -Ip $Ip
+    $term = Get-DuneLandsraadCurrentTermId -Ip $Ip -World $World
     if (-not $term.ok) { return @{ ok = $false; error = $term.error } }
     if ($term.term_id -le 0) { return @{ ok = $false; error = 'No active Landsraad term — cannot update reward thresholds.' } }
     
@@ -377,6 +442,8 @@ function Set-DuneLandsraadRewardThresholds {
     # touch only this term's rewards even if task_id values from older terms exist.
     # NOTE: Must be two separate queries — compound "UPDATE; SELECT" returns only the
     # UPDATE's empty rowset through the SQL proxy.
+    $currentTermGuard = if ($World) { " AND $($term.term_id)::bigint = (SELECT term_id FROM dune.landsraad_load_current_term())" } else { '' }
+    $returning = if ($World) { ' RETURNING r.threshold' } else { '' }
     $updateSql = @"
 WITH current_term_tasks AS (
     SELECT id FROM dune.landsraad_tasks WHERE term_id = $($term.term_id)::bigint
@@ -384,9 +451,19 @@ WITH current_term_tasks AS (
 UPDATE dune.landsraad_task_rewards r
 SET threshold = $caseExpr
 FROM current_term_tasks t
-WHERE r.task_id = t.id;
+WHERE r.task_id = t.id$currentTermGuard$returning;
 "@
-    $upd = Invoke-DuneSqlQuery -Ip $Ip -Sql $updateSql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    if ($World) {
+        $checkedSql = "WITH changed AS ($($updateSql.Trim().TrimEnd(';'))) SELECT count(*) AS updated, string_agg(DISTINCT threshold::text, ',') AS thresholds FROM changed;"
+        $upd = Invoke-DuneWorldListQuery -World $World -Sql $checkedSql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+        if (-not $upd.ok) { return @{ok=$false;error=$upd.error} }
+        $row = (ConvertTo-DuneRowMaps -Result $upd) | Select-Object -First 1
+        if ([int]$row.updated -eq 0) { return @{ok=$false;error='No rewards changed. Reload the current Landsraad term.'} }
+        $thresholds = @($row.thresholds.Split(',') | ForEach-Object { [int]$_ } | Sort-Object)
+        return @{ok=$true;updated_count=[int]$row.updated;thresholds=$thresholds
+            message="Updated reward thresholds for term $($term.term_id). New thresholds: $($thresholds -join ', ')."}
+    }
+    $upd = Invoke-DuneLandsraadQuery -World $World -Ip $Ip -Sql $updateSql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
     if (-not $upd.ok) { return @{ ok = $false; error = "set thresholds: $($upd.error)" } }
 
     # Fetch the new distinct thresholds for the response message.
@@ -396,7 +473,7 @@ JOIN dune.landsraad_tasks t ON t.id = r.task_id
 WHERE t.term_id = $($term.term_id)::bigint
 ORDER BY threshold;
 "@
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $selectSql -ReadOnly $true -MaxRows 100 -TimeoutSec 15
+    $res = Invoke-DuneLandsraadQuery -World $World -Ip $Ip -Sql $selectSql -MaxRows 100 -TimeoutSec 15
     if (-not $res.ok) { return @{ ok = $false; error = "fetch thresholds: $($res.error)" } }
 
     $maps = ConvertTo-DuneRowMaps -Result $res
@@ -414,7 +491,7 @@ ORDER BY threshold;
 # Finds the row matching (task_id, threshold) and updates template_id and/or amount.
 # Pass $TemplateId and/or $Amount (at least one required). Returns @{ ok; message; house }.
 function Set-DuneLandsraadRewardTier {
-    param([string]$Ip, [long]$TaskId, [int]$Threshold, [string]$TemplateId, [int]$Amount)
+    param([string]$Ip, [long]$TaskId, [int]$Threshold, [string]$TemplateId, [int]$Amount, [string]$World)
     if ($TaskId -le 0) { return @{ ok = $false; error = 'task_id is required.' } }
     if ($Threshold -le 0) { return @{ ok = $false; error = 'threshold is required.' } }
     if ([string]::IsNullOrWhiteSpace($TemplateId) -and $Amount -le 0) {
@@ -423,7 +500,7 @@ function Set-DuneLandsraadRewardTier {
     
     # Validate task exists + grab house name for the message.
     $tsql = "SELECT house_name FROM dune.landsraad_tasks WHERE id = $TaskId::bigint;"
-    $tr = Invoke-DuneSqlQuery -Ip $Ip -Sql $tsql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+    $tr = Invoke-DuneLandsraadQuery -World $World -Ip $Ip -Sql $tsql -MaxRows 1 -TimeoutSec 10
     if (-not $tr.ok) { return @{ ok = $false; error = "task lookup: $($tr.error)" } }
     $tmaps = ConvertTo-DuneRowMaps -Result $tr
     if ($tmaps.Count -eq 0) { return @{ ok = $false; error = "No Landsraad task with id $TaskId." } }
@@ -440,13 +517,19 @@ function Set-DuneLandsraadRewardTier {
     }
     $setClause = $setParts -join ', '
     
+    $termGuard = if ($World) {
+        @"
+AND task_id IN (SELECT id FROM dune.landsraad_tasks WHERE term_id=(SELECT term_id FROM dune.landsraad_load_current_term()))
+AND 1=(SELECT count(*) FROM dune.landsraad_task_rewards WHERE task_id=$TaskId AND threshold=$Threshold)
+"@
+    } else { '' }
     $sql = @"
 UPDATE dune.landsraad_task_rewards
 SET $setClause
-WHERE task_id = $TaskId::bigint AND threshold = $Threshold::int
+WHERE task_id = $TaskId::bigint AND threshold = $Threshold::int $termGuard
 RETURNING task_id;
 "@
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 15
+    $res = Invoke-DuneLandsraadQuery -World $World -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 15
     if (-not $res.ok) { return @{ ok = $false; error = "set tier: $($res.error)" } }
     if ([int]$res.rowCount -lt 1) {
         return @{ ok = $false; error = "No reward row found for House $house (task $TaskId) at threshold $Threshold." }
@@ -530,13 +613,13 @@ function Get-DuneLandsraadDecreeDisplay {
 # Current term + every decree + the valid holding Houses, for the Landsraad
 # control card. Read-only.
 function Get-DuneLandsraadTermControl {
-    param([string]$Ip)
+    param([string]$Ip, [string]$World)
 
-    $term = Get-DuneLandsraadCurrentTermId -Ip $Ip
+    $term = Get-DuneLandsraadCurrentTermId -Ip $Ip -World $World
     if (-not $term.ok) { return @{ ok = $false; error = $term.error } }
 
     $factions = New-Object 'System.Collections.Generic.List[object]'
-    $fr = Invoke-DuneSqlQuery -Ip $Ip -Sql 'SELECT id, name FROM dune.factions ORDER BY id;' -ReadOnly $true -MaxRows 50 -TimeoutSec 20
+    $fr = Invoke-DuneLandsraadQuery -World $World -Ip $Ip -Sql 'SELECT id, name FROM dune.factions ORDER BY id;' -MaxRows 50 -TimeoutSec 20
     if (-not $fr.ok) { return @{ ok = $false; error = "factions: $($fr.error)" } }
     foreach ($row in (ConvertTo-DuneRowMaps -Result $fr)) {
         $fid = [int](ConvertTo-DuneInt $row['id'])
@@ -548,7 +631,7 @@ function Get-DuneLandsraadTermControl {
     }
 
     $decrees = New-Object 'System.Collections.Generic.List[object]'
-    $dr = Invoke-DuneSqlQuery -Ip $Ip -Sql 'SELECT id, decree_name, disabled, weight FROM dune.landsraad_decrees ORDER BY id;' -ReadOnly $true -MaxRows 200 -TimeoutSec 20
+    $dr = Invoke-DuneLandsraadQuery -World $World -Ip $Ip -Sql 'SELECT id, decree_name, disabled, weight FROM dune.landsraad_decrees ORDER BY id;' -MaxRows 200 -TimeoutSec 20
     if (-not $dr.ok) { return @{ ok = $false; error = "decrees: $($dr.error)" } }
     foreach ($row in (ConvertTo-DuneRowMaps -Result $dr)) {
         $dn = [string]$row['decree_name']
@@ -581,7 +664,7 @@ SELECT COALESCE(reigning_faction_id, 0) AS reigning_faction_id,
 FROM dune.landsraad_decree_term
 WHERE term_id = $($term.term_id)::bigint;
 "@
-    $tr = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 20
+    $tr = Invoke-DuneLandsraadQuery -World $World -Ip $Ip -Sql $sql -MaxRows 1 -TimeoutSec 20
     if (-not $tr.ok) { return @{ ok = $false; error = "term: $($tr.error)" } }
     $maps = ConvertTo-DuneRowMaps -Result $tr
     if ($maps.Count -gt 0) {
@@ -601,7 +684,8 @@ function Set-DuneLandsraadTermControl {
     param(
         [string]$Ip,
         [int]$FactionId = 0,
-        [long]$DecreeId = 0
+        [long]$DecreeId = 0,
+        [string]$World
     )
 
     if ($FactionId -le 0 -and $DecreeId -le 0) {
@@ -611,7 +695,7 @@ function Set-DuneLandsraadTermControl {
         return @{ ok = $false; error = "faction_id $FactionId cannot hold the Landsraad (expected 1 = Atreides or 2 = Harkonnen)." }
     }
 
-    $term = Get-DuneLandsraadCurrentTermId -Ip $Ip
+    $term = Get-DuneLandsraadCurrentTermId -Ip $Ip -World $World
     if (-not $term.ok) { return @{ ok = $false; error = $term.error } }
     if ($term.term_id -le 0) {
         return @{ ok = $false; error = 'No active Landsraad term to change.' }
@@ -619,7 +703,7 @@ function Set-DuneLandsraadTermControl {
 
     $decreeName = $null
     if ($DecreeId -gt 0) {
-        $dr = Invoke-DuneSqlQuery -Ip $Ip -Sql "SELECT decree_name, disabled FROM dune.landsraad_decrees WHERE id = $DecreeId::bigint;" -ReadOnly $true -MaxRows 1 -TimeoutSec 20
+        $dr = Invoke-DuneLandsraadQuery -World $World -Ip $Ip -Sql "SELECT decree_name, disabled FROM dune.landsraad_decrees WHERE id = $DecreeId::bigint;" -MaxRows 1 -TimeoutSec 20
         if (-not $dr.ok) { return @{ ok = $false; error = "decree lookup: $($dr.error)" } }
         $dmaps = ConvertTo-DuneRowMaps -Result $dr
         if ($dmaps.Count -eq 0) { return @{ ok = $false; error = "No decree with id $DecreeId." } }
@@ -631,7 +715,7 @@ function Set-DuneLandsraadTermControl {
 
     $factionName = $null
     if ($FactionId -gt 0) {
-        $fr = Invoke-DuneSqlQuery -Ip $Ip -Sql "SELECT name FROM dune.factions WHERE id = $FactionId::smallint;" -ReadOnly $true -MaxRows 1 -TimeoutSec 20
+        $fr = Invoke-DuneLandsraadQuery -World $World -Ip $Ip -Sql "SELECT name FROM dune.factions WHERE id = $FactionId::smallint;" -MaxRows 1 -TimeoutSec 20
         if (-not $fr.ok) { return @{ ok = $false; error = "faction lookup: $($fr.error)" } }
         $fmaps = ConvertTo-DuneRowMaps -Result $fr
         if ($fmaps.Count -eq 0) { return @{ ok = $false; error = "No faction with id $FactionId." } }
@@ -642,14 +726,19 @@ function Set-DuneLandsraadTermControl {
     if ($FactionId -gt 0) { $sets.Add("reigning_faction_id = $FactionId::smallint") }
     if ($DecreeId  -gt 0) { $sets.Add("active_decree_id = $DecreeId::bigint") }
 
+    $currentTermGuard = if ($World) { " AND $($term.term_id)::bigint = (SELECT term_id FROM dune.landsraad_load_current_term())" } else { '' }
+    if ($World -and $DecreeId -gt 0) {
+        $currentTermGuard += " AND EXISTS (SELECT 1 FROM dune.landsraad_decrees WHERE id=$DecreeId AND NOT disabled FOR SHARE)"
+    }
     $sql = @"
 UPDATE dune.landsraad_decree_term
 SET $($sets -join ', ')
-WHERE term_id = $($term.term_id)::bigint;
+WHERE term_id = $($term.term_id)::bigint$currentTermGuard$(if ($World) { ' RETURNING term_id' });
 "@
-    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    $r = Invoke-DuneLandsraadQuery -World $World -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
     if (-not $r.ok) { return @{ ok = $false; error = "set term control: $($r.error)" } }
 
+    if ($World -and [int]$r.rowCount -ne 1) { return @{ok=$false;error='The Landsraad term changed. Reload before saving.'} }
     $bits = New-Object 'System.Collections.Generic.List[string]'
     if ($factionName) { $bits.Add("House $factionName now holds the Landsraad") }
     if ($decreeName)  { $bits.Add("decree set to $(Get-DuneLandsraadDecreeDisplay $decreeName)") }
@@ -671,6 +760,12 @@ WHERE term_id = $($term.term_id)::bigint;
 # Commands screen, so Game Config's "Apply INIs & restart" and this card behave
 # identically.
 function Invoke-DuneLandsraadBgRestart {
-    param([string]$Ip)
+    param([string]$Ip, [string]$World)
+    if ($World) {
+        $null = Invoke-WithDuneLock -Name "nextgen-vm-$World" -Script {
+            Get-DuneNextGenPreviewStatus -ExpectedWorld $World -Action 'restart'
+        }
+        return @{ok=$true;message='NextGen battlegroup restarted. Maps are loading.'}
+    }
     return Invoke-DuneBattlegroupRestart -Ip $Ip
 }

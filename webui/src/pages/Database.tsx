@@ -2,11 +2,13 @@ import { useState, useEffect, useMemo, useCallback, useId, useRef } from 'react'
 import { PageHeader } from '../components/PageHeader'
 import { Icon } from '../components/Icon'
 import { CollapsibleCard } from '../components/CollapsibleCard'
+import { ConfirmationModal } from '../components/ConfirmationModal'
 import { useStatus } from '../hooks/useStatus'
 import { VmInfoCard } from './database/VmInfoCard'
 import { api } from '../api/client'
 import { showRoutineSuccess } from '../hooks/useReducedRoutineUi'
 import { isLocalViewer } from '../util/viewer'
+import { useNavigate, useSearch } from '../router'
 import {
   getDbInfo,
   runSql,
@@ -47,7 +49,7 @@ import Editor, { loader, type OnMount } from '@monaco-editor/react'
 
 loader.config({ paths: { vs: '/vendor/monaco/vs' } })
 
-type CmdLaunch = { ok: boolean; name: string; pid?: number; mode: string }
+type CmdLaunch = { ok: boolean; name: string; pid?: number; mode: string; message?: string; restartFailed?: boolean }
 type FixMapsResult = { ok: boolean; output?: string; logTail?: string; message?: string }
 type WebView2Host = {
   addEventListener: (type: 'message', listener: (event: MessageEvent) => void) => void
@@ -112,8 +114,11 @@ SELECT current_database(), current_user, version();`
 
 export function Database() {
   const { status, forceRefresh } = useStatus()
+  const search = useSearch()
+  const navigate = useNavigate()
   const vmRunning = status?.vm?.running === true
   const bgState = status?.bg?.state ?? 'unknown'
+  const nextGen = status?.vm?.backend === 'nextgen'
   const localViewer = isLocalViewer()
 
   // ---------- Backup / Restore (delegates to /api/commands/run) ------------
@@ -125,8 +130,11 @@ export function Database() {
   // The server re-checks availability on POST /api/commands/run, so deriving
   // client-side here is safe.
   const backupAvailable  = vmRunning                             // PostgreSQL stays available while the BG is stopped.
-  const restoreAvailable = vmRunning                             // `battlegroup import` stops the BG on its own; no state gate needed.
+  const restoreAvailable = vmRunning
   const [launching, setLaunching] = useState<string | null>(null)
+  const [restoreChoices, setRestoreChoices] = useState<string[]>([])
+  const [restorePath, setRestorePath] = useState('')
+  const [restoreConfirmation, setRestoreConfirmation] = useState('')
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; msg: string } | null>(null)
 
   const showToast = useCallback((kind: 'ok' | 'err', msg: string) => {
@@ -140,12 +148,27 @@ export function Database() {
     }
   }, [])
 
-  async function runMaint(name: 'backup' | 'import') {
+  const runMaint = useCallback(async (name: 'backup' | 'import', nextGenBackup?: string) => {
+    if (nextGen && name === 'import' && !nextGenBackup) {
+      setLaunching('import')
+      try {
+        const history = await getBackupHistory({ recent: 20 })
+        if (history.recent.length === 0) throw new Error('Create a database backup before restoring.')
+        setRestorePath('')
+        setRestoreConfirmation('')
+        setRestoreChoices(history.recent.map(file => file.path))
+      } catch (failure) {
+        showToast('err', failure instanceof Error ? failure.message : String(failure))
+      } finally {
+        setLaunching(null)
+      }
+      return
+    }
     // Restore (import) is a full, destructive replace of the entire BG database —
     // every player, base, inventory, storage, blueprint, and the market rolls back
     // to the chosen snapshot and everything since is permanently lost. Gate it
     // behind a typed confirmation so it can't be triggered by a stray click.
-    if (name === 'import') {
+    if (name === 'import' && !nextGen) {
       const typed = window.prompt(
         'FULL DATABASE RESTORE — SEVERE, IRREVERSIBLE.\n\n' +
         'This REPLACES the entire battlegroup database with the backup you pick in the console window. ' +
@@ -153,7 +176,7 @@ export function Database() {
         'Everything created since the backup is permanently lost. This cannot be undone.\n\n' +
         'DEEP DESERT SAFETY: before taking a backup intended for restore, have every character return from Deep Desert and log out. ' +
         'A restored snapshot captured while a character was in Deep Desert may leave that character without carried items.\n\n' +
-        'Take a fresh backup first if you have not. The battlegroup must be stopped.\n\n' +
+        'Take a fresh backup first if you have not. Funcom handles the battlegroup shutdown during import.\n\n' +
         'CROSS-VM / CROSS-BATTLEGROUP MIGRATION: keep the old VM and original backup until every character can log in with their inventory and progression.\n\n' +
         'Type RESTORE to continue:',
       )
@@ -165,15 +188,23 @@ export function Database() {
     }
     setLaunching(name)
     try {
-      const r = await api<CmdLaunch>(`/api/commands/run/${name}`, { method: 'POST' })
-      showToast('ok', `Launched '${r.name}'${r.pid ? ` (PID ${r.pid})` : ''} in a new console window.`)
+      const r = await api<CmdLaunch>(`/api/commands/run/${name}`, {
+        method: 'POST', body: nextGenBackup ? JSON.stringify({ path: nextGenBackup, confirm: 'RESTORE' }) : undefined,
+      })
+      showToast(r.restartFailed ? 'err' : 'ok', r.message || `Launched '${r.name}'${r.pid ? ` (PID ${r.pid})` : ''} in a new console window.`)
       window.setTimeout(() => { void forceRefresh() }, 1500)
     } catch (e) {
       showToast('err', `Launch failed: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
       setLaunching(null)
     }
-  }
+  }, [forceRefresh, nextGen, showToast])
+
+  useEffect(() => {
+    if (!localViewer || !nextGen || !restoreAvailable || launching || new URLSearchParams(search).get('review') !== 'restore') return
+    navigate('/database', { replace: true })
+    void runMaint('import')
+  }, [launching, localViewer, navigate, nextGen, restoreAvailable, runMaint, search])
 
   // ---------- Fix on-demand maps (captured output) -------------------------
   // Re-runs the remote partition-cleanup script and tails its log into the
@@ -242,16 +273,16 @@ export function Database() {
     } catch (error) {
       console.warn('Failed to load World Restart status:', error)
     }
-  }, [localViewer])
+  }, [localViewer, nextGen])
 
   useEffect(() => { void loadWorldRestart() }, [loadWorldRestart])
   useEffect(() => {
-    if (!worldRestart?.running
+    if (!(nextGen && worldRestartStarting) && !worldRestart?.running
       && !worldRestart?.researchRecoveryRunning
       && worldRestart?.phase !== 'starting') return
     const timer = window.setInterval(() => { void loadWorldRestart() }, 2000)
     return () => window.clearInterval(timer)
-  }, [worldRestart?.running, worldRestart?.researchRecoveryRunning, worldRestart?.phase, loadWorldRestart])
+  }, [nextGen, worldRestartStarting, worldRestart?.running, worldRestart?.researchRecoveryRunning, worldRestart?.phase, loadWorldRestart])
 
   const loadResearchAudit = useCallback(async () => {
     if (!localViewer) {
@@ -298,7 +329,7 @@ export function Database() {
       await startWorldRestart(typed)
       await loadWorldRestart()
       window.setTimeout(() => { void loadWorldRestart() }, 1000)
-      showToast('ok', 'World Restart started. Keep DST open while progress is shown below.')
+      showToast('ok', nextGen ? 'World Restart finished. The battlegroup is starting.' : 'World Restart started. Keep DST open while progress is shown below.')
     } catch (e) {
       showToast('err', `World Restart failed to start: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
@@ -323,7 +354,7 @@ export function Database() {
       await rollbackWorldRestart(typed)
       await loadWorldRestart()
       window.setTimeout(() => { void loadWorldRestart() }, 1000)
-      showToast('ok', 'World rollback started.')
+      showToast('ok', nextGen ? 'World rollback finished. The battlegroup is starting.' : 'World rollback started.')
     } catch (e) {
       showToast('err', `Rollback failed to start: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
@@ -403,6 +434,7 @@ export function Database() {
   const [result, setResult] = useState<SqlResult | null>(null)
   const [confirmWrite, setConfirmWrite] = useState<boolean>(false)
   const editorRef = useRef<{ getValue?: () => string } | null>(null)
+  const executeQueryRef = useRef<() => Promise<void>>(async () => {})
 
   const onEditorMount: OnMount = (editor) => {
     editorRef.current = editor
@@ -412,11 +444,12 @@ export function Database() {
       // We can't import monaco at top level without bundling — use the magic numbers.
       // Ctrl = 2048, Enter = 3
       2048 | 3,
-      () => { void executeQuery() }
+      () => { void executeQueryRef.current() }
     )
   }
 
   async function executeQuery() {
+    if (running || !vmRunning) return
     const current = editorRef.current?.getValue?.() ?? sql
     if (!current.trim()) return
     if (!readOnly && !confirmWrite) {
@@ -442,6 +475,7 @@ export function Database() {
       setRunning(false)
     }
   }
+  useEffect(() => { executeQueryRef.current = executeQuery })
 
   function downloadCsv() {
     if (!result || !result.ok || result.rows.length === 0) return
@@ -533,11 +567,12 @@ export function Database() {
           description="Snapshot the BG's PostgreSQL database to a timestamped file on the VM. Recommended before any character or game-config change."
           hint={
             !vmRunning ? 'VM must be running to take a backup.'
+            : nextGen ? 'DST saves and verifies the backup on the selected NextGen VM.'
             : bgState === 'stopped' ? 'Battlegroup is stopped — the database remains available for a consistent backup.'
             : 'Battlegroup is running — backup will open in a new console window.'
           }
           buttonLabel="Take Backup"
-          available={backupAvailable}
+          available={backupAvailable && launching !== 'import'}
           busy={launching === 'backup'}
           onClick={() => void runMaint('backup')}
         />
@@ -545,17 +580,44 @@ export function Database() {
           title="Restore Backup"
           icon="Upload"
           tone="ibad"
-          description="Full destructive restore — REPLACES the entire BG database with a previously taken backup. All players, bases, inventories, storage, blueprints, and the market roll back to that snapshot; everything since is permanently lost. Funcom's `battlegroup import` handles the restore lifecycle. For cross-battlegroup migration, preserve the old VM and original backup until all characters can log in with their inventory and progression. This cannot be undone."
+          description={nextGen ? "Restore a database snapshot. DST stops a running battlegroup, verifies a safety backup, restores the snapshot, then starts the battlegroup again. A stopped battlegroup stays stopped." : "Full destructive restore — REPLACES the entire BG database with a previously taken backup. All players, bases, inventories, storage, blueprints, and the market roll back to that snapshot; everything since is permanently lost. Funcom's `battlegroup import` handles the restore lifecycle. For cross-battlegroup migration, preserve the old VM and original backup until all characters can log in with their inventory and progression. This cannot be undone."}
           hint={
             !vmRunning ? 'VM must be running to restore a backup.'
+            : nextGen ? 'Choose a backup to restore. Have all players log out first.'
             : 'Choose the backup file in the console window. Funcom will print a "should be stopped" advisory; type `yes` to proceed — the import stops the BG on its own, swaps the DB, and the game recovers automatically.'
           }
           buttonLabel="Restore Backup"
-          available={restoreAvailable}
+          available={restoreAvailable && launching !== 'backup'}
           busy={launching === 'import'}
           onClick={() => void runMaint('import')}
         />
       </div>
+      {nextGen && restoreChoices.length > 0 && (
+        <ConfirmationModal
+          title="Restore Backup"
+          description="This rolls players, bases, inventories, blueprints, and the market back to the selected snapshot. Have all players log out first. DST saves a safety backup and handles stopping and restarting a running battlegroup."
+          confirmLabel="Restore selected backup"
+          confirmDisabled={!restoreChoices.includes(restorePath) || restoreConfirmation.trim().toUpperCase() !== 'RESTORE'}
+          onCancel={() => setRestoreChoices([])}
+          onConfirm={() => {
+            if (!restoreChoices.includes(restorePath) || restoreConfirmation.trim().toUpperCase() !== 'RESTORE') return
+            setRestoreChoices([])
+            void runMaint('import', restorePath)
+          }}
+        >
+          <label className="block text-sm">
+            Backup to restore
+            <select className="input w-full mt-1" value={restorePath} onChange={event => setRestorePath(event.target.value)}>
+              <option value="">Choose a backup</option>
+              {restoreChoices.map(path => <option key={path} value={path}>{path}</option>)}
+            </select>
+          </label>
+          <label className="block text-sm mt-3">
+            Type RESTORE to confirm
+            <input className="input w-full mt-1" value={restoreConfirmation} onChange={event => setRestoreConfirmation(event.target.value)} autoComplete="off" />
+          </label>
+        </ConfirmationModal>
+      )}
 
       <CollapsibleCard
         id="database.worldRestart"
@@ -761,7 +823,7 @@ export function Database() {
       </CollapsibleCard>
 
       {/* Configurable backup schedule (writes the VM's root crontab) */}
-      <BackupScheduleCard vmRunning={vmRunning} battlegroupStopped={bgState === 'stopped'} showToast={showToast} />
+      <BackupScheduleCard vmRunning={vmRunning} battlegroupStopped={bgState === 'stopped'} nextGen={nextGen} showToast={showToast} />
 
       {/* Local backup mirror — copies each new VM backup into a user-chosen folder. */}
       <BackupMirrorCard vmRunning={vmRunning} showToast={showToast} />
@@ -862,7 +924,7 @@ export function Database() {
               onClick={() => void executeQuery()}
               disabled={running || !vmRunning}
               className="btn-primary"
-              title="Run (Ctrl+Enter)"
+              title={nextGen ? 'Run one SQL statement (Ctrl+Enter)' : 'Run (Ctrl+Enter)'}
             >
               <Icon name={running ? 'Loader2' : 'Play'} size={14} className={running ? 'animate-spin' : ''} />
               {running ? 'Running…' : 'Run'}
@@ -1109,7 +1171,7 @@ function ResultsPanel({ result, onExportCsv }: { result: SqlResult | null; onExp
 // -----------------------------------------------------------------------------
 function BackupBundleActions({ download, restore, disabled, battlegroupStopped }: {
   download: () => void
-  restore: () => void
+  restore?: () => void
   disabled: boolean
   battlegroupStopped: boolean
 }) {
@@ -1143,7 +1205,7 @@ function BackupBundleActions({ download, restore, disabled, battlegroupStopped }
         >
           Download bundle
         </button>
-        <button
+        {restore && <button
           type="button"
           disabled={disabled || !battlegroupStopped}
           title={battlegroupStopped ? undefined : 'Stop the battlegroup before restoring names'}
@@ -1151,19 +1213,20 @@ function BackupBundleActions({ download, restore, disabled, battlegroupStopped }
           className="block w-full rounded px-3 py-2 text-left hover:bg-surface-2 disabled:opacity-40"
         >
           Restore saved names
-        </button>
+        </button>}
       </div>
     </>
   )
 }
 
 type BackupScheduleCardProps = {
+  nextGen: boolean
   vmRunning: boolean
   battlegroupStopped: boolean
   showToast: (kind: 'ok' | 'err', msg: string) => void
 }
 
-function BackupScheduleCard({ vmRunning, battlegroupStopped, showToast }: BackupScheduleCardProps) {
+function BackupScheduleCard({ vmRunning, battlegroupStopped, nextGen, showToast }: BackupScheduleCardProps) {
   const canUseBackupBundles = isLocalViewer() && !!getWebView2()
   const [schedule, setSchedule] = useState<BackupSchedule | null>(null)
   const [history, setHistory]   = useState<BackupHistory  | null>(null)
@@ -1201,7 +1264,7 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, showToast }: Backup
       const [sched, hist, pods] = await Promise.all([
         getBackupSchedule(),
         getBackupHistory({ recent: 200, logLines: 50 }),
-        getBackupDumpPods().catch(() => null),
+        nextGen ? Promise.resolve(null) : getBackupDumpPods().catch(() => null),
       ])
       setSchedule(sched)
       setHistory(hist)
@@ -1216,7 +1279,7 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, showToast }: Backup
     } finally {
       setLoading(false)
     }
-  }, [vmRunning])
+  }, [nextGen, vmRunning])
 
   useEffect(() => { void loadAll() }, [loadAll])
 
@@ -1287,7 +1350,9 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, showToast }: Backup
   async function handleUpload() {
     const localPath = await pickFileFromShell('pick-open-file', {
       id: 'backup-upload',
-      filter: 'Funcom backups and DST bundles (*.backup;*.zip)|*.backup;*.zip',
+      filter: nextGen
+        ? 'World backups (*.backup;*.dump;*.zip)|*.backup;*.dump;*.zip'
+        : 'Funcom backups and DST bundles (*.backup;*.zip)|*.backup;*.zip',
     })
     if (!localPath) return  // cancelled
     setTransferring('upload')
@@ -1329,6 +1394,7 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, showToast }: Backup
       'Restore the saved server and Hagga sietch names from this backup?',
       backupRelName(vmPath),
       'This replaces the current names. Restore the database separately with Restore Backup.',
+      ...(nextGen && !battlegroupStopped ? ['DST will restart the battlegroup. Connected players will disconnect.'] : []),
     ].join('\n\n'))) return
     setTransferring(vmPath)
     try {
@@ -1535,17 +1601,19 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, showToast }: Backup
       headerClassName="px-5 pt-5 pb-2"
       bodyClassName="px-5 pb-5 flex flex-col"
       headerRight={
-        <span className="text-xs text-text-muted hidden md:block">
+        !nextGen && <span className="text-xs text-text-muted hidden md:block">
           Runs on the VM via root crontab. Edits write to <span className="font-mono">/etc/crontabs/root</span>.
         </span>
       }
     >
-      <p className="text-sm text-text-muted mb-3">
+      {nextGen ? <p className="text-sm text-text-muted mb-3">
+        Schedule verified database backups in UTC. Retention applies to scheduled backups for this world.
+      </p> : <p className="text-sm text-text-muted mb-3">
         Run <span className="font-mono">battlegroup backup</span> on a recurring schedule. Times are in the VM's
         timezone (<span className="font-mono">{tzLabel}</span>). Backups land in{' '}
         <span className="font-mono">{history?.dumpDirPath ?? '/funcom/artifacts/database-dumps'}</span> alongside
         Funcom's own ~3-hourly auto-backups.
-      </p>
+      </p>}
 
       {!vmRunning && (
         <p className="text-xs text-warning mb-3 flex items-center gap-1.5">
@@ -1563,9 +1631,11 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, showToast }: Backup
         <p className="text-xs text-warning mb-3 flex items-start gap-1.5">
           <Icon name="AlertTriangle" size={12} className="mt-0.5 shrink-0" />
           <span>
-            crond does not appear to be running on the VM — schedule entries will not fire.
-            Start it with <span className="font-mono">sudo rc-service crond start</span> (and{' '}
-            <span className="font-mono">sudo rc-update add crond default</span> to enable at boot).
+            {nextGen ? 'The backup timer is inactive. Save the schedule again to restart it.' : <>
+              crond does not appear to be running on the VM — schedule entries will not fire.
+              Start it with <span className="font-mono">sudo rc-service crond start</span> (and{' '}
+              <span className="font-mono">sudo rc-update add crond default</span> to enable at boot).
+            </>}
           </span>
         </p>
       )}
@@ -1687,7 +1757,7 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, showToast }: Backup
               onClick={() => void handleUpload()}
               disabled={!vmRunning || !!transferring}
               className="btn-secondary text-xs py-1 px-2"
-              title="Import a Funcom .backup or a DST .zip bundle"
+              title={nextGen ? 'Import a Windows .backup, Docker .dump, or NextGen .zip bundle' : 'Import a Funcom .backup or a DST .zip bundle'}
             >
               <Icon name={transferring === 'upload' ? 'Loader2' : 'Upload'} size={12} className={transferring === 'upload' ? 'animate-spin' : ''} />
               {transferring === 'upload' ? 'Uploading…' : 'Import backup'}
@@ -1784,12 +1854,12 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, showToast }: Backup
                         >
                           <Icon name={transferring === f.path ? 'Loader2' : 'Download'} size={12} className={transferring === f.path ? 'animate-spin' : ''} />
                         </button>
-                        {canUseBackupBundles && (
+                        {canUseBackupBundles && (!nextGen || f.hasSettings) && (
                           <BackupBundleActions
                             download={() => void handleBackupBundle(f.path)}
-                            restore={() => void handleRestoreBackupNames(f.path)}
+                            restore={!nextGen || f.hasNames ? () => void handleRestoreBackupNames(f.path) : undefined}
                             disabled={!vmRunning || !!transferring || deleting}
-                            battlegroupStopped={battlegroupStopped}
+                            battlegroupStopped={nextGen || battlegroupStopped}
                           />
                         )}
                         <button
@@ -1824,7 +1894,7 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, showToast }: Backup
           schedule (Save schedule above writes both); the cron tick honors
           keepLast, the manual button honors both. The .backup files on the PVC
           are handled by Keep last (count) above (separate retention). */}
-      <div className="border-t border-border pt-3 mt-3">
+      {!nextGen && <div className="border-t border-border pt-3 mt-3">
         <div className="flex items-center justify-between gap-3 mb-2">
           <div className="text-xs font-semibold text-text-muted">Completed backup &amp; restore pods</div>
           <div className="text-xs text-text-dim">
@@ -1956,7 +2026,7 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, showToast }: Backup
             </div>
           </details>
         )}
-      </div>
+      </div>}
 
       {history?.logTail && (
         <div className="mt-3">
@@ -1976,10 +2046,10 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, showToast }: Backup
         </div>
       )}
 
-      <p className="text-xs text-text-dim mt-3 italic">
+      {!nextGen && <p className="text-xs text-text-dim mt-3 italic">
         Note: this schedule lives in the VM's root crontab. If the VM is reprovisioned the schedule is lost
         and must be re-installed from here.
-      </p>
+      </p>}
     </CollapsibleCard>
   )
 }

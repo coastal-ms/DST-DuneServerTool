@@ -92,11 +92,11 @@ Describe 'vehicle-kits.json per-vehicle integrity' -Tag 'Pure' {
 }
 
 Describe 'Blood and Ice inventory kits' -Tag 'Pure' {
-    It 'serves all nine new kits without adding Funcom spawn definitions' {
+    It 'serves the seven supported inventory kits without adding Funcom spawn definitions' {
         Import-DstLib 'Catalog.ps1'
         $kits = @( (Get-DuneVehicleKitCatalog).vehicles | Where-Object { -not $_.className } )
         ($kits.id | Sort-Object) | Should -Be @(
-            'ChromiumBuggy', 'ChromiumSandbike', 'LonghaulSandcrawler',
+            'LonghaulSandcrawler',
             'PolarAssaultOrnithopter', 'PolarBuggy', 'PolarCarrierOrnithopter',
             'PolarSandbike', 'PolarScoutOrnithopter', 'PolarTreadwheel'
         )
@@ -106,12 +106,9 @@ Describe 'Blood and Ice inventory kits' -Tag 'Pure' {
         }
     }
 
-    It 'keeps the Polar Buggy distinct from the ordinary and Chromium Buggy kits' {
+    It 'keeps the Polar Buggy distinct from the ordinary Buggy kit' {
         $buggy = $script:Vk.vehicles | Where-Object id -eq 'Buggy'
         $buggy.kit | Should -Contain 'BuggyGenerator_6'
-        $chromium = $script:Vk.vehicles | Where-Object id -eq 'ChromiumBuggy'
-        $chromium.kit | Should -Contain 'BuggyGenerator_7'
-        $chromium.qty.BuggyLocomotion_7 | Should -Be 4
         $polar = $script:Vk.vehicles | Where-Object id -eq 'PolarBuggy'
         foreach ($part in 'BuggyGenerator_PolarCap_6', 'BuggyHullFront_Insulated_6', 'BuggyMining_Polarcap_6') {
             $polar.kit | Should -Contain $part

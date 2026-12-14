@@ -53,3 +53,37 @@ def save(root,frames,profiles):
     temp=root/'storm-history-v1.tmp'
     temp.write_text(json.dumps({'frames':compact(frames),'profiles':profiles}),encoding='utf-8')
     temp.replace(root/'storm-history-v1.json')
+
+
+def merge_starts(previous, observed):
+    """Retain the last two distinct, timezone-aware starts for one region."""
+    starts = set()
+    for value in (*previous, *observed):
+        try:
+            stamp = datetime.datetime.fromisoformat(value)
+            if stamp.tzinfo is not None:
+                starts.add(stamp.astimezone(datetime.timezone.utc))
+        except (TypeError, ValueError, OverflowError):
+            continue
+    return [stamp.isoformat() for stamp in sorted(starts)[-2:]]
+
+
+def load_starts(root):
+    path = Path(root) / 'storm-starts-v1.json'
+    try:
+        if path.stat().st_size > 8192:
+            return {}
+        saved = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(saved, dict):
+        return {}
+    return {region: merge_starts([], saved[region]) for region in ('HaggaBasin', 'DeepDesert')
+            if isinstance(saved.get(region), list)}
+
+
+def save_starts(root, starts):
+    path = Path(root) / 'storm-starts-v1.json'
+    pending = path.with_suffix('.tmp')
+    pending.write_text(json.dumps(starts), encoding='utf-8')
+    pending.replace(path)

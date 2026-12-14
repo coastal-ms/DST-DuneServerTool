@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Settings } from '../src/pages/Settings'
+import { desktopTargetCookieName } from '../src/util/viewer'
 
 const state = vi.hoisted(() => ({
   api: vi.fn(),
@@ -69,11 +70,29 @@ it('directs generation to Commands and retains existing-key controls', async () 
   expectNoRotation()
 })
 
+it('saves host preferences without submitting Windows server paths when NextGen is selected', async () => {
+  const cookie = desktopTargetCookieName()
+  document.cookie = `${cookie}=sh-f9230538a63a2b3d-gkoayg; path=/`
+  try {
+    render(<Settings />)
+    const username = await screen.findByLabelText(/Windows username/)
+    expect(screen.queryByLabelText(/SSH private-key file/)).not.toBeInTheDocument()
+    fireEvent.change(username, { target: { value: 'fixture-user' } })
+    fireEvent.submit(username.closest('form')!)
+    await waitFor(() => expect(state.api.mock.calls.find(([path, options]) => path === '/api/config' && options?.method === 'PUT')).toBeDefined())
+    const request = state.api.mock.calls.find(([path, options]) => path === '/api/config' && options?.method === 'PUT')
+    expect(JSON.parse(request?.[1].body)).toEqual({ values: { WindowsUser: 'fixture-user' } })
+  } finally {
+    document.cookie = `${cookie}=; path=/; max-age=0`
+  }
+})
+
 it('opens the Commands network category without rotating a key or saving drafts', async () => {
   await openSettings()
   fireEvent.click(screen.getByRole('link', { name: 'Server Controls → Commands → Generate SSH key (g)' }))
   expect(window.location.pathname + window.location.search).toBe('/commands?category=network')
-  expect(state.api.mock.calls.every(([path, options]) => path === '/api/config' && !options?.method)).toBe(true)
+  expect(state.api.mock.calls).toContainEqual(['/api/config'])
+  expect(state.api.mock.calls.filter(([, options]) => options?.method && options.method !== 'GET')).toEqual([])
 })
 
 it('browses for a private-key file without losing unrelated unsaved edits', async () => {

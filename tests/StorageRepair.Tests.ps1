@@ -103,18 +103,27 @@ Describe 'Storage repair route' {
         }
         $maximum | Should -Be 100
     }
-    It 'uses the live write wrapper and forwards only the selected container' {
+    It 'uses the live write wrapper for the selected container on <Backend>' -TestCases @(
+        @{ Backend='Hyper-V'; ExpectedWorld=''; ExpectedIp='test-ip' }
+        @{ Backend='NextGen'; ExpectedWorld='sh-0123456789abcdef-abcdef'; ExpectedIp='' }
+    ) {
+        param($ExpectedWorld,$ExpectedIp)
         $result=& {
             function Register-DuneRoute {param($Method,$Path,$Handler);[pscustomobject]@{path=$Path;handler=$Handler}}
             function Get-DuneBodyInt {param($Body,$Name);$Body[$Name]}
-            function Invoke-DunePlayerWriteRoute {param($Response,$Action); & $Action 'test-ip'}
-            function Invoke-DuneStorageRepairAll {param($Ip,$ContainerId);@{ip=$Ip;id=$ContainerId}}
+            function Get-DuneSelectedNextGenWorld { return $ExpectedWorld }
+            function Invoke-DunePlayerWriteRoute {
+                param($Response,$Action,$World)
+                if ($World) { & $Action '' $World } else { & $Action 'test-ip' }
+            }
+            function Invoke-DuneStorageRepairAll {param($Ip,$ContainerId,$World);@{ip=$Ip;id=$ContainerId;world=[string]$World}}
             function Write-DuneError {param($Response,$Status,$Message);throw $Message}
             $route=@(. (Join-Path (Get-DstRepoRoot) 'app/server/routes/GameplayWorld.ps1'))|Where-Object path -eq '/api/gameplay/storage/repair-all'
             & $route.handler $null $null $null @{container_id=123}
         }
         $result.id | Should -Be 123
-        $result.ip | Should -Be 'test-ip'
+        $result.ip | Should -Be $ExpectedIp
+        $result.world | Should -Be $ExpectedWorld
     }
     It 'rejects invalid container IDs before entering the write wrapper' {
         $result=& {

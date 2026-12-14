@@ -65,7 +65,11 @@ $script:BridgeProtocolVersion = '2'
 $script:BridgeInternalHeaders = @('x-dune-bridge-protocol', 'x-dune-original-authority', 'x-dune-bridge-proof')
 
 # Shared HttpClient — keep-alive + connection pooling to localhost.
-$script:HttpClient = [System.Net.Http.HttpClient]::new()
+# Browser cookies are forwarded per request. Sharing a cookie jar would reuse
+# one viewer's cookies for another viewer on the same loopback upstream.
+$script:BridgeHttpHandler = [System.Net.Http.HttpClientHandler]::new()
+$script:BridgeHttpHandler.UseCookies = $false
+$script:HttpClient = [System.Net.Http.HttpClient]::new($script:BridgeHttpHandler)
 $script:HttpClient.Timeout = [TimeSpan]::FromSeconds(60)
 
 function Write-BridgeLog {
