@@ -61,8 +61,13 @@ FROM s, unnest(s.partitions_ids, s.partitions_map, s.partitions_seeds)
 '@
 
 function Get-DuneCoriolisSeedsLive {
-    param([string]$Ip)
-    $soft = Invoke-DuneSqlSoft -Ip $Ip -Sql $script:DuneCoriolisSeedsSql -MaxRows 2000 -TimeoutSec 15
+    param([string]$Ip, [string]$World)
+    $soft = if ($World) {
+        $r = Invoke-DuneWorldListQuery -World $World -Sql $script:DuneCoriolisSeedsSql -MaxRows 2000 -TimeoutSec 15
+        @{ok=$r.ok;raw=$r;error=$r.error}
+    } else {
+        Invoke-DuneSqlSoft -Ip $Ip -Sql $script:DuneCoriolisSeedsSql -MaxRows 2000 -TimeoutSec 15
+    }
     if (-not $soft.ok) { return @{ ok = $false; error = $soft.error } }
     if ($soft.unsupported) {
         return @{ ok = $true; unsupported = $true; farm_seed = 0; maps = @(); partitions = @() }
@@ -145,10 +150,15 @@ $script:DuneCoriolisTransientNote = 'This is a record only: the game re-asserts 
 #
 # The query must project three columns: kind, name, seed.
 function Get-DuneCoriolisSeedReadback {
-    param([string]$Ip, [string]$Sql)
+    param([string]$Ip, [string]$Sql, [string]$World)
     $soft = $null
     try {
-        $soft = Invoke-DuneSqlSoft -Ip $Ip -Sql $Sql -MaxRows 500 -TimeoutSec 15
+        $soft = if ($World) {
+            $r = Invoke-DuneWorldListQuery -World $World -Sql $Sql -MaxRows 500 -TimeoutSec 15
+            @{ok=$r.ok;raw=$r;error=$r.error}
+        } else {
+            Invoke-DuneSqlSoft -Ip $Ip -Sql $Sql -MaxRows 500 -TimeoutSec 15
+        }
     } catch {
         return @{ checked = $false; reason = $_.Exception.Message; rows = @() }
     }
@@ -160,7 +170,10 @@ function Get-DuneCoriolisSeedReadback {
         return @{ checked = $false; reason = 'read-back not supported on this database'; rows = @() }
     }
     $rows = @()
-    try { $rows = @(ConvertTo-DuneRowMaps -Result $soft.raw) }
+    try {
+        if ($World) { $rows = ConvertTo-DuneRowMaps -Result $soft.raw }
+        else { $rows = @(ConvertTo-DuneRowMaps -Result $soft.raw) }
+    }
     catch { return @{ checked = $false; reason = $_.Exception.Message; rows = @() } }
     $out = @()
     foreach ($r in $rows) {
@@ -207,12 +220,16 @@ function Format-DuneCoriolisWriteMessage {
 }
 
 function Invoke-DuneCoriolisSetFarmSeed {
-    param([string]$Ip, [int]$Seed)
+    param([string]$Ip, [int]$Seed, [string]$World)
     if ($Seed -lt -1 -or $Seed -gt 11) { return @{ ok = $false; error = 'Seed must be -1 (auto) or 0-11 (one of the 12 Coriolis world layouts).' } }
     $sql = "SELECT dune.debug_set_farm_seed($Seed::int);"
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 15
+    $res = if ($World) {
+        Invoke-DuneWorldListQuery -World $World -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 15
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 15
+    }
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
-    $readback = Get-DuneCoriolisSeedReadback -Ip $Ip -Sql @"
+    $readback = Get-DuneCoriolisSeedReadback -Ip $Ip -World $World -Sql @"
 SELECT 'farm'::text AS kind, 'farm'::text AS name, f.world_reset_seed AS seed
 FROM dune.world_farm_reset_seed f;
 "@
@@ -223,14 +240,14 @@ FROM dune.world_farm_reset_seed f;
         seed      = $Seed
         recorded  = $true
         transient = $true
-        verified  = [bool]($readback.checked -and -not @($readback.rows | Where-Object { $_.seed -ne $Seed }).Count)
+        verified  = [bool]($readback.checked -and (-not $World -or @($readback.rows).Count -gt 0) -and -not @($readback.rows | Where-Object { $_.seed -ne $Seed }).Count)
         readback  = @($readback.rows)
         message   = $msg
     }
 }
 
 function Invoke-DuneCoriolisSetMapSeed {
-    param([string]$Ip, [string]$Map, [int]$Seed)
+    param([string]$Ip, [string]$Map, [int]$Seed, [string]$World)
     if (-not $Map) { return @{ ok = $false; error = 'map name is required.' } }
     if ($Seed -lt -1 -or $Seed -gt 11) { return @{ ok = $false; error = 'Seed must be -1 (auto) or 0-11 (one of the 12 Coriolis world layouts).' } }
     $safeMap = ConvertTo-DuneSqlString $Map
@@ -247,8 +264,33 @@ SELECT DISTINCT wp.partition_id, $Seed::int FROM dune.world_partition wp WHERE w
 ON CONFLICT (partition_id) DO UPDATE SET world_reset_seed = EXCLUDED.world_reset_seed;
 COMMIT;
 "@
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 15
+    if ($World) {
+        $sql = @"
+WITH map_seed AS (
+    INSERT INTO dune.world_map_reset_seed (map, world_reset_seed)
+    SELECT '$safeMap'::text, $Seed::int
+    WHERE EXISTS (SELECT 1 FROM dune.world_partition WHERE map='$safeMap'::text)
+       OR EXISTS (SELECT 1 FROM dune.world_map_reset_seed WHERE map='$safeMap'::text)
+    ON CONFLICT (map) DO UPDATE SET world_reset_seed=EXCLUDED.world_reset_seed
+    RETURNING map
+), partition_seeds AS (
+    INSERT INTO dune.world_partition_reset_seed (partition_id, world_reset_seed)
+    SELECT DISTINCT wp.partition_id, $Seed::int
+    FROM dune.world_partition wp JOIN map_seed m ON m.map=wp.map
+    ON CONFLICT (partition_id) DO UPDATE SET world_reset_seed=EXCLUDED.world_reset_seed
+)
+SELECT count(*)::text AS map_rows FROM map_seed;
+"@
+    }
+    $res = if ($World) {
+        Invoke-DuneWorldListQuery -World $World -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 15
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 15
+    }
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
+    if ($World -and (ConvertTo-DuneRowMaps -Result $res)[0]['map_rows'] -ne '1') {
+        return @{ok=$false;error='The map does not exist in the selected NextGen world.'}
+    }
     # Read back exactly what was written: the map row under the name that was
     # asked for, plus the partition rows reached through dune.world_partition.
     #
@@ -260,7 +302,7 @@ COMMIT;
     # not guess: the remaining map rows are read and reported verbatim under the
     # keys they were read as ('other_map'), they take no part in deciding whether
     # the write landed, and no claim is made about which map each describes.
-    $readback = Get-DuneCoriolisSeedReadback -Ip $Ip -Sql @"
+    $readback = Get-DuneCoriolisSeedReadback -Ip $Ip -World $World -Sql @"
 SELECT 'map'::text AS kind, wm.map::text AS name, wm.world_reset_seed AS seed
 FROM dune.world_map_reset_seed wm
 WHERE wm.map = '$safeMap'::text
@@ -292,7 +334,7 @@ WHERE wm2.map <> '$safeMap'::text;
 }
 
 function Invoke-DuneCoriolisSetPartitionSeed {
-    param([string]$Ip, [long]$PartitionId, [int]$Seed)
+    param([string]$Ip, [long]$PartitionId, [int]$Seed, [string]$World)
     if ($PartitionId -le 0) { return @{ ok = $false; error = 'partition_id is required.' } }
     if ($Seed -lt -1 -or $Seed -gt 11) { return @{ ok = $false; error = 'Seed must be -1 (auto) or 0-11 (one of the 12 Coriolis world layouts).' } }
     $sql = @"
@@ -300,12 +342,25 @@ INSERT INTO dune.world_partition_reset_seed (partition_id, world_reset_seed)
 VALUES ($PartitionId::int, $Seed::int)
 ON CONFLICT (partition_id) DO UPDATE SET world_reset_seed = EXCLUDED.world_reset_seed;
 "@
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 15
+    if ($World) {
+        $sql = @"
+INSERT INTO dune.world_partition_reset_seed (partition_id, world_reset_seed)
+SELECT partition_id, $Seed::int FROM dune.world_partition WHERE partition_id=$PartitionId::bigint
+ON CONFLICT (partition_id) DO UPDATE SET world_reset_seed=EXCLUDED.world_reset_seed
+RETURNING partition_id;
+"@
+    }
+    $res = if ($World) {
+        Invoke-DuneWorldListQuery -World $World -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 15
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 15
+    }
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
-    $readback = Get-DuneCoriolisSeedReadback -Ip $Ip -Sql @"
+    if ($World -and $res.rowCount -ne 1) { return @{ok=$false;error='The partition does not exist in the selected NextGen world.'} }
+    $readback = Get-DuneCoriolisSeedReadback -Ip $Ip -World $World -Sql @"
 SELECT 'partition'::text AS kind, wr.partition_id::text AS name, wr.world_reset_seed AS seed
 FROM dune.world_partition_reset_seed wr
-WHERE wr.partition_id = $PartitionId::int;
+WHERE wr.partition_id = $PartitionId::bigint;
 "@
     $msg = Format-DuneCoriolisWriteMessage -Subject "partition $PartitionId" -Seed $Seed -Readback $readback
     return @{

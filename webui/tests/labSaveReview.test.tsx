@@ -10,7 +10,7 @@ vi.mock('../src/api/gameconfig', async importOriginal => ({
   ...await importOriginal<typeof import('../src/api/gameconfig')>(),
   getGameConfigClient: vi.fn(), saveLabLocal: vi.fn(),
 }))
-vi.mock('../src/util/viewer', () => ({ isLocalViewer: () => true }))
+vi.mock('../src/util/viewer', () => ({ isLocalViewer: () => true, desktopServerTarget: () => undefined }))
 const updates = [{ file: 'game' as const, section: 'Building', key: 'DoorTime', value: '3' }]
 beforeEach(() => {
   vi.clearAllMocks()

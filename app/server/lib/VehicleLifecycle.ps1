@@ -2,7 +2,18 @@
 # vehicle model documented in docs/vehicle-lifecycle.md. The game DB is authority.
 
 function Get-DuneVehicleHostScope {
-    param([string]$Ip)
+    param([string]$Ip, [string]$World)
+    if ($World) {
+        $read = Invoke-DuneWorldListQuery -World $World -Sql 'SELECT system_identifier::text FROM pg_control_system();' -MaxRows 1 -TimeoutSec 10
+        $rows = ConvertTo-DuneRowMaps -Result $read
+        if (-not $read.ok -or $rows.Count -ne 1 -or [string]$rows[0]['system_identifier'] -cnotmatch '^[0-9]{1,20}$') {
+            throw 'The selected NextGen database identity could not be confirmed.'
+        }
+        $hash = [Security.Cryptography.SHA256]::Create()
+        try { $key = ([BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes("nextgen|$World|$($rows[0]['system_identifier'])")))).Replace('-', '').ToLowerInvariant() }
+        finally { $hash.Dispose() }
+        return @{ key=$key; world=$World; databaseId=[string]$rows[0]['system_identifier'] }
+    }
     $probe = Invoke-DuneBackupShell -Ip $Ip -Script @'
 kubectl get namespaces -o jsonpath='{range .items[*]}DST_VEHICLE_SCOPE={.metadata.name}|{.metadata.uid}{"\n"}{end}'
 '@ -TimeoutSec 30
@@ -95,12 +106,12 @@ function ConvertTo-DuneVehicleNumber {
 }
 
 function Get-DuneVehicleFleetLive {
-    param([string]$Ip, [long]$VehicleId = 0, [long]$PlayerId = 0)
+    param([string]$Ip, [long]$VehicleId = 0, [long]$PlayerId = 0, [string]$World)
     $filter = if ($VehicleId -gt 0) { "AND a.id = $VehicleId::bigint" } else { '' }
     if ($PlayerId -gt 0) {
         $filter += " AND EXISTS (SELECT 1 FROM dune.permission_actor_rank selected_rank JOIN dune.player_state selected_player ON selected_player.player_controller_id = selected_rank.player_id WHERE selected_rank.permission_actor_id = a.id AND selected_player.player_pawn_id = $PlayerId)"
     }
-    $hostScope = Get-DuneVehicleHostScope -Ip $Ip
+    $hostScope = Get-DuneVehicleHostScope -Ip $Ip -World $World
     $revisionSql = Get-DuneVehicleTargetRevisionSql -DatabaseScope $hostScope.key
     $sql = @"
 SELECT a.id::text AS vehicle_id, a.class, COALESCE(a.map, '') AS map,
@@ -144,7 +155,11 @@ LEFT JOIN dune.permission_actor pa ON pa.actor_id = a.id AND pa.actor_type = 2
 WHERE true $filter
 ORDER BY COALESCE(NULLIF(pa.actor_name, ''), a.class), a.id;
 "@
-    $result = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 10001 -TimeoutSec 30
+    $result = if ($World) {
+        Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 10001 -TimeoutSec 30
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 10001 -TimeoutSec 30
+    }
     if (-not $result.ok) { return @{ ok = $false; error = $result.error } }
     $rows = ConvertTo-DuneRowMaps -Result $result
     if ($rows.Count -gt 10000) { return @{ ok = $false; error = 'Fleet exceeds the 10,000 vehicle read limit; no partial fleet is returned.' } }
@@ -244,7 +259,8 @@ function Invoke-DuneVehicleRenameBatch {
     param(
         [string]$Ip,
         [array]$Changes,
-        [string]$DatabaseScope
+        [string]$DatabaseScope,
+        [string]$World
     )
     if ($DatabaseScope -cnotmatch '^[a-f0-9]{64}$') {
         return @{ ok = $false; status = 409; error = 'Refresh the fleet and retry against its current database scope.' }
@@ -253,7 +269,7 @@ function Invoke-DuneVehicleRenameBatch {
         return @{ ok = $false; status = 400; error = 'Change between 1 and 100 vehicle names at once.' }
     }
     try {
-        $currentScope = Get-DuneVehicleHostScope -Ip $Ip
+        $currentScope = Get-DuneVehicleHostScope -Ip $Ip -World $World
     } catch {
         return @{ ok = $false; status = 503; error = $_.Exception.Message }
     }
@@ -291,8 +307,7 @@ function Invoke-DuneVehicleRenameBatch {
     $values = @($targets | ForEach-Object {
         "($($_.vehicle_id)::bigint, '$(ConvertTo-DuneSqlString $_.expected_current_name)'::text, '$(ConvertTo-DuneSqlString $_.name)'::text)"
     }) -join ",`n    "
-    $sql = @'
-BEGIN;
+    $setup = @'
 SET LOCAL search_path TO dune, public;
 SET LOCAL lock_timeout = '5s';
 CREATE TEMP TABLE dst_vehicle_rename_targets (
@@ -303,8 +318,8 @@ CREATE TEMP TABLE dst_vehicle_rename_targets (
 INSERT INTO dst_vehicle_rename_targets (vehicle_id, expected_current_name, new_name) VALUES
     __TARGET_VALUES__;
 LOCK TABLE dune.permission_actor IN SHARE ROW EXCLUSIVE MODE;
-DO $dst$
-BEGIN
+'@.Replace('__TARGET_VALUES__', $values)
+    $rename = @'
     PERFORM 1
     FROM dune.actors a
     JOIN dune.vehicles v ON v.id = a.id
@@ -379,11 +394,32 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'No exact vehicle name rows were updated.';
     END IF;
-END
-$dst$;
-COMMIT;
-'@.Replace('__TARGET_VALUES__', $values)
-    $write = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+'@
+    if ($World) {
+        # The selected-world driver accepts one statement and manages the transaction.
+        # Lock player state before reading it so a login cannot race the durable edit.
+        $delimiter = '$dst_' + [Guid]::NewGuid().ToString('N') + '$'
+        if ($setup.Contains($delimiter) -or $currentScope.databaseId -cnotmatch '^[0-9]{1,20}$') {
+            return @{ ok=$false; status=409; error='Refresh the fleet before saving vehicle names.' }
+        }
+        $guard = @"
+    IF (SELECT system_identifier::text FROM pg_control_system()) IS DISTINCT FROM '$($currentScope.databaseId)' THEN
+        RAISE EXCEPTION 'The vehicle database scope changed. Refresh the fleet before saving names.';
+    END IF;
+    LOCK TABLE dune.player_state IN SHARE ROW EXCLUSIVE MODE;
+    IF EXISTS (SELECT 1 FROM dune.player_state WHERE online_status::text IS DISTINCT FROM 'Offline') THEN
+        RAISE EXCEPTION 'All players must be offline before saving vehicle names.';
+    END IF;
+"@
+        $block = "DO $delimiter BEGIN`n$setup`n$guard`n$rename`nEND; $delimiter;"
+        $write = (Invoke-DuneNextGenRequest -ExpectedWorld $World -Action db-query -Payload @{
+            sql=$block; readOnly=$false; maxRows=1; timeoutSec=30
+        }).query
+        if (-not $write) { return @{ ok=$false; status=503; error='The selected NextGen database did not return a vehicle rename result.' } }
+    } else {
+        $sql = "BEGIN;`n$setup`nDO `$dst`$`nBEGIN`n$rename`nEND`n`$dst`$;`nCOMMIT;"
+        $write = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    }
     if (-not $write.ok) { return @{ ok = $false; status = 409; error = $write.error } }
 
     $readbackSql = @"
@@ -395,7 +431,15 @@ FROM expected
 LEFT JOIN dune.permission_actor pa ON pa.actor_id = expected.vehicle_id AND pa.actor_type = 2
 ORDER BY expected.vehicle_id;
 "@
-    $readback = Invoke-DuneSqlQuery -Ip $Ip -Sql $readbackSql -ReadOnly $true -MaxRows 101 -TimeoutSec 15
+    $readback = if ($World) {
+        try {
+            Invoke-DuneWorldListQuery -World $World -Sql $readbackSql -MaxRows 101 -TimeoutSec 15
+        } catch {
+            @{ ok=$false; error=$_.Exception.Message }
+        }
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $readbackSql -ReadOnly $true -MaxRows 101 -TimeoutSec 15
+    }
     $readbackError = $null
     if (-not $readback.ok) {
         $readbackError = "Committed readback failed: $($readback.error)"
@@ -413,7 +457,14 @@ ORDER BY expected.vehicle_id;
 
     $restartError = $null
     try {
-        $restart = Invoke-DuneBattlegroupRestart -Ip $Ip
+        $restart = if ($World) {
+            Invoke-WithDuneLock -Name "nextgen-vm-$World" -Script {
+                $report = Get-DuneNextGenPreviewStatus -ExpectedWorld $World -Action restart
+                @{ ok=([bool]$report.configured -and ($report.worldRunning -or $report.gatewayRunning)); message='The selected battlegroup has not started.' }
+            }
+        } else {
+            Invoke-DuneBattlegroupRestart -Ip $Ip
+        }
     } catch {
         $restartError = $_.Exception.Message
     }
@@ -441,9 +492,9 @@ ORDER BY expected.vehicle_id;
 }
 
 function Get-DuneVehicleIntegrityLive {
-    param([string]$Ip, [long]$VehicleId)
+    param([string]$Ip, [long]$VehicleId, [string]$World)
     if ($VehicleId -le 0) { return @{ ok = $false; error = 'vehicle_id is required.' } }
-    [void](Get-DuneVehicleHostScope -Ip $Ip)
+    [void](Get-DuneVehicleHostScope -Ip $Ip -World $World)
     $sql = @"
 SELECT vm.id::text AS module_id, vm.template_id,
        to_jsonb(vm)->>'quality_level' AS quality_level,
@@ -457,7 +508,11 @@ WHERE vm.vehicle_id = $VehicleId::bigint
 ORDER BY vm.id
 LIMIT 501;
 "@
-    $result = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 501 -TimeoutSec 20
+    $result = if ($World) {
+        Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 501 -TimeoutSec 20
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 501 -TimeoutSec 20
+    }
     if (-not $result.ok) { return @{ ok = $false; error = $result.error } }
     $rows = ConvertTo-DuneRowMaps -Result $result
     if ($rows.Count -gt 500) { return @{ ok = $false; error = 'Module detail exceeds the 500 module read limit.' } }

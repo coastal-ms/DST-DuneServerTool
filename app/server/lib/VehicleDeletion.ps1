@@ -6,7 +6,20 @@ $script:DuneVehicleDeletionMaxAgeDays = 14
 $script:DuneVehicleDeletionMaxAttempts = 3
 $script:DuneVehicleDeletionRunningMaxHours = 2
 
+function Get-DuneVehicleLifecycleLockName {
+    param([string]$World)
+    if ($World) { return "vehicle-lifecycle-$World" }
+    return 'vehicle-lifecycle'
+}
+
 function Get-DuneVehicleDeletionStatePath {
+    param([string]$World)
+    if ($World) {
+        if ($World -cnotmatch '^sh-[a-f0-9]+-[a-z]{6}$') { throw 'Invalid NextGen vehicle world.' }
+        $directory = Join-Path $env:APPDATA "DuneServer\nextgen\$World"
+        [void][IO.Directory]::CreateDirectory($directory)
+        return Join-Path $directory 'vehicle-deletions.json'
+    }
     if ($script:DuneVehicleDeletionStateFile) { return $script:DuneVehicleDeletionStateFile }
     $dir = if ($env:APPDATA) { Join-Path $env:APPDATA 'DuneServer' } else { $env:TEMP }
     if (-not (Test-Path -LiteralPath $dir)) {
@@ -26,7 +39,8 @@ function New-DuneVehicleDeletionState {
 }
 
 function Read-DuneVehicleDeletionState {
-    $path = Get-DuneVehicleDeletionStatePath
+    param([string]$World)
+    $path = Get-DuneVehicleDeletionStatePath -World $World
     if (-not (Test-Path -LiteralPath $path)) { return (New-DuneVehicleDeletionState) }
     try {
         $raw = Get-Content -LiteralPath $path -Raw -ErrorAction Stop
@@ -54,8 +68,8 @@ function Read-DuneVehicleDeletionState {
 }
 
 function Save-DuneVehicleDeletionState {
-    param([Parameter(Mandatory)]$State)
-    $path = Get-DuneVehicleDeletionStatePath
+    param([Parameter(Mandatory)]$State, [string]$World)
+    $path = Get-DuneVehicleDeletionStatePath -World $World
     $State.updated = (Get-Date).ToUniversalTime().ToString('o')
     $tmp = "$path.$([guid]::NewGuid().ToString('N')).tmp"
     try {
@@ -130,7 +144,8 @@ function ConvertTo-DuneVehicleShortClass {
 }
 
 function Get-DuneVehicleDeletionQueue {
-    $state = Update-DuneVehicleDeletionExpiry (Read-DuneVehicleDeletionState)
+    param([string]$World)
+    $state = Update-DuneVehicleDeletionExpiry (Read-DuneVehicleDeletionState -World $World)
     $started = ConvertFrom-DuneVehicleDeletionTimestamp ([string]$state.processing.started_at)
     $running = [bool]$state.processing.running -and
         $null -ne $started -and
@@ -158,10 +173,11 @@ function Add-DuneVehicleDeletion {
         [string]$TargetRevision,
         [int]$ModuleCount = 0,
         [int]$CargoStackCount = 0,
-        [string]$DatabaseScope
+        [string]$DatabaseScope,
+        [string]$World
     )
     if ($VehicleId -le 0) { return @{ ok = $false; error = 'vehicle_id is required.' } }
-    $state = Update-DuneVehicleDeletionExpiry (Read-DuneVehicleDeletionState)
+    $state = Update-DuneVehicleDeletionExpiry (Read-DuneVehicleDeletionState -World $World)
     $existing = @($state.entries | Where-Object { [int64]$_.vehicle_id -eq $VehicleId } | Select-Object -First 1)
     if ($existing.Count -gt 0) {
         return @{ ok = $true; duplicate = $true; entry = $existing[0]; message = "Vehicle $VehicleId is already queued." }
@@ -184,17 +200,17 @@ function Add-DuneVehicleDeletion {
         message      = 'Waiting for an explicit safe restart window.'
     }
     $state.entries = @(@($state.entries) + $entry)
-    Save-DuneVehicleDeletionState -State $state
+    Save-DuneVehicleDeletionState -World $World -State $state
     return @{ ok = $true; entry = $entry; message = "Queued vehicle $VehicleId for safe deletion." }
 }
 
 function Remove-DuneVehicleDeletion {
-    param([Parameter(Mandatory)][string]$EntryId)
-    $state = Update-DuneVehicleDeletionExpiry (Read-DuneVehicleDeletionState)
+    param([Parameter(Mandatory)][string]$EntryId, [string]$World)
+    $state = Update-DuneVehicleDeletionExpiry (Read-DuneVehicleDeletionState -World $World)
     $before = @($state.entries).Count
     $state.entries = @($state.entries | Where-Object { [string]$_.id -ne $EntryId })
     if (@($state.entries).Count -eq $before) { return @{ ok = $false; error = 'Queued deletion was not found.' } }
-    Save-DuneVehicleDeletionState -State $state
+    Save-DuneVehicleDeletionState -World $World -State $state
     return @{ ok = $true; message = 'Queued vehicle deletion cancelled.' }
 }
 
@@ -250,13 +266,8 @@ function Invoke-DuneVehicleSafetyBackup {
     return $result
 }
 
-function Invoke-DuneVehicleDeleteTransaction {
-    param([string]$Ip, [long]$VehicleId, [string]$TargetRevision, [string]$DatabaseScope)
-    if ($VehicleId -le 0 -or $TargetRevision -cnotmatch '^[a-f0-9]{32}$' -or $DatabaseScope -cnotmatch '^[a-f0-9]{64}$') {
-        return @{ ok = $false; error = 'A bound target snapshot is required. Cancel and requeue legacy entries.' }
-    }
-    $stopped = Test-DuneVehicleWindowStopped -Ip $Ip -DatabaseScope $DatabaseScope
-    if (-not $stopped.ok) { return $stopped }
+function Get-DuneVehicleDeleteStatement {
+    param([long]$VehicleId, [string]$TargetRevision, [string]$DatabaseScope)
     $revisionSql = Get-DuneVehicleTargetRevisionSql -DatabaseScope $DatabaseScope
     $sql = @'
 BEGIN;
@@ -346,6 +357,19 @@ OR EXISTS(SELECT 1 FROM dune.markers WHERE marker_hash_id = __VEHICLE_ID__::bigi
 OR EXISTS(SELECT 1 FROM dune.player_markers WHERE marker_hash_id = __VEHICLE_ID__::bigint)
 '@.Replace('__VEHICLE_ID__', [string]$VehicleId)
     $sql = $sql.Replace('__REVISION_SQL__', $revisionSql).Replace('__REVISION__', $TargetRevision).Replace('__REMAINS_SQL__', $remainsSql).Replace('__VEHICLE_ID__', [string]$VehicleId)
+    return @{sql=$sql;remains=$remainsSql}
+}
+
+function Invoke-DuneVehicleDeleteTransaction {
+    param([string]$Ip, [long]$VehicleId, [string]$TargetRevision, [string]$DatabaseScope)
+    if ($VehicleId -le 0 -or $TargetRevision -cnotmatch '^[a-f0-9]{32}$' -or $DatabaseScope -cnotmatch '^[a-f0-9]{64}$') {
+        return @{ ok = $false; error = 'A bound target snapshot is required. Cancel and requeue legacy entries.' }
+    }
+    $stopped = Test-DuneVehicleWindowStopped -Ip $Ip -DatabaseScope $DatabaseScope
+    if (-not $stopped.ok) { return $stopped }
+    $statement = Get-DuneVehicleDeleteStatement -VehicleId $VehicleId -TargetRevision $TargetRevision -DatabaseScope $DatabaseScope
+    $sql = $statement.sql
+    $remainsSql = $statement.remains
     $delete = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 10 -TimeoutSec 60
     if (-not $delete.ok) { return @{ ok = $false; error = $delete.error } }
     $verify = Invoke-DuneSqlQuery -Ip $Ip -Sql "SELECT ($remainsSql)::text AS remains;" -ReadOnly $true -MaxRows 1 -TimeoutSec 15
@@ -357,12 +381,50 @@ OR EXISTS(SELECT 1 FROM dune.player_markers WHERE marker_hash_id = __VEHICLE_ID_
     return @{ ok = $true }
 }
 
+function Invoke-DuneNextGenVehicleDeletionWindow {
+    param([string]$World, $State, [array]$Entries)
+    $scopes = @($Entries.database_scope | Select-Object -Unique)
+    if ($scopes.Count -ne 1) { return @{ok=$false;error='The queued vehicles do not belong to one selected database.'} }
+    $statement = foreach ($entry in $Entries) {
+        $spec = Get-DuneVehicleDeleteStatement -VehicleId ([long]$entry.vehicle_id) -TargetRevision $entry.target_revision -DatabaseScope $scopes[0]
+        $start = $spec.sql.IndexOf('DO $dst$')
+        $finish = $spec.sql.LastIndexOf('COMMIT;')
+        if ($start -lt 0 -or $finish -lt $start) { throw 'The vehicle removal statement is invalid.' }
+        $spec.sql.Substring($start, $finish - $start).Trim()
+    }
+    $State.processing = @{running=$true;started_at=[datetimeoffset]::UtcNow.ToString('o');finished_at=$null}
+    Save-DuneVehicleDeletionState -World $World -State $State
+    $receipt = Invoke-WithDuneLock -Name "nextgen-vm-$World" -Script {
+        Invoke-DuneNextGenRequest -ExpectedWorld $World -Action vehicle-delete -Payload @{
+            scope=$scopes[0]; vehicles=@($Entries | ForEach-Object { [long]$_.vehicle_id }); statements=@($statement)
+        }
+    }
+    if ($receipt.deleted -eq $true) {
+        foreach ($entry in $Entries) {
+            Set-DuneVehicleDeletionEntryValue -Entry $entry -Name safety_backup -Value $receipt.backup
+            Set-DuneVehicleDeletionEntryValue -Entry $entry -Name status -Value 'deleted'
+            Set-DuneVehicleDeletionEntryValue -Entry $entry -Name finished_at -Value ([datetime]::UtcNow.ToString('o'))
+            Set-DuneVehicleDeletionEntryValue -Entry $entry -Name message -Value 'Vehicle and dependent records deleted and verified.'
+        }
+        $State.entries = @($State.entries | Where-Object { $_.id -notin $Entries.id })
+        $State.history = @($Entries + @($State.history | Where-Object { $_.id -notin $Entries.id }) | Select-Object -First 50)
+        Save-DuneVehicleDeletionState -World $World -State $State
+    }
+    if (-not $receipt.ok) {
+        $State.processing.last_error = [string]$receipt.message
+        return @{ok=$false;processed=$(if ($receipt.deleted) {$Entries.Count} else {0})
+            error=$receipt.message;backup=$receipt.backup}
+    }
+    return @{ok=$true;processed=$Entries.Count;failed=0;message=$receipt.message;backup=$receipt.backup}
+}
+
 function Invoke-DuneVehicleDeletionWindow {
-    param([string]$Ip, [string]$QueueRevision)
+    param([string]$Ip, [string]$QueueRevision, [string]$World, [string[]]$EntryIds)
     $state = $null
     try {
-        $state = Update-DuneVehicleDeletionExpiry (Read-DuneVehicleDeletionState)
+        $state = Update-DuneVehicleDeletionExpiry (Read-DuneVehicleDeletionState -World $World)
         $entries = @($state.entries)
+        if ($World -and $EntryIds.Count) { $entries = @($entries | Where-Object { $_.id -in $EntryIds }) }
         if ($QueueRevision -cne (Get-DuneVehicleDeletionRevision -Entries $entries)) {
             return @{ ok = $false; error = 'The deletion queue changed. Refresh and confirm the exact current target list.' }
         }
@@ -371,19 +433,20 @@ function Invoke-DuneVehicleDeletionWindow {
             if ([string]$entry.target_revision -notmatch '^[a-f0-9]{32}$' -or [string]$entry.database_scope -notmatch '^[a-f0-9]{64}$') {
                 return @{ ok = $false; error = 'A queued entry lacks a bound snapshot. Cancel and requeue it before processing.' }
             }
-            $fresh = Get-DuneVehicleFleetLive -Ip $Ip -VehicleId ([long]$entry.vehicle_id)
+            $fresh = Get-DuneVehicleFleetLive -Ip $Ip -World $World -VehicleId ([long]$entry.vehicle_id)
             if (-not $fresh.ok) { return @{ ok = $false; error = "Vehicle preflight failed: $($fresh.error)" } }
             if (@($fresh.vehicles).Count -ne 1 -or $fresh.database_scope -cne $entry.database_scope -or
                 $fresh.vehicles[0].target_revision -cne $entry.target_revision -or $fresh.vehicles[0].deletion_blocked_reason) {
                 return @{ ok = $false; error = "Vehicle $($entry.vehicle_id) changed or is unsafe. Cancel and requeue after resolving it in-game." }
             }
         }
+        if ($World) { return Invoke-DuneNextGenVehicleDeletionWindow -World $World -State $state -Entries $entries }
         $state.processing = @{
             running = $true
             started_at = [datetimeoffset]::UtcNow.ToString('o')
             finished_at = $null
         }
-        Save-DuneVehicleDeletionState -State $state
+        Save-DuneVehicleDeletionState -World $World -State $state
 
         $backup = Invoke-DuneVehicleSafetyBackup -Ip $Ip
         if (-not $backup.ok) { $state.processing.last_error = $backup.error; return $backup }
@@ -391,7 +454,7 @@ function Invoke-DuneVehicleDeletionWindow {
             return @{ ok = $false; error = 'The database scope changed before backup. No vehicles were deleted.' }
         }
         foreach ($entry in $entries) { Set-DuneVehicleDeletionEntryValue -Entry $entry -Name safety_backup -Value $backup.path }
-        Save-DuneVehicleDeletionState -State $state
+        Save-DuneVehicleDeletionState -World $World -State $state
 
         $completed = @()
         $failed = @()
@@ -418,7 +481,7 @@ function Invoke-DuneVehicleDeletionWindow {
                 }
                 $state.entries = @($entries | Where-Object { $_.status -eq 'queued' })
                 $state.history = @($completed + @($failed | Where-Object status -eq 'failed') + @($state.history | Where-Object { $_.id -notin @($entries.id) }) | Select-Object -First 50)
-                Save-DuneVehicleDeletionState -State $state
+                Save-DuneVehicleDeletionState -World $World -State $state
             }
         } catch {
             $windowError = $_.Exception.Message
@@ -431,7 +494,7 @@ function Invoke-DuneVehicleDeletionWindow {
         $terminal = @($failed | Where-Object { $_.status -eq 'failed' })
         $state.entries = $retry
         $state.history = @($completed + $terminal + @($state.history | Where-Object { $_.id -notin @($entries.id) }) | Select-Object -First 50)
-        Save-DuneVehicleDeletionState -State $state
+        Save-DuneVehicleDeletionState -World $World -State $state
 
         if ($null -eq $start -or [int]$start.rc -ne 0) {
             $detail = if ($start) { ([string]$start.out).Trim() } else { 'No start result returned.' }
@@ -457,7 +520,7 @@ function Invoke-DuneVehicleDeletionWindow {
         if ($null -ne $state -and [bool]$state.processing.running) {
             $state.processing.running = $false
             $state.processing.finished_at = [datetimeoffset]::UtcNow.ToString('o')
-            Save-DuneVehicleDeletionState -State $state
+            Save-DuneVehicleDeletionState -World $World -State $state
         }
     }
 }

@@ -1,7 +1,12 @@
 import { reportNetworkError, reportResponse } from './connection'
+import { desktopServerTarget } from '../util/viewer'
 
 const API_BASE = ''  // same-origin
 const TOKEN_KEY = 'dune.token'
+
+// Keep work already underway bound to the target this window was opened on.
+// Settings reloads the window after changing the target.
+const serverTarget = desktopServerTarget()
 
 function getToken(): string {
   // 1. Explicit handoff from the app/portal via ?t= on the launch URL. Highest
@@ -79,6 +84,7 @@ export async function api<T = unknown>(
     headers.set('Content-Type', 'application/json')
   }
   if (token) headers.set('X-Dune-Token', token)
+  if (serverTarget) headers.set('X-Dune-Server-Target', serverTarget)
 
   let res: Response
   try {

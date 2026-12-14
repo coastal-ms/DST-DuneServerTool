@@ -21,9 +21,53 @@ function Get-DuneMapSpinUpJsonBoolean {
     }
 }
 
+Register-DuneRoute -Method GET -Path '/api/map-spinup/memory' -LocalOnly -Handler {
+    param($req, $res, $routeParams, $body)
+    $target = Get-DuneSelectedNextGenWorld -Request $req
+    if (-not $target) {
+        Write-DuneError -Response $res -Status 409 -Message 'Select a NextGen server to manage guest RAM.'
+        return
+    }
+    try { Write-DuneJson -Response $res -Body (Invoke-DuneNextGenRequest -ExpectedWorld $target -Action map-memory-read) }
+    catch { Write-DuneError -Response $res -Status 503 -Message $_.Exception.Message }
+}
+
+Register-DuneRoute -Method PUT -Path '/api/map-spinup/memory' -LocalOnly -Handler {
+    param($req, $res, $routeParams, $body)
+    $target = Get-DuneSelectedNextGenWorld -Request $req
+    if (-not $target -or $body -isnot [hashtable] -or (-not $body.ContainsKey('limitMiB') -and -not $body.ContainsKey('policy'))) {
+        Write-DuneError -Response $res -Status 400 -Message 'Select a NextGen map and a RAM limit.'
+        return
+    }
+    try {
+        $payload = if ($body.ContainsKey('policy')) { @{policy=$body.policy} } else { @{map=$body.map;limitMiB=$body.limitMiB} }
+        $updated = Invoke-WithDuneLock -Name "nextgen-map-memory-$target" -Script {
+            Invoke-DuneNextGenRequest -ExpectedWorld $target -Action map-memory-save -Payload $payload
+        }
+        Write-DuneJson -Response $res -Body $updated
+    } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
+}
+
 Register-DuneRoute -Method GET -Path '/api/map-spinup' -Handler {
     param($req, $res, $routeParams, $body)
     try {
+        $nextGen = Get-DuneSelectedNextGenWorld -Request $req
+        if ($nextGen) {
+            $target = Get-DuneNextGenPreviewStatus -ExpectedWorld $nextGen
+            $hag = $target.maps | Where-Object partition -eq 1
+            $hagState = if ($hag.gameReady) {'ready'} elseif ($hag.state -eq 'running') {'starting'} else {'stopped'}
+            $maps = @($target.maps | Where-Object { $_.partition -notin @(1,2) } | ForEach-Object {
+                $definition = Get-DuneNextGenMapDefinition -Name $_.map
+                $label = if ($definition) { $definition.label } else { _Get-DuneSpinUpLabel -Map $_.map }
+                $enabled = [bool]$_.keepWarm
+                @{map=$_.map;label=$label;group='supported';enabled=$enabled
+                    minServers=[int]$enabled;gameReady=$_.gameReady;availablePartitions=1;runtimeState=$_.state
+                    startupError=$_.startupError;demandPhase=$_.demandPhase
+                    startupQueued=($_.demandPhase -eq 'Queued' -or ($enabled -and $_.state -ne 'running' -and $target.warmQueuePhase -eq 'waiting' -and $_.partition -in $target.warmQueuePartitions))}
+            })
+            Write-DuneJson -Response $res -Body @{ok=$true;backend='nextgen';maps=$maps;hagga=@{state=$hagState};warmQueue=$target.warmQueue}
+            return
+        }
         $r = Get-DuneSpinUpMaps
         if (-not $r.ok -and $r.status) {
             Write-DuneError -Response $res -Status $r.status -Message $r.message
@@ -37,6 +81,14 @@ Register-DuneRoute -Method GET -Path '/api/map-spinup' -Handler {
 
 Register-DuneRoute -Method GET -Path '/api/map-spinup/startup-sequence' -Handler {
     param($req, $res, $routeParams, $body)
+    $world = Get-DuneSelectedNextGenWorld -Request $req
+    if ($world) {
+        try {
+            $settings = Invoke-DuneNextGenRequest -ExpectedWorld $world -Action warm-sequence-read
+            Write-DuneJson -Response $res -Body @{ enabled = [bool]$settings.enabled }
+        } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
+        return
+    }
     $config = Read-DuneConfigRaw
     Write-DuneJson -Response $res -Body @{ enabled = ($config['KeepWarmStartupSequence'] -eq 'true') }
 }
@@ -49,6 +101,14 @@ Register-DuneRoute -Method PUT -Path '/api/map-spinup/startup-sequence' -Handler
         return
     }
     try {
+        $world = Get-DuneSelectedNextGenWorld -Request $req
+        if ($world) {
+            $settings = Invoke-DuneNextGenRequest -ExpectedWorld $world -Action warm-sequence-save -Payload @{
+                enabled=[bool]$enabledInput.value
+            }
+            Write-DuneJson -Response $res -Body @{ enabled = [bool]$settings.enabled }
+            return
+        }
         $saved = Invoke-WithDuneLock -Name 'config' -Script {
             Save-DuneConfig -Config @{ KeepWarmStartupSequence = ([string]$enabledInput.value).ToLowerInvariant() }
         }
@@ -67,6 +127,28 @@ Register-DuneRoute -Method POST -Path '/api/map-spinup/{map}' -Handler {
             return
         }
         $enabled = [bool]$enabledInput.value
+        $nextGen = Get-DuneSelectedNextGenWorld -Request $req
+        if ($nextGen) {
+            $map = Get-DuneNextGenMapDefinition -Name $routeParams.map
+            if (-not $map) {
+                $status = Get-DuneNextGenPreviewStatus -ExpectedWorld $nextGen
+                $matched = @($status.maps | Where-Object map -CEQ $routeParams.map)
+                if ($matched.Count -eq 1) {
+                    $map = @{partition=$matched[0].partition;label=(_Get-DuneSpinUpLabel -Map $routeParams.map)}
+                }
+            }
+            if (-not $map) {
+                Write-DuneError -Response $res -Status 400 -Message 'Unknown NextGen map.'
+                return
+            }
+            if ($map.partition -in @(1,2)) {
+                Write-DuneError -Response $res -Status 400 -Message 'Keep Warm applies to optional maps. Overmap and Hagga start with the battlegroup.'
+                return
+            }
+            $null = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action map-warm -Partition $map.partition -Payload @{enabled=$enabled}
+            Write-DuneJson -Response $res -Body @{ok=$true;map=$routeParams.map;label=$map.label;enabled=$enabled;minServers=[int]$enabled}
+            return
+        }
 
         $r = Invoke-WithDuneLock -Name 'director-ini' -Script { Set-DuneSpinUpMap -Map $routeParams.map -Enabled:$enabled }
         if (-not $r.ok -and $r.status) {
@@ -85,6 +167,13 @@ Register-DuneRoute -Method POST -Path '/api/map-spinup/hagga/lifecycle' -Handler
         $start = Get-DuneMapSpinUpJsonBoolean -Body $body -Name 'start'
         if (-not $start.ok) {
             Write-DuneError -Response $res -Status 400 -Message 'start must be a JSON boolean.'
+            return
+        }
+        $nextGen = Get-DuneSelectedNextGenWorld -Request $req
+        if ($nextGen) {
+            $action = if ($start.value) {'start'} else {'stop'}
+            $null = Get-DuneNextGenPreviewStatus -ExpectedWorld $nextGen -Action $action -Partition 1
+            Write-DuneJson -Response $res -Body @{ok=$true;message="Hagga Basin ${action} completed."}
             return
         }
         $r = Invoke-WithDuneLock -Name 'director-ini' -Script { Set-DuneHaggaLifecycle -Start:$start.value }

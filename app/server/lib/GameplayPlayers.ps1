@@ -118,12 +118,16 @@ function Get-DunePlayersLive {
     return @{ ok = $true; players = $players }
 }
 
+function Get-DunePlayerInventoryKindExceptions {
+    Initialize-DuneGameplayItemData
+    $script:DuneGameplayItemRules.Keys | Where-Object {
+        $_ -match 'Emote|^(D_)?Contract' -and $script:DuneGameplayItemRules[$_].category
+    } | ForEach-Object { ([string]$_).ToLowerInvariant() }
+}
+
 function Get-DunePlayerInventoryKindSql {
     param([ValidateSet('item','emote','contract')][string]$Kind = 'item')
-    Initialize-DuneGameplayItemData
-    $exceptions = @($script:DuneGameplayItemRules.Keys | Where-Object {
-        $_ -match 'Emote|^(D_)?Contract' -and $script:DuneGameplayItemRules[$_].category
-    } | ForEach-Object { "'$(ConvertTo-DuneSqlString ([string]$_).ToLowerInvariant())'" })
+    $exceptions = @(Get-DunePlayerInventoryKindExceptions | ForEach-Object { "'$(ConvertTo-DuneSqlString $_)'" })
     $knownItem = if ($exceptions.Count) { "lower(i.template_id) IN ($($exceptions -join ','))" } else { 'false' }
     switch ($Kind) {
         'emote' { return "(i.template_id ~* 'Emote' AND NOT ($knownItem))" }
@@ -149,51 +153,62 @@ function Get-DunePlayerDetailLive {
     $curRes  = Invoke-DuneSqlQuery -Ip $Ip -Sql $curSql  -ReadOnly $true -MaxRows 500 -TimeoutSec 30
     if (-not $curRes.ok) { return @{ ok = $false; error = $curRes.error } }
 
+    ConvertTo-DunePlayerDetail -InventoryRows (ConvertTo-DuneRowMaps -Result $invRes) `
+        -SpecRows (ConvertTo-DuneRowMaps -Result $specRes) -CurrencyRows (ConvertTo-DuneRowMaps -Result $curRes)
+}
+
+function ConvertTo-DunePlayerDetail {
+    param($InventoryRows, $SpecRows, $CurrencyRows, [switch]$NextGen)
+
     $inventory = @()
-    foreach ($r in (ConvertTo-DuneRowMaps -Result $invRes)) {
-        $tmpl = [string]$r['template_id']
+    foreach ($r in $InventoryRows) {
+        $tmpl = [string]$r.template_id
         $defaults = Get-DuneItemStatDefaults -TemplateId $tmpl
-        $ammo = [string]$r['current_ammo']
-        $water = [string]$r['water_amount']
-        $waterType = [string]$r['water_type']
+        $ammo = [string]$r.current_ammo
+        $water = [string]$r.water_amount
+        $waterType = [string]$r.water_type
         if ((Get-DuneGameplayItemRule -TemplateId $tmpl).uses_power_instead_of_ammo) {
             $ammo = 'N/A'
-        } elseif ((Test-DuneTruthy $r['weapon_stats_missing']) -and $defaults.FWeaponItemStats) {
+        } elseif ((Test-DuneTruthy $r.weapon_stats_missing) -and $defaults.FWeaponItemStats) {
             $ammo = '0'
         }
-        if ((Test-DuneTruthy $r['water_stats_missing']) -and $defaults.FFillableItemStats) { $water='0';$waterType='Water' }
+        if ((Test-DuneTruthy $r.water_stats_missing) -and $defaults.FFillableItemStats) { $water='0';$waterType='Water' }
         if ($waterType -eq 'None' -and $defaults.FFillableItemStats) { $waterType='Water' }
+        if ($NextGen -and $defaults.FFillableItemStats -and $waterType -in @('', 'Water')) {
+            $waterType = 'Water'
+            if ($water -in @('', 'N/A')) { $water = '0' }
+        }
         $inventory += [ordered]@{
-            id             = (ConvertTo-DuneInt $r['id'])
+            id             = (ConvertTo-DuneInt $r.id)
             template_id    = $tmpl
-            name           = $(if ($r['contract_name']) { ([string]$r['contract_name']).Replace('_',' ') -creplace '(?<=[a-z])(?=[A-Z])', ' ' } else { Get-DuneGameplayItemName -TemplateId $tmpl })
+            name           = $(if ($r.contract_name) { ([string]$r.contract_name).Replace('_',' ') -creplace '(?<=[a-z])(?=[A-Z])', ' ' } else { Get-DuneGameplayItemName -TemplateId $tmpl })
             kind           = (Get-DuneItemKind -TemplateId $tmpl)
-            stack_size     = (ConvertTo-DuneInt $r['stack_size'])
-            quality        = (ConvertTo-DuneInt $r['quality_level'])
-            inventory_id   = (ConvertTo-DuneInt $r['inventory_id'])
-            inventory_type = (ConvertTo-DuneInt $r['inventory_type'])
-            is_reserve     = (Test-DuneTruthy $r['is_reserve'])
-            durability     = [string]$r['durability']
-            max_durability = [string]$r['max_durability']
+            stack_size     = (ConvertTo-DuneInt $r.stack_size)
+            quality        = (ConvertTo-DuneInt $r.quality_level)
+            inventory_id   = (ConvertTo-DuneInt $r.inventory_id)
+            inventory_type = (ConvertTo-DuneInt $r.inventory_type)
+            is_reserve     = (Test-DuneTruthy $r.is_reserve)
+            durability     = [string]$r.durability
+            max_durability = [string]$r.max_durability
             water_amount   = $water
             water_type     = $waterType
-            water_capacity = $(if($r['water_capacity'] -match '^\d+(\.\d+)?$'){[double]$r['water_capacity']}elseif($defaults.FFillableItemStats){[double]$defaults.FFillableItemStats[1].MaxAmount}else{0})
+            water_capacity = $(if($r.water_capacity -match '^\d+(\.\d+)?$'){[double]$r.water_capacity}elseif($defaults.FFillableItemStats){[double]$defaults.FFillableItemStats[1].MaxAmount}else{0})
             current_ammo   = $ammo
         }
     }
     $specs = @()
-    foreach ($r in (ConvertTo-DuneRowMaps -Result $specRes)) {
+    foreach ($r in $SpecRows) {
         $specs += [ordered]@{
-            track_type = [string]$r['track_type']
-            xp         = (ConvertTo-DuneInt $r['xp_amount'])
-            level      = [double]([string]$r['level'])
+            track_type = [string]$r.track_type
+            xp         = (ConvertTo-DuneInt $r.xp_amount)
+            level      = [double]([string]$r.level)
         }
     }
     $currency = @()
-    foreach ($r in (ConvertTo-DuneRowMaps -Result $curRes)) {
+    foreach ($r in $CurrencyRows) {
         $currency += [ordered]@{
-            currency_id = (ConvertTo-DuneInt $r['currency_id'])
-            balance     = (ConvertTo-DuneInt $r['balance'])
+            currency_id = (ConvertTo-DuneInt $r.currency_id)
+            balance     = (ConvertTo-DuneInt $r.balance)
         }
     }
     return @{ ok = $true; inventory = $inventory; specs = $specs; currency = $currency }
@@ -443,13 +458,47 @@ WHERE fe.entity_id = target.entity_id
 "@
 }
 
+function Invoke-DuneSpecWrite {
+    param([string]$Ip, [string]$World, [long]$ControllerId, [string]$Sql)
+
+    if (-not $World) {
+        return Invoke-DuneSqlQuery -Ip $Ip -Sql $Sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    }
+    # Send the existing specialization statements as one atomic request.
+    $body = $Sql.Trim() -replace '\ABEGIN;\s*', '' -replace '\s*COMMIT;\z', ''
+    $body = $body -creplace '(?m)^SELECT dune\.(set_specialization_xp_and_level|reset_specialization_tracks|reset_specialization_keystones)\(', 'PERFORM dune.$1('
+    $delimiter = '$dst_spec$'
+    if ($body.Contains($delimiter)) { return @{ok=$false; error='Invalid specialization request.'} }
+    $statement = @"
+DO $delimiter
+BEGIN
+    PERFORM set_config('lock_timeout', '5s', true);
+    PERFORM ps.id FROM dune.player_state ps
+    WHERE ps.player_controller_id = $ControllerId::bigint AND ps.online_status::text = 'Offline'
+    FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'The character must be offline before changing specialization.';
+    END IF;
+    $body
+END;
+$delimiter;
+"@
+    $reply = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action db-query -Payload @{
+        sql=$statement; readOnly=$false; maxRows=1; timeoutSec=30
+    }
+    if (-not $reply.query) { return @{ok=$false; error='NextGen did not return a specialization result.'} }
+    return $reply.query
+}
+
 # Set one specialization level and purchase every reward in that track whose
 # unlock level is at or below the target. Existing rewards are preserved, so
 # applying a lower level never removes rewards already earned or granted.
 function Invoke-DunePlayerApplySpecLevel {
-    param([string]$Ip, [long]$ControllerId, [string]$TrackType, [int]$Level)
-    $offline = Test-DunePlayerOfflineByController -Ip $Ip -ControllerId $ControllerId -RequireExistingPlayerState
-    if (-not $offline.ok) { return @{ ok = $false; error = $offline.reason } }
+    param([string]$Ip, [long]$ControllerId, [string]$TrackType, [int]$Level, [string]$World)
+    if (-not $World) {
+        $offline = Test-DunePlayerOfflineByController -Ip $Ip -ControllerId $ControllerId -RequireExistingPlayerState
+        if (-not $offline.ok) { return @{ ok = $false; error = $offline.reason } }
+    }
 
     $safeTrack = ConvertTo-DuneSqlString $TrackType
     $values = Get-DuneSpecLevelWriteValues -Level $Level
@@ -485,7 +534,7 @@ ON CONFLICT DO NOTHING;
     [void]$sql.AppendLine((Get-DuneSpecRecipeSql -ControllerId $ControllerId -Catalog $catalog))
     [void]$sql.AppendLine('COMMIT;')
 
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql.ToString() -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    $res = Invoke-DuneSpecWrite -Ip $Ip -World $World -ControllerId $ControllerId -Sql $sql.ToString()
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
     $message = "Set '$TrackType' to level $newLevel and applied $($ids.Count) available specialization reward(s). Existing rewards were preserved. Full re-login required."
     return @{
@@ -501,17 +550,31 @@ ON CONFLICT DO NOTHING;
 # Remove only Pattern Upgrading's claimed flag so the game's live purchase path
 # can create the Grade 2-5 schematic recipes on the player's next login.
 function Invoke-DunePlayerPreparePatternUpgrading {
-    param([string]$Ip, [long]$ControllerId)
-    $offline = Test-DunePlayerOfflineByController -Ip $Ip -ControllerId $ControllerId -RequireExistingPlayerState
-    if (-not $offline.ok) { return @{ ok = $false; error = $offline.reason } }
+    param([string]$Ip, [long]$ControllerId, [string]$World)
+    if ($World) {
+        $target = Get-DuneNextGenProgressionTarget -World $World -ControllerId $ControllerId
+        if (-not $target.ok) { return $target }
+        if ($target.status -cne 'Offline') { return @{ok=$false;error='The selected character must be offline to prepare Pattern Upgrading.'} }
+    } else {
+        $offline = Test-DunePlayerOfflineByController -Ip $Ip -ControllerId $ControllerId -RequireExistingPlayerState
+        if (-not $offline.ok) { return @{ ok = $false; error = $offline.reason } }
+    }
 
+    $scope = if ($World) {
+        "AND EXISTS (SELECT 1 FROM dune.player_state WHERE id=$($target.character_id)::bigint AND player_controller_id=$ControllerId::bigint)"
+    }
     $sql = @"
 DELETE FROM dune.purchased_specialization_keystones
 WHERE player_id = $ControllerId::bigint
   AND keystone_id = $script:DunePatternUpgradingKeystoneId::smallint
+$scope
 RETURNING keystone_id;
 "@
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    $res = if ($World) {
+        Invoke-DuneProgressionQuery -World $World -CharacterId $target.character_id -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    }
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
 
     return @{
@@ -603,6 +666,22 @@ function Resolve-DuneRepairDurabilityTarget {
     return [Math]::Max($cap, $ItemCurrent)
 }
 
+function Invoke-DuneNextGenRepairItems {
+    param([string]$World, [hashtable]$Selection)
+    $info = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action repair-info -Payload $Selection
+    $targets = @(foreach ($row in $info.items) {
+        $template = [string]$row.template_id
+        $catalog = Get-DuneGameplayItemRule -TemplateId $template
+        $durability = Resolve-DuneRepairDurabilityTarget -CatalogMax (Get-DuneItemCatalogMaxDurability -TemplateId $template) `
+            -CatalogKnown ([bool]$catalog.durability_known) -ItemMax ([double]$row.max) `
+            -ItemCurrent ([double]$row.current) -ItemDecayedMax ([double]$row.decayed) -HasCurrent ($null -ne $row.current)
+        if ($durability -gt 0) { @{id=[long]$row.id;template=$template;durability=$durability} }
+    })
+    if (-not $targets.Count) { return @{ok=$true;repaired=0;message='No items with usable durability values to repair.'} }
+    $result = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action repair-items -Payload @{selection=$Selection;items=$targets}
+    return @{ok=$true;repaired=[int]$result.repaired;message="Repaired $($result.repaired) item(s) to full durability."}
+}
+
 # Repair item (repair-item): set MaxDurability/CurrentDurability/DecayedMaxDurability
 # to GREATEST(catalog.max_durability, item.MaxDurability, item.CurrentDurability,
 # item.DecayedMaxDurability). The catalog (gameplay-item-data.json) carries the
@@ -657,6 +736,28 @@ WHERE i.id = $ItemId::bigint
     return @{ ok = $true; message = "Repaired item $ItemId to $tval durability." }
 }
 
+# Resolve the durable character that owns the selected saved inventory item.
+function Get-DuneNextGenInventoryEditOwner {
+    param([string]$World, [long]$ItemId)
+    $sql = @"
+SELECT ps.id::text AS character_id, ps.player_pawn_id::text AS pawn_id
+FROM dune.items i
+JOIN dune.inventories inv ON inv.id=i.inventory_id
+JOIN dune.player_state ps ON ps.player_pawn_id=inv.actor_id
+WHERE i.id=$ItemId::bigint;
+"@
+    $query = Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 2 -TimeoutSec 10
+    $rows = ConvertTo-DuneRowMaps -Result $query
+    if (-not $query.ok -or $rows.Count -ne 1) { return $null }
+    if ([long]$rows[0]['character_id'] -le 0 -or [long]$rows[0]['pawn_id'] -le 0) { return $null }
+    $pawnId = [long]$rows[0]['pawn_id']
+    return @{
+        character = [long]$rows[0]['character_id']
+        pawn = $pawnId
+        condition = " AND EXISTS (SELECT 1 FROM dune.inventories inventory_owner WHERE inventory_owner.id=i.inventory_id AND inventory_owner.actor_id=$pawnId::bigint)"
+    }
+}
+
 # Set the three FItemStackAndDurabilityStats fields directly. Per-item editor for
 # the UI: lets the operator override Max / Current / DecayedMax manually when the
 # catalog max-guess is wrong or the durability values are otherwise broken. No
@@ -665,7 +766,7 @@ WHERE i.id = $ItemId::bigint
 function Invoke-DunePlayerSetItemDurability {
     param(
         [string]$Ip, [long]$ItemId,
-        [double]$Max, [double]$Current, [double]$Decayed
+        [double]$Max, [double]$Current, [double]$Decayed, [string]$World
     )
     if ($ItemId -le 0) { return @{ ok = $false; error = 'item_id is required.' } }
     foreach ($pair in @(
@@ -683,20 +784,30 @@ function Invoke-DunePlayerSetItemDurability {
     $cv = Format-DuneFloatForSql -Value $Current
     $dv = Format-DuneFloatForSql -Value $Decayed
 
+    $owner = if ($World) { Get-DuneNextGenInventoryEditOwner -World $World -ItemId $ItemId }
+    if ($World -and (-not $owner)) {
+        return @{ok=$false;error='The item no longer belongs to the selected character. Refresh the inventory.'}
+    }
+    $ownership = [string]$owner.condition
+
     $sql = @"
 UPDATE dune.items i
 SET stats = jsonb_set(jsonb_set(jsonb_set(i.stats,
         '{FItemStackAndDurabilityStats,1,MaxDurability}',        to_jsonb($mv::float8), true),
         '{FItemStackAndDurabilityStats,1,CurrentDurability}',    to_jsonb($cv::float8), true),
         '{FItemStackAndDurabilityStats,1,DecayedMaxDurability}', to_jsonb($dv::float8), true)
-WHERE i.id = $ItemId::bigint
+WHERE i.id = $ItemId::bigint$ownership
   AND i.stats ? 'FItemStackAndDurabilityStats'
 RETURNING i.id::text AS item_id;
 "@
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    $res = if ($World) {
+        Invoke-DuneProgressionQuery -World $World -CharacterId $owner.character -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    }
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
-    $affected = @(ConvertTo-DuneRowMaps -Result $res).Count
-    if ($affected -eq 0) {
+    [object[]]$affected = ConvertTo-DuneRowMaps -Result $res
+    if ($affected.Count -eq 0) {
         return @{ ok = $true; message = "Item $ItemId has no durability block — nothing changed." }
     }
     return @{ ok = $true; message = "Set item $ItemId durability to Max=$mv / Current=$cv / DecayedMax=$dv." }
@@ -712,7 +823,7 @@ RETURNING i.id::text AS item_id;
 # may be overwritten) until that map's pod / the battlegroup is restarted. The UI
 # surfaces this caveat.
 function Invoke-DunePlayerSetItemWater {
-    param([string]$Ip, [long]$ItemId, [double]$Amount)
+    param([string]$Ip, [long]$ItemId, [double]$Amount, [string]$World)
     if ($ItemId -le 0) { return @{ ok = $false; error = 'item_id is required.' } }
     if ([double]::IsNaN($Amount) -or [double]::IsInfinity($Amount)) {
         return @{ ok = $false; error = 'amount must be a finite number.' }
@@ -721,24 +832,48 @@ function Invoke-DunePlayerSetItemWater {
     $wv = Format-DuneFloatForSql -Value $Amount
     $waterDefaults = Get-DuneItemStatDefaultsSql -Block FFillableItemStats
 
+    $owner = if ($World) { Get-DuneNextGenInventoryEditOwner -World $World -ItemId $ItemId }
+    if ($World -and (-not $owner)) {
+        return @{ok=$false;error='The item no longer belongs to the selected character. Refresh the inventory.'}
+    }
+    $ownership = [string]$owner.condition
+    $fillableType = "i.stats->'FFillableItemStats'->1->>'FillableType'"
+    $knownContainer = "NOT (i.stats ? 'FFillableItemStats') OR $fillableType = 'None'"
+    $stats = 'i.stats'
+    $fillable = "COALESCE(i.stats->'FFillableItemStats', $waterDefaults -> lower(i.template_id))"
+    if ($World) {
+        $knownContainer = "COALESCE($fillableType, '') IN ('', 'None')"
+        $stats = "CASE WHEN jsonb_typeof(i.stats) = 'object' THEN i.stats ELSE '{}'::jsonb END"
+        $fillable = @"
+CASE WHEN $waterDefaults ? lower(i.template_id) THEN
+    jsonb_build_array(
+        COALESCE(NULLIF(i.stats->'FFillableItemStats'->0, 'null'::jsonb), '[]'::jsonb),
+        ($waterDefaults -> lower(i.template_id) -> 1) ||
+        CASE WHEN jsonb_typeof(i.stats->'FFillableItemStats'->1) = 'object'
+             THEN i.stats->'FFillableItemStats'->1 ELSE '{}'::jsonb END)
+ELSE i.stats->'FFillableItemStats' END
+"@
+    }
+
     $sql = @"
 UPDATE dune.items i
 SET stats = jsonb_set(
-        jsonb_set(jsonb_set(i.stats, '{FFillableItemStats}',
-            COALESCE(i.stats->'FFillableItemStats', $waterDefaults -> lower(i.template_id)), true),
+        jsonb_set(jsonb_set($stats, '{FFillableItemStats}', $fillable, true),
             '{FFillableItemStats,1,FillableType}', '"Water"'::jsonb, true),
         '{FFillableItemStats,1,CurrentAmount}', to_jsonb($wv::float8), true)
-WHERE i.id = $ItemId::bigint
-  AND ((i.stats->'FFillableItemStats'->1->>'FillableType' = 'Water')
-       OR ($waterDefaults ? lower(i.template_id)
-           AND (NOT (i.stats ? 'FFillableItemStats')
-                OR i.stats->'FFillableItemStats'->1->>'FillableType' = 'None')))
+WHERE i.id = $ItemId::bigint$ownership
+  AND (($fillableType = 'Water')
+       OR ($waterDefaults ? lower(i.template_id) AND ($knownContainer)))
 RETURNING i.id::text AS item_id;
 "@
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30 -Bulk
+    $res = if ($World) {
+        Invoke-DuneProgressionQuery -World $World -CharacterId $owner.character -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30 -Bulk
+    }
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
-    $affected = @(ConvertTo-DuneRowMaps -Result $res).Count
-    if ($affected -eq 0) {
+    [object[]]$affected = ConvertTo-DuneRowMaps -Result $res
+    if ($affected.Count -eq 0) {
         return @{ ok = $false; error = "Item $ItemId is not a supported water container or no longer exists. Refresh the inventory." }
     }
     return @{ ok = $true; message = "Set item $ItemId water to $wv. Restart the map pod / battlegroup for it to take effect in-game." }
@@ -752,10 +887,16 @@ RETURNING i.id::text AS item_id;
 # may be overwritten) until the player relogs / the pod is restarted. The UI
 # surfaces this caveat.
 function Invoke-DunePlayerSetItemStack {
-    param([string]$Ip, [long]$ItemId, [long]$StackSize, [Nullable[long]]$ExpectedStackSize)
+    param([string]$Ip, [long]$ItemId, [long]$StackSize, [Nullable[long]]$ExpectedStackSize, [string]$World)
     if ($ItemId -le 0) { return @{ ok = $false; error = 'item_id is required.' } }
     if ($StackSize -lt 1) { return @{ ok = $false; error = 'stack_size must be at least 1.' } }
     $expectedClause = if ($null -ne $ExpectedStackSize) { " AND i.stack_size = $ExpectedStackSize::bigint" } else { '' }
+    $owner = if ($World) { Get-DuneNextGenInventoryEditOwner -World $World -ItemId $ItemId }
+    if ($World -and (-not $owner)) {
+        return @{ok=$false;error='The item no longer belongs to the selected character. Refresh the inventory.'}
+    }
+    $ownership = [string]$owner.condition
+
     $sql = @"
 WITH matched AS (
     SELECT i.id, i.stack_size,
@@ -766,7 +907,7 @@ WITH matched AS (
            )) AS is_reserve
     FROM dune.items i
     JOIN dune.inventories inv ON inv.id = i.inventory_id
-    WHERE i.id = $ItemId::bigint$expectedClause
+    WHERE i.id = $ItemId::bigint$expectedClause$ownership
     FOR UPDATE
 ),
 updated AS (
@@ -784,27 +925,33 @@ SELECT CASE
        END AS status
 FROM matched;
 "@
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
-    if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
-    $rows = @(ConvertTo-DuneRowMaps -Result $res)
-    if ($rows.Count -eq 0 -or [string]$rows[0]['status'] -eq 'stale') {
-        return @{ ok = $false; error = 'Item quantity changed or the item no longer exists. Refresh and try again.' }
+    $res = if ($World) {
+        Invoke-DuneProgressionQuery -World $World -CharacterId $owner.character -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
     }
-    if ([string]$rows[0]['status'] -eq 'reserve_blocked') {
+    if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
+    [object[]]$rows = ConvertTo-DuneRowMaps -Result $res
+    if ($rows.Count -eq 1 -and [string]$rows[0]['status'] -eq 'reserve_blocked') {
         return @{ ok = $false; error = 'Reserve quantities cannot be reduced directly because remaining rows can become hidden and keep base recycling blocked. Use guarded Recover Reserve instead.' }
+    }
+    if ($rows.Count -ne 1 -or [string]$rows[0]['status'] -ne 'updated') {
+        return @{ ok = $false; error = 'Item quantity changed or the item no longer exists. Refresh and try again.' }
     }
     return @{ ok = $true; message = "Set item $ItemId stack to $StackSize." }
 }
 
 function Invoke-DunePlayerSetWeaponAmmo {
-    param([string]$Ip, [long]$PawnId, [long]$ItemId, [long]$Ammo, [long]$ExpectedAmmo)
+    param([string]$Ip, [long]$PawnId, [long]$ItemId, [long]$Ammo, [long]$ExpectedAmmo, [string]$World)
     if ($PawnId -le 0) { return @{ ok = $false; error = 'pawn_id is required.' } }
     if ($ItemId -le 0) { return @{ ok = $false; error = 'item_id is required.' } }
     if ($Ammo -lt 0 -or $Ammo -gt 2000000000) { return @{ ok = $false; error = 'ammo must be between 0 and 2000000000.' } }
     if ($ExpectedAmmo -lt 0 -or $ExpectedAmmo -gt 2000000000) { return @{ ok = $false; error = 'expected_ammo must be between 0 and 2000000000.' } }
 
-    $off = Test-DunePlayerOffline -Ip $Ip -PawnId $PawnId -RequireVerifiedStatus
-    if (-not $off.ok) { return @{ ok = $false; error = "Player must be offline before changing loaded weapon ammo. $($off.reason)" } }
+    if (-not $World) {
+        $off = Test-DunePlayerOffline -Ip $Ip -PawnId $PawnId -RequireVerifiedStatus
+        if (-not $off.ok) { return @{ ok = $false; error = "Player must be offline before changing loaded weapon ammo. $($off.reason)" } }
+    }
     $weaponDefaults = Get-DuneItemStatDefaultsSql -Block FWeaponItemStats
     Initialize-DuneGameplayItemData
     $powerOnlyTemplates = @($script:DuneGameplayItemRules.Keys | Where-Object {
@@ -814,6 +961,12 @@ function Invoke-DunePlayerSetWeaponAmmo {
         "AND lower(i.template_id) NOT IN ($($powerOnlyTemplates -join ','))"
     } else { '' }
 
+    $owner = if ($World) { Get-DuneNextGenInventoryEditOwner -World $World -ItemId $ItemId }
+    if ($World -and (-not $owner -or $owner.pawn -ne $PawnId)) {
+        return @{ok=$false;error='The item no longer belongs to the selected character. Refresh the inventory.'}
+    }
+    $ownership = [string]$owner.condition
+
     $sql = @"
 WITH target AS (
     SELECT i.id,
@@ -822,7 +975,7 @@ WITH target AS (
     FROM dune.items i
     JOIN dune.inventories inv ON inv.id = i.inventory_id
     WHERE inv.actor_id = $PawnId::bigint
-      AND i.id = $ItemId::bigint
+      AND i.id = $ItemId::bigint$ownership
       $ammoEligibility
       AND ((jsonb_typeof(i.stats->'FWeaponItemStats') = 'array'
             AND jsonb_array_length(i.stats->'FWeaponItemStats') > 1
@@ -843,7 +996,11 @@ updated AS (
 )
 SELECT item_id, before_ammo, after_ammo FROM updated;
 "@
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30 -Bulk
+    $res = if ($World) {
+        Invoke-DuneProgressionQuery -World $World -CharacterId $owner.character -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30 -Bulk
+    }
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
     $rows = ConvertTo-DuneRowMaps -Result $res
     if (@($rows).Count -eq 0) {
@@ -1022,8 +1179,12 @@ function Get-DunePlayerDetailDemo {
 # frontend render an empty section instead of an error toast when the live
 # server doesn't have a given player-admin table (older builds, etc).
 function Invoke-DuneSqlSoft {
-    param([string]$Ip, [string]$Sql, [int]$MaxRows = 1000, [int]$TimeoutSec = 30)
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $Sql -ReadOnly $true -MaxRows $MaxRows -TimeoutSec $TimeoutSec
+    param([string]$Ip, [string]$Sql, [int]$MaxRows = 1000, [int]$TimeoutSec = 30, [string]$World)
+    $res = if ($World) {
+        Invoke-DuneWorldListQuery -World $World -Sql $Sql -MaxRows $MaxRows -TimeoutSec $TimeoutSec
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -ReadOnly $true -Sql $Sql -MaxRows $MaxRows -TimeoutSec $TimeoutSec
+    }
     if (-not $res.ok) {
         $msg = [string]$res.error
         if ($msg -match 'does not exist' -or $msg -match 'undefined' -or $msg -match 'permission denied') {
@@ -1065,8 +1226,12 @@ ORDER BY 1, 2;
 "@
 
 function Get-DunePlayerSummaryLive {
-    param([string]$Ip)
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $script:DunePlayerSummarySql -ReadOnly $true -MaxRows 2000 -TimeoutSec 30
+    param([string]$Ip, [string]$World)
+    $res = if ($World) {
+        Invoke-DuneWorldListQuery -World $World -Sql $script:DunePlayerSummarySql -MaxRows 2000 -TimeoutSec 30
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $script:DunePlayerSummarySql -ReadOnly $true -MaxRows 2000 -TimeoutSec 30
+    }
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
     $totals = [ordered]@{ players = 0; online = 0; factions = 0 }
     $byFaction = @()
@@ -1178,7 +1343,7 @@ ORDER BY pfr.faction_id;
         }
     }
     $stats['faction_reps'] = $reps
-    $stats['faction_rep_cap'] = if (Get-Variable -Name DuneFactionRepCap -Scope Script -ErrorAction SilentlyContinue) { [int]$script:DuneFactionRepCap } else { 12474 }
+    $stats['faction_rep_cap'] = if (Get-Variable -Name DuneFactionRepCap -Scope Script -ErrorAction SilentlyContinue) { [int]$script:DuneFactionRepCap } else { 12475 }
 
     # Scrip (Landsraad Scrip) balance — shown read-only beside the Give Scrip
     # action so admins see the current standing without guessing.
@@ -1276,23 +1441,23 @@ function Get-DunePlayerSpecsFullLive {
 
 # Max uses the same reward and effect reconciliation as Apply level.
 function Invoke-DunePlayerGrantMaxSpec {
-    param([string]$Ip, [long]$ControllerId, [string]$TrackType)
-    return Invoke-DunePlayerApplySpecLevel -Ip $Ip -ControllerId $ControllerId -TrackType $TrackType -Level 100
+    param([string]$Ip, [long]$ControllerId, [string]$TrackType, [string]$World)
+    return Invoke-DunePlayerApplySpecLevel -Ip $Ip -World $World -ControllerId $ControllerId -TrackType $TrackType -Level 100
 }
 
 # Reset one track — DELETE the row (keyed by controller id).
 function Invoke-DunePlayerResetSpec {
-    param([string]$Ip, [long]$ControllerId, [string]$TrackType)
+    param([string]$Ip, [long]$ControllerId, [string]$TrackType, [string]$World)
     $safeTrack = ConvertTo-DuneSqlString $TrackType
     $sql = "DELETE FROM dune.specialization_tracks WHERE player_id = $ControllerId::bigint AND track_type::text = '$safeTrack';"
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    $res = Invoke-DuneSpecWrite -Ip $Ip -World $World -ControllerId $ControllerId -Sql $sql
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
     return @{ ok = $true; message = "Reset '$TrackType' track for controller $ControllerId." }
 }
 
 # Reset ALL spec tracks (and ALL keystones) — runs both reset functions (keyed by controller id).
 function Invoke-DunePlayerResetAllSpecs {
-    param([string]$Ip, [long]$ControllerId)
+    param([string]$Ip, [long]$ControllerId, [string]$World)
     $effectSql = Get-DuneSpecEffectTagSql -ControllerId $ControllerId -Catalog (Get-DuneKeystoneCatalog) -Reset
     $sql = @"
 BEGIN;
@@ -1301,16 +1466,18 @@ SELECT dune.reset_specialization_keystones($ControllerId::bigint);
 $effectSql
 COMMIT;
 "@
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    $res = Invoke-DuneSpecWrite -Ip $Ip -World $World -ControllerId $ControllerId -Sql $sql
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
     return @{ ok = $true; message = "Reset all spec tracks and keystones for controller $ControllerId." }
 }
 
 # Grant all keystones — uses controller id (per the reference implementation's insertAllPurchasedKeystones).
 function Invoke-DunePlayerGrantAllKeystones {
-    param([string]$Ip, [long]$ControllerId)
-    $offline = Test-DunePlayerOfflineByController -Ip $Ip -ControllerId $ControllerId -RequireExistingPlayerState
-    if (-not $offline.ok) { return @{ ok = $false; error = $offline.reason } }
+    param([string]$Ip, [long]$ControllerId, [string]$World)
+    if (-not $World) {
+        $offline = Test-DunePlayerOfflineByController -Ip $Ip -ControllerId $ControllerId -RequireExistingPlayerState
+        if (-not $offline.ok) { return @{ ok = $false; error = $offline.reason } }
+    }
     $max = $script:DuneKeystoneMax
     $effectSql = Get-DuneSpecEffectTagSql -ControllerId $ControllerId -Catalog (Get-DuneKeystoneCatalog)
     $bonusSql = Get-DuneSpecBonusSql -ControllerId $ControllerId -catalog (Get-DuneKeystoneCatalog)
@@ -1325,17 +1492,17 @@ $recipeSql
 $bonusSql
 COMMIT;
 "@
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    $res = Invoke-DuneSpecWrite -Ip $Ip -World $World -ControllerId $ControllerId -Sql $sql
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
     return @{ ok = $true; message = "Granted all $max keystones for controller $ControllerId." }
 }
 
 # Reset all keystones — dune.reset_specialization_keystones (keyed by controller id).
 function Invoke-DunePlayerResetAllKeystones {
-    param([string]$Ip, [long]$ControllerId)
+    param([string]$Ip, [long]$ControllerId, [string]$World)
     $effectSql = Get-DuneSpecEffectTagSql -ControllerId $ControllerId -Catalog (Get-DuneKeystoneCatalog) -Reset
     $sql = "BEGIN; SELECT dune.reset_specialization_keystones($ControllerId::bigint); $effectSql COMMIT;"
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    $res = Invoke-DuneSpecWrite -Ip $Ip -World $World -ControllerId $ControllerId -Sql $sql
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
     return @{ ok = $true; message = "Reset all keystones for controller $ControllerId." }
 }
@@ -1350,7 +1517,7 @@ function Invoke-DunePlayerResetAllKeystones {
 # signature Funcom kept account_id-based, so those are unaffected.)
 # ---------------------------------------------------------------------------
 function Get-DunePlayerTagsLive {
-    param([string]$Ip, [long]$AccountId)
+    param([string]$Ip, [long]$AccountId, [string]$World)
     $sql = "SELECT tag FROM dune.player_tags WHERE character_id IN (SELECT id FROM dune.player_state WHERE account_id = $AccountId::bigint) ORDER BY tag;"
     # MaxRows 5000: player_tags is an unbounded per-character list — a mature
     # character legitimately holds 200+ tags (Contract.* alone can be 150+, plus
@@ -1360,7 +1527,7 @@ function Get-DunePlayerTagsLive {
     # the UI even though the tags exist in the DB. Rows are tiny text values, so a
     # high cap is cheap. (Contrast Get-DunePlayerSpecsFullLive's MaxRows 200 read,
     # which is safe because it returns a fixed small enum of spec track types.)
-    $soft = Invoke-DuneSqlSoft -Ip $Ip -Sql $sql -MaxRows 5000 -TimeoutSec 30
+    $soft = Invoke-DuneSqlSoft -Ip $Ip -World $World -Sql $sql -MaxRows 5000 -TimeoutSec 30
     if (-not $soft.ok) { return @{ ok = $false; error = $soft.error } }
     if ($soft.unsupported) { return @{ ok = $true; tags = @(); unsupported = $true } }
     $tags = @()
@@ -1396,7 +1563,7 @@ function Invoke-DunePlayerSetTags {
 # proc rather than DELETE-INSERT, so the server-side trigger logic (faction
 # rep cascades, journey hooks) fires correctly.
 function Invoke-DunePlayerUpdateTags {
-    param([string]$Ip, [long]$AccountId, [string[]]$Add, [string[]]$Remove)
+    param([string]$Ip, [long]$AccountId, [string[]]$Add, [string[]]$Remove, [string]$World)
     if ($AccountId -le 0) { return @{ ok = $false; error = 'account_id is required.' } }
     $addClean = @(); foreach ($t in @($Add))    { $s = ([string]$t).Trim(); if ($s -and $s.Length -le 128) { $addClean += $s } }
     $remClean = @(); foreach ($t in @($Remove)) { $s = ([string]$t).Trim(); if ($s -and $s.Length -le 128) { $remClean += $s } }
@@ -1406,7 +1573,13 @@ function Invoke-DunePlayerUpdateTags {
     $addArr = if ($addClean.Count -gt 0) { ConvertTo-DunePgTextArray $addClean } else { 'ARRAY[]::text[]' }
     $remArr = if ($remClean.Count -gt 0) { ConvertTo-DunePgTextArray $remClean } else { 'ARRAY[]::text[]' }
     $sql = "SELECT dune.update_player_tags($AccountId::bigint, $addArr, $remArr);"
-    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    $r = if ($World) {
+        (Invoke-DuneNextGenRequest -ExpectedWorld $World -Action db-query -Payload @{
+            sql=$sql; readOnly=$false; maxRows=1; timeoutSec=30
+        }).query
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    }
     if (-not $r.ok) { return @{ ok = $false; error = "update_player_tags: $($r.error)" } }
     return @{
         ok = $true
@@ -1445,10 +1618,10 @@ LIMIT {1};
 '@
 
 function Get-DunePlayerEventsLive {
-    param([string]$Ip, [long]$AccountId, [int]$Limit = 100)
+    param([string]$Ip, [long]$AccountId, [int]$Limit = 100, [string]$World)
     if ($Limit -le 0 -or $Limit -gt 500) { $Limit = 100 }
     $sql = [string]::Format($script:DunePlayerEventsSql, $AccountId, $Limit)
-    $soft = Invoke-DuneSqlSoft -Ip $Ip -Sql $sql -MaxRows ($Limit + 10) -TimeoutSec 30
+    $soft = Invoke-DuneSqlSoft -Ip $Ip -World $World -Sql $sql -MaxRows ($Limit + 10) -TimeoutSec 30
     if (-not $soft.ok) { return @{ ok = $false; error = $soft.error } }
     if ($soft.unsupported) { return @{ ok = $true; events = @(); unsupported = $true } }
     $events = @()
@@ -1491,7 +1664,7 @@ function Get-DunePlayerStatsDemo {
             [ordered]@{ faction_id = 1; faction_name = 'Atreides';  reputation = 8400 }
             [ordered]@{ faction_id = 2; faction_name = 'Harkonnen'; reputation = 1200 }
         )
-        faction_rep_cap = 12474
+        faction_rep_cap = 12475
         scrip = 3250; intel = 540; intel_max = 2779
     }
 }
@@ -1556,11 +1729,14 @@ $script:DuneWaterFillableTemplates = @(
 $script:DuneWaterFillableInventoryTypes = @(0, 1, 14, 15, 27, 30)
 
 function Invoke-DunePlayerFillWater {
-    param([string]$Ip, [long]$PawnId)
+    param([string]$Ip, [long]$PawnId, [string]$World, [long]$CharacterId)
     if ($PawnId -le 0) { return @{ ok = $false; error = 'pawn_id (actor id) is required.' } }
     $tmplCsv = ($script:DuneWaterFillableTemplates | ForEach-Object { "'" + $_ + "'" }) -join ','
     $invCsv  = ($script:DuneWaterFillableInventoryTypes -join ',')
     $waterDefaults = Get-DuneItemStatDefaultsSql -Block FFillableItemStats
+    $scope = if ($World) {
+        "AND EXISTS (SELECT 1 FROM dune.player_state WHERE id=$CharacterId::bigint AND player_pawn_id=inv.actor_id)"
+    }
     $sql = @"
 WITH targets AS (
     SELECT i.id,
@@ -1569,6 +1745,7 @@ WITH targets AS (
                     $waterDefaults -> lower(i.template_id) -> 1 -> 'MaxAmount') AS capacity
     FROM dune.items i JOIN dune.inventories inv ON inv.id=i.inventory_id
     WHERE inv.actor_id = $PawnId::bigint
+      $scope
       AND inv.inventory_type = ANY(ARRAY[$invCsv]::int[])
       AND lower(i.template_id) = ANY(ARRAY[$tmplCsv]::text[])
       AND (NOT (i.stats ? 'FFillableItemStats')
@@ -1588,7 +1765,11 @@ WITH targets AS (
 )
 SELECT COUNT(*)::bigint AS refilled FROM upd;
 "@
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30 -Bulk
+    $res = if ($World) {
+        Invoke-DuneProgressionQuery -World $World -CharacterId $CharacterId -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30 -Bulk
+    }
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
     $maps = ConvertTo-DuneRowMaps -Result $res
     $count = 0

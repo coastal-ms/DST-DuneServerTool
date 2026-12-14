@@ -33,6 +33,14 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players' -Handler {
             Write-DuneJson -Response $res -Body @{ players = @($routeParams.linkedPlayer); total = 1; source = 'live' }
             return
         }
+        $nextGen = Get-DuneSelectedNextGenWorld $req
+        if ($nextGen) {
+            $roster = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action players-list
+            $players = @($roster.players)
+            foreach ($player in $players) { $player.class = Get-DuneShortClass $player.class }
+            Write-DuneJson -Response $res -Body @{ players = $players; total = $players.Count; source = 'live' }
+            return
+        }
         $source = 'demo'
         $players = $null
         $liveError = $null
@@ -76,7 +84,15 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/detail' -Handler {
         $source = 'demo'
         $detail = $null
         $liveError = $null
-        if (-not (Test-DuneDemoRequested $req)) {
+        $nextGen = Get-DuneSelectedNextGenWorld $req
+        if ($nextGen) {
+            $result = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action player-detail -Payload @{
+                pawn = $pawn; controller = $controller; offset = $inventoryOffset; kind = $inventoryKind
+                exceptions = @(Get-DunePlayerInventoryKindExceptions)
+            }
+            $detail = ConvertTo-DunePlayerDetail -InventoryRows $result.inventory -SpecRows $result.specs -CurrencyRows $result.currency -NextGen
+            $source = 'live'
+        } elseif (-not (Test-DuneDemoRequested $req)) {
             $ctx = Get-DuneDbContext
             if ($ctx.ok) {
                 $live = Get-DunePlayerDetailLive -Ip $ctx.ip -PawnId $pawn -ControllerId $controller -InventoryOffset $inventoryOffset -InventoryKind $inventoryKind
@@ -108,10 +124,14 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/detail' -Handler {
 # Write actions. All require a live DB; they never touch demo data.
 # ---------------------------------------------------------------------------
 function Invoke-DunePlayerWriteRoute {
-    param($Response, [scriptblock]$Action)
-    $ctx = Get-DuneDbContext
-    if (-not $ctx.ok) { Write-DuneError -Response $Response -Status 503 -Message $ctx.message; return }
-    $result = & $Action $ctx.ip
+    param($Response, [scriptblock]$Action, [string]$World)
+    if ($World) {
+        $result = & $Action $null $World
+    } else {
+        $ctx = Get-DuneDbContext
+        if (-not $ctx.ok) { Write-DuneError -Response $Response -Status 503 -Message $ctx.message; return }
+        $result = & $Action $ctx.ip
+    }
     if (-not $result.ok) { Write-DuneError -Response $Response -Status 503 -Message $result.error; return }
     Write-DuneJson -Response $Response -Body @{ ok = $true; message = $result.message; result = $result }
 }
@@ -127,9 +147,14 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/reserve-recovery' -H
             Write-DuneError -Response $res -Status 400 -Message 'pawn and controller ids are required.'
             return
         }
-        $ctx = Get-DuneDbContext
-        if (-not $ctx.ok) { Write-DuneError -Response $res -Status 503 -Message $ctx.message; return }
-        $preview = Get-DuneReserveRecoveryPreview -Ip $ctx.ip -PawnId $pawn -ControllerId $controller
+        $world = Get-DuneSelectedNextGenWorld -Request $req
+        if ($world) {
+            $preview = Get-DuneReserveRecoveryPreview -World $world -PawnId $pawn -ControllerId $controller
+        } else {
+            $ctx = Get-DuneDbContext
+            if (-not $ctx.ok) { Write-DuneError -Response $res -Status 503 -Message $ctx.message; return }
+            $preview = Get-DuneReserveRecoveryPreview -Ip $ctx.ip -PawnId $pawn -ControllerId $controller
+        }
         if (-not $preview.ok) { Write-DuneError -Response $res -Status 503 -Message $preview.error; return }
         Write-DuneJson -Response $res -Body (ConvertTo-DuneReservePublicPreview -Preview $preview)
     } catch {
@@ -150,6 +175,15 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/reserve-recovery' -
         }
         if ($revision -notmatch '^[a-f0-9]{64}$') {
             Write-DuneError -Response $res -Status 400 -Message 'A current Reserve preview revision is required.'
+            return
+        }
+        $world = Get-DuneSelectedNextGenWorld -Request $req
+        if ($world) {
+            $result = Invoke-WithDuneLock -Name 'backup-backend' -Script {
+                Invoke-DuneReserveRecovery -World $world -PawnId $pawn -ControllerId $controller -Revision $revision
+            }
+            if (-not $result.ok) { Write-DuneError -Response $res -Status 503 -Message $result.error; return }
+            Write-DuneJson -Response $res -Body @{ok=$true;message=$result.message;result=$result}
             return
         }
         Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip)
@@ -176,6 +210,15 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/reserve-recovery/ro
             Write-DuneError -Response $res -Status 400 -Message 'recovery_id is required.'
             return
         }
+        $world = Get-DuneSelectedNextGenWorld -Request $req
+        if ($world) {
+            $result = Invoke-WithDuneLock -Name 'backup-backend' -Script {
+                Invoke-DuneReserveRecoveryRollback -World $world -PawnId $pawn -ControllerId $controller -RecoveryId $recoveryId
+            }
+            if (-not $result.ok) { Write-DuneError -Response $res -Status 503 -Message $result.error; return }
+            Write-DuneJson -Response $res -Body @{ok=$true;message=$result.message;result=$result}
+            return
+        }
         Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip)
             Invoke-DuneReserveRecoveryRollback -Ip $ip -PawnId $pawn -ControllerId $controller -RecoveryId $recoveryId
         }
@@ -192,6 +235,13 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/give-solari' -Handl
         $amt = Get-DuneBodyInt -Body $body -Name 'amount'
         if ($null -eq $cid -or $cid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'controller_id is required.'; return }
         if ($null -eq $amt) { Write-DuneError -Response $res -Status 400 -Message 'amount must be an integer.'; return }
+        $world = Get-DuneSelectedNextGenWorld $req
+        if ($world) {
+            $wallet = Invoke-DuneNextGenRequest -ExpectedWorld $world -Action player-solari -Payload @{controllerId=$cid;amount=$amt}
+            $message = "Added $amt Solari. New balance: $($wallet.new_balance)."
+            Write-DuneJson -Response $res -Body @{ok=$true;message=$message;result=@{ok=$true;message=$message;new_balance=$wallet.new_balance}}
+            return
+        }
         Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerGiveSolari -Ip $ip -ControllerId $cid -Amount $amt }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Give solari failed: $($_.Exception.Message)"
@@ -215,6 +265,23 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/augments/catalog' -Handler {
 # - Online + quality>0      → ERROR — a Grade write is SQL-only and requires the player offline
 # - Offline                 → SQL (will appear on next login)
 # Response includes 'path' = 'rmq' | 'sql'. Use /give-item-live for explicit RMQ override.
+function Get-DuneNextGenGrantVolumes {
+    Initialize-DuneGameplayItemData
+    $volumes = @{}
+    foreach ($rule in $script:DuneGameplayItemRules.GetEnumerator()) {
+        $volumes[([string]$rule.Key).ToLowerInvariant()] = $rule.Value.volume
+    }
+    return $volumes
+}
+
+function New-DuneNextGenGrantEntry {
+    param([string]$Template, [long]$Quantity, [long]$Quality, [object[]]$Augments = @())
+    $stackMax = [int](Get-DuneGameplayItemRule -TemplateId $Template).stack_max
+    if ($stackMax -le 0) { $stackMax = [int]$script:DuneKnownStackableItemLimits[$Template] }
+    $stats = Get-DuneGiveItemStatsJson -TemplateId $Template -Augments $Augments | ConvertFrom-Json -ErrorAction Stop
+    return @{template=$Template;quantity=$Quantity;quality=$Quality;stats=$stats;stackMax=$stackMax;augmented=($Augments.Count -gt 0)}
+}
+
 Register-DuneRoute -Method POST -Path '/api/gameplay/players/give-item' -Handler {
     param($req, $res, $routeParams, $body)
     try {
@@ -241,6 +308,22 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/give-item' -Handler
 
         $tv = Test-DuneValidGiveTemplate -TemplateId $tmpl
         if (-not $tv.ok) { Write-DuneError -Response $res -Status 400 -Message $tv.error; return }
+
+        $world = Get-DuneSelectedNextGenWorld $req
+        if ($world) {
+            if (Test-DuneNextGenProtectedBuildable -Template $tmpl) {
+                Write-DuneError -Response $res -Status 400 -Message 'This template is reserved for in-game progression or has no supported building token.'
+                return
+            }
+            $volumes = Get-DuneNextGenGrantVolumes
+            $entry = New-DuneNextGenGrantEntry -Template $tmpl -Quantity $qty -Quality $qual -Augments $augments
+            $granted = Invoke-DuneNextGenRequest -ExpectedWorld $world -Action player-give-item -Payload (
+                $entry + @{pawn=$pawn;volumes=$volumes;overflow=$overflow})
+            $detail = @{ok=$true;message=$granted.message;path=$granted.path}
+            if ($granted.item_id) { $detail.item_id = [long]$granted.item_id }
+            Write-DuneJson -Response $res -Body @{ok=$true;message=$granted.message;result=$detail}
+            return
+        }
 
         Invoke-DunePlayerWriteRoute -Response $res -Action {
             param($ip)
@@ -282,6 +365,13 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/rename' -Handler {
         $name = [string](Get-DuneBodyValue -Body $body -Name 'name')
         if ($null -eq $aid -or $aid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'account_id is required.'; return }
         if (-not $name -or -not $name.Trim()) { Write-DuneError -Response $res -Status 400 -Message 'name is required.'; return }
+        $world = Get-DuneSelectedNextGenWorld $req
+        if ($world) {
+            $null = Invoke-DuneNextGenRequest -ExpectedWorld $world -Action player-rename -Payload @{accountId=$aid;name=$name}
+            $message = "Renamed character to '$name'."
+            Write-DuneJson -Response $res -Body @{ok=$true;message=$message;result=@{ok=$true;message=$message}}
+            return
+        }
         Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerRename -Ip $ip -AccountId $aid -Name $name }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Rename failed: $($_.Exception.Message)"
@@ -298,6 +388,16 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/set-spec-level' -Ha
         if ($null -eq $cid -or $cid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'controller_id is required.'; return }
         if (-not $track) { Write-DuneError -Response $res -Status 400 -Message 'track_type is required.'; return }
         if ($null -eq $level) { Write-DuneError -Response $res -Status 400 -Message 'level must be an integer.'; return }
+        $world = Get-DuneSelectedNextGenWorld $req
+        if ($world) {
+            $values = Get-DuneSpecLevelWriteValues -Level ([int]$level)
+            $null = Invoke-DuneNextGenRequest -ExpectedWorld $world -Action player-set-spec -Payload @{
+                controllerId=$cid;track=$track;level=$values.level;xp=$values.xp
+            }
+            $message = "Set '$track' to level $($values.level) / $([int]$script:DuneSpecLevelMax). Appears in-game after a full re-login."
+            Write-DuneJson -Response $res -Body @{ok=$true;message=$message;result=@{ok=$true;message=$message}}
+            return
+        }
         Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerSetSpecLevel -Ip $ip -ControllerId $cid -TrackType $track -Level ([int]$level) }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Set spec level failed: $($_.Exception.Message)"
@@ -314,7 +414,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/apply-spec-level' -
         if ($null -eq $cid -or $cid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'controller_id is required.'; return }
         if (-not $track) { Write-DuneError -Response $res -Status 400 -Message 'track_type is required.'; return }
         if ($null -eq $level) { Write-DuneError -Response $res -Status 400 -Message 'level must be an integer.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerApplySpecLevel -Ip $ip -ControllerId $cid -TrackType $track -Level ([int]$level) }
+        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world) Invoke-DunePlayerApplySpecLevel -Ip $ip -World $world -ControllerId $cid -TrackType $track -Level ([int]$level) }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Apply spec level failed: $($_.Exception.Message)"
     }
@@ -326,7 +426,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/prepare-pattern-upg
     try {
         $cid = Get-DuneBodyInt -Body $body -Name 'controller_id'
         if ($null -eq $cid -or $cid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'controller_id is required.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerPreparePatternUpgrading -Ip $ip -ControllerId $cid }
+        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world) Invoke-DunePlayerPreparePatternUpgrading -Ip $ip -World $world -ControllerId $cid }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Prepare Pattern Upgrading failed: $($_.Exception.Message)"
     }
@@ -340,6 +440,16 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/delete-item' -Handl
         $expected = Get-DuneBodyInt -Body $body -Name 'expected_stack_size'
         if ($null -eq $iid -or $iid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'item_id is required.'; return }
         if ($null -ne $expected -and $expected -lt 0) { Write-DuneError -Response $res -Status 400 -Message 'expected_stack_size cannot be negative.'; return }
+        $world = Get-DuneSelectedNextGenWorld -Request $req
+        if ($world) {
+            try {
+                $result = Invoke-DuneNextGenRequest -ExpectedWorld $world -Action player-delete-item -Payload @{
+                    itemId=$iid; expectedStackSize=$expected
+                }
+                Write-DuneJson -Response $res -Body @{ok=$true;message=$result.message;result=$result}
+            } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
+            return
+        }
         Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerDeleteItem -Ip $ip -ItemId $iid -ExpectedStackSize $expected }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Delete item failed: $($_.Exception.Message)"
@@ -352,6 +462,12 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/repair-item' -Handl
     try {
         $iid = Get-DuneBodyInt -Body $body -Name 'item_id'
         if ($null -eq $iid -or $iid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'item_id is required.'; return }
+        $world = Get-DuneSelectedNextGenWorld $req
+        if ($world) {
+            $result = Invoke-DuneNextGenRepairItems -World $world -Selection @{itemId=$iid}
+            Write-DuneJson -Response $res -Body @{ok=$true;message=$result.message;result=$result}
+            return
+        }
         Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerRepairItem -Ip $ip -ItemId $iid }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Repair item failed: $($_.Exception.Message)"
@@ -384,8 +500,8 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/set-item-durability
         if (-not [double]::TryParse([string]$dv, [System.Globalization.NumberStyles]::Float, $ci, [ref]$dcd)) {
             Write-DuneError -Response $res -Status 400 -Message 'decayed must be a number.'; return
         }
-        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip)
-            Invoke-DunePlayerSetItemDurability -Ip $ip -ItemId $iid -Max $mxd -Current $crd -Decayed $dcd
+        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world)
+            Invoke-DunePlayerSetItemDurability -Ip $ip -World $world -ItemId $iid -Max $mxd -Current $crd -Decayed $dcd
         }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Set item durability failed: $($_.Exception.Message)"
@@ -409,8 +525,8 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/set-item-water' -Ha
         if (-not [double]::TryParse([string]$av, [System.Globalization.NumberStyles]::Float, $ci, [ref]$amt)) {
             Write-DuneError -Response $res -Status 400 -Message 'amount must be a number.'; return
         }
-        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip)
-            Invoke-DunePlayerSetItemWater -Ip $ip -ItemId $iid -Amount $amt
+        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world)
+            Invoke-DunePlayerSetItemWater -Ip $ip -World $world -ItemId $iid -Amount $amt
         }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Set item water failed: $($_.Exception.Message)"
@@ -430,8 +546,8 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/set-item-stack' -Ha
         $expected = Get-DuneBodyInt -Body $body -Name 'expected_stack_size'
         if ($null -eq $ss -or $ss -lt 1) { Write-DuneError -Response $res -Status 400 -Message 'stack_size must be at least 1.'; return }
         if ($null -ne $expected -and $expected -lt 1) { Write-DuneError -Response $res -Status 400 -Message 'expected_stack_size must be at least 1.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip)
-            Invoke-DunePlayerSetItemStack -Ip $ip -ItemId $iid -StackSize $ss -ExpectedStackSize $expected
+        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world)
+            Invoke-DunePlayerSetItemStack -Ip $ip -World $world -ItemId $iid -StackSize $ss -ExpectedStackSize $expected
         }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Set item stack failed: $($_.Exception.Message)"
@@ -452,8 +568,8 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/set-weapon-ammo' -H
         if ($null -eq $iid -or $iid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'item_id is required.'; return }
         if ($null -eq $ammo -or $ammo -lt 0) { Write-DuneError -Response $res -Status 400 -Message 'ammo must be at least 0.'; return }
         if ($null -eq $expected -or $expected -lt 0) { Write-DuneError -Response $res -Status 400 -Message 'expected_ammo must be at least 0.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip)
-            Invoke-DunePlayerSetWeaponAmmo -Ip $ip -PawnId $pawn -ItemId $iid -Ammo $ammo -ExpectedAmmo $expected
+        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world)
+            Invoke-DunePlayerSetWeaponAmmo -Ip $ip -World $world -PawnId $pawn -ItemId $iid -Ammo $ammo -ExpectedAmmo $expected
         }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Set weapon ammo failed: $($_.Exception.Message)"
@@ -468,11 +584,19 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/set-weapon-ammo' -H
 # $DemoBlock returns the payload directly. Both shapes get wrapped with
 # `source` + optional `liveError`.
 function Invoke-DunePlayerReadRoute {
-    param($Response, $Request, [scriptblock]$LiveBlock, [scriptblock]$DemoBlock, [string]$PayloadKey)
+    param($Response, $Request, [scriptblock]$LiveBlock, [scriptblock]$DemoBlock, [string]$PayloadKey, [string]$World)
     $source = 'demo'
     $payload = $null
     $liveError = $null
-    if (-not (Test-DuneDemoRequested $Request)) {
+    if ($World -and -not (Test-DuneDemoRequested $Request)) {
+        $payload = & $LiveBlock $null $World
+        if (-not $payload -or -not $payload.ok) {
+            $message = if ($payload.error) { $payload.error } else { 'The selected NextGen world did not return data.' }
+            Write-DuneError -Response $Response -Status 503 -Message $message
+            return
+        }
+        $source = 'live'
+    } elseif (-not (Test-DuneDemoRequested $Request)) {
         $ctx = Get-DuneDbContext
         if ($ctx.ok) {
             $live = & $LiveBlock $ctx.ip
@@ -502,7 +626,8 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/summary' -Handler {
     param($req, $res, $routeParams, $body)
     try {
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
-            -LiveBlock { param($ip) Get-DunePlayerSummaryLive -Ip $ip } `
+            -World (Get-DuneSelectedNextGenWorld $req) `
+            -LiveBlock { param($ip,$world) Get-DunePlayerSummaryLive -Ip $ip -World $world } `
             -DemoBlock { Get-DunePlayerSummaryDemo } `
             -PayloadKey 'summary'
     } catch {
@@ -517,6 +642,17 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/stats' -Handler {
         $pawn = 0L
         [void][Int64]::TryParse((Get-DuneQ $req 'pawn'), [ref]$pawn)
         if ($pawn -le 0) { Write-DuneError -Response $res -Status 400 -Message 'pawn id is required.'; return }
+        $world = Get-DuneSelectedNextGenWorld $req
+        if ($world) {
+            $stats = (Invoke-DuneNextGenRequest -ExpectedWorld $world -Action player-stats -Payload @{pawn=$pawn}).stats
+            if ($stats) {
+                $stats.class = Get-DuneShortClass $stats.class
+                $stats | Add-Member -NotePropertyName faction_rep_cap -NotePropertyValue ([int]$script:DuneFactionRepCap)
+                $stats | Add-Member -NotePropertyName intel_max -NotePropertyValue ([int]$script:DuneMaxIntelPoints)
+            }
+            Write-DuneJson -Response $res -Body @{stats=$stats;source='live'}
+            return
+        }
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
             -LiveBlock { param($ip) Get-DunePlayerStatsLive -Ip $ip -PawnId $pawn } `
             -DemoBlock { @{ ok = $true; stats = (Get-DunePlayerStatsDemo -PawnId $pawn) } } `
@@ -534,6 +670,17 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/specs' -Handler {
         [void][Int64]::TryParse((Get-DuneQ $req 'pawn'),       [ref]$pawn)
         [void][Int64]::TryParse((Get-DuneQ $req 'controller'), [ref]$controller)
         if ($pawn -le 0) { Write-DuneError -Response $res -Status 400 -Message 'pawn id is required.'; return }
+        $world = Get-DuneSelectedNextGenWorld $req
+        if ($world) {
+            $result = (Invoke-DuneNextGenRequest -ExpectedWorld $world -Action player-specs -Payload @{pawn=$pawn;controller=$controller}).specs
+            if (-not $result) { Write-DuneError -Response $res -Status 404 -Message 'Character not found in this world.'; return }
+            foreach ($track in $result.tracks) {
+                $track | Add-Member -NotePropertyName xp_max -NotePropertyValue $script:DuneSpecXpMax
+                $track | Add-Member -NotePropertyName level_max -NotePropertyValue $script:DuneSpecLevelMax
+            }
+            Write-DuneJson -Response $res -Body @{tracks=@($result.tracks);keystones_total=$result.keystones_total;keystones_max=$script:DuneKeystoneMax;source='live'}
+            return
+        }
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
             -LiveBlock { param($ip) Get-DunePlayerSpecsFullLive -Ip $ip -PawnId $pawn -ControllerId $controller } `
             -DemoBlock { Get-DunePlayerSpecsFullDemo } `
@@ -551,7 +698,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/grant-max-spec' -Ha
         $track = [string](Get-DuneBodyValue -Body $body -Name 'track_type')
         if ($null -eq $cid -or $cid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'controller_id is required.'; return }
         if (-not $track) { Write-DuneError -Response $res -Status 400 -Message 'track_type is required.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerGrantMaxSpec -Ip $ip -ControllerId $cid -TrackType $track }
+        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world) Invoke-DunePlayerGrantMaxSpec -Ip $ip -World $world -ControllerId $cid -TrackType $track }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Grant max spec failed: $($_.Exception.Message)"
     }
@@ -565,7 +712,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/reset-spec' -Handle
         $track = [string](Get-DuneBodyValue -Body $body -Name 'track_type')
         if ($null -eq $cid -or $cid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'controller_id is required.'; return }
         if (-not $track) { Write-DuneError -Response $res -Status 400 -Message 'track_type is required.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerResetSpec -Ip $ip -ControllerId $cid -TrackType $track }
+        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world) Invoke-DunePlayerResetSpec -Ip $ip -World $world -ControllerId $cid -TrackType $track }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Reset spec failed: $($_.Exception.Message)"
     }
@@ -577,7 +724,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/reset-all-specs' -H
     try {
         $cid = Get-DuneBodyInt -Body $body -Name 'controller_id'
         if ($null -eq $cid -or $cid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'controller_id is required.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerResetAllSpecs -Ip $ip -ControllerId $cid }
+        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world) Invoke-DunePlayerResetAllSpecs -Ip $ip -World $world -ControllerId $cid }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Reset all specs failed: $($_.Exception.Message)"
     }
@@ -589,7 +736,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/grant-all-keystones
     try {
         $cid = Get-DuneBodyInt -Body $body -Name 'controller_id'
         if ($null -eq $cid -or $cid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'controller_id is required.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerGrantAllKeystones -Ip $ip -ControllerId $cid }
+        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world) Invoke-DunePlayerGrantAllKeystones -Ip $ip -World $world -ControllerId $cid }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Grant all keystones failed: $($_.Exception.Message)"
     }
@@ -601,7 +748,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/reset-all-keystones
     try {
         $cid = Get-DuneBodyInt -Body $body -Name 'controller_id'
         if ($null -eq $cid -or $cid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'controller_id is required.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerResetAllKeystones -Ip $ip -ControllerId $cid }
+        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world) Invoke-DunePlayerResetAllKeystones -Ip $ip -World $world -ControllerId $cid }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Reset all keystones failed: $($_.Exception.Message)"
     }
@@ -615,7 +762,8 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/tags' -Handler {
         [void][Int64]::TryParse((Get-DuneQ $req 'account'), [ref]$aid)
         if ($aid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'account id is required.'; return }
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
-            -LiveBlock { param($ip) Get-DunePlayerTagsLive -Ip $ip -AccountId $aid } `
+            -World (Get-DuneSelectedNextGenWorld $req) `
+            -LiveBlock { param($ip,$world) Get-DunePlayerTagsLive -Ip $ip -World $world -AccountId $aid } `
             -DemoBlock { @{ ok = $true; tags = (Get-DunePlayerTagsDemo) } } `
             -PayloadKey 'tags'
     } catch {
@@ -649,7 +797,8 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/events' -Handler {
         [void][Int32]::TryParse((Get-DuneQ $req 'limit'),   [ref]$limit)
         if ($aid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'account id is required.'; return }
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
-            -LiveBlock { param($ip) Get-DunePlayerEventsLive -Ip $ip -AccountId $aid -Limit $limit } `
+            -World (Get-DuneSelectedNextGenWorld $req) `
+            -LiveBlock { param($ip,$world) Get-DunePlayerEventsLive -Ip $ip -World $world -AccountId $aid -Limit $limit } `
             -DemoBlock { @{ ok = $true; events = (Get-DunePlayerEventsDemo) } } `
             -PayloadKey 'events'
     } catch {
@@ -675,8 +824,20 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/fill-water' -Handle
         $amt = Get-DuneBodyInt -Body $body -Name 'water_amount'
         if ($null -eq $amt -or $amt -le 0) { $amt = 1000000 }
 
-        Invoke-DunePlayerWriteRoute -Response $res -Action {
-            param($ip)
+        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action {
+            param($ip,$world)
+            if ($world) {
+                if ($fls) {
+                    return Invoke-DuneNextGenOnlinePlayerAction -World $world -Action 'fill-water' -PawnId $pawn -FlsId $fls -Arguments @{amount=$amt}
+                }
+                $target = Get-DuneNextGenProgressionTarget -World $world -PawnId $pawn
+                if (-not $target.ok) { return $target }
+                if ($target.status -ceq 'Online') {
+                    return Invoke-DuneNextGenOnlinePlayerAction -World $world -Action 'fill-water' -PawnId $pawn -Arguments @{amount=$amt}
+                }
+                if ($target.status -cne 'Offline') { return @{ok=$false;error='Wait until the character is fully offline before refilling saved inventory.'} }
+                return Invoke-DunePlayerFillWater -World $world -PawnId $pawn -CharacterId $target.character_id
+            }
             # Online path when fls_id supplied or pawn online.
             if (-not [string]::IsNullOrWhiteSpace($fls)) {
                 return Invoke-DunePlayerFillWaterLive -Ip $ip -FlsId $fls -WaterAmount ([int]$amt)
@@ -704,9 +865,14 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/base-water-summary' 
             Write-DuneError -Response $res -Status 400 -Message 'controller_id is required unless all_players=1.'
             return
         }
-        $ctx = Get-DuneDbContext
-        if (-not $ctx.ok) { Write-DuneError -Response $res -Status 503 -Message $ctx.message; return }
-        $result = Get-DunePlayerBaseCisternSummary -Ip $ctx.ip -ControllerId $controller -AllPlayers:$allPlayers
+        $world = Get-DuneSelectedNextGenWorld $req
+        $result = if ($world) {
+            Get-DunePlayerBaseCisternSummary -World $world -ControllerId $controller -AllPlayers:$allPlayers
+        } else {
+            $ctx = Get-DuneDbContext
+            if (-not $ctx.ok) { Write-DuneError -Response $res -Status 503 -Message $ctx.message; return }
+            Get-DunePlayerBaseCisternSummary -Ip $ctx.ip -ControllerId $controller -AllPlayers:$allPlayers
+        }
         if (-not $result.ok) { Write-DuneError -Response $res -Status 503 -Message $result.error; return }
         Write-DuneJson -Response $res -Body $result
     } catch {
@@ -720,15 +886,19 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/base-water-summary' 
 Register-DuneRoute -Method POST -Path '/api/gameplay/players/fill-base-water' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        if (-not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action 'stopping the battlegroup to fill base water')) { return }
+        $world = Get-DuneSelectedNextGenWorld $req
+        if (-not $world -and -not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action 'stopping the battlegroup to fill base water')) { return }
         $controller = Get-DuneBodyInt -Body $body -Name 'controller_id'
         $allPlayers = [bool](Get-DuneBodyValue -Body $body -Name 'all_players')
         if (-not $allPlayers -and ($null -eq $controller -or $controller -le 0)) {
             Write-DuneError -Response $res -Status 400 -Message 'controller_id is required unless all_players is true.'
             return
         }
-        Invoke-DunePlayerWriteRoute -Response $res -Action {
-            param($ip)
+        Invoke-DunePlayerWriteRoute -Response $res -World $world -Action {
+            param($ip,$world)
+            if ($world) {
+                return Invoke-DuneNextGenFillPlayerBaseWater -World $world -ControllerId ([long]$controller) -AllPlayers:$allPlayers
+            }
             Invoke-DuneFillPlayerBaseWater -Ip $ip -ControllerId ([long]$controller) -AllPlayers:$allPlayers
         }
     } catch {

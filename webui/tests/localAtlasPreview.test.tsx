@@ -1,5 +1,5 @@
 import React from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getAtlasEmbedUrl, getLocalAtlasPreviewUrl, LocalAtlasPreview } from '../src/pages/workspaces/LocalAtlasPreview'
 
@@ -7,6 +7,34 @@ beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} disconne
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('local atlas development bridge', () => {
+  it('fits the scroll viewport from first render and resizes only with the viewport', async () => {
+    vi.stubGlobal('innerHeight', 1000)
+    let scrollTop = 0
+    let viewportHeight = 750
+    const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.hasAttribute('data-app-scroll-container')) return new DOMRect(0, 40, 1000, viewportHeight)
+      if (this.hasAttribute('data-atlas-viewport-start')) return new DOMRect(0, 520 - scrollTop, 1000, 100)
+      return new DOMRect(0, 600 - scrollTop, 1000, 0)
+    })
+    try {
+      render(<main data-app-scroll-container="">
+        <div data-atlas-viewport-start=""><LocalAtlasPreview url="/api/v1/maps/atlas/view?embedded=1" /></div>
+      </main>)
+      const frame = screen.getByTitle('Own-server live atlas')
+      expect(frame).toHaveStyle({ height: '650px' })
+      scrollTop = 500
+      fireEvent.scroll(frame.closest('main')!)
+      fireEvent.focus(window)
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      expect(frame).toHaveStyle({ height: '650px' })
+      viewportHeight = 550
+      fireEvent.resize(window)
+      await waitFor(() => expect(frame).toHaveStyle({ height: '450px' }))
+    } finally {
+      bounds.mockRestore()
+    }
+  })
+
   it('expands the existing frame, restores it and rejects messages from other pages', () => {
     const url='/api/v1/maps/atlas/view?embedded=1'
     render(<LocalAtlasPreview url={url} />)

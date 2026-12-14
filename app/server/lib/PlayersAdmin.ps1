@@ -10,10 +10,14 @@
 
 # accounts."user" string — used by delete-account.
 function Get-DuneRawFuncomId {
-    param([string]$Ip, [long]$AccountId)
+    param([string]$Ip, [long]$AccountId, [string]$World)
     if ($AccountId -le 0) { return @{ ok = $false; error = 'account_id is required.' } }
     $sql = "SELECT ""user"" AS funcom FROM dune.accounts WHERE id = $AccountId::bigint;"
-    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+    $r = if ($World) {
+        Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 1 -TimeoutSec 10
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+    }
     if (-not $r.ok) { return @{ ok = $false; error = "rawFuncomID: $($r.error)" } }
     $maps = ConvertTo-DuneRowMaps -Result $r
     if ($maps.Count -eq 0) { return @{ ok = $false; error = "No account with id $AccountId." } }
@@ -77,11 +81,17 @@ function Test-DunePlayerOfflineByController {
 # Lets writes that only know the account (e.g. unlock-trainer) still reject an
 # online player. A missing player_state row is treated as offline.
 function Test-DunePlayerOfflineByAccount {
-    param([string]$Ip, [long]$AccountId)
+    param([string]$Ip, [long]$AccountId, [string]$World)
     $sql = "SELECT online_status::text AS status FROM dune.player_state WHERE account_id = $AccountId::bigint LIMIT 1;"
-    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+    $r = if ($World) {
+        Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 1 -TimeoutSec 10
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+    }
+    if ($World -and -not $r.ok) { return @{ok=$false;reason='The selected character status could not be verified.'} }
     if (-not $r.ok) { return @{ ok = $true; reason = $null } }
     $maps = ConvertTo-DuneRowMaps -Result $r
+    if ($World -and $maps.Count -ne 1) { return @{ok=$false;reason='The selected character could not be verified.'} }
     if ($maps.Count -eq 0) { return @{ ok = $true; reason = $null } }
     $status = [string]$maps[0]['status']
     if ($status -eq 'LoggingOut') {
@@ -99,7 +109,8 @@ $script:DuneFactionTierThresholds = @(
     0, 99, 249, 499, 999, 1999, 2224, 2524, 2899, 3349, 3874,
     4474, 5149, 5899, 6724, 7624, 8599, 9649, 10774, 11974, 12474
 )
-$script:DuneFactionRepCap = 12474
+# The live admin tier setter uses the first point above the Rank 20 threshold.
+$script:DuneFactionRepCap = $script:DuneFactionTierThresholds[20] + 1
 
 function Get-DuneFactionDisplayName {
     param([int]$Id)
@@ -131,8 +142,9 @@ function Get-DuneFactionTierName {
 
 function Convert-DuneRepToTier {
     param([int]$Rep)
+    if ($Rep -ge $script:DuneFactionRepCap) { return 20 }
     $tier = 0
-    for ($i = 1; $i -le 20; $i++) {
+    for ($i = 1; $i -le 19; $i++) {
         if ($Rep -ge $script:DuneFactionTierThresholds[$i]) { $tier = $i }
         else { break }
     }
@@ -158,20 +170,20 @@ WHERE a.id = {0}::bigint;
 '@
 
 function Invoke-DunePlayerGiveFactionRep {
-    param([string]$Ip, [long]$ActorId, [int]$FactionId, [int]$Delta)
+    param([string]$Ip, [long]$ActorId, [int]$FactionId, [int]$Delta, [string]$World)
     if ($ActorId -le 0) { return @{ ok = $false; error = 'actor_id is required.' } }
     if ($FactionId -ne 1 -and $FactionId -ne 2) {
         return @{ ok = $false; error = 'Faction standing can only be set for Atreides or Harkonnen.' }
     }
     # actor_id here is the player_controller_id (webui sends p.controller_id).
     $accSql = "SELECT COALESCE(account_id, 0)::text AS aid FROM dune.player_state WHERE player_controller_id = $ActorId::bigint LIMIT 1;"
-    $ar = Invoke-DuneSqlQuery -Ip $Ip -Sql $accSql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+    $ar = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $accSql -MaxRows 1 -TimeoutSec 10
     if (-not $ar.ok) { return @{ ok = $false; error = "lookup account: $($ar.error)" } }
     $amaps = ConvertTo-DuneRowMaps -Result $ar
     $accountID = if ($amaps.Count -ge 1) { [int64](ConvertTo-DuneInt $amaps[0]['aid']) } else { 0 }
     if ($accountID -le 0) { return @{ ok = $false; error = "no account for controller $ActorId." } }
 
-    $aligned = Get-DunePlayerAlignedFaction -Ip $Ip -ControllerId $ActorId
+    $aligned = Get-DunePlayerAlignedFaction -Ip $Ip -World $World -ControllerId $ActorId
 
     # Cross-faction case is the only real problem: switching factions mid-stream
     # would leave the old faction's tags / journey-node state behind. Force a
@@ -191,23 +203,31 @@ function Invoke-DunePlayerGiveFactionRep {
         # No journey-node / tag ceremony — those are already applied.
         $factionName = Get-DuneFactionDisplayName $FactionId
         $curSql = "SELECT COALESCE(reputation_amount, 0)::text AS rep FROM dune.player_faction_reputation WHERE actor_id = $ActorId::bigint AND faction_id = $FactionId::smallint LIMIT 1;"
-        $cr = Invoke-DuneSqlQuery -Ip $Ip -Sql $curSql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+        $cr = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $curSql -MaxRows 1 -TimeoutSec 10
         if (-not $cr.ok) { return @{ ok = $false; error = "lookup current rep: $($cr.error)" } }
         $cmaps = ConvertTo-DuneRowMaps -Result $cr
         $current = if ($cmaps.Count -ge 1) { [int](ConvertTo-DuneInt $cmaps[0]['rep']) } else { 0 }
-        $newRep = $current + $Delta
+        $newRep = [long]$current + $Delta
         if ($newRep -lt 0) { $newRep = 0 }
         if ($newRep -gt $script:DuneFactionRepCap) { $newRep = $script:DuneFactionRepCap }
         $compSql = Get-DuneFactionComponentUpsertSql -ActorId $ActorId -FactionName $factionName -Rep $newRep
+        $call = if ($World) { 'PERFORM' } else { 'SELECT' }
+        $check = if ($World) {
+            "IF NOT EXISTS (SELECT 1 FROM dune.player_state ps JOIN dune.player_faction f ON f.actor_id=ps.player_controller_id WHERE ps.account_id=$accountID::bigint AND ps.player_controller_id=$ActorId::bigint AND f.faction_id=$FactionId::smallint) THEN RAISE EXCEPTION 'The selected faction membership changed. Refresh and retry.'; END IF;"
+        }
+        if ($World) {
+            $check += "`nIF COALESCE((SELECT reputation_amount FROM dune.player_faction_reputation WHERE actor_id=$ActorId::bigint AND faction_id=$FactionId::smallint),0) <> $current THEN RAISE EXCEPTION 'Faction reputation changed. Refresh and retry.'; END IF;"
+        }
         $tx = @"
 BEGIN;
-SELECT dune.set_player_faction_reputation($ActorId::bigint, $FactionId::smallint, $newRep::integer);
+$check
+$call dune.set_player_faction_reputation($ActorId::bigint, $FactionId::smallint, $newRep::integer);
 $compSql
 COMMIT;
 "@
-        $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $tx -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+        $r = Invoke-DuneProgressionQuery -Ip $Ip -World $World -AccountId $accountID -Sql $tx -ReadOnly $false -MaxRows 1 -TimeoutSec 30 -Bulk:([bool]$World)
         if (-not $r.ok) {
-            Invoke-DuneSqlQuery -Ip $Ip -Sql 'ROLLBACK;' -ReadOnly $false -MaxRows 1 -TimeoutSec 5 | Out-Null
+            if (-not $World) { Invoke-DuneSqlQuery -Ip $Ip -Sql 'ROLLBACK;' -ReadOnly $false -MaxRows 1 -TimeoutSec 5 | Out-Null }
             return @{ ok = $false; error = "give-faction-rep tx: $($r.error)" }
         }
         $tier = Convert-DuneRepToTier $newRep
@@ -226,25 +246,25 @@ COMMIT;
     $newRep = $Delta
     if ($newRep -lt 0) { $newRep = 0 }
     if ($newRep -gt $script:DuneFactionRepCap) { $newRep = $script:DuneFactionRepCap }
-    return Invoke-DuneEstablishFactionMembership -Ip $Ip -ControllerId $ActorId -AccountId $accountID -FactionId $FactionId -Rep $newRep
+    return Invoke-DuneEstablishFactionMembership -Ip $Ip -World $World -ControllerId $ActorId -AccountId $accountID -FactionId $FactionId -Rep $newRep -RequireUnaligned
 }
 
 # ----- Set Faction Tier ----------------------------------------------------
 function Invoke-DunePlayerSetFactionTier {
-    param([string]$Ip, [long]$ActorId, [int]$FactionId, [int]$Tier)
+    param([string]$Ip, [long]$ActorId, [int]$FactionId, [int]$Tier, [string]$World)
     if ($ActorId -le 0) { return @{ ok = $false; error = 'actor_id is required.' } }
     if ($Tier -lt 0 -or $Tier -gt 20) { return @{ ok = $false; error = 'tier must be 0..20.' } }
     if ($FactionId -ne 1 -and $FactionId -ne 2) {
         return @{ ok = $false; error = 'Faction standing can only be set for Atreides or Harkonnen.' }
     }
     $accSql = "SELECT COALESCE(account_id, 0)::text AS aid FROM dune.player_state WHERE player_controller_id = $ActorId::bigint LIMIT 1;"
-    $ar = Invoke-DuneSqlQuery -Ip $Ip -Sql $accSql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+    $ar = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $accSql -MaxRows 1 -TimeoutSec 10
     if (-not $ar.ok) { return @{ ok = $false; error = "lookup account: $($ar.error)" } }
     $amaps = ConvertTo-DuneRowMaps -Result $ar
     $accountID = if ($amaps.Count -ge 1) { [int64](ConvertTo-DuneInt $amaps[0]['aid']) } else { 0 }
     if ($accountID -le 0) { return @{ ok = $false; error = "no account for controller $ActorId." } }
 
-    $aligned = Get-DunePlayerAlignedFaction -Ip $Ip -ControllerId $ActorId
+    $aligned = Get-DunePlayerAlignedFaction -Ip $Ip -World $World -ControllerId $ActorId
 
     if ($aligned -ne 0 -and $aligned -ne $FactionId) {
         $an = Get-DuneFactionDisplayName $aligned
@@ -261,15 +281,20 @@ function Invoke-DunePlayerSetFactionTier {
         # are already applied).
         $factionName = Get-DuneFactionDisplayName $FactionId
         $compSql = Get-DuneFactionComponentUpsertSql -ActorId $ActorId -FactionName $factionName -Rep $rep
+        $call = if ($World) { 'PERFORM' } else { 'SELECT' }
+        $check = if ($World) {
+            "IF NOT EXISTS (SELECT 1 FROM dune.player_state ps JOIN dune.player_faction f ON f.actor_id=ps.player_controller_id WHERE ps.account_id=$accountID::bigint AND ps.player_controller_id=$ActorId::bigint AND f.faction_id=$FactionId::smallint) THEN RAISE EXCEPTION 'The selected faction membership changed. Refresh and retry.'; END IF;"
+        }
         $tx = @"
 BEGIN;
-SELECT dune.set_player_faction_reputation($ActorId::bigint, $FactionId::smallint, $rep::integer);
+$check
+$call dune.set_player_faction_reputation($ActorId::bigint, $FactionId::smallint, $rep::integer);
 $compSql
 COMMIT;
 "@
-        $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $tx -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+        $r = Invoke-DuneProgressionQuery -Ip $Ip -World $World -AccountId $accountID -Sql $tx -ReadOnly $false -MaxRows 1 -TimeoutSec 30 -Bulk:([bool]$World)
         if (-not $r.ok) {
-            Invoke-DuneSqlQuery -Ip $Ip -Sql 'ROLLBACK;' -ReadOnly $false -MaxRows 1 -TimeoutSec 5 | Out-Null
+            if (-not $World) { Invoke-DuneSqlQuery -Ip $Ip -Sql 'ROLLBACK;' -ReadOnly $false -MaxRows 1 -TimeoutSec 5 | Out-Null }
             return @{ ok = $false; error = "set-faction-tier tx: $($r.error)" }
         }
         $tierName = Get-DuneFactionTierName $FactionId $Tier
@@ -282,7 +307,7 @@ COMMIT;
         }
     }
 
-    return Invoke-DuneEstablishFactionMembership -Ip $Ip -ControllerId $ActorId -AccountId $accountID -FactionId $FactionId -Rep $rep
+    return Invoke-DuneEstablishFactionMembership -Ip $Ip -World $World -ControllerId $ActorId -AccountId $accountID -FactionId $FactionId -Rep $rep -RequireUnaligned
 }
 
 # ----- Landsraad scrip (auto-resolve non-Solari currency) ------------------
@@ -427,7 +452,7 @@ player_cisterns AS (
 }
 
 function Get-DunePlayerBaseCisternSummary {
-    param([string]$Ip, [long]$ControllerId, [switch]$AllPlayers)
+    param([string]$Ip, [long]$ControllerId, [switch]$AllPlayers, [string]$World)
     if (-not $AllPlayers -and $ControllerId -le 0) { return @{ ok = $false; error = 'controller_id is required.' } }
 
     $sql = (New-DunePlayerBaseCisternCteSql -ControllerId $ControllerId -AllPlayers:$AllPlayers) + @"
@@ -440,7 +465,11 @@ SELECT COUNT(*)::text AS total,
        COALESCE(SUM(GREATEST(capacity - current_water, 0)), 0)::text AS missing_water
 FROM player_cisterns;
 "@
-    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 30
+    $r = if ($World) {
+        Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 1 -TimeoutSec 30
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 30
+    }
     if (-not $r.ok) { return @{ ok = $false; error = "Base cistern read failed: $($r.error)" } }
     $rows = ConvertTo-DuneRowMaps -Result $r
     if ($rows.Count -lt 1) { return @{ ok = $false; error = 'Base cistern read returned no summary row.' } }
@@ -460,7 +489,7 @@ FROM player_cisterns;
 }
 
 function Set-DunePlayerBaseCisternsFull {
-    param([string]$Ip, [long]$ControllerId, [switch]$AllPlayers)
+    param([string]$Ip, [long]$ControllerId, [switch]$AllPlayers, [switch]$BuildOnly)
     if (-not $AllPlayers -and $ControllerId -le 0) { return @{ ok = $false; error = 'controller_id is required.' } }
 
     $sql = (New-DunePlayerBaseCisternCteSql -ControllerId $ControllerId -AllPlayers:$AllPlayers) + @"
@@ -485,6 +514,7 @@ SELECT COUNT(*)::text AS total,
        COUNT(*) FILTER (WHERE water = capacity)::text AS verified_n
 FROM updated;
 "@
+    if ($BuildOnly) { return $sql }
     $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 45
     if (-not $r.ok) { return @{ ok = $false; error = "Base cistern write failed: $($r.error)" } }
     $rows = ConvertTo-DuneRowMaps -Result $r
@@ -621,6 +651,36 @@ function Invoke-DuneFillPlayerBaseWaterCore {
     }
 }
 
+function Invoke-DuneNextGenFillPlayerBaseWater {
+    param([string]$World, [long]$ControllerId, [switch]$AllPlayers)
+    $summary = Get-DunePlayerBaseCisternSummary -World $World -ControllerId $ControllerId -AllPlayers:$AllPlayers
+    if (-not $summary.ok) { return $summary }
+    if ($summary.total -eq 0 -or $summary.missingWater -eq 0) {
+        return @{ok=$true;message='No supported base cisterns need water.';total=$summary.total;filled=0}
+    }
+    Assert-DuneActiveBackupLane -World $World
+    $scopeSql = Get-DuneReserveNextGenScopeSql -World $World
+    $identity = Invoke-DuneWorldListQuery -World $World -Sql "SELECT $scopeSql AS database_scope;" -MaxRows 1 -TimeoutSec 15
+    $rows = ConvertTo-DuneRowMaps -Result $identity
+    if (-not $identity.ok -or $rows.Count -ne 1 -or [string]$rows[0]['database_scope'] -cnotmatch '^[a-f0-9]{64}$') {
+        return @{ok=$false;error='The selected database could not be verified.'}
+    }
+    $sql = Set-DunePlayerBaseCisternsFull -ControllerId $ControllerId -AllPlayers:$AllPlayers -BuildOnly
+    $reply = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action base-water -Payload @{
+        sql=$sql; count=$summary.total; scope=[string]$rows[0]['database_scope']
+    }
+    $message = [string]$reply.message
+    if ($reply.backup) { $message += " Backup: $($reply.backup)." }
+    if (-not $reply.ok) { return @{ok=$false;error=$message;backup=$reply.backup} }
+    $verified = ConvertTo-DuneRowMaps -Result $reply.query
+    return @{
+        ok=$true; message=$message; backup=$reply.backup; owners=[int]$verified[0]['owner_n']
+        total=[int]$verified[0]['total']; small=[int]$verified[0]['small_n']
+        medium=[int]$verified[0]['medium_n']; large=[int]$verified[0]['large_n']
+        verified=[int]$verified[0]['verified_n']; restarted=[bool]$reply.restarted
+    }
+}
+
 function Invoke-DuneFillPlayerBaseWater {
     param([string]$Ip, [long]$ControllerId, [switch]$AllPlayers)
     if (-not $AllPlayers -and $ControllerId -le 0) { return @{ ok = $false; error = 'controller_id is required.' } }
@@ -708,7 +768,7 @@ function Get-DuneKeystoneSpBonus {
 # silently reverted. We mirror that contract.
 
 function Get-DunePlayerLevelComponentRow {
-    param([string]$Ip, [long]$ActorId)
+    param([string]$Ip, [long]$ActorId, [string]$World)
     $sql = @"
 SELECT fge.entity_id::text AS entity_id,
        fge.components->'FLevelComponent'->1->>'TotalXPEarned' AS xp_text,
@@ -719,7 +779,11 @@ JOIN dune.fgl_entities fge ON fge.entity_id = afe.entity_id
 WHERE afe.actor_id = $ActorId::bigint AND afe.slot_name = 'DuneCharacter'
 LIMIT 1;
 "@
-    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 15
+    $r = if ($World) {
+        Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 1 -TimeoutSec 15
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 15
+    }
     if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
     $maps = ConvertTo-DuneRowMaps -Result $r
     if ($maps.Count -eq 0) { return @{ ok = $false; error = "No DuneCharacter FLevelComponent found for actor $ActorId." } }
@@ -757,9 +821,13 @@ function Get-DunePlayerPawnFromController {
 }
 
 function Get-DunePlayerKeystoneIds {
-    param([string]$Ip, [long]$ActorId)
+    param([string]$Ip, [long]$ActorId, [string]$World)
     $sql = "SELECT COALESCE(properties->'KeystonePlayerComponent'->'m_PurchasedKeystoneIDs', '[]'::jsonb) AS ids FROM dune.actors WHERE id = $ActorId::bigint;"
-    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+    $r = if ($World) {
+        Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 1 -TimeoutSec 10
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+    }
     if (-not $r.ok) { return @() }
     $maps = ConvertTo-DuneRowMaps -Result $r
     if ($maps.Count -eq 0) { return @() }
@@ -773,9 +841,9 @@ function Get-DunePlayerKeystoneIds {
 }
 
 function Invoke-DunePlayerGetCharXp {
-    param([string]$Ip, [long]$ActorId)
+    param([string]$Ip, [long]$ActorId, [string]$World)
     if ($ActorId -le 0) { return @{ ok = $false; error = 'actor_id is required.' } }
-    $row = Get-DunePlayerLevelComponentRow -Ip $Ip -ActorId $ActorId
+    $row = Get-DunePlayerLevelComponentRow -Ip $Ip -World $World -ActorId $ActorId
     if (-not $row.ok) { return @{ ok = $false; error = $row.error } }
     $lvl = Convert-DuneXpToLevel $row.xp
     return @{
@@ -816,15 +884,50 @@ SET properties = jsonb_set(
 WHERE id = {0}::bigint;
 '@
 
+function Get-DuneNextGenProgressionTarget {
+    param([string]$World, [long]$PawnId, [long]$ControllerId)
+    $where = if ($PawnId -gt 0) { "player_pawn_id=$PawnId::bigint" } elseif ($ControllerId -gt 0) { "player_controller_id=$ControllerId::bigint" } else { throw 'Choose a character.' }
+    $sql = "SELECT id::text AS character_id, player_pawn_id::text AS pawn_id, online_status::text AS status FROM dune.player_state WHERE $where LIMIT 2;"
+    $r = Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 2 -TimeoutSec 10
+    if (-not $r.ok) { return @{ok=$false;error='Could not verify the selected character.'} }
+    $rows = ConvertTo-DuneRowMaps -Result $r
+    if ($rows.Count -ne 1 -or [long]$rows[0]['character_id'] -le 0 -or [long]$rows[0]['pawn_id'] -le 0) {
+        return @{ok=$false;error='The selected character has no current pawn.'}
+    }
+    return @{ok=$true;character_id=[long]$rows[0]['character_id'];pawn_id=[long]$rows[0]['pawn_id'];status=[string]$rows[0]['status']}
+}
+
+function Invoke-DuneNextGenPlayerAwardXp {
+    param([string]$World, [long]$PawnId, [long]$XpDelta, [string]$Category)
+    $target = Get-DuneNextGenProgressionTarget -World $World -PawnId $PawnId
+    if (-not $target.ok) { return $target }
+    if ($target.status -ceq 'Online') {
+        if ($XpDelta -le 0 -or $XpDelta -gt [int]::MaxValue) {
+            return @{ok=$false;error='Live XP awards require a positive amount within the supported limit. To reduce XP, edit it while the character is offline.'}
+        }
+        $cat = @('Combat','Exploration','Science') | Where-Object { $_ -ieq $Category } | Select-Object -First 1
+        if (-not $cat) { $cat = 'Combat' }
+        return Invoke-DuneNextGenRequest -ExpectedWorld $World -Action player-award-xp -Payload @{pawn=$PawnId;amount=$XpDelta;category=$cat}
+    }
+    if ($target.status -cne 'Offline') { return @{ok=$false;error='Wait until the character is fully offline before editing saved XP.'} }
+    $result = Invoke-DunePlayerAwardCharXp -World $World -PawnId $PawnId -XpDelta $XpDelta -Target $target
+    if ($result.ok) { $result.path = 'sql' }
+    return $result
+}
+
 function Invoke-DunePlayerAwardCharXp {
     param(
         [string]$Ip,
         [long]$PawnId,
-        [long]$XpDelta
+        [long]$XpDelta,
+        [string]$World,
+        $Target
     )
     if ($PawnId -le 0) { return @{ ok = $false; error = 'pawn_id is required.' } }
-    $off = Test-DunePlayerOffline -Ip $Ip -PawnId $PawnId
-    if (-not $off.ok) { return @{ ok = $false; error = $off.reason } }
+    if (-not $World) {
+        $off = Test-DunePlayerOffline -Ip $Ip -PawnId $PawnId
+        if (-not $off.ok) { return @{ ok = $false; error = $off.reason } }
+    }
 
     # All character progression data - FLevelComponent (XP/SP), KeystonePlayerComponent,
     # and TechKnowledgePlayerComponent (intel) - lives on the player's PAWN actor (the
@@ -832,7 +935,7 @@ function Invoke-DunePlayerAwardCharXp {
     # on the pawn (readCharXPState / fetchKeystoneBonusForPawn / intel update). Writing to
     # the controller reads an empty FLevelComponent and lands the grant on a junk actor the
     # game never reads, so offline char-xp silently no-ops.
-    $cur = Get-DunePlayerLevelComponentRow -Ip $Ip -ActorId $PawnId
+    $cur = Get-DunePlayerLevelComponentRow -Ip $Ip -World $World -ActorId $PawnId
     if (-not $cur.ok) { return @{ ok = $false; error = $cur.error } }
 
     $newXp = $cur.xp + $XpDelta
@@ -840,7 +943,7 @@ function Invoke-DunePlayerAwardCharXp {
     if ($newXp -gt $script:DuneMaxCharXp) { $newXp = $script:DuneMaxCharXp }
 
     $newLevel = Convert-DuneXpToLevel $newXp
-    $keystoneIds = Get-DunePlayerKeystoneIds -Ip $Ip -ActorId $PawnId
+    $keystoneIds = Get-DunePlayerKeystoneIds -Ip $Ip -World $World -ActorId $PawnId
     $keystoneBonus = Get-DuneKeystoneSpBonus -Ids $keystoneIds
     $totalSp = $newLevel + $keystoneBonus
     $unspent = $totalSp - $cur.sp_spent
@@ -848,12 +951,32 @@ function Invoke-DunePlayerAwardCharXp {
     $newIntel = Get-DuneIntelAtLevel $newLevel
 
     $sqlFgl = [string]::Format($script:DuneAwardCharXpFglSqlTpl, $cur.entity_id, $newXp, $totalSp, $unspent)
-    $r1 = Invoke-DuneSqlQuery -Ip $Ip -Sql $sqlFgl -ReadOnly $false -MaxRows 1 -TimeoutSec 30
-    if (-not $r1.ok) { return @{ ok = $false; error = "update FLevelComponent: $($r1.error)" } }
-
     $sqlIntel = [string]::Format($script:DuneSetIntelSqlTpl, $PawnId, $newIntel)
-    $r2 = Invoke-DuneSqlQuery -Ip $Ip -Sql $sqlIntel -ReadOnly $false -MaxRows 1 -TimeoutSec 30
-    if (-not $r2.ok) { return @{ ok = $false; error = "update Intel: $($r2.error)" } }
+    if ($World) {
+        $characterId = [long]$Target.character_id
+        $expectedEntity = [long]$cur.entity_id
+        $expectedXp = [long]$cur.xp
+        $tx = @"
+BEGIN;
+IF NOT EXISTS (
+    SELECT 1 FROM dune.player_state ps
+    JOIN dune.actor_fgl_entities afe ON afe.actor_id=ps.player_pawn_id AND afe.slot_name='DuneCharacter'
+    JOIN dune.fgl_entities fe ON fe.entity_id=afe.entity_id
+    WHERE ps.id=$characterId::bigint AND ps.player_pawn_id=$PawnId::bigint AND fe.entity_id=$expectedEntity::bigint
+      AND COALESCE((fe.components #>> '{FLevelComponent,1,TotalXPEarned}')::bigint,0)=$expectedXp::bigint
+) THEN RAISE EXCEPTION 'The character or saved XP changed. Refresh and retry.'; END IF;
+$sqlFgl
+$sqlIntel
+COMMIT;
+"@
+        $r = Invoke-DuneProgressionQuery -World $World -CharacterId $characterId -Sql $tx -ReadOnly $false -MaxRows 1 -TimeoutSec 30 -Bulk
+        if (-not $r.ok) { return @{ok=$false;error=$r.error} }
+    } else {
+        $r1 = Invoke-DuneSqlQuery -Ip $Ip -Sql $sqlFgl -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+        if (-not $r1.ok) { return @{ ok = $false; error = "update FLevelComponent: $($r1.error)" } }
+        $r2 = Invoke-DuneSqlQuery -Ip $Ip -Sql $sqlIntel -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+        if (-not $r2.ok) { return @{ ok = $false; error = "update Intel: $($r2.error)" } }
+    }
 
     return @{
         ok = $true
@@ -870,8 +993,33 @@ function Invoke-DunePlayerAwardIntel {
         [string]$Ip,
         [long]$PawnId,
         [long]$ActorId,
-        [int]$IntelDelta
+        [int]$IntelDelta,
+        [string]$World
     )
+    if ($World) {
+        $target = Get-DuneNextGenProgressionTarget -World $World -PawnId $PawnId -ControllerId $ActorId
+        if (-not $target.ok) { return $target }
+        if ($target.status -cne 'Offline') { return @{ok=$false;error='The selected character must be fully offline to edit Intel.'} }
+        $sql = @"
+UPDATE dune.actors a
+SET properties = jsonb_set(
+    COALESCE(a.properties,'{}'::jsonb), '{TechKnowledgePlayerComponent}',
+    COALESCE(a.properties->'TechKnowledgePlayerComponent','{}'::jsonb) || jsonb_build_object(
+        'm_TechKnowledgePoints', GREATEST(0, LEAST($script:DuneMaxIntelPoints::bigint,
+            COALESCE((a.properties #>> '{TechKnowledgePlayerComponent,m_TechKnowledgePoints}')::bigint,0) + $IntelDelta::bigint))),
+    true)
+WHERE a.id=$($target.pawn_id)::bigint AND EXISTS (
+    SELECT 1 FROM dune.player_state WHERE id=$($target.character_id)::bigint AND player_pawn_id=a.id
+)
+RETURNING a.properties #>> '{TechKnowledgePlayerComponent,m_TechKnowledgePoints}' AS intel;
+"@
+        $r = Invoke-DuneProgressionQuery -World $World -CharacterId $target.character_id -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+        if (-not $r.ok) { return @{ok=$false;error=$r.error} }
+        $rows = ConvertTo-DuneRowMaps -Result $r
+        if ($rows.Count -ne 1) { return @{ok=$false;error='The selected character changed. Refresh and retry.'} }
+        $intel = [int]$rows[0]['intel']
+        return @{ok=$true;intel=$intel;message="Set Intel to $intel for the selected player."}
+    }
     # Intel (TechKnowledgePlayerComponent.m_TechKnowledgePoints) lives on the
     # player's PAWN actor - the same actor that holds the backpack inventory - NOT
     # the controller. Writing it to the controller creates a junk component the
@@ -921,14 +1069,43 @@ function Invoke-DunePlayerAwardIntel {
 # and ownerless objects with retained co-owners from blocking Claim Ownership.
 # Physical totems, actors, buildings, accounts, and per-player state persist.
 function Invoke-DunePlayerDeleteAccount {
-    param([string]$Ip, [long]$AccountId)
+    param([string]$Ip, [long]$AccountId, [string]$World)
     if ($AccountId -le 0) { return @{ ok = $false; error = 'account_id is required.' } }
+    $backupPath = $null
+    $scopeGuard = ''
+    $verifyDelete = ''
+    if ($World) {
+        $scopeSql = Get-DuneReserveNextGenScopeSql -World $World
+        $beforeSql = "SELECT id::text AS character_id, online_status::text AS status, $scopeSql AS database_scope FROM dune.player_state WHERE account_id=$AccountId::bigint LIMIT 2;"
+        $before = Invoke-DuneWorldListQuery -World $World -Sql $beforeSql -MaxRows 2 -TimeoutSec 15
+        $rows = ConvertTo-DuneRowMaps -Result $before
+        if (-not $before.ok -or $rows.Count -ne 1 -or $rows[0]['status'] -cne 'Offline') {
+            return @{ok=$false;error='One current, fully offline character is required before deleting an account character.'}
+        }
+        $id = [long]$rows[0]['character_id']
+        $scope = [string]$rows[0]['database_scope']
+        if ($id -le 0 -or $scope -cnotmatch '^[a-f0-9]{64}$') { return @{ok=$false;error='The selected character and database could not be verified.'} }
+        $backup = Invoke-DuneReserveSafetyBackup -World $World -DatabaseScope $scope
+        if (-not $backup.ok -or -not $backup.path) { return @{ok=$false;error='The safety backup failed. No character data was changed.'} }
+        $backupPath = $backup.path
+        $scopeGuard = @"
+    IF $scopeSql IS DISTINCT FROM '$scope' THEN RAISE EXCEPTION 'The selected database changed after backup.'; END IF;
+    PERFORM 1 FROM dune.encrypted_player_state WHERE account_id=v_account_id AND id=$id::bigint
+        AND character_state='Active'::dune.characterstate AND online_status::text='Offline' FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'The selected offline character changed.'; END IF;
+"@
+        $verifyDelete = @"
+    IF EXISTS (SELECT 1 FROM dune.encrypted_player_state WHERE account_id=v_account_id AND character_state='Active'::dune.characterstate)
+        THEN RAISE EXCEPTION 'Character deletion verification failed.'; END IF;
+"@
+    }
     $sql = @"
 DO `$`$
 DECLARE
     v_account_id bigint := $AccountId;
     v_wiped int := 0;
 BEGIN
+$scopeGuard
     -- Step 1: identify every current or historical actor on the account and
     -- each object they own. Including already-Deleted rows repairs permission
     -- residue left by older Full Delete runs.
@@ -968,13 +1145,20 @@ BEGIN
        SET character_state = 'Deleted'::dune.characterstate
      WHERE account_id = v_account_id
        AND character_state = 'Active'::dune.characterstate;
+$verifyDelete
 END
 `$`$;
 "@
-    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 60
+    $r = if ($World) {
+        Invoke-DuneProgressionQuery -World $World -AccountId $AccountId -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 60
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 60
+    }
     if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
-    return @{
+    $result = @{
         ok = $true
         message = "Deleted account $AccountId's character: active character marked Deleted, every permission held by all current/historical account actors removed, and every remaining rank cleared from objects they owned. Former vehicles/bases/fiefs are fully claimable; physical objects persist in the world."
     }
+    if ($World) { $result.backup = $backupPath }
+    return $result
 }

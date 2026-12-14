@@ -13,6 +13,24 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.0-NextGen1] - 2026-12-14
+
+### Updates for existing DST users
+
+- Show battlegroup reboot progress and count online players by their current map in Server Overview. Refresh server and map status when the Windows app returns to the foreground.
+- Keep Polar Sink base markers visible while they are in frame, and show the recorded area of damaging Hagga Basin storms in Live Maps.
+- Unlock challenge levels 1–999 in one dungeon or all seven supported dungeons. Choose difficulty at the dungeon door and see the latest completed run and who earned it.
+- Include more Lost Harvest and main story contracts in completion presets, and add a rank 20 faction progression option.
+- Collapse Augments by default when granting items, remove Chromium vehicle kits, and correct the Compression Weave effect label.
+
+### NextGen pre-release
+
+- Use memory more efficiently so more maps stay playable on a host with limited RAM. A 40 GB VM can keep Hagga Basin, Deep Desert, Polar Sink, Arrakeen, and Harko Village warm while other maps start and stop as needed. Adjust the VM's RAM after installation.
+- Set per-map memory limits and Keep Warm preferences. On-demand maps can be ready to play in around 20 seconds. Deep Desert takes longer and can be kept warm when players visit regularly.
+- Set up NextGen locally or on another Hyper-V host. The [migration guide and FAQ](docs/nextgen-migration.md) explains how to move an existing DST Windows or DST Docker world with its original Battlegroup ID.
+- Configure public or LAN player access and character transfers, manage your world and players from the Windows app, and use Live Maps, the Player Portal, backups, restores, restarts, and server updates.
+
+
 ## [16.9.6.3] - 2026-12-12
 
 ### Fixed

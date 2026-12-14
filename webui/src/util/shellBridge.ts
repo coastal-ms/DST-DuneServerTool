@@ -30,8 +30,25 @@ function getWebView2(): WebView2Host | null {
   return host.chrome?.webview ?? null
 }
 
+export function onShellWindowActivated(callback: () => void): () => void {
+  const webview = getWebView2()
+  const receive = ({ data }: MessageEvent) => {
+    if (data?.channel === 'dune-shell' && data.type === 'window.activated') callback()
+  }
+  webview?.addEventListener('message', receive)
+  return () => webview?.removeEventListener('message', receive)
+}
+
 export function isShellHost(): boolean {
   return getWebView2() !== null
+}
+
+// The Windows shell uses the OS default browser and keeps the DST window open.
+export function openShellExternal(url: string): boolean {
+  const webview = getWebView2()
+  if (!webview) return false
+  webview.postMessage({ action: 'open', url })
+  return true
 }
 
 async function requestShell<T extends ShellResponse>(

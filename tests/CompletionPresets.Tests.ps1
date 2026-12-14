@@ -1,6 +1,7 @@
 BeforeAll {
  . "$PSScriptRoot/_TestHelpers.ps1"
  Import-DstLib 'Gameplay.ps1'
+ Import-DstLib 'GameplayPlayers.ps1'
  Import-DstLib 'PlayersRead.ps1'
  Import-DstLib 'PlayersWrites.ps1'
  $script:completionPresets=Get-Content (Join-Path (Get-DstRepoRoot) 'app/data/dune-progression-presets.json') -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -24,6 +25,9 @@ Describe 'Consolidated story completion' {
   $r=Invoke-DunePlayerApplyProgressionPreset -Ip fixture -AccountId 42 -PresetId act4_complete
   $r.ok | Should -BeTrue
   Should -Invoke Invoke-DunePlayerCompleteJourneyNode -Times 1 -Exactly -ParameterFilter {$NodeId -eq 'DA_MQ_TheGreatConventionPt3'}
+  Should -Invoke Invoke-DunePlayerCompleteContracts -Times 1 -Exactly -ParameterFilter {
+   $ContractIds.Count -eq 1 -and $ContractIds[0] -eq 'DA_CT_Chapter3_DeliverSpiceToElara'
+  }
   $tags=Get-Content (Join-Path (Get-DstRepoRoot) 'app/data/dune-tags.json') -Raw | ConvertFrom-Json
   $tags.journey_node_tags.DA_MQ_TheGreatConventionPt3 | Should -Contain 'Journey.Chapter4.Progression.Completed'
  }
@@ -32,6 +36,101 @@ Describe 'Consolidated story completion' {
   $r.ok | Should -BeTrue
   Should -Invoke Invoke-DunePlayerCompleteJourneyNode -Times 1 -Exactly -ParameterFilter {$NodeId -eq 'DA_FQ_ClimbTheRanks.Rank20_Mission_Atreides'}
   Should -Invoke Invoke-DunePlayerCompleteJourneyNode -Times 0 -ParameterFilter {$NodeId -match 'Harkonnen|Treachery|Betray'}
+ }
+ It 'completes The Janus Deception for the selected faction on NextGen' -ForEach @(
+  @{faction='atreides';house='Atreides';other='Harkonnen'},
+  @{faction='harkonnen';house='Harkonnen';other='Atreides'}
+ ) {
+  $presetId = "faction_${faction}_complete"
+  $worldId = 'sh-0123456789abcdef-abcdef'
+  $r = Invoke-DunePlayerApplyProgressionPreset -World $worldId -AccountId 42 -PresetId $presetId
+  $r.ok | Should -BeTrue
+  Should -Invoke Invoke-DunePlayerCompleteJourneyNode -Times 1 -Exactly -ParameterFilter {
+   $World -eq $worldId -and $NodeId -ceq "DA_FQ_ClimbTheRanks.Rank10_PolarCap_$house"
+  }
+  Should -Invoke Invoke-DunePlayerCompleteJourneyNode -Times 0 -Exactly -ParameterFilter {
+   $NodeId -like "*$other*" -or $NodeId -like '*Betray*'
+  }
+  Should -Invoke Invoke-DunePlayerCompleteContracts -Times 0 -Exactly
+  $solo = (Get-Content (Join-Path (Get-DstRepoRoot) 'app/data/dune-tags.json') -Raw -Encoding UTF8 | ConvertFrom-Json).completion_plans.$presetId
+  ($solo -join ',') | Should -Be (($script:completionPresets | Where-Object id -eq $presetId).nodes -join ',')
+ }
+ It 'includes the chosen House contracts and preserves standing for NextGen faction completion' -ForEach @(
+  @{house='atreides';shortHouse='Atre';contract='DA_CT_Fac_Atre_Rank20';fortress=@('DA_CT_Survival1_Deserters1_01','DA_CT_Survival1_SandFlies2_01','DA_CT_Survival1_Slavers2_01');other='DA_CT_Survival1_Deserters2_01'},
+  @{house='harkonnen';shortHouse='Hark';contract='DA_CT_Fac_Hark_Rank20';fortress=@('DA_CT_Survival1_Deserters2_01','DA_CT_Survival1_SandFlies2A_01','DA_CT_Survival1_Kirab2_01');other='DA_CT_Survival1_Deserters1_01'}
+ ) {
+  Mock Invoke-DuneProgressionQuery { @{ok=$true;columns=@('contract_id');rows=@()} }
+  $r = Invoke-DunePlayerApplyProgressionPreset -World 'sh-0123456789abcdef-abcdef' -AccountId 42 -PresetId "faction_${house}_complete" -IncludeContracts
+  $r.ok | Should -BeTrue -Because $r.error
+  $r.message | Should -Match 'Completed \d+/\d+ contract'
+  Should -Invoke Invoke-DunePlayerCompleteContracts -Times 1 -Exactly -ParameterFilter {
+   $PreserveFactionStanding -and $ContractIds -contains $contract -and $ContractIds -notcontains $other -and
+    $ContractIds -contains 'DA_CT_PolarCap_Funnel_ElaraWaterWars' -and
+    @($fortress | Where-Object { $ContractIds -notcontains $_ }).Count -eq 0 -and
+    @($ContractIds | Where-Object { $_ -match 'Betrayal|Ambrose_P2' -or ($_ -like 'DA_CT_Fac_*' -and $_ -notlike "DA_CT_Fac_${shortHouse}_*") }).Count -eq 0
+  }
+  Should -Invoke Invoke-DunePlayerCompleteJourneyNode -Times 0 -ParameterFilter { -not $PreserveFactionStanding }
+ }
+ It 'resolves the Funcom completion flag for Well trained Hands' {
+  $r = Resolve-DuneContractTagsForId -ContractId 'PolarCap_Funnel_ElaraWaterWars'
+  $r.ok | Should -BeTrue -Because $r.error
+  $r.name | Should -BeExactly 'DA_CT_PolarCap_Funnel_ElaraWaterWars'
+  $r.tags | Should -Contain 'Contract.Tracking.Completed.DA_CT_PolarCap_Funnel_ElaraWaterWars'
+ }
+ It 'includes Well trained Hands through the Kubernetes path and reads the selected host for Atreides' {
+  Mock Invoke-DuneProgressionQuery { @{ok=$true;columns=@('contract_id');rows=@()} }
+  $r = Invoke-DunePlayerApplyProgressionPreset -Ip fixture -AccountId 42 -PresetId faction_atreides_complete -IncludeContracts
+  $r.ok | Should -BeTrue -Because $r.error
+  Should -Invoke Invoke-DuneProgressionQuery -Times 1 -Exactly -ParameterFilter {
+   $Ip -eq 'fixture' -and -not $World -and $ReadOnly -and $Sql -match 'Ambrose'
+  }
+  Should -Invoke Invoke-DunePlayerCompleteContracts -Times 1 -Exactly -ParameterFilter {
+   $Ip -eq 'fixture' -and -not $World -and $PreserveFactionStanding -and
+    $ContractIds -contains 'DA_CT_PolarCap_Funnel_ElaraWaterWars' -and
+    $ContractIds -contains 'DA_CT_Fac_Atre_Rank20' -and $ContractIds -notcontains 'DA_CT_Fac_Hark_Rank20'
+  }
+ }
+ It 'preserves rank and allegiance tags while applying contract completion tags' {
+  Mock Invoke-DuneProgressionQuery { @{ok=$true} }
+  $tags = @('Faction.Atreides.Tier2','Contract.Tracking.Completed.Fac_Atre_Rank01_04_TestLoyalty')
+  $remove = @('Faction.Atreides.Aligned','Contract.Tracking.SomePreviousStep')
+  $r = Invoke-DuneApplyTagsWithTierBump -World 'sh-0123456789abcdef-abcdef' -AccountId 42 -PreserveFactionStanding -Tags $tags -RemoveTags $remove
+  $r.ok | Should -BeTrue
+  Should -Invoke Invoke-DuneProgressionQuery -Times 1 -Exactly -ParameterFilter {
+   $Sql -match 'Completed\.Fac_Atre_Rank01_04_TestLoyalty' -and
+     $Sql -match 'SomePreviousStep' -and $Sql -notmatch 'Faction\.Atreides'
+  }
+  Should -Invoke Invoke-DuneProgressionQuery -Times 0 -ParameterFilter { $Sql -match 'reputation' }
+ }
+ It 'completes the accepted Ambrose branch without selecting the other outcome' {
+  Mock Invoke-DuneProgressionQuery {
+   @{ok=$true;columns=@('contract_id');rows=,@('DA_CT_Fac_Atre_Rank03_09_Ambrose_P2_UsedPoison')}
+  }
+  $r = Invoke-DunePlayerApplyProgressionPreset -World 'sh-0123456789abcdef-abcdef' -AccountId 42 -PresetId faction_atreides_complete -IncludeContracts
+  $r.ok | Should -BeTrue -Because $r.error
+  Should -Invoke Invoke-DunePlayerCompleteContracts -Times 1 -Exactly -ParameterFilter {
+   $ContractIds -contains 'DA_CT_Fac_Atre_Rank03_09_Ambrose_P2_UsedPoison' -and
+    $ContractIds -notcontains 'DA_CT_Fac_Atre_Rank03_08_Ambrose_P2_DidNotUsePoison'
+  }
+ }
+ It 'completes Lost Harvest with all three Hix contracts and the remaining authored story contracts' {
+  $world = 'sh-0123456789abcdef-abcdef'
+  $r = Invoke-DunePlayerApplyProgressionPreset -World $world -AccountId 42 -PresetId lost_harvest_complete
+  $r.ok | Should -BeTrue
+  $r.total | Should -Be 13
+  Should -Invoke Invoke-DunePlayerCompleteJourneyNode -Times 1 -Exactly -ParameterFilter {
+   $NodeId -eq 'DA_DLC_LostHarvest' -and $World -eq 'sh-0123456789abcdef-abcdef'
+  }
+  Should -Invoke Invoke-DunePlayerCompleteContracts -Times 1 -Exactly -ParameterFilter {
+   $World -eq 'sh-0123456789abcdef-abcdef' -and $ContractIds.Count -eq 12 -and
+    $ContractIds -contains 'DA_CT_MTX_Ch1_Journey1_MedSupplies' -and
+    $ContractIds -contains 'DA_CT_MTX_Ch1_Journey1_GunsAmmo' -and
+    $ContractIds -contains 'DA_CT_MTX_Ch1_Journey1_KirabHunt' -and
+    $ContractIds -contains 'DA_CT_DLC_B1C2_Journey4_EcolabA' -and
+    $ContractIds -contains 'DA_CT_DLC_B1C2_Journey4_EcolabB' -and
+    $ContractIds -notcontains 'DA_CT_MTX_Ch1_Journey1_CommsRepair3' -and
+    @($ContractIds | Where-Object { $_ -notlike 'DA_CT_MTX_Ch1_*' -and $_ -notlike 'DA_CT_DLC_B1C2_Journey4_Ecolab*' }).Count -eq 0
+  }
  }
  It 'completes the nine Scourge story contracts through Patient Zero without fake journey nodes' {
   $r=Invoke-DunePlayerApplyProgressionPreset -Ip fixture -AccountId 42 -PresetId scourge_complete
@@ -49,6 +148,14 @@ Describe 'Consolidated story completion' {
 }
 
 Describe 'Story preset catalog encoding' {
+ It 'resolves every bundled story contract to completion flags or removal flags' {
+  foreach ($preset in $script:completionPresets) {
+   foreach ($id in $preset.contracts) {
+    $resolution = Resolve-DuneContractTagsForId -ContractId $id -AllowRemovalOnly
+    $resolution.ok | Should -BeTrue -Because "$($preset.id) includes $id"
+   }
+  }
+ }
  It 'preserves UTF-8 story names and descriptions through the actual API catalog loader' {
   $payload = & {
    . (Join-Path (Get-DstRepoRoot) 'app/server/lib/PlayersRead.ps1')

@@ -1501,7 +1501,13 @@ function Start-DuneRestartScheduler {
                 # login having happened, which does not need half-minute
                 # resolution and is measured against the previous login rather
                 # than against "now", so arriving late changes nothing.
-                try { [void](Invoke-DuneWelcomeBackTick) } catch {
+                try {
+                    $welcomeSelection = if (Get-Command Get-DuneBackupLane -ErrorAction SilentlyContinue) { Get-DuneBackupLane }
+                    if (-not $welcomeSelection.pending) {
+                        $welcomeWorld = if ($welcomeSelection.target -ne 'windows') { $welcomeSelection.target }
+                        [void](Invoke-DuneWelcomeBackTick -World $welcomeWorld)
+                    }
+                } catch {
                     if (Get-Command Write-DuneLog -ErrorAction SilentlyContinue) {
                         try { Write-DuneLog "welcome back tick error (outer): $($_.Exception.Message)" 'WARN' } catch {}
                     }
@@ -1537,7 +1543,11 @@ function Start-DuneRestartScheduler {
                 # The tick returns immediately when the feature is off, so a
                 # server not using it pays nothing.
                 $chatPoll = 3
-                try { $chatPoll = [int](Get-DuneChatCommandPollSeconds) } catch { $chatPoll = 3 }
+                try {
+                    $chatSelection = if (Get-Command Get-DuneBackupLane -ErrorAction SilentlyContinue) { Get-DuneBackupLane }
+                    $chatWorld = if ($chatSelection.target -ne 'windows') { $chatSelection.target }
+                    $chatPoll = [int](Get-DuneChatCommandPollSeconds -World $chatWorld)
+                } catch { $chatPoll = 3 }
                 if ($chatPoll -lt 1) { $chatPoll = 1 }
                 # One outer pass stays ~30s so every heavy tick above keeps the
                 # cadence it was written for, regardless of the chat setting.
@@ -1546,7 +1556,13 @@ function Start-DuneRestartScheduler {
                     $slice = [Math]::Min($chatPoll, 30 - $chatElapsed)
                     if ($CancellationToken.WaitHandle.WaitOne([int]($slice * 1000))) { return }
                     $chatElapsed += $slice
-                    try { [void](Invoke-DuneChatCommandTick) } catch {
+                    try {
+                        $chatSelection = if (Get-Command Get-DuneBackupLane -ErrorAction SilentlyContinue) { Get-DuneBackupLane }
+                        if (-not $chatSelection.pending) {
+                            $chatWorld = if ($chatSelection.target -ne 'windows') { $chatSelection.target }
+                            [void](Invoke-DuneChatCommandTick -World $chatWorld)
+                        }
+                    } catch {
                         if (Get-Command Write-DuneLog -ErrorAction SilentlyContinue) {
                             try { Write-DuneLog "chat command tick error (outer): $($_.Exception.Message)" 'WARN' } catch {}
                         }

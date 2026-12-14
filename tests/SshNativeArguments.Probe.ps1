@@ -54,6 +54,7 @@ function Update-SshKey {
     $script:handlers = @{}
     function Register-DuneRoute { param($Method, $Path, $Handler) $script:handlers[$Path] = $Handler }
     function Read-DuneConfig { @{ SshKey = $script:testKey } }
+    function Get-DuneSelectedNextGenWorld { param($Request) $null }
     function Write-DuneJson { param($Response, $Body) $script:result = $Body }
     function Write-DuneError { param($Response, $Status, $Message) $script:result = @{ ok = $false; message = $Message } }
     . (Join-Path $RepoRoot 'app/server/routes/Config.ps1')

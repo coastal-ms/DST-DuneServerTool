@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { PageHeader } from '../components/PageHeader'
 import { Icon } from '../components/Icon'
 import { ApiError } from '../api/client'
+import { useStatus } from '../hooks/useStatus'
 import { getSietches, setSietchConfig, type SietchOverview } from '../api/sietches'
 
 const GATE_PHRASE = 'I UNDERSTAND'
@@ -16,7 +17,7 @@ function useUnlocked(): [boolean, () => void] {
   return [unlocked, unlock]
 }
 
-function Gate({ onUnlock }: { onUnlock: () => void }) {
+function Gate({ onUnlock, nextGen }: { onUnlock: () => void; nextGen: boolean }) {
   const [phrase, setPhrase] = useState('')
   const matches = phrase.trim().toUpperCase() === GATE_PHRASE
   return (
@@ -26,13 +27,12 @@ function Gate({ onUnlock }: { onUnlock: () => void }) {
         <div>
           <h2 className="text-lg font-semibold text-warning">Experimental — read this first</h2>
           <p className="text-sm text-text mt-2">
-            This feature patches the battlegroup Kubernetes CRD directly to add or remove
-            additional Survival_1 shards (sietches). Each sietch costs ~12 GB of RAM and
-            requires the UDP port range 7777-7900 to be open on the host.
+            {nextGen ? 'Run separate Hagga Basin sietches on the selected NextGen VM. Each sietch uses the configured Hagga memory limit and its own game port.'
+              : 'This feature patches the battlegroup Kubernetes CRD directly to add or remove additional Survival_1 shards (sietches). Each sietch costs ~12 GB of RAM and requires the UDP port range 7777-7900 to be open on the host.'}
           </p>
           <ul className="text-sm text-text-dim mt-2 list-disc ml-5 space-y-1">
             <li>Changes require a battlegroup restart to take effect.</li>
-            <li>Removing a sietch destroys its world partition and any data in it.</li>
+            <li>{nextGen ? 'Move characters out of a sietch before retiring it. Re-enabling the sietch brings back its saved partition.' : 'Removing a sietch destroys its world partition and any data in it.'}</li>
             <li>Unsupported by Funcom. You're on your own if something breaks.</li>
           </ul>
         </div>
@@ -62,6 +62,8 @@ function Gate({ onUnlock }: { onUnlock: () => void }) {
 }
 
 export function Sietches() {
+  const { status } = useStatus()
+  const nextGen = status?.vm?.backend === 'nextgen'
   const [unlocked, unlock] = useUnlocked()
   const [data, setData] = useState<SietchOverview | null>(null)
   const [loading, setLoading] = useState(false)
@@ -118,7 +120,8 @@ export function Sietches() {
       ? `\n\nWARNING: ~${estTotalGB} GB estimated exceeds ${data.hostRamGB} GB host RAM — the VM may swap or fail to start a shard.`
       : ''
     const nameNote = applyNames
-      ? '\n\nThe MAIN sietch will also be renamed, and DST will disable the global server-name line in UserEngine.ini.'
+      ? (nextGen ? '\n\nThe new display names apply to the main sietch and the additional sietches.'
+        : '\n\nThe MAIN sietch will also be renamed, and DST will disable the global server-name line in UserEngine.ini.')
       : (count >= 2 ? '\n\nAll shards will use the default Funcom name.' : '')
     if (!confirm(`Configure ${count} Hagga sietch${count === 1 ? '' : 'es'} and clean-restart the battlegroup?${nameNote}${warn}`)) return
     setApplying(true); setMessage(null); setError(null)
@@ -131,7 +134,7 @@ export function Sietches() {
     } finally {
       setApplying(false)
     }
-  }, [data, count, rename, names, exceedsHost, estTotalGB, refresh])
+  }, [data, count, rename, names, exceedsHost, estTotalGB, nextGen, refresh])
 
   // Already running >1 sietch? Skip the experimental gate — the user has clearly
   // been here before, and re-typing "I UNDERSTAND" every visit is just noise.
@@ -152,7 +155,7 @@ export function Sietches() {
     return (
       <>
         <PageHeader title="Sietches" icon="Network" description="Run multiple Hagga Basin (Survival_1) shards (experimental)." />
-        <Gate onUnlock={unlock} />
+        <Gate onUnlock={unlock} nextGen={nextGen} />
       </>
     )
   }

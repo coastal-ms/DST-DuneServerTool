@@ -9,6 +9,8 @@ BeforeAll {
     function Get-DuneQ { param($Req,$Name) $Req.QueryString[$Name] }
     function Test-DuneDemoRequested { param($Req) $Req.QueryString['demo'] -eq '1' }
     function Get-DuneDbContext { @{ok=$true;ip='fixture'} }
+    function Get-DuneSelectedNextGenWorld { param($Req) }
+    function Invoke-DuneNextGenRequest { param($ExpectedWorld,$Action,$Payload) }
     function Write-DuneError { param($Response,$Status,$Message) $Response.status=$Status; $Response.message=$Message }
     function Write-DuneJson { param($Response,$Body) $Response.body=$Body }
     . (Join-Path (Get-DstRepoRoot) 'app/server/routes/PlayersRead.ps1')
@@ -25,6 +27,27 @@ Describe 'Character export data and transaction boundaries' {
             $Sql.EndsWith('ROLLBACK;') -and $Sql -notmatch '\bCOMMIT\b' -and
             $Sql -match "character_transfer_export\('account''quoted'\)" -and $MaxRows -eq 1
         }
+    }
+    It 'downloads the native export from the selected NextGen account without accessing the legacy database' {
+        Mock Get-DuneSelectedNextGenWorld { 'sh-0123456789abcdef-abcdef' }
+        Mock Get-DuneDbContext { throw 'Unexpected legacy database lookup.' }
+        Mock Invoke-DuneNextGenRequest {
+            @{query=@{ok=$true;rows=@(@{export_json='{"entries":[{"kind":"Character"}]}';funcom_id='fixture'})}}
+        }
+        $response=@{}
+        & $script:ExportRoute ([pscustomobject]@{QueryString=@{account_id='11'}}) $response @{} $null
+        $response.body.source | Should -Be 'live'
+        $response.body.funcom_id | Should -Be 'fixture'
+        Should -Invoke Invoke-DuneNextGenRequest -Times 1 -Exactly -ParameterFilter {
+            $ExpectedWorld -eq 'sh-0123456789abcdef-abcdef' -and $Action -eq 'player-export' -and $Payload.accountId -eq 11
+        }
+        Should -Invoke Get-DuneDbContext -Times 0
+    }
+    It 'rejects an oversized NextGen response instead of returning a partial export' {
+        Mock Invoke-DuneNextGenRequest { @{query=@{ok=$true;truncated=$true}} }
+        $result=Get-DunePlayerExportLive -World 'sh-0123456789abcdef-abcdef' -AccountId 11
+        $result.ok | Should -BeFalse
+        $result.ContainsKey('export_json') | Should -BeFalse
     }
     It 'does not return a successful export for an empty or invalid native response' -ForEach @(
         @{Json='{}'},@{Json='null'},@{Json='{"entries":[]}'},@{Json='not-json'}

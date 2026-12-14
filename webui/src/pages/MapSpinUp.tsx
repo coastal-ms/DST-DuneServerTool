@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { NextGenMapMemory } from './dashboard/NextGenMapMemory'
 import {
   DndContext,
   PointerSensor,
@@ -88,16 +89,17 @@ function fmtElapsed(sec: number): string {
 const PRIORITY = ['DeepDesert_1', 'SH_Arrakeen', 'SH_HarkoVillage']
 const ORDER_KEY = 'dst.mapspinup.order.v1'
 
-function defaultOrder(maps: SpinUpMap[]): string[] {
+function defaultOrder(maps: SpinUpMap[], nextGen: boolean): string[] {
+  if (nextGen) return [...maps].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })).map(map => map.map)
   const keys = maps.map(m => m.map)
   const pinned = PRIORITY.filter(k => keys.includes(k))
   const rest = keys.filter(k => !PRIORITY.includes(k))
   return [...pinned, ...rest]
 }
 
-function loadSavedOrder(): string[] | null {
+function loadSavedOrder(key: string): string[] | null {
   try {
-    const raw = localStorage.getItem(ORDER_KEY)
+    const raw = localStorage.getItem(key)
     if (!raw) return null
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed) && parsed.every(x => typeof x === 'string') ? parsed : null
@@ -108,8 +110,8 @@ function loadSavedOrder(): string[] | null {
 
 // Merge a saved order with the live map list: keep saved keys still present (in
 // their saved order), then append any new maps in default (priority) order.
-function reconcileOrder(saved: string[] | null, maps: SpinUpMap[]): string[] {
-  const def = defaultOrder(maps)
+function reconcileOrder(saved: string[] | null, maps: SpinUpMap[], nextGen: boolean): string[] {
+  const def = defaultOrder(maps, nextGen)
   if (!saved) return def
   const present = new Set(maps.map(m => m.map))
   const kept = saved.filter(k => present.has(k))
@@ -119,6 +121,8 @@ function reconcileOrder(saved: string[] | null, maps: SpinUpMap[]): string[] {
 }
 
 export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
+  const [nextGen, setNextGen] = useState(false)
+  const [warmQueue, setWarmQueue] = useState('')
   const [sequenceEnabled, setSequenceEnabled] = useState<boolean | null>(null)
   const [sequenceSaving, setSequenceSaving] = useState(false)
   const [sequenceError, setSequenceError] = useState<string | null>(null)
@@ -184,11 +188,13 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
     setLoading(true); setError(null)
     try {
       const r = await getMapSpinUp()
+      setNextGen(r.backend === 'nextgen')
+      setWarmQueue(r.warmQueue ?? '')
       setMaps(r.maps ?? [])
       setMissingSections(r.missingSections ?? [])
       setNotStartedSections(r.notStartedSections ?? [])
       setHagga(r.hagga ?? null)
-      for (const map of r.maps ?? []) {
+      for (const map of r.backend === 'nextgen' ? [] : r.maps ?? []) {
         if (map.enabled && !map.startupQueued && map.gameReady === false && ON_DEMAND_KEY[map.map] && !pollMeta.current[map.map]) {
           startTracking(map.map)
         }
@@ -198,6 +204,7 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
       setMissingSections([])
       setNotStartedSections([])
       setHagga(null)
+      setWarmQueue('')
       setError(e instanceof ApiError ? e.message : String(e))
     } finally {
       setLoading(false)
@@ -205,6 +212,29 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
   }, [startTracking])
 
   useEffect(() => { void refresh() }, [refresh])
+
+  const nextGenMapsLoading = nextGen && maps?.some(map =>
+    map.startupQueued || (map.runtimeState === 'running' && map.gameReady !== true))
+  useEffect(() => {
+    if (!nextGenMapsLoading) return
+    let active = true
+    let timer: number
+    const poll = async () => {
+      try {
+        const result = await getMapSpinUp()
+        if (active && result.backend === 'nextgen') {
+          setMaps(result.maps ?? [])
+          setHagga(result.hagga ?? null)
+          setWarmQueue(result.warmQueue ?? '')
+        }
+      } catch {
+        // Keep the last verified map state during a transient connection failure.
+      }
+      if (active) timer = window.setTimeout(poll, LOAD_POLL_MS)
+    }
+    timer = window.setTimeout(poll, LOAD_POLL_MS)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [nextGenMapsLoading])
 
   const haggaState = hagga?.state
   useEffect(() => {
@@ -259,7 +289,7 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
         setError(r.message ?? 'The change may not have applied.')
       }
       // Once the floor is set, watch the pod actually come up (on-demand maps only).
-      if (next && r.ok && ON_DEMAND_KEY[m.map] && !pollMeta.current[m.map]) startTracking(m.map)
+      if (!nextGen && next && r.ok && ON_DEMAND_KEY[m.map] && !pollMeta.current[m.map]) startTracking(m.map)
     } catch (e) {
       const mutationError = e instanceof ApiError ? e.message : String(e)
       await refresh()
@@ -267,7 +297,7 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
     } finally {
       setBusy(null)
     }
-  }, [refresh, startTracking, stopTracking, dismissLoadError])
+  }, [refresh, startTracking, stopTracking, dismissLoadError, nextGen])
 
   const onStartRetail = useCallback(async (s: SpinUpNotStartedSection) => {
     const ok = confirmRoutineAction(
@@ -390,9 +420,8 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
 
   const onRestartPods = useCallback(async (key: 'survival' | 'deepdesert', label: string) => {
     const ok = window.confirm(
-      `Restart the ${label} pod(s)?\n\n`
-      + 'This deletes the running Kubernetes pod(s); the operator recreates them '
-      + 'fresh in about 60-120 seconds.\n\n'
+      `Restart ${label}?\n\n`
+      + (nextGen ? '' : 'The operator recreates the running pods in about 60–120 seconds.\n\n')
       + 'Anyone currently on the map will be disconnected. '
       + (key === 'survival'
         ? 'Survival_1 hosts the persistent Hagga overworld, so this affects the main world.'
@@ -410,23 +439,24 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
     } finally {
       setRestartBusy(null)
     }
-  }, [])
+  }, [nextGen])
 
   // Reconcile the saved drag-order against the live map list whenever maps load.
+  const orderKey = nextGen ? ORDER_KEY + '.nextgen' : ORDER_KEY
   useEffect(() => {
     if (!maps) return
-    setOrder(reconcileOrder(loadSavedOrder(), maps))
-  }, [maps])
+    setOrder(reconcileOrder(loadSavedOrder(orderKey), maps, nextGen))
+  }, [maps, nextGen, orderKey])
 
   const orderedMaps = useMemo<SpinUpMap[]>(() => {
     if (!maps) return []
     const byKey = new Map(maps.map(m => [m.map, m]))
-    const seq = order ?? defaultOrder(maps)
+    const seq = order ?? defaultOrder(maps, nextGen)
     const out = seq.map(k => byKey.get(k)).filter((m): m is SpinUpMap => Boolean(m))
     // Defensive: append any map missing from the order sequence.
     for (const m of maps) if (!seq.includes(m.map)) out.push(m)
     return out
-  }, [maps, order])
+  }, [maps, order, nextGen])
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -437,26 +467,26 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
     const { active, over } = e
     if (!over || active.id === over.id) return
     setOrder(prev => {
-      const base = prev ?? (maps ? defaultOrder(maps) : [])
+      const base = prev ?? (maps ? defaultOrder(maps, nextGen) : [])
       const oldIdx = base.indexOf(String(active.id))
       const newIdx = base.indexOf(String(over.id))
       if (oldIdx < 0 || newIdx < 0) return prev
       const next = arrayMove(base, oldIdx, newIdx)
-      try { localStorage.setItem(ORDER_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+      try { localStorage.setItem(orderKey, JSON.stringify(next)) } catch { /* ignore */ }
       return next
     })
-  }, [maps])
+  }, [maps, nextGen, orderKey])
 
   const resetOrder = useCallback(() => {
-    try { localStorage.removeItem(ORDER_KEY) } catch { /* ignore */ }
-    setOrder(maps ? defaultOrder(maps) : null)
-  }, [maps])
+    try { localStorage.removeItem(orderKey) } catch { /* ignore */ }
+    setOrder(maps ? defaultOrder(maps, nextGen) : null)
+  }, [maps, nextGen, orderKey])
 
   const isCustomOrder = useMemo(() => {
     if (!maps || !order) return false
-    const def = defaultOrder(maps)
+    const def = defaultOrder(maps, nextGen)
     return order.length !== def.length || order.some((k, i) => k !== def[i])
-  }, [maps, order])
+  }, [maps, order, nextGen])
 
   const lifecycleActions = (
     <>
@@ -465,12 +495,12 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
           className="btn-secondary min-h-11 flex-1 justify-center sm:flex-none"
           onClick={resetOrder}
           disabled={loading || busy !== null || fixBusy}
-          title="Restore the default card order (Deep Desert, Arrakeen, Harko Village first)."
+          title={nextGen ? 'Sort maps alphabetically' : 'Restore the default card order (Deep Desert, Arrakeen, Harko Village first).'}
         >
           <Icon name="RotateCcw" size={14} /> Reset order
         </button>
       )}
-      <button
+      {!nextGen && <button
         className="btn-secondary min-h-11 flex-1 justify-center sm:flex-none"
         onClick={() => { void onFixPartitions() }}
         disabled={loading || busy !== null || fixBusy}
@@ -478,7 +508,7 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
       >
         <Icon name={fixBusy ? 'Loader2' : 'Wrench'} size={15} className={fixBusy ? 'animate-spin' : ''} />
         {fixBusy ? 'Fixing…' : 'Fix partitions'}
-      </button>
+      </button>}
       <button className="btn-secondary min-h-11 flex-1 justify-center sm:flex-none" onClick={() => { void refresh() }} disabled={loading || busy !== null || fixBusy}>
         <Icon name="RefreshCw" size={15} className={loading ? 'animate-spin' : ''} /> Refresh
       </button>
@@ -498,7 +528,7 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
         <PageHeader
           title="Map SpinUp"
           icon="Power"
-          description="Keep map servers warm. Deep Desert starts every configured partition; other maps keep one warm. Hot-swappable — no restart needed. Drag cards to reorder."
+          description={nextGen ? 'Keep optional maps running and choose which ones start with the battlegroup.' : 'Keep map servers warm. Deep Desert starts every configured partition; other maps keep one warm. Hot-swappable — no restart needed. Drag cards to reorder.'}
           actions={lifecycleActions}
         />
       )}
@@ -510,7 +540,7 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
           className="btn-secondary min-h-11 w-full justify-center sm:w-auto"
           onClick={() => { void onRestartPods('survival', 'Hagga (Survival_1)') }}
           disabled={loading || busy !== null || fixBusy || restartBusy !== null || (hagga != null && hagga.state !== 'ready')}
-          title="Delete and recreate the Survival_1 (Hagga overworld) pod(s). Disconnects anyone on the main world; the operator brings them back in ~60-120s."
+          title={nextGen ? 'Restart Hagga Basin and disconnect players on that map.' : 'Delete and recreate the Hagga pods. Disconnects players on the main world.'}
         >
           <Icon name={restartBusy === 'survival' ? 'Loader2' : 'RotateCcw'} size={15} className={restartBusy === 'survival' ? 'animate-spin' : ''} />
           {restartBusy === 'survival' ? 'Restarting…' : 'Restart Hagga'}
@@ -519,13 +549,16 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
           className="btn-secondary min-h-11 w-full justify-center sm:w-auto"
           onClick={() => { void onRestartPods('deepdesert', 'Deep Desert') }}
           disabled={loading || busy !== null || fixBusy || restartBusy !== null}
-          title="Delete and recreate the DeepDesert_1 pod(s). Disconnects anyone in Deep Desert; the operator brings them back in ~60-120s."
+          title={nextGen ? 'Restart Deep Desert and disconnect players on that map.' : 'Delete and recreate the Deep Desert pods. Disconnects players on that map.'}
         >
           <Icon name={restartBusy === 'deepdesert' ? 'Loader2' : 'RotateCcw'} size={15} className={restartBusy === 'deepdesert' ? 'animate-spin' : ''} />
           {restartBusy === 'deepdesert' ? 'Restarting…' : 'Restart Deep Desert'}
         </button>
         </div>
       </div>
+
+      {warmQueue && <p role="status" className="card p-3 mb-4 text-sm text-warning">{warmQueue}</p>}
+      {nextGen && <NextGenMapMemory labels={{ Survival_1: 'Hagga Basin', Overmap: 'Overmap', ...Object.fromEntries((maps ?? []).map(map => [map.map, map.label])) }} />}
 
       {hagga && (
         <section aria-label="Hagga Basin lifecycle" className="card mb-4 p-4 flex flex-wrap items-start justify-between gap-3">
@@ -551,7 +584,7 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
         </section>
       )}
 
-      <div className="mb-4 rounded-lg border border-warning/60 bg-warning/15 px-3 py-3 sm:px-4 flex items-start gap-3">
+      {!nextGen && <div className="mb-4 rounded-lg border border-warning/60 bg-warning/15 px-3 py-3 sm:px-4 flex items-start gap-3">
         <Icon name="AlertTriangle" size={20} className="shrink-0 mt-0.5 text-warning" />
         <div className="text-sm text-warning">
           <div className="font-bold uppercase tracking-wide mb-1">RAM requirement</div>
@@ -563,13 +596,13 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
             a longer load while the map spins up. Keep Warm starts those maps ahead of time.
           </span>
         </div>
-      </div>
+      </div>}
 
       <section className="card p-4 mb-4">
         <label className="flex items-start gap-3">
           <input
             type="checkbox"
-            className="mt-1 accent-ibad"
+            className="mt-1 accent-accent"
             checked={sequenceEnabled === true}
             disabled={sequenceEnabled === null || sequenceSaving}
             onChange={event => { void onSequenceChange(event.target.checked) }}
@@ -617,7 +650,7 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
           )}
           <MapGroup
             title="Maps"
-            hint="Deep Desert keeps all configured partitions warm; other maps keep one server warm. Some maps don't ship MinServers natively — enabling those may be ignored or consume additional RAM."
+            hint={nextGen ? 'Keep Warm starts selected maps with the battlegroup. Use the sequencing option to start them one at a time.' : "Deep Desert keeps all configured partitions warm; other maps keep one server warm. Some maps don't ship MinServers natively — enabling those may be ignored or consume additional RAM."}
             maps={orderedMaps}
             busy={busy}
             onToggle={onToggle}
@@ -784,12 +817,20 @@ function SortableMapCard({ map: m, busy, onToggle, onPartySharing, elapsed, load
           </div>
           <div className="flex items-center gap-2 shrink-0">
             {m.startupQueued ? (
-              <span className="pill-warning" title="Keep Warm is saved for the battlegroup startup sequence">Queued at startup</span>
+              <span className="pill-warning">{m.demandPhase === 'Queued' ? 'Travel queued' : 'Queued at startup'}</span>
+            ) : m.startupError && (m.enabled || m.demandPhase === 'Failed') ? (
+              <span className="pill-warning" title={m.startupError}>Startup failed</span>
+            ) : m.demandPhase === 'Stopping' ? (
+              <span className="pill-warning">Stopping</span>
+            ) : m.demandPhase === 'Starting' || (!m.enabled && m.runtimeState === 'running' && m.gameReady !== true) ? (
+              <span className="pill-warning">Waiting for game readiness</span>
+            ) : m.enabled && m.runtimeState && ['exited', 'stopped', 'not-created', 'configured', 'created'].includes(m.runtimeState) ? (
+              <span className="pill-muted">Stopped</span>
             ) : loading ? (
               <span className="pill-warning" title="Waiting for the game server to report ready for travel">
                 <Icon name="Loader2" size={10} className="animate-spin" /> Loading… {fmtElapsed(elapsed)}
               </span>
-            ) : m.enabled && m.gameReady === false ? (
+            ) : m.enabled && (m.gameReady === false || m.runtimeState === 'running' && m.gameReady !== true) ? (
               <span className="pill-warning">Waiting for game readiness</span>
             ) : m.map === 'DeepDesert_1' && m.enabled ? (
               <span className={m.gameReady ? 'pill-success' : 'pill-warning'}>
@@ -797,7 +838,7 @@ function SortableMapCard({ map: m, busy, onToggle, onPartySharing, elapsed, load
               </span>
             ) : (
               <span className={m.enabled ? 'pill-success' : 'pill-muted'}>
-                {m.enabled ? 'Warm' : 'Off'}
+                {m.enabled ? 'Warm' : m.gameReady ? 'Ready for travel' : 'Off'}
               </span>
             )}
             <input
