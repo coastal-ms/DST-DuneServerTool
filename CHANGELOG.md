@@ -25,6 +25,7 @@ here cover everything those tags shipped.
 
 ### NextGen pre-release
 
+- Choose the Test update channel and select a prerelease while managing a NextGen server.
 - Use memory more efficiently so more maps stay playable on a host with limited RAM. A 40 GB VM can keep Hagga Basin, Deep Desert, Polar Sink, Arrakeen, and Harko Village warm while other maps start and stop as needed. Adjust the VM's RAM after installation.
 - Set per-map memory limits and Keep Warm preferences. On-demand maps can be ready to play in around 20 seconds. Deep Desert takes longer and can be kept warm when players visit regularly.
 - Set up NextGen locally or on another Hyper-V host. The [migration guide and FAQ](docs/nextgen-migration.md) explains how to move an existing DST Windows or DST Docker world with its original Battlegroup ID.
