@@ -13,6 +13,13 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.0-NextGen2] - 2026-12-14
+
+### Solo Mode
+
+- Unlock Rank 20 for Atreides or Harkonnen and optionally complete supported faction contracts with the faction journey preset.
+- Choose a challenge level from 1 to 999 for one dungeon or all seven. Existing higher progress is preserved.
+
 ## [17.0.0-NextGen1] - 2026-12-14
 
 ### Updates for existing DST users
