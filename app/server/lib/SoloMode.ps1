@@ -711,7 +711,7 @@ function Invoke-DuneSoloProgressionAction {
 }
 
 function Unlock-DuneSoloMainQuest {
-    param([Parameter(Mandatory)][string]$Quest, [string]$Confirm)
+    param([Parameter(Mandatory)][string]$Quest, [string]$Confirm, [switch]$IncludeFactionContracts)
     Assert-DuneSoloSupportedPlatform
     if ($Confirm -ne 'UNLOCK SOLO MAIN QUEST') { throw 'Confirm the Solo Journey unlock before continuing.' }
     Assert-DuneSoloGameClosed
@@ -727,11 +727,12 @@ function Unlock-DuneSoloMainQuest {
         adapter = $adapter.manifestPath
         tags = Get-DuneSoloDataFilePath -Name 'dune-tags.json'
         quest = $Quest
+        'include-faction-contracts' = ([bool]$IncludeFactionContracts).ToString()
     }
 }
 
 function Unlock-DuneSoloTestingStations {
-    param([Parameter(Mandatory)][ValidateSet('all','DA_Dgn_024_Darkness','DA_Dgn_089_Radiation','DA_Dgn_136_Fire','DA_Dgn_152_Electric','DA_Dgn_195_Poison','DA_Dgn_Pit')][string]$Station, [string]$Confirm)
+    param([Parameter(Mandatory)][ValidateSet('all','DA_Dgn_024_Darkness','DA_Dgn_089_Radiation','DA_Dgn_136_Fire','DA_Dgn_152_Electric','DA_Dgn_195_Poison','DA_Dgn_Pit','DA_Dgn_Facility')][string]$Station, [string]$Confirm, [ValidateRange(1,999)][int]$ChallengeLevel)
     Assert-DuneSoloSupportedPlatform
     if ($Confirm -ne 'UNLOCK SOLO TESTING STATIONS') { throw 'Confirm the Solo Testing Station unlock before continuing.' }
     Assert-DuneSoloGameClosed
@@ -741,12 +742,14 @@ function Unlock-DuneSoloTestingStations {
     $safetyDir = Join-Path (Get-DuneSoloProfileBackupRoot -DbPath $profile.dbPath) 'pre-progression'
     New-Item -ItemType Directory -Path $safetyDir -Force | Out-Null
     $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmmssfff')
-    Invoke-DuneSoloHelper -Command 'unlock-testing-stations' -Arguments @{
+    $arguments = @{
         input = $profile.dbPath
         'safety-backup' = Join-Path $safetyDir "game-before-testing-stations-$stamp.db"
         adapter = $adapter.manifestPath
         station = $Station
     }
+    if ($PSBoundParameters.ContainsKey('ChallengeLevel')) { $arguments['challenge-level'] = $ChallengeLevel }
+    Invoke-DuneSoloHelper -Command 'unlock-testing-stations' -Arguments $arguments
 }
 
 function Unlock-DuneSoloTrainer {
@@ -2458,8 +2461,8 @@ function Set-DuneSoloFactionProgression {
     Assert-DuneSoloSupportedPlatform
     if ($Confirm -ne 'SET SOLO FACTION PROGRESSION') { throw 'Confirm the Solo faction change before continuing.' }
     if ($Faction -notin @('atreides','harkonnen')) { throw 'Choose Atreides or Harkonnen.' }
-    if ($Action -notin @('ch3_start','rank19_eligible','add-reputation','set-reputation')) { throw 'Choose a valid faction action.' }
-    if ($Amount -lt 0 -or $Amount -gt 12474) { throw 'Reputation must be between 0 and 12474.' }
+    if ($Action -notin @('ch3_start','rank19_eligible','rank20','add-reputation','set-reputation')) { throw 'Choose a valid faction action.' }
+    if ($Amount -lt 0 -or $Amount -gt 12475) { throw 'Reputation must be between 0 and 12475.' }
     Assert-DuneSoloGameClosed
     $profile = Get-DuneSoloProfile
     Assert-DuneSoloProgressionAdapter -Profile $profile

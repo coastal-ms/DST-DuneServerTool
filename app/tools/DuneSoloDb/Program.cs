@@ -152,10 +152,11 @@ internal static partial class Program
                 "unlock-main-quest" => UnlockMainQuest(
                     Require(options, "input"), Require(options, "safety-backup"),
                     Require(options, "adapter"), Require(options, "tags"),
-                    RequireValue(options, "quest")),
+                    RequireValue(options, "quest"), bool.Parse(options.GetValueOrDefault("include-faction-contracts", "false"))),
                 "unlock-testing-stations" => UnlockTestingStations(
                     Require(options, "input"), Require(options, "safety-backup"),
-                    Require(options, "adapter"), RequireValue(options, "station")),
+                    Require(options, "adapter"), RequireValue(options, "station"),
+                    options.TryGetValue("challenge-level", out var challengeLevel) ? int.Parse(challengeLevel) : null),
                 "unlock-trainer" => UnlockTrainer(
                     Require(options, "input"), Require(options, "safety-backup"),
                     Require(options, "adapter"), Require(options, "tags"), RequireValue(options, "job")),
@@ -2778,7 +2779,7 @@ internal static partial class Program
                     "offline-water-container-fills-with-safety-backups",
                     "offline-main-quest-unlock-with-backup-and-absent-quest-rejection",
                     "offline-trainer-unlock-preserves-skills-and-other-contracts-with-backup",
-                    "offline-all-six-testing-stations-preserve-higher-progress-repeat-backup-and-restore",
+                    "offline-all-seven-dungeons-preserve-higher-progress-repeat-backup-and-restore",
                     "offline-specialization-max-with-rewards",
                     "offline-specialization-lowering-preserves-rewards-and-backup",
                     "retail-all-five-track-targets-preserve-other-tracks",

@@ -560,17 +560,17 @@ export function setSoloCharacterXp(action: 'add' | 'set', amount: number, expect
   })
 }
 
-export function unlockSoloMainQuest(quest: string, expectedProfileToken: string): Promise<SoloProgressionResult> {
+export function unlockSoloMainQuest(quest: string, expectedProfileToken: string, includeFactionContracts = false): Promise<SoloProgressionResult> {
   return api('/api/solo/progression/main-quest/unlock', {
     method: 'POST',
-    body: JSON.stringify({ quest, expectedProfileToken, confirm: 'UNLOCK SOLO MAIN QUEST' }),
+    body: JSON.stringify({ quest, expectedProfileToken, ...(includeFactionContracts ? { includeFactionContracts } : {}), confirm: 'UNLOCK SOLO MAIN QUEST' }),
   })
 }
 
-export function unlockSoloTestingStations(station: string, expectedProfileToken: string): Promise<SoloProgressionResult> {
+export function unlockSoloTestingStations(station: string, expectedProfileToken: string, challengeLevel?: number): Promise<SoloProgressionResult> {
   return api('/api/solo/progression/testing-stations/unlock', {
     method: 'POST',
-    body: JSON.stringify({ station, expectedProfileToken, confirm: 'UNLOCK SOLO TESTING STATIONS' }),
+    body: JSON.stringify({ station, expectedProfileToken, challengeLevel, confirm: 'UNLOCK SOLO TESTING STATIONS' }),
   })
 }
 
