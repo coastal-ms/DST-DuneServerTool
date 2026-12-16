@@ -50,6 +50,7 @@ export interface SoloProgressionSummary {
     xp: number
   }>
   purchasedRewards: number
+  availableRewards?: number | null
   fremenNodesTotal: number
   fremenNodesComplete: number
   npeNodesTotal: number

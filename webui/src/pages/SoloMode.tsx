@@ -2173,7 +2173,7 @@ export function SoloMode() {
               icon="Medal"
               title="Max specializations"
               description="Set all five specialization tracks to level 100 and grant their rewards and skill points."
-              status={`${countMaxSoloSpecializations(inspection?.progression.specializations ?? [], status?.legacyAdapter ?? false)}/5 tracks at 100 · ${inspection?.progression.purchasedRewards ?? 0}/205 unlocked rewards`}
+              status={`${countMaxSoloSpecializations(inspection?.progression.specializations ?? [], status?.legacyAdapter ?? false)}/5 tracks at 100 · ${inspection?.progression.purchasedRewards ?? 0}${inspection?.progression.availableRewards == null ? '' : `/${inspection.progression.availableRewards}`} unlocked rewards`}
               busy={busy === 'progression:specializations'}
               disabled={!canMutateActiveProfile || gameRunning}
               onRun={() => void runProgressionAction(

@@ -35,7 +35,7 @@
 param(
     # Product/file version. A prerelease suffix defaults artifact identity to
     # prerelease; stable product stamps can use -Prerelease for a test artifact.
-    [string]$Version = '17.0.0-NextGen2',
+    [string]$Version = '17.0.0-NextGen3',
     [string]$BuildCommit = '',
     [string]$BuildTag = '',
     [switch]$Prerelease,

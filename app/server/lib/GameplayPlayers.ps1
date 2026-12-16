@@ -306,7 +306,32 @@ function Get-DuneSpecSkillPointBonus {
     return 0
 }
 
-$script:DunePatternUpgradingKeystoneId = 82
+# Numeric IDs belong to the target world. The game row name identifies the
+# reward definition even when two worlds assigned different numbers.
+function Get-DuneWorldKeystoneCatalog {
+    param([string]$Ip, [string]$World)
+    $sql = 'SELECT id::int, name FROM dune.specialization_keystones_map ORDER BY id;'
+    $result = if ($World) {
+        Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 1000 -TimeoutSec 15
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1000 -TimeoutSec 15
+    }
+    if (-not $result.ok) { return @{ ok = $false; error = $result.error } }
+    $definitions = Get-DuneKeystoneCatalog
+    $catalog = @{}
+    foreach ($row in (ConvertTo-DuneRowMaps -Result $result)) {
+        $id = [int](ConvertTo-DuneInt $row['id'])
+        $name = [string]$row['name']
+        if ($id -le 0 -or $id -gt [int16]::MaxValue -or $catalog.ContainsKey($id) -or -not $definitions.ContainsKey($name)) {
+            return @{ ok = $false; error = "The game's specialization reward map contains an unsupported entry: $name." }
+        }
+        $catalog[$id] = $definitions[$name]
+    }
+    if ($catalog.Count -eq 0 -or $catalog.Count -ge 1000) {
+        return @{ ok = $false; error = 'The world did not return a complete specialization reward map.' }
+    }
+    return @{ ok = $true; catalog = $catalog }
+}
 
 # Purchase claims do not materialize AddPlayerTag reward effects. Resolve the
 # character through player_state: specialization claims use the controller ID.
@@ -506,7 +531,9 @@ function Invoke-DunePlayerApplySpecLevel {
     $newXp = [int]$values.xp
     $newLevelSql = Format-DuneFloatForSql ([double]$newLevel)
 
-    $catalog = Get-DuneKeystoneCatalog
+    $rewards = Get-DuneWorldKeystoneCatalog -Ip $Ip -World $World
+    if (-not $rewards.ok) { return $rewards }
+    $catalog = $rewards.catalog
     $ids = @(
         $catalog.GetEnumerator() |
             Where-Object {
@@ -560,13 +587,19 @@ function Invoke-DunePlayerPreparePatternUpgrading {
         if (-not $offline.ok) { return @{ ok = $false; error = $offline.reason } }
     }
 
+    $rewards = Get-DuneWorldKeystoneCatalog -Ip $Ip -World $World
+    if (-not $rewards.ok) { return $rewards }
+    $catalog = $rewards.catalog
+    $patternId = @($catalog.Keys | Where-Object { $catalog[$_].name -eq 'DA_CraftingKeystone_FragmentUpgrade_Major' })
+    if ($patternId.Count -ne 1) { return @{ ok = $false; error = 'Pattern Upgrading is unavailable in this world.' } }
+    $patternId = [int]$patternId[0]
     $scope = if ($World) {
         "AND EXISTS (SELECT 1 FROM dune.player_state WHERE id=$($target.character_id)::bigint AND player_controller_id=$ControllerId::bigint)"
     }
     $sql = @"
 DELETE FROM dune.purchased_specialization_keystones
 WHERE player_id = $ControllerId::bigint
-  AND keystone_id = $script:DunePatternUpgradingKeystoneId::smallint
+  AND keystone_id = $patternId::smallint
 $scope
 RETURNING keystone_id;
 "@
@@ -580,7 +613,7 @@ RETURNING keystone_id;
     return @{
         ok = $true
         message = 'Pattern Upgrading is ready to repurchase. Have the player fully log in, open Crafting specializations, and purchase Pattern Upgrading in-game to create the Grade 2-5 schematic recipes.'
-        keystone_id = $script:DunePatternUpgradingKeystoneId
+        keystone_id = $patternId
     }
 }
 
@@ -1385,7 +1418,7 @@ ORDER BY pfr.faction_id;
 # Both dune.specialization_tracks and dune.purchased_specialization_keystones
 # key off the player CONTROLLER id (player_id column = controller id), NOT the
 # pawn/actor id (per the reference implementation's insertAllPurchasedKeystones path).
-# Max keystone id is 205 (matches the reference implementation's generate_series upper bound).
+# The keystone total comes from the world's current reward map.
 # ---------------------------------------------------------------------------
 $script:DunePlayerSpecsFullSql = @'
 WITH tracks AS (
@@ -1400,12 +1433,14 @@ ks_total AS (
 )
 SELECT 'track' AS kind, t.track_type AS k, t.xp_amount AS v_int, t.level AS v_real FROM tracks t
 UNION ALL
-SELECT 'keystones_total', NULL, n, 0 FROM ks_total;
+SELECT 'keystones_total', NULL, n, 0 FROM ks_total
+UNION ALL
+SELECT 'keystones_max' AS kind, '' AS k, COUNT(*)::bigint AS v_int, 0::real AS v_real
+FROM dune.specialization_keystones_map;
 '@
 
 $script:DuneSpecXpMax    = 44182
 $script:DuneSpecLevelMax = 100.0
-$script:DuneKeystoneMax  = 205
 
 function Get-DunePlayerSpecsFullLive {
     param([string]$Ip, [long]$PawnId, [long]$ControllerId)
@@ -1413,10 +1448,11 @@ function Get-DunePlayerSpecsFullLive {
     $soft = Invoke-DuneSqlSoft -Ip $Ip -Sql $sql -MaxRows 200 -TimeoutSec 30
     if (-not $soft.ok) { return @{ ok = $false; error = $soft.error } }
     if ($soft.unsupported) {
-        return @{ ok = $true; tracks = @(); keystones_total = 0; keystones_max = $script:DuneKeystoneMax; unsupported = $true }
+        return @{ ok = $true; tracks = @(); keystones_total = 0; keystones_max = 0; unsupported = $true }
     }
     $tracks = @()
     $kTotal = 0
+    $kMax = 0
     foreach ($r in (ConvertTo-DuneRowMaps -Result $soft.raw)) {
         $kind = [string]$r['kind']
         if ($kind -eq 'track') {
@@ -1429,13 +1465,15 @@ function Get-DunePlayerSpecsFullLive {
             }
         } elseif ($kind -eq 'keystones_total') {
             $kTotal = (ConvertTo-DuneInt $r['v_int'])
+        } elseif ($kind -eq 'keystones_max') {
+            $kMax = (ConvertTo-DuneInt $r['v_int'])
         }
     }
     return @{
         ok              = $true
         tracks          = $tracks
         keystones_total = $kTotal
-        keystones_max   = $script:DuneKeystoneMax
+        keystones_max   = $kMax
     }
 }
 
@@ -1458,7 +1496,10 @@ function Invoke-DunePlayerResetSpec {
 # Reset ALL spec tracks (and ALL keystones) — runs both reset functions (keyed by controller id).
 function Invoke-DunePlayerResetAllSpecs {
     param([string]$Ip, [long]$ControllerId, [string]$World)
-    $effectSql = Get-DuneSpecEffectTagSql -ControllerId $ControllerId -Catalog (Get-DuneKeystoneCatalog) -Reset
+    $rewards = Get-DuneWorldKeystoneCatalog -Ip $Ip -World $World
+    if (-not $rewards.ok) { return $rewards }
+    $catalog = $rewards.catalog
+    $effectSql = Get-DuneSpecEffectTagSql -ControllerId $ControllerId -Catalog $catalog -Reset
     $sql = @"
 BEGIN;
 SELECT dune.reset_specialization_tracks($ControllerId::bigint);
@@ -1478,14 +1519,17 @@ function Invoke-DunePlayerGrantAllKeystones {
         $offline = Test-DunePlayerOfflineByController -Ip $Ip -ControllerId $ControllerId -RequireExistingPlayerState
         if (-not $offline.ok) { return @{ ok = $false; error = $offline.reason } }
     }
-    $max = $script:DuneKeystoneMax
-    $effectSql = Get-DuneSpecEffectTagSql -ControllerId $ControllerId -Catalog (Get-DuneKeystoneCatalog)
-    $bonusSql = Get-DuneSpecBonusSql -ControllerId $ControllerId -catalog (Get-DuneKeystoneCatalog)
-    $recipeSql = Get-DuneSpecRecipeSql -ControllerId $ControllerId -Catalog (Get-DuneKeystoneCatalog)
+    $rewards = Get-DuneWorldKeystoneCatalog -Ip $Ip -World $World
+    if (-not $rewards.ok) { return $rewards }
+    $catalog = $rewards.catalog
+    $ids = ($catalog.Keys | Sort-Object) -join ','
+    $effectSql = Get-DuneSpecEffectTagSql -ControllerId $ControllerId -Catalog $catalog
+    $bonusSql = Get-DuneSpecBonusSql -ControllerId $ControllerId -catalog $catalog
+    $recipeSql = Get-DuneSpecRecipeSql -ControllerId $ControllerId -Catalog $catalog
     $sql = @"
 BEGIN;
 INSERT INTO dune.purchased_specialization_keystones (player_id, keystone_id)
-SELECT $ControllerId::bigint, generate_series(1, $max)
+SELECT $ControllerId::bigint, id FROM unnest(ARRAY[$ids]::smallint[]) AS id
 ON CONFLICT DO NOTHING;
 $effectSql
 $recipeSql
@@ -1494,13 +1538,16 @@ COMMIT;
 "@
     $res = Invoke-DuneSpecWrite -Ip $Ip -World $World -ControllerId $ControllerId -Sql $sql
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
-    return @{ ok = $true; message = "Granted all $max keystones for controller $ControllerId." }
+    return @{ ok = $true; message = "Granted all $($catalog.Count) keystones for controller $ControllerId." }
 }
 
 # Reset all keystones — dune.reset_specialization_keystones (keyed by controller id).
 function Invoke-DunePlayerResetAllKeystones {
     param([string]$Ip, [long]$ControllerId, [string]$World)
-    $effectSql = Get-DuneSpecEffectTagSql -ControllerId $ControllerId -Catalog (Get-DuneKeystoneCatalog) -Reset
+    $rewards = Get-DuneWorldKeystoneCatalog -Ip $Ip -World $World
+    if (-not $rewards.ok) { return $rewards }
+    $catalog = $rewards.catalog
+    $effectSql = Get-DuneSpecEffectTagSql -ControllerId $ControllerId -Catalog $catalog -Reset
     $sql = "BEGIN; SELECT dune.reset_specialization_keystones($ControllerId::bigint); $effectSql COMMIT;"
     $res = Invoke-DuneSpecWrite -Ip $Ip -World $World -ControllerId $ControllerId -Sql $sql
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
@@ -1679,7 +1726,7 @@ function Get-DunePlayerSpecsFullDemo {
             [ordered]@{ track_type='Sabotage';    xp=0;     level=0.0;   xp_max=44182; level_max=100.0 }
         )
         keystones_total = 87
-        keystones_max   = 205
+        keystones_max   = (Get-DuneKeystoneCatalog).Count
     }
 }
 

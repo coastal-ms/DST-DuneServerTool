@@ -678,7 +678,11 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/specs' -Handler {
                 $track | Add-Member -NotePropertyName xp_max -NotePropertyValue $script:DuneSpecXpMax
                 $track | Add-Member -NotePropertyName level_max -NotePropertyValue $script:DuneSpecLevelMax
             }
-            Write-DuneJson -Response $res -Body @{tracks=@($result.tracks);keystones_total=$result.keystones_total;keystones_max=$script:DuneKeystoneMax;source='live'}
+            $count = Invoke-DuneWorldListQuery -World $world -Sql 'SELECT count(*)::int AS keystones_max FROM dune.specialization_keystones_map;' -MaxRows 1 -TimeoutSec 15
+            if (-not $count.ok) { Write-DuneError -Response $res -Status 503 -Message $count.error; return }
+            $rows = @(ConvertTo-DuneRowMaps -Result $count)
+            $max = if ($rows.Count -eq 1) { ConvertTo-DuneInt $rows[0]['keystones_max'] } else { 0 }
+            Write-DuneJson -Response $res -Body @{tracks=@($result.tracks);keystones_total=$result.keystones_total;keystones_max=$max;source='live'}
             return
         }
         Invoke-DunePlayerReadRoute -Response $res -Request $req `

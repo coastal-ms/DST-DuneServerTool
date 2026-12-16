@@ -13,6 +13,13 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.0-NextGen3] - 2026-12-15
+
+### Updates for existing DST users
+
+- Grant all current specialization rewards, including Without Rhythm, in Solo and Self-Hosted.
+- Match recipe unlocks and bonus skill points to the correct specialization rewards.
+
 ## [17.0.0-NextGen2] - 2026-12-14
 
 ### Solo Mode

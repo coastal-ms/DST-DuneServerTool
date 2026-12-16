@@ -112,12 +112,19 @@ describe('NextGen public address prefill', () => {
   })
 
   it('detects when Public is selected and leaves saving to the user', async () => {
-    mockApis('', async () => ({ publicAddress: '8.8.4.4' }))
-    render(<NextGenStatusCard />)
-    const mode = await screen.findByLabelText('Network mode')
+    let complete!: (value: { publicAddress: string }) => void
+    mockApis('', () => new Promise(resolve => { complete = resolve }))
+    // Settle the paired world's saved settings before changing the mode.
+    await act(async () => { render(<NextGenStatusCard />) })
+    const mode = screen.getByLabelText('Network mode')
+    expect(mode).toHaveValue('private')
     expect(api).not.toHaveBeenCalledWith(detectUrl, expect.anything())
     fireEvent.change(mode, { target: { value: 'public' } })
-    await waitFor(() => expect(screen.getByLabelText('Public IPv4 address')).toHaveValue('8.8.4.4'))
+    const address = screen.getByLabelText('Public IPv4 address')
+    expect(address).toHaveValue('')
+    expect(api).toHaveBeenCalledWith(detectUrl, expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    await act(async () => complete({ publicAddress: '8.8.4.4' }))
+    expect(address).toHaveValue('8.8.4.4')
     expect(screen.getByRole('button', { name: 'Save player access' })).toBeEnabled()
     expect(api).not.toHaveBeenCalledWith('/api/setup/nextgen/player-access', expect.anything())
   })
@@ -125,8 +132,8 @@ describe('NextGen public address prefill', () => {
   it('keeps a manual edit even if detection returns afterward', async () => {
     let complete!: (value: { publicAddress: string }) => void
     mockApis('', () => new Promise(resolve => { complete = resolve }))
-    render(<NextGenStatusCard />)
-    fireEvent.change(await screen.findByLabelText('Network mode'), { target: { value: 'public' } })
+    await act(async () => { render(<NextGenStatusCard />) })
+    fireEvent.change(screen.getByLabelText('Network mode'), { target: { value: 'public' } })
     const input = screen.getByLabelText('Public IPv4 address')
     fireEvent.change(input, { target: { value: '9.9.9.9' } })
     await act(async () => complete({ publicAddress: '8.8.4.4' }))
