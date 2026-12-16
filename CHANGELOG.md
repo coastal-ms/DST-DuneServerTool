@@ -13,10 +13,15 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
-## [16.9.6.3] - 2026-12-12
+## [16.9.6.3] - 2026-12-16
 
 ### Fixed
 - Restore Give Package in Solo-only installations.
+- Restore Solo Live Maps shipwreck markers on the Steam build of Dune: Awakening 1.6.05.0.
+- Update optional Self-Hosted Regis Tank support for Funcom server build 2205802.
+
+### Changed
+- Add a new emote and three cosmetics, and refresh item display names.
 
 ## [16.9.6.2] - 2026-12-10
 
