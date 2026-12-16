@@ -14,7 +14,6 @@ internal static partial class Program
     {
         var adapter = ReadSoloAdapter(adapterPath);
         AssertProgressionAdapter(input, adapter);
-        var keystones = ReadKeystones(keystonePath);
         return RunProgressionMutation(
             input,
             safetyBackup,
@@ -26,6 +25,7 @@ internal static partial class Program
                 BeginImmediate(connection);
                 try
                 {
+                    var keystones = ReadKeystones(connection, keystonePath);
                     foreach (var track in adapter.Tracks)
                     {
                         ExecuteNonQuery(
@@ -159,7 +159,8 @@ internal static partial class Program
                         """
                         SELECT COUNT(*)
                         FROM purchased_specialization_keystones
-                        WHERE player_id = $player;
+                        WHERE player_id = $player
+                          AND keystone_id IN (SELECT id FROM specialization_keystones_map);
                         """,
                         ("$player", identity.ControllerId));
                     if (rewardCount < keystones.Count)
@@ -770,15 +771,20 @@ internal static partial class Program
                         Xp: reader.GetInt64(2)));
                 }
             }
+            var hasRewardMap = TableExists(connection, "specialization_keystones_map");
+            long? availableRewards = hasRewardMap
+                ? ScalarLong(connection, "SELECT COUNT(*) FROM specialization_keystones_map;")
+                : null;
             var rewards = TableExists(connection, "purchased_specialization_keystones")
                 ? ScalarLong(
                     connection,
-                    """
+                    $"""
                     SELECT COUNT(*)
                     FROM purchased_specialization_keystones
                     WHERE player_id = (
                         SELECT player_controller_id FROM player_state LIMIT 1
-                    );
+                    )
+                    {(hasRewardMap ? "AND keystone_id IN (SELECT id FROM specialization_keystones_map)" : "")};
                     """)
                 : 0;
             var fremenTotal = TableExists(connection, "journey_story_node")
@@ -873,7 +879,8 @@ internal static partial class Program
                 UnspentSkillPoints: GetInt(level, "UnspentSkillPoints"),
                 KeystoneBonusSkillPoints: GetInt(level, "KeystoneBonusSkillPoints"),
                 Intel: intel,
-                CharacterXp: level["TotalXPEarned"] is JsonValue savedXp && savedXp.TryGetValue<long>(out var characterXp) ? characterXp : null);
+                CharacterXp: level["TotalXPEarned"] is JsonValue savedXp && savedXp.TryGetValue<long>(out var characterXp) ? characterXp : null,
+                AvailableRewards: availableRewards);
         }
         catch
         {
@@ -1279,14 +1286,14 @@ internal static partial class Program
             SkillExcludes: skillExcludes);
     }
 
-    private static Dictionary<int, KeystoneRule> ReadKeystones(string path)
+    private static Dictionary<int, KeystoneRule> ReadKeystones(SqliteConnection connection, string path)
     {
         using var document = JsonDocument.Parse(File.ReadAllText(path));
-        var result = new Dictionary<int, KeystoneRule>();
+        var definitions = new Dictionary<string, KeystoneRule>(StringComparer.Ordinal);
         foreach (var property in document.RootElement.EnumerateObject())
         {
             var value = property.Value;
-            result[int.Parse(property.Name)] = new KeystoneRule(
+            definitions.Add(property.Name, new KeystoneRule(
                 Track: value.GetProperty("track").GetString() ?? "",
                 Level: value.GetProperty("level").GetInt32(),
                 Name: value.GetProperty("name").GetString() ?? "",
@@ -1298,8 +1305,23 @@ internal static partial class Program
                     ? recipes.EnumerateArray().Select(recipe => new SpecializationRecipe(
                         recipe.GetProperty("id").GetString() ?? throw new InvalidDataException("Invalid specialization recipe ID."),
                         recipe.GetProperty("quality").GetInt32(), recipe.GetProperty("uses").GetInt32())).ToArray()
-                    : Array.Empty<SpecializationRecipe>());
+                    : Array.Empty<SpecializationRecipe>()));
         }
+
+        // The save assigns IDs independently of the shipped reward definitions.
+        var result = new Dictionary<int, KeystoneRule>();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT id, name FROM specialization_keystones_map;";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var id = reader.GetInt32(0);
+            var row = reader.GetString(1);
+            if (id <= 0 || !definitions.TryGetValue(row, out var rule) || !result.TryAdd(id, rule))
+                throw new InvalidDataException($"The save's specialization reward map contains an unsupported entry: {row}.");
+        }
+        if (result.Count == 0)
+            throw new InvalidDataException("The save's specialization reward map is empty.");
         return result;
     }
 
@@ -1368,7 +1390,8 @@ internal static partial class Program
         int UnspentSkillPoints,
         int KeystoneBonusSkillPoints,
         int Intel,
-        long? CharacterXp = null)
+        long? CharacterXp = null,
+        long? AvailableRewards = null)
     {
         public static ProgressionSummary Empty { get; } = new(
             Array.Empty<SpecializationStatus>(),

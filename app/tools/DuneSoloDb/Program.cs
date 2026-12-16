@@ -1193,7 +1193,7 @@ internal static partial class Program
                         PRIMARY KEY (player_id, track_type)
                     );
                     CREATE TABLE specialization_keystones_map (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-                    INSERT INTO specialization_keystones_map VALUES (1,'Combat_CombatKeystone_SkillPoint1'), (2,'Crafting_CraftingKeystone_RangedWeaponAugmentSlots1');
+                    INSERT INTO specialization_keystones_map VALUES (1,'Combat_CombatKeystone_SkillPoint1'), (217,'Crafting_CraftingKeystone_RangedWeaponAugmentSlots1'), (209,'Exploration_ExplorationKeystone_WormThreatReduction98');
                     CREATE TABLE purchased_specialization_keystones (
                         player_id INTEGER NOT NULL,
                         keystone_id INTEGER NOT NULL,
@@ -2433,8 +2433,9 @@ internal static partial class Program
                 keystonePath,
                 """
                 {
-                  "1":{"track":"Combat","level":1,"name":"DA_CombatKeystone_SkillPoint_Major"},
-                  "2":{"track":"Crafting","level":1,"name":"DA_CraftingKeystone_Test","player_tags":["Character.Keystone.SelfTest.Effect"],"recipes":[{"id":"GrantedRecipe","quality":0,"uses":0}]}
+                  "Combat_CombatKeystone_SkillPoint1":{"track":"Combat","level":1,"name":"DA_CombatKeystone_SkillPoint_Major"},
+                  "Crafting_CraftingKeystone_RangedWeaponAugmentSlots1":{"track":"Crafting","level":1,"name":"DA_CraftingKeystone_Test","player_tags":["Character.Keystone.SelfTest.Effect"],"recipes":[{"id":"GrantedRecipe","quality":0,"uses":0}]},
+                  "Exploration_ExplorationKeystone_WormThreatReduction98":{"track":"Exploration","level":98,"name":"DA_ExplorationKeystone_WormThreatReduction"}
                 }
                 """);
             var skillsPath = Path.Combine(root, "skills.json");
@@ -2523,7 +2524,8 @@ internal static partial class Program
             }
             VerifyTestRecipes();
             if (progressionInspection.Progression.Specializations.Length != 5
-                || progressionInspection.Progression.PurchasedRewards != 2
+                || progressionInspection.Progression.PurchasedRewards != 3
+                || progressionInspection.Progression.AvailableRewards != 3
                 || progressionInspection.Progression.FremenNodesComplete != 2
                 || progressionInspection.Progression.NpeNodesComplete != 2
                 || !progressionInspection.Progression.NpeTagPresent
@@ -2605,7 +2607,7 @@ internal static partial class Program
             RunProgressionMutation(target, Path.Combine(root, "safety", "before-repurchase.db"), "test-repurchase", path => {
                 using var connection = OpenWritable(path);
                 var identity = ReadIdentity(connection);
-                ExecuteNonQuery(connection, "INSERT INTO purchased_specialization_keystones(player_id,keystone_id) VALUES($player,2);", ("$player", identity.ControllerId));
+                ExecuteNonQuery(connection, "INSERT INTO purchased_specialization_keystones(player_id,keystone_id) VALUES($player,217);", ("$player", identity.ControllerId));
                 return new { repurchased = true };
             });
             if (InspectPath(target).Progression.PurchasedRewards != rewardsBefore.PurchasedRewards)
@@ -2615,7 +2617,7 @@ internal static partial class Program
             var afterCombatReset = InspectPath(target).Progression;
             if (afterCombatReset.KeystoneBonusSkillPoints != beforeCombatReset.KeystoneBonusSkillPoints - 3
                 || afterCombatReset.UnspentSkillPoints != beforeCombatReset.UnspentSkillPoints - 3
-                || afterCombatReset.PurchasedRewards != 1)
+                || afterCombatReset.PurchasedRewards != 2)
                 throw new InvalidOperationException("Skill-point reward reset did not reconcile its bonus.");
             MaxSpecializations(target, Path.Combine(root, "safety", "before-regrant.db"), adapterPath, keystonePath);
             VerifyTestRecipes();

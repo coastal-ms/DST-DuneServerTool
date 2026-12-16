@@ -7,7 +7,7 @@
 
 # ----- Catalog loaders -----------------------------------------------------
 
-$script:DuneKeystoneCatalog   = $null  # hashtable id(int) -> @{track;name;level;cost}
+$script:DuneKeystoneCatalog   = $null  # hashtable game row name -> reward definition
 $script:DuneTagsData          = $null  # @{ContractTags=@{}; ContractAliases=@{}; ...}
 $script:DuneProgressionPresetCatalog = $null  # array of preset hashtables
 
@@ -32,9 +32,8 @@ function _Load-DuneKeystoneCatalog {
     try {
         $json = Get-Content -LiteralPath $p -Raw | ConvertFrom-Json
         foreach ($prop in $json.PSObject.Properties) {
-            $id = 0; if (-not [int]::TryParse($prop.Name, [ref]$id)) { continue }
             $v = $prop.Value
-            $script:DuneKeystoneCatalog[$id] = @{
+            $script:DuneKeystoneCatalog[$prop.Name] = @{
                 track = [string]$v.track
                 name  = [string]$v.name
                 level = [int]$v.level
@@ -619,7 +618,7 @@ function Get-DunePlayerExportLive {
 function Get-DunePlayerKeystonesLive {
     param([string]$Ip, [long]$PlayerId, [string]$World)
     if ($PlayerId -le 0) { return @{ ok = $false; error = 'player_id is required.' } }
-    $sql = "SELECT keystone_id::int AS kid FROM dune.purchased_specialization_keystones WHERE player_id = $PlayerId::bigint ORDER BY keystone_id;"
+    $sql = "SELECT keystone_id::int AS kid, m.name AS reward_name FROM dune.purchased_specialization_keystones p LEFT JOIN dune.specialization_keystones_map m ON m.id = p.keystone_id WHERE p.player_id = $PlayerId::bigint ORDER BY keystone_id;"
     $r = if ($World) {
         Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 1000 -TimeoutSec 15
     } else {
@@ -631,11 +630,11 @@ function Get-DunePlayerKeystonesLive {
     $list = @()
     foreach ($row in $rows) {
         $id = [int](ConvertTo-DuneInt $row['kid'])
-        $info = $cat[$id]
+        $info = $cat[[string]$row['reward_name']]
         if ($null -ne $info) {
             $list += @{ id = $id; track = $info.track; name = $info.name; level = $info.level; cost = $info.cost }
         } else {
-            $list += @{ id = $id; track = 'Unknown'; name = "keystone_$id"; level = 0; cost = 0 }
+            $list += @{ id = $id; track = 'Unknown'; name = $(if ($row["reward_name"]) { [string]$row["reward_name"] } else { "keystone_$id" }); level = 0; cost = 0 }
         }
     }
     return @{ ok = $true; keystones = $list; total = $list.Count }
