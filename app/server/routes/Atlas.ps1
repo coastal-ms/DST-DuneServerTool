@@ -1,7 +1,7 @@
 Register-DuneRoute -Method POST -Path '/api/v1/maps/atlas/session' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $session = Get-DuneAtlasSession -World (Get-DuneSelectedNextGenWorld $req)
+        $session = Get-DuneAtlasSession
         # The collector key and loopback address stay on the host. Normal DST
         # authentication protects this same-origin view locally and remotely.
         $result = @{ available=[bool]$session.available }

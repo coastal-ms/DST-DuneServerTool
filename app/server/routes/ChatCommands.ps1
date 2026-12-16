@@ -13,8 +13,7 @@
 Register-DuneRoute -Method GET -Path '/api/gameplay/chat-commands' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $world = Get-DuneSelectedNextGenWorld $req
-        $state = Read-DuneChatCommandsState -World $world
+        $state = Read-DuneChatCommandsState
         $ready = Test-DuneChatCommandsReady -State $state
 
         # Kits come straight from the existing package store - the same list the
@@ -39,8 +38,8 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/chat-commands' -Handler {
             channels   = @($state.channels)
             commands   = $commands
             packages   = $packages
-            teleports  = @(Read-DuneChatTeleports -World $world)
-            pendingTeleportCapture = (Read-DuneChatTeleportCapture -World $world)
+            teleports  = @(Read-DuneChatTeleports)
+            pendingTeleportCapture = (Read-DuneChatTeleportCapture)
             pollSeconds = [int](Get-DuneChatCommandPollSeconds -State $state)
             pollChoices = @($script:DuneChatPollChoices)
             ready      = [bool]$ready.ready
@@ -56,7 +55,6 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/chat-commands' -Handler {
 Register-DuneRoute -Method POST -Path '/api/gameplay/chat-commands/teleports' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $world = Get-DuneSelectedNextGenWorld $req
         if (-not ($body -is [hashtable])) {
             Write-DuneError -Response $res -Status 400 -Message 'Body must be a JSON object.'
             return
@@ -67,13 +65,13 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/chat-commands/teleports' -H
             Write-DuneError -Response $res -Status 400 -Message 'pawn_id is required.'
             return
         }
-        $ctx = if ($world) { @{ok=$true;ip=''} } else { Get-DuneDbContext }
+        $ctx = Get-DuneDbContext
         if (-not $ctx.ok) {
             Write-DuneError -Response $res -Status 503 -Message $ctx.message
             return
         }
         $result = Invoke-DuneChatTeleportFileLock -Script {
-            Save-DuneChatTeleportFromPawn -World $world -Ip $ctx.ip -Name $bookmarkName -PawnId $pawnId
+            Save-DuneChatTeleportFromPawn -Ip $ctx.ip -Name $bookmarkName -PawnId $pawnId
         }
         if (-not $result.ok) {
             Write-DuneError -Response $res -Status ([int]$result.status) -Message $result.error
@@ -88,7 +86,6 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/chat-commands/teleports' -H
 Register-DuneRoute -Method POST -Path '/api/gameplay/chat-commands/teleports/capture' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $world = Get-DuneSelectedNextGenWorld $req
         if (-not ($body -is [hashtable])) {
             Write-DuneError -Response $res -Status 400 -Message 'Body must be a JSON object.'
             return
@@ -99,18 +96,18 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/chat-commands/teleports/cap
             Write-DuneError -Response $res -Status 400 -Message 'pawn_id is required.'
             return
         }
-        $state = Read-DuneChatCommandsState -World $world
+        $state = Read-DuneChatCommandsState
         if (-not $state.enabled -or -not $state.commands['tp'].enabled) {
             Write-DuneError -Response $res -Status 409 -Message 'Turn on in-game command listening and !tp before arming a live capture.'
             return
         }
-        $ctx = if ($world) { @{ok=$true;ip=''} } else { Get-DuneDbContext }
+        $ctx = Get-DuneDbContext
         if (-not $ctx.ok) {
             Write-DuneError -Response $res -Status 503 -Message $ctx.message
             return
         }
         $result = Invoke-DuneChatTeleportFileLock -Script {
-            Set-DuneChatTeleportCaptureForPawn -World $world -Ip $ctx.ip -Name $bookmarkName -PawnId $pawnId
+            Set-DuneChatTeleportCaptureForPawn -Ip $ctx.ip -Name $bookmarkName -PawnId $pawnId
         }
         if (-not $result.ok) {
             Write-DuneError -Response $res -Status ([int]$result.status) -Message $result.error
@@ -125,14 +122,13 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/chat-commands/teleports/cap
 Register-DuneRoute -Method DELETE -Path '/api/gameplay/chat-commands/teleports' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $world = Get-DuneSelectedNextGenWorld $req
         if (-not ($body -is [hashtable])) {
             Write-DuneError -Response $res -Status 400 -Message 'Body must be a JSON object.'
             return
         }
         $bookmarkName = [string]$body['name']
         $result = Invoke-DuneChatTeleportFileLock -Script {
-            Remove-DuneChatTeleport -World $world -Name $bookmarkName
+            Remove-DuneChatTeleport -Name $bookmarkName
         }
         if (-not $result.ok) {
             Write-DuneError -Response $res -Status ([int]$result.status) -Message $result.error
@@ -147,14 +143,13 @@ Register-DuneRoute -Method DELETE -Path '/api/gameplay/chat-commands/teleports' 
 Register-DuneRoute -Method DELETE -Path '/api/gameplay/chat-commands/teleports/capture' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $world = Get-DuneSelectedNextGenWorld $req
         if (-not ($body -is [hashtable])) {
             Write-DuneError -Response $res -Status 400 -Message 'Body must be a JSON object.'
             return
         }
         $captureToken = [string]$body['token']
         $result = Invoke-DuneChatTeleportFileLock -Script {
-            Cancel-DuneChatTeleportCapture -World $world -Token $captureToken
+            Cancel-DuneChatTeleportCapture -Token $captureToken
         }
         if (-not $result.ok) {
             Write-DuneError -Response $res -Status ([int]$result.status) -Message $result.error
@@ -173,8 +168,7 @@ Register-DuneRoute -Method PUT -Path '/api/gameplay/chat-commands' -Handler {
         return
     }
     try {
-        $world = Get-DuneSelectedNextGenWorld $req
-        $state = Read-DuneChatCommandsState -World $world
+        $state = Read-DuneChatCommandsState
         $wasEnabled = [bool]$state.enabled
 
         if ($body.ContainsKey('enabled')) {
@@ -237,7 +231,7 @@ Register-DuneRoute -Method PUT -Path '/api/gameplay/chat-commands' -Handler {
             }
         }
 
-        if (-not (Save-DuneChatCommandsState -World $world -State $state)) {
+        if (-not (Save-DuneChatCommandsState -State $state)) {
             Write-DuneError -Response $res -Status 500 -Message 'Could not save chat command settings.'
             return
         }
@@ -248,12 +242,12 @@ Register-DuneRoute -Method PUT -Path '/api/gameplay/chat-commands' -Handler {
         $queue = @{ ok = $false; skipped = $true }
         if ($wasEnabled -ne $state.enabled) {
             try {
-                $ctx = if ($world) { @{ok=$true;ip=''} } else { Get-DuneDbContext }
+                $ctx = Get-DuneDbContext
                 if ($ctx.ok) {
                     $queue = if ($state.enabled) {
-                        Initialize-DuneChatCommandQueue -World $world -Ip $ctx.ip
+                        Initialize-DuneChatCommandQueue -Ip $ctx.ip
                     } else {
-                        Remove-DuneChatCommandQueue -World $world -Ip $ctx.ip
+                        Remove-DuneChatCommandQueue -Ip $ctx.ip
                     }
                 }
             } catch {}

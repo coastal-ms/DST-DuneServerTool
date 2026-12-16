@@ -113,6 +113,15 @@ function Assert-DuneHyperVLanInstallContinuing {
     }
 }
 
+# Build a PSCredential from a host username + plaintext password. The password
+# lives only in memory for the life of the request/runspace and is never written
+# to config or the state file.
+function New-DuneHyperVLanCredential {
+    param([string]$User, [string]$Password)
+    $sec = ConvertTo-SecureString $Password -AsPlainText -Force
+    return [System.Management.Automation.PSCredential]::new($User, $sec)
+}
+
 # Resolve the credential to use for a remote Hyper-V host call: an explicit
 # User/Password takes priority (the Connect step testing a credential before
 # it's saved, or the install form's one-off WinRM session); otherwise falls

@@ -1,7 +1,6 @@
 // API response shapes (kept in sync with app/server/routes/*.ps1)
 
 export type VmStatus = {
-  backend?: 'nextgen'
   exists: boolean
   name: string
   state: string
@@ -22,7 +21,6 @@ export type BgInfo = {
 }
 
 export type BgGameServer = {
-  overviewPlayers?: string
   map:        string
   phase:      string
   ready:      string
@@ -43,11 +41,6 @@ export type BattlegroupSnapshot = {
   name?: string
   info?: BgInfo | null
   gameServers?: BgGameServer[]
-  nextGenStartup?: {
-    maps: { partition: number; map: string; label: string; phase: 'Queued' | 'Starting' | 'Ready' | 'Failed'; error?: string }[]
-    sequenced: boolean
-    message?: string
-  }
 }
 
 export type PortResult = {
@@ -74,24 +67,12 @@ export type FuncomUpdateBadge = {
   checkedAt?: string
 }
 
-export type NextGenUpdateProgress = {
-  phase?: string
-  running?: boolean
-  steps?: { phase: string; time: string }[]
-  message?: string
-  previous?: string
-  current?: string
-  recoveryRequired?: boolean
-  steam?: { action: 'downloading' | 'verifying' | 'staging'; percent: number }
-}
-
 export type StatusSnapshot = {
   vm: VmStatus
   bg: BattlegroupSnapshot | null
   ports: PortStatus | null
   serverName?: string | null
   funcomUpdate?: FuncomUpdateBadge | null
-  nextGenUpdate?: NextGenUpdateProgress | null
   ts: string
 }
 
@@ -329,7 +310,6 @@ export type DeepDesertPvpInstance = {
 // backups excluded from Funcom's Coriolis season-end wipe.
 export type BaseBackupGuardState = {
   ok: boolean
-  backend?: 'podman'
   // false when the VM/DB can't be reached, so applied/functionFound are unknown
   available: boolean
   enabled: boolean
@@ -341,7 +321,6 @@ export type BaseBackupGuardState = {
 
 export type DeepDesertPvpState = {
   ok: boolean
-  revision?: string
   enabled: boolean
   forceAll: boolean
   selectedPartitionIds: number[]
@@ -786,8 +765,6 @@ export type BackupSchedule = {
 
 export type BackupFile = {
   path: string
-  hasSettings?: boolean
-  hasNames?: boolean
   sizeBytes: number
   mtimeEpoch: number
   mtimeIso: string

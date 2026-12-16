@@ -423,10 +423,8 @@ function ConvertFrom-DuneBackupCrontab {
         # hand-edited block also has no marker, and the two must stay
         # distinguishable (see Get-DuneBackupSchedule's legacy-shape check).
         $cmdVersion = $null
-        $paused = $false
         foreach ($bl in $blockLines) {
-            if ($bl.StartsWith('# DST-BACKUP-PAUSED: ')) { $paused = $true }
-            elseif ($bl -match '^# DST-BACKUP-PRESET:\s*(\S+)') { $preset = $Matches[1] }
+            if ($bl -match '^# DST-BACKUP-PRESET:\s*(\S+)') { $preset = $Matches[1] }
             elseif ($bl -match '^# DST-BACKUP-KEEP-LAST-PODS:\s*(\d+)') { $keepLastPods = [int]$Matches[1] }
             elseif ($bl -match '^# DST-BACKUP-KEEP-DAYS-PODS:\s*(\d+)') { $keepDaysPods = [int]$Matches[1] }
             elseif ($bl -match '^# DST-BACKUP-CMD-VERSION:\s*(\d+)') { $cmdVersion = [int]$Matches[1] }
@@ -439,8 +437,7 @@ function ConvertFrom-DuneBackupCrontab {
             keepLastPods = $keepLastPods
             keepDaysPods = $keepDaysPods
             cmdVersion   = $cmdVersion
-            paused       = $paused
-            raw          = (($blockLines | ForEach-Object { $_ -replace '^# DST-BACKUP-PAUSED: ', '' }) -join "`n")
+            raw          = ($blockLines -join "`n")
         }
     }
 
@@ -525,7 +522,7 @@ sudo crontab -l 2>&1 || true
         $keepLast     = $parsed.block.keepLast
         $keepLastPods = $parsed.block.keepLastPods
         $keepDaysPods = $parsed.block.keepDaysPods
-        $enabled      = ($preset -ne 'Off' -and -not $parsed.block.paused)
+        $enabled      = ($preset -ne 'Off')
         # If the rendered block doesn't match the stored knobs any more, the
         # operator likely edited it by hand. Surface that to the UI.
         $expected = (New-DuneBackupBlock -Preset $preset -KeepLast $keepLast -KeepLastPods $keepLastPods -KeepDaysPods $keepDaysPods)
@@ -544,7 +541,7 @@ sudo crontab -l 2>&1 || true
                 # version marker is present but simply unrecognized, and
                 # never on a block that doesn't match anything we know how to
                 # produce, which stays flagged as tampered exactly as before.
-                if (-not $SkipReconcile -and -not $parsed.block.paused -and ($null -eq $parsed.block.cmdVersion -or $parsed.block.cmdVersion -in @(2,3))) {
+                if (-not $SkipReconcile -and ($null -eq $parsed.block.cmdVersion -or $parsed.block.cmdVersion -in @(2,3))) {
                     $legacyCmd = if ($parsed.block.cmdVersion -eq 3) { (New-DuneBackupCmd -KeepLastPods $keepLastPods -KeepLast $keepLast) -replace '%', '\%' } elseif ($parsed.block.cmdVersion -eq 2) { New-DuneBackupCmdLegacyV2 -KeepLastPods $keepLastPods -KeepLast $keepLast } else { New-DuneBackupCmdLegacyV1 -KeepLastPods $keepLastPods -KeepLast $keepLast }
                     $legacyInner = (@(
                         "# DST-BACKUP-PRESET: $preset"
@@ -601,7 +598,6 @@ sudo crontab -l 2>&1 || true
 
     return @{
         enabled                   = $enabled
-        laneActive                = -not ($parsed.block -and $parsed.block.paused)
         preset                    = $preset
         keepLast                  = $keepLast
         keepLastPods              = $keepLastPods
@@ -617,35 +613,6 @@ sudo crontab -l 2>&1 || true
             @{ id=$_; label=$script:DuneBackupPresets[$_].label }
         })
     }
-}
-
-function Set-DuneHyperVBackupLane {
-    param([Parameter(Mandatory)][string]$Ip, [bool]$Active)
-    $mode = if ($Active) { 'resume' } else { 'pause' }
-    $remoteScript = @'
-set -eu
-export LC_ALL=C
-lock=/tmp/dst-backup-schedule.lock
-sudo mkdir "$lock" 2>/dev/null || exit 75
-trap 'sudo rmdir "$lock" 2>/dev/null' EXIT
-if ! before=$(sudo crontab -l 2>&1); then
-  case "$before" in *"no crontab for root"*) exit 0 ;; *) exit 1 ;; esac
-fi
-after=$(printf '%s\n' "$before" | awk -v mode='__MODE__' '
-  /^# DST-BACKUP BEGIN$/ { if (inside) exit 2; inside=1; print; next }
-  /^# DST-BACKUP END$/ { if (!inside) exit 2; inside=0; print; next }
-  inside && mode == "pause" && /^[[:space:]]*[^[:space:]#]/ { print "# DST-BACKUP-PAUSED: " $0; next }
-  inside && mode == "resume" && /^# DST-BACKUP-PAUSED: / { sub(/^# DST-BACKUP-PAUSED: /, ""); print; next }
-  { print }
-  END { if (inside) exit 2 }
-')
-if [ "$before" != "$after" ]; then
-  printf '%s\n' "$after" | sudo crontab -
-  test "$(sudo crontab -l)" = "$after"
-fi
-'@
-    $result = Invoke-DuneBackupShell -Ip $Ip -Script $remoteScript.Replace('__MODE__', $mode) -TimeoutSec 25
-    if ($result.rc -ne 0) { throw 'DST could not verify the managed Hyper-V backup schedule. Check the guest connection and retry the backend switch.' }
 }
 
 # -----------------------------------------------------------------------------

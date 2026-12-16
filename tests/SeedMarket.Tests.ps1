@@ -9,7 +9,6 @@
 BeforeAll {
     . (Join-Path $PSScriptRoot '_TestHelpers.ps1')
     Import-DstLib 'Gameplay.ps1'
-    Import-DstLib 'GameplayWorld.ps1'
     Import-DstLib 'GameplayBot.ps1'
 }
 
@@ -98,24 +97,6 @@ Describe 'New-DuneBotListingSqlChunk' -Tag 'MarketBot' {
     It 'clamps -Grade outside 0..5 (>5 clamps to 5)' {
         $sql = New-DuneBotListingSqlChunk -Ident $script:ident -Cand $script:cand -ItemPrice 100 -OrderExpiry 999 -Count 1 -Grade 99
         $sql | Should -Match "'\{\}',\s*5"
-    }
-}
-
-Describe 'NextGen market listing writes' -Tag 'MarketBot' {
-    It 'resolves a fresh inventory before locking and reuses it for listing inserts' {
-        $ident = @{ exchangeId = 23L; accessPointId = 22L; ownerId = 77L }
-        $candidate = @{ template_id = 'Spice_T4'; stack_max = 50; category_mask = 8; category_depth = 3 }
-        $body = New-DuneBotListingSqlChunk -Ident $ident -Cand $candidate -ItemPrice 100 -OrderExpiry 999999 -Count 1 -UseLockedInventory
-        Mock Invoke-DuneWorldListQuery {
-            @{ ok = $true; sql = $Sql; world = $World; readOnly = [bool]$ReadOnly }
-        }
-        $reply = Invoke-DuneBotListingWrite -World 'sh-0123456789abcdef-abcdef' -Ident $ident -Sql "BEGIN;`n$body`nCOMMIT;"
-        $reply.ok | Should -BeTrue
-        $reply.readOnly | Should -BeFalse
-        $reply.world | Should -Be 'sh-0123456789abcdef-abcdef'
-        $reply.sql | Should -Match '(?s)dst_exchange_inventory_id := dune.get_exchange_inventory_id\(23\);\s*PERFORM 1 FROM dune.inventories WHERE id=dst_exchange_inventory_id\s+AND exchange_id=23 FOR UPDATE;'
-        $reply.sql | Should -Match 'WITH inv AS \(SELECT dst_exchange_inventory_id AS id\)'
-        ([regex]::Matches($reply.sql,'get_exchange_inventory_id')).Count | Should -Be 1
     }
 }
 

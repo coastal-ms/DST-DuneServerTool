@@ -78,7 +78,6 @@ Describe 'Maps response compatibility baseline' -Tag 'Baseline' {
         $script:DuneOnDemandMaps = @(
             [pscustomobject]@{ Key = 'deepdesert'; Label = 'Deep Desert' }
         )
-        function Get-DuneBackupLane { return @{target='windows';pending=''} }
         . (Join-Path $PSScriptRoot '..\app\server\routes\Remote.ps1')
         $script:remoteMapsHandler = $platformBaselineRoutes['GET /api/remote/maps']
         Remove-Item Function:\Register-DuneRoute -ErrorAction SilentlyContinue

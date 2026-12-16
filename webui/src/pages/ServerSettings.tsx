@@ -13,7 +13,6 @@ import { ConfirmationModal } from '../components/ConfirmationModal'
 import { SettingsApplyContext, type SettingsDraft } from './gameconfig/settingsApplyContext'
 import type { StatusSnapshot } from '../api/types'
 import { clearSettingsApplyResult, runSettingsApply, useSettingsApplyOperation } from '../hooks/useSettingsApplyOperation'
-import { useNavigate, useSearch } from '../router'
 
 type LaunchResult = {
   ok: boolean
@@ -31,8 +30,6 @@ export function AdvancedServerSettings() { return <ServerSettings initialSection
 
 export function ServerSettings({ initialSection = 'official' }: { initialSection?: 'official' | 'advanced' } = {}) {
   const { status, forceRefresh } = useStatus()
-  const search = useSearch()
-  const navigate = useNavigate()
   const [launchingStop, setLaunchingStop] = useState(false)
   const [launchingStart, setLaunchingStart] = useState(false)
   const [startRequested, setStartRequested] = useState(false)
@@ -63,7 +60,7 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
     setSummary(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next)
   }, [])
 
-  const review = useCallback(async () => {
+  const review = async () => {
     if (applying || reviewingRef.current) return
     reviewingRef.current = true
     clearSettingsApplyResult()
@@ -76,7 +73,7 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
       setReviewOpen(true)
     } catch (e) { setStopError(e instanceof Error ? e.message : String(e)) }
     finally { reviewingRef.current = false }
-  }, [applying])
+  }
 
   const applyReviewed = async () => {
     if (applying || !summary.ready || managed === null) return
@@ -94,17 +91,6 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
         for (const [, draft] of selected) await draft.validate?.()
         update({ message: 'Checking the server before applying settings…' })
         let current = await readApplyStatus()
-        if (stageNextGen) {
-          if (!current.vm?.running || current.vm.backend !== 'nextgen') throw new Error('The selected NextGen VM is unavailable.')
-          for (const [id, draft] of selected) {
-            update({ stage: 'saving', message: 'Staging reviewed ' + id + ' settings…' })
-            writesAttempted = true
-            await draft.apply()
-            saved.push(id)
-          }
-          update({ message: managed ? 'Settings staged. They will deploy the next time the maps start.' : 'Settings staged. Enable DST configuration management to deploy them at startup.' })
-          return
-        }
         if (!current.vm?.running || !['running', 'stopped'].includes(current.bg?.state ?? '')) throw new Error('Wait until the battlegroup is running or fully stopped, then review again.')
         if (current.bg?.state !== 'stopped' || current.bg.gameServers?.length !== 0) {
           update({ stage: 'stopping', message: 'Requesting battlegroup shutdown…' })
@@ -113,7 +99,7 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
           update({ stage: 'stopping', message: 'Confirming battlegroup shutdown with the server…' })
           const deadline = Date.now() + 180_000
           while (current.bg?.state !== 'stopped' || current.bg.gameServers?.length !== 0) {
-            if (Date.now() > deadline) throw new Error('Timed out waiting for every map server to stop. No settings were saved. Check Server Overview before retrying.')
+            if (Date.now() > deadline) throw new Error('Timed out waiting for every server pod to stop. No settings were saved. Check Server Overview before retrying.')
             await new Promise<void>(resolve => window.setTimeout(resolve, 1000))
             current = await readApplyStatus()
             if (!current.vm?.running) throw new Error('The server became unavailable. No further settings were saved.')
@@ -148,8 +134,6 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
   }
   const stopRefreshInFlight = useRef(false)
   const vmRunning = status?.vm?.running === true
-  const nextGen = status?.vm?.backend === 'nextgen'
-  const stageNextGen = nextGen && (!managed || !startAfterApply)
   const bgState = status?.bg?.state ?? 'unknown'
   const serverPodCount = status?.bg?.gameServers?.length ?? null
   const fullyStopped = bgState === 'stopped' && serverPodCount === 0
@@ -164,12 +148,6 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
   const handleSettingsActionStateChange = useCallback((busy: boolean) => {
     setSettingsBusy(busy)
   }, [])
-
-  useEffect(() => {
-    if (!nextGen || new URLSearchParams(search).get('review') !== 'apply' || !vmRunning || !summary.ready || applying || tankSetupBusy) return
-    navigate('/server-settings', { replace: true })
-    void review()
-  }, [applying, navigate, nextGen, review, search, summary.ready, tankSetupBusy, vmRunning])
 
   useEffect(() => {
     if (fullyStopped && stopRequested) {
@@ -422,7 +400,7 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
       </fieldset>
       </SettingsApplyContext.Provider>
       </div>
-      {reviewOpen && <ConfirmationModal title={summary.changes.length ? 'Review server settings' : 'Apply saved server settings'} description={stageNextGen ? 'Save the reviewed files now. The running maps will continue using their current settings.' : managed ? 'DST will stop every map, save only the reviewed changes, and prepare the required server configuration. Connected players will disconnect.' : 'DST management is off. This saves files only, after stopping the battlegroup; it does not restore deployment or startup injections.'} confirmLabel={managed && startAfterApply ? (summary.changes.length ? 'Save & start battlegroup' : 'Apply saved settings & start battlegroup') : stageNextGen ? 'Save for next restart' : 'Save files; leave stopped'} onCancel={() => setReviewOpen(false)} onConfirm={() => void applyReviewed()}>
+      {reviewOpen && <ConfirmationModal title={summary.changes.length ? 'Review server settings' : 'Apply saved server settings'} description={managed ? 'DST will stop every map, save only the reviewed changes, and prepare the required server configuration. Connected players will disconnect.' : 'DST management is off. This saves files only, after stopping the battlegroup; it does not restore deployment or startup injections.'} confirmLabel={managed && startAfterApply ? (summary.changes.length ? 'Save & start battlegroup' : 'Apply saved settings & start battlegroup') : 'Save files; leave stopped'} onCancel={() => setReviewOpen(false)} onConfirm={() => void applyReviewed()}>
         <div className="space-y-3 text-sm">
           {summary.changes.length === 0 && <p>{managed ? 'The server files are already saved. This applies that saved configuration, including changes saved by specialized controls such as the land-claim timer.' : 'There are no new field edits to save. Existing server files remain in place; deployment is under your manual control.'}</p>}
           {summary.changes.map((change, index) => <div key={index} className="border-b border-border pb-2"><strong>{change.label}</strong><div className="text-xs text-text-muted">{change.target}</div><div className="break-all font-mono text-xs">{change.before || '(unset)'} → {change.after || '(unset)'}</div></div>)}

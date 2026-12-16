@@ -46,7 +46,7 @@ vi.mock('../src/hooks/useApi', () => ({
   },
 }))
 vi.mock('../src/auth/portalAccess', () => ({ usePortalAccess: () => ({ canAccessOwnerSurfaces: state.owner }) }))
-vi.mock('../src/util/viewer', () => ({ isLocalViewer: () => state.local, isWindowsViewer: () => true, desktopServerTarget: () => undefined }))
+vi.mock('../src/util/viewer', () => ({ isLocalViewer: () => state.local, isWindowsViewer: () => true }))
 vi.mock('../src/pages/workspaces/spatialRenderer', () => ({
   createSpatialRenderer: state.create,
 }))

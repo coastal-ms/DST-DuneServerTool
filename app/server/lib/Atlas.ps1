@@ -205,8 +205,6 @@ function Test-DuneAtlasProxyPath {
 }
 
 function Get-DuneAtlasSession {
-    param([string]$World)
-    if ($World) { return Invoke-DuneNextGenRequest -ExpectedWorld $World -Action atlas-status }
     if (Get-Command Get-DuneVmMapState -ErrorAction SilentlyContinue) {
         $vm=Get-DuneVmMapState
         if ($vm.enabled) { return Get-DuneVmMapRelaySession }
@@ -264,140 +262,10 @@ function Test-DuneAtlasPlayerMarkers {
          [string]$Principal.role -in @('owner','admin')))
 }
 
-function Install-DuneNextGenAtlas {
-    param([string]$World)
-    $app = Resolve-DuneAtlasAppDirectory $script:AppDir
-    $source = Join-Path $app 'tools\DuneAtlas'
-    $manifestPath = Join-Path $source 'manifest.json'
-    $manifest = Get-Content -LiteralPath $manifestPath -Raw -ErrorAction Stop | ConvertFrom-Json
-    if ($manifest.schemaVersion -ne 1 -or -not $manifest.files) { throw 'Invalid shipped map bundle.' }
-    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem -ErrorAction Stop
-    $temporary = Join-Path $env:TEMP ('dst-atlas-' + [guid]::NewGuid().ToString('N') + '.zip')
-    try {
-        $zip = [IO.Compression.ZipFile]::Open($temporary, [IO.Compression.ZipArchiveMode]::Create)
-        try {
-            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $manifestPath, 'manifest.json')
-            foreach ($entry in $manifest.files.PSObject.Properties) {
-                $name = [string]$entry.Name
-                if ($name -cnotmatch '^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$' -or
-                    @($name.Split('/') | Where-Object { $_ -in @('.','..') }).Count) { throw 'Invalid shipped map path.' }
-                $file = Join-Path $source $name
-                if ((Get-FileHash -LiteralPath $file -ErrorAction Stop).Hash -ne $entry.Value) { throw 'A bundled map file did not match its manifest.' }
-                [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $file, $name)
-            }
-        } finally { $zip.Dispose() }
-        return Invoke-DuneNextGenRequest -ExpectedWorld $World -Action atlas-install -SourceFile $temporary
-    } finally { if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) } }
-}
-
-function Get-DuneNextGenAtlasResource {
-    param([string]$World, [string]$Path, [string]$Method, $Body, $Request, [string]$Scope='local-host')
-    $viewer = ''
-    $etag = ''
-    $gzip = $false
-    if ($Request) {
-        $viewerHeader = [string]$Request.Headers['X-DST-Atlas-Viewer']
-        if ($viewerHeader -cmatch '^[A-Za-z0-9_-]{16,80}$') { $viewer = $viewerHeader }
-        $ifNoneMatch = [string]$Request.Headers['If-None-Match']
-        if ($ifNoneMatch -cmatch '^"[a-f0-9]{64}"$') { $etag = $ifNoneMatch }
-        $gzip = $Scope -notlike 'player-*' -and [string]$Request.Headers['Accept-Encoding'] -match '(?i)(^|[,\s])gzip([,;\s]|$)'
-    }
-    Invoke-DuneNextGenRequest -ExpectedWorld $World -Action atlas-resource -Payload @{
-        method=$Method;path=$Path;body=$Body;viewer=$viewer;etag=$etag;gzip=$gzip;scope=$Scope
-    }
-}
-
-function Set-DuneNextGenAtlasCollection {
-    param([string]$World, [string]$Action, $Preferences)
-    $state = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action atlas-status
-    if (-not $state.available) { throw 'The VM-hosted Live Map is not ready.' }
-    $path = switch ($Action) {
-        'start' {'/live/start'}
-        'stop' {'/live/stop'}
-        'refresh' {'/refresh'}
-        'preferences' {'/preferences'}
-        'status' {return $state}
-        default {throw 'Invalid map collection action.'}
-    }
-    $body = @{}
-    if ($Action -eq 'preferences') {
-        $value = [int]$Preferences.refreshSeconds
-        if ($value -notin @(1,3,5,10,30,60)) { throw 'Choose a supported map refresh interval.' }
-        $previous = Get-DuneNextGenAtlasResource -World $World -Method GET -Path '/preferences'
-        if ($previous.status -ne 200) { throw 'The existing map preferences could not be read.' }
-        $previousData = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([string]$previous.data)) | ConvertFrom-Json
-        if (-not $previousData) { throw 'Open the map before changing its refresh interval.' }
-        foreach ($field in $previousData.PSObject.Properties) { $body[$field.Name] = $field.Value }
-        $body.refreshSeconds = $value
-    }
-    $result = Get-DuneNextGenAtlasResource -World $World -Method POST -Path $path -Body $body
-    if ($result.status -eq 409) { throw 'Stop live collection and wait for it to finish before refreshing.' }
-    if ($result.status -lt 200 -or $result.status -ge 300) { throw 'The NextGen map could not apply the request.' }
-    return Invoke-DuneNextGenRequest -ExpectedWorld $World -Action atlas-status
-}
-
-function Write-DuneNextGenAtlasResponse {
-    param($Request, $Response, [string]$Path, [string]$Method, $Body, [string]$World, $Principal)
-    $local = Test-DuneLocalOnlyRequest -Request $Request
-    $scope = 'local-host'
-    if (-not $local) {
-        if ($Method -ceq 'POST' -and $Path -notin @('/preferences','/viewer')) {
-            Write-DuneError -Response $Response -Status 403 -Message 'Open DST on the host to manage live map collection.'
-            return
-        }
-        $scope = if ($Path -eq '/') { 'remote-viewer' }
-            else { Get-DuneAtlasPreferenceIdentity -Request $Request -Principal $Principal -Local $false }
-        if ($Method -ceq 'POST' -and $Path -eq '/preferences') {
-            $expected = [string]$Request.Headers['X-DST-Atlas-Scope']
-            if ($expected -and $expected -cne $scope -and $expected -cne ($scope -replace '^user-','player-')) {
-                Write-DuneError -Response $Response -Status 409 -Message 'The map account changed. Reload the map before saving selections.'
-                return
-            }
-        }
-        if (-not (Test-DuneAtlasPlayerMarkers -Principal $Principal)) {
-            $scope = if ($scope -eq 'remote-viewer') {'player-viewer'} else {$scope -replace '^user-','player-'}
-        }
-    }
-    $submitted = $false
-    try {
-        if ($Method -eq 'GET' -and $Path -cmatch '^/icons/poi-([a-z0-9-]+[.](?:svg|png|webp))$' -and $script:DistRoot) {
-            $art = Join-Path $script:DistRoot ('wickmaps\' + $Matches[1])
-            $submitted = $true
-            Write-DuneFile -Response $Response -Path $art
-            return
-        }
-        $result = Get-DuneNextGenAtlasResource -World $World -Path $Path -Method $Method -Body $Body -Request $Request -Scope $scope
-        $bytes = [Convert]::FromBase64String([string]$result.data)
-        if ($scope -like 'player-*' -and $result.headers.'Content-Type' -match 'application/json') {
-            $safe = Protect-DunePlayerResponseJson -Json ([Text.Encoding]::UTF8.GetString($bytes))
-            $bytes = [Text.Encoding]::UTF8.GetBytes($safe)
-        }
-        $Response.StatusCode = [int]$result.status
-        $Response.Headers['Cache-Control'] = 'no-store'
-        $Response.Headers['Referrer-Policy'] = 'no-referrer'
-        $Response.Headers['X-Content-Type-Options'] = 'nosniff'
-        $Response.Headers['Vary'] = 'Accept-Encoding'
-        if ($result.headers.'Content-Type') { $Response.ContentType = [string]$result.headers.'Content-Type' }
-        if ($result.headers.'Content-Encoding' -eq 'gzip') { $Response.Headers['Content-Encoding'] = 'gzip' }
-        if ($result.headers.ETag) { $Response.Headers['ETag'] = [string]$result.headers.ETag }
-        $Response.ContentLength64 = $bytes.Length
-        $submitted = $true
-        if ($bytes.Length) { $Response.OutputStream.Write($bytes,0,$bytes.Length) }
-        $Response.OutputStream.Close()
-    } catch {
-        if (-not $submitted) { Write-DuneError -Response $Response -Status 503 -Message 'The selected NextGen map collector is unavailable.' }
-    }
-}
-
 function Invoke-DuneAtlasProxy {
     param($Request, $Response, [string]$Path, [string]$Method, $Body, $Principal)
     if (-not (Test-DuneAtlasProxyPath -Method $Method -Path $Path)) {
         Write-DuneError -Response $Response -Status 404 -Message 'Unknown map resource.'
-        return
-    }
-    $world = Get-DuneSelectedNextGenWorld $Request
-    if ($world) {
-        Write-DuneNextGenAtlasResponse -Request $Request -Response $Response -Path $Path -Method $Method -Body $Body -World $world -Principal $Principal
         return
     }
     $playerView = [string]$Principal.type -eq 'linked-player'

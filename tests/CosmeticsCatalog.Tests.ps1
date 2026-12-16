@@ -7,7 +7,6 @@
 BeforeAll {
     . (Join-Path $PSScriptRoot '_TestHelpers.ps1')
     Import-DstLib 'Gameplay.ps1'
-    Import-DstLib 'PlayersRead.ps1'
 }
 
 Describe 'Get-DuneBuildingSetGroup' -Tag 'Pure' {
@@ -199,29 +198,6 @@ Describe 'Cosmetic tokens without naming suffixes' {
 }
 
 Describe 'Bulk building set catalog' {
-    It 'preserves research progression on NextGen while keeping cosmetic buildables available' {
-        $legacy = (Get-DuneCosmeticsCatalog).templates.template
-        $nextgen = (Get-DuneCosmeticsCatalog -NextGen).templates.template
-        $bulk = (Get-DuneBuildingSetGrantCatalog -NextGen).template
-        foreach ($id in @('ChoamLevel2Set', 'Totem_Patent', 'D_AdvFabricationSet_Patent', 'AmmoContainer_Patent',
-            'ComponentsContainer_Patent', 'FastRefinery_Patent', 'IceRefinery_Patent', 'IsotopeGenerator_Patent',
-            'MedicalContainer_Patent', 'OreContainer_Patent', 'PolarFabricator_Patent', 'SandContainer_Patent',
-            'SchematicContainer_Patent', 'SuperCooler_Patent', 'WaterTower_Patent')) {
-            $legacy | Should -Contain $id
-            $nextgen | Should -Not -Contain $id
-            $bulk | Should -Not -Contain $id
-            Test-DuneNextGenProtectedBuildable -Template $id | Should -BeTrue
-        }
-        foreach ($id in @('MTX_ChoamExtention_Floor_01_Patent','MTX_Choam_TwitchReward_Wall_01_Patent',
-            'Choam_OfficeSet_Furniture_Patent', 'Event_Fireplace_Patent', 'MTX_WaterCrisis_Polar_Cap_Map_Table_Patent')) {
-            $nextgen | Should -Contain $id
-            $bulk | Should -Contain $id
-            Test-DuneNextGenProtectedBuildable -Template $id | Should -BeFalse
-        }
-        Test-DuneNextGenProtectedBuildable -Template 'BasicFabricator_Patent' | Should -BeTrue
-        Test-DuneNextGenProtectedBuildable -Template 'BLD_BasicFabricator_Patent' | Should -BeTrue
-        Test-DuneNextGenProtectedBuildable -Template 'CopperBar' | Should -BeFalse
-    }
     It 'omits every tech buildable from individual and bulk grants' {
         $tech = Get-Content (Join-Path $PSScriptRoot '../app/data/dune-tech-catalog.json') -Raw | ConvertFrom-Json
         $individual = (Get-DuneCosmeticsCatalog).templates.template

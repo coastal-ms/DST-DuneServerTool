@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Link, useSearch } from '../router'
+import { Link } from '../router'
 import { PageHeader } from '../components/PageHeader'
 import { Icon } from '../components/Icon'
-import { NextGenStatusCard } from './settings/NextGenStatusCard'
 import { api, ApiError } from '../api/client'
 import { cancelHyperVLanInstall, removeHyperVLanAttempt } from '../api/setup'
 import { getPreflight, getSetupConfig, getHyperVLan, saveHyperVLan, testHyperVLan, getHyperVLanCredential, saveHyperVLanCredential, getHyperVLanHostResources, startHyperVLanInstall, getHyperVLanInstallStatus, type PreflightResult, type SetupConfigSummary, type HyperVLanTest, type HyperVLanHostResources, type HyperVLanInstallStatus } from '../api/setup'
@@ -15,7 +14,7 @@ import { getPreflight, getSetupConfig, getHyperVLan, saveHyperVLan, testHyperVLa
 //   - 'fresh'    → the original flow that runs Funcom's initial-setup.
 //   - 'lan'      → the VM lives on a SEPARATE Hyper-V host on the LAN; point DST
 //                  at that host, then connect to the guest over SSH as usual.
-type SetupMode = 'existing' | 'fresh' | 'lan' | 'nextgen'
+type SetupMode = 'existing' | 'fresh' | 'lan'
 
 interface Step {
   title: string
@@ -79,10 +78,7 @@ function FixBlock({ fix }: { fix: string }) {
 }
 
 export function SetupWizard() {
-  const search = useSearch()
-  const [mode, setMode] = useState<SetupMode | null>(() =>
-    new URLSearchParams(search).get('backend') === 'nextgen' ? 'nextgen' : null,
-  )
+  const [mode, setMode]       = useState<SetupMode | null>(null)
   const [current, setCurrent] = useState(1)
   const [done, setDone]       = useState<Set<number>>(new Set())
 
@@ -109,11 +105,6 @@ export function SetupWizard() {
       />
       {mode === null ? (
         <BranchChooser onPick={pick} />
-      ) : mode === 'nextgen' ? (
-        <div className="space-y-4">
-          <NextGenStatusCard setup />
-          <button className="btn-secondary" type="button" onClick={restart}>Change path</button>
-        </div>
       ) : (
         <>
           <StepIndicator steps={steps} current={current} done={done} />
@@ -193,14 +184,6 @@ function BranchChooser({ onPick }: { onPick: (m: SetupMode) => void }) {
             The VM runs on a <strong>separate Hyper-V host</strong> on your network (e.g. a headless server).
             DST runs on this PC and manages that host over the LAN. Install a new VM in the wizard or connect to an existing one.
           </p>
-        </button>
-        <button type="button" onClick={() => onPick('nextgen')}
-          className="text-left p-5 rounded-lg border border-border bg-surface-2 hover:border-accent hover:bg-surface transition">
-          <div className="flex items-center gap-2 mb-2">
-            <Icon name="ServerCog" size={20} className="text-accent shrink-0" />
-            <span className="font-semibold text-accent">Set up NextGen</span>
-          </div>
-          <p className="text-sm text-text-dim">Create a NextGen server or connect to one you already have, on this PC or another Hyper-V host on your LAN.</p>
         </button>
       </div>
     </div>

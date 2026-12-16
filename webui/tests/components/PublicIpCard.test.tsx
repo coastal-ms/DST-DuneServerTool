@@ -43,12 +43,14 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('PublicIpCard repair', () => {
-  it('keeps local route selection out of the public IP repair request', async () => {
+describe('PublicIpCard host route option', () => {
+  it('loads the persisted opt-out and includes it in Apply', async () => {
     const user = userEvent.setup()
     render(<PublicIpCard />)
 
-    expect(await screen.findByText(/use Local game route in Settings/i)).toBeInTheDocument()
+    const routeToggle = await screen.findByRole('checkbox', { name: /enable same-pc public-ip loopback route/i })
+    expect(routeToggle).not.toBeChecked()
+    expect(screen.getByText(/wireguard, or vps relay endpoint/i)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /enter public ip manually/i }))
     await user.type(screen.getByPlaceholderText('8.8.8.8'), '203.0.113.10')
@@ -62,6 +64,7 @@ describe('PublicIpCard repair', () => {
         body: JSON.stringify({
           mode: 'manual',
           publicIp: '203.0.113.10',
+          hostRouteEnabled: false,
           confirmed: true,
         }),
       }))
@@ -99,7 +102,7 @@ it('clears displayed maps without API writes and restores them on the next check
   })
   const user = userEvent.setup()
   render(<PublicIpCard />)
-  await screen.findByText(/use Local game route in Settings/i)
+  await screen.findByRole('checkbox', { name: /enable same-pc/i })
   await user.click(screen.getByRole('button', { name: /run check/i }))
   await screen.findByText('Hagga Basin')
   const callsBeforeClear = vi.mocked(api).mock.calls.length

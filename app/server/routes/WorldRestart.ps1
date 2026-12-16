@@ -2,14 +2,7 @@
 
 Register-DuneRoute -Method GET -Path '/api/db/world-restart/status' -LocalOnly -Handler {
     param($req, $res, $routeParams, $body)
-    try {
-        $world = Get-DuneSelectedNextGenWorld $req
-        $state = if ($world) { (Invoke-DuneNextGenRequest -ExpectedWorld $world -Action world-restart-status).state }
-                 else { Get-DuneWorldRestartStatus }
-        Write-DuneJson -Response $res -Body $state
-    } catch {
-        Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message
-    }
+    Write-DuneJson -Response $res -Body (Get-DuneWorldRestartStatus)
 }
 
 Register-DuneRoute -Method POST -Path '/api/db/world-restart' -LocalOnly -Handler {
@@ -17,13 +10,6 @@ Register-DuneRoute -Method POST -Path '/api/db/world-restart' -LocalOnly -Handle
     $confirm = if ($body -is [hashtable]) { [string]$body.confirm } elseif ($body) { [string]$body.confirm } else { '' }
     if ($confirm -cne $script:DuneWorldRestartConfirm) {
         Write-DuneError -Response $res -Status 400 -Message "Type $script:DuneWorldRestartConfirm exactly to continue."
-        return
-    }
-    $world = Get-DuneSelectedNextGenWorld $req
-    if ($world) {
-        try {
-            Write-DuneJson -Response $res -Body (Invoke-DuneNextGenWorldRestart -World $world -Action world-restart -Confirmation $confirm)
-        } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
         return
     }
     if (-not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action 'performing World Restart')) { return }
@@ -40,13 +26,6 @@ Register-DuneRoute -Method POST -Path '/api/db/world-restart/rollback' -LocalOnl
     $confirm = if ($body -is [hashtable]) { [string]$body.confirm } elseif ($body) { [string]$body.confirm } else { '' }
     if ($confirm -cne $script:DuneWorldRollbackConfirm) {
         Write-DuneError -Response $res -Status 400 -Message "Type $script:DuneWorldRollbackConfirm exactly to continue."
-        return
-    }
-    $world = Get-DuneSelectedNextGenWorld $req
-    if ($world) {
-        try {
-            Write-DuneJson -Response $res -Body (Invoke-DuneNextGenWorldRestart -World $world -Action world-rollback -Confirmation $confirm)
-        } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
         return
     }
     if (-not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action 'rolling back World Restart')) { return }
@@ -70,7 +49,7 @@ Register-DuneRoute -Method POST -Path '/api/db/world-restart/rollback' -LocalOnl
 Register-DuneRoute -Method GET -Path '/api/db/world-restart/research-audit' -LocalOnly -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        Write-DuneJson -Response $res -Body (Get-DuneWorldRestartResearchAudit -World (Get-DuneSelectedNextGenWorld $req))
+        Write-DuneJson -Response $res -Body (Get-DuneWorldRestartResearchAudit)
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "World Restart research audit failed: $($_.Exception.Message)"
     }
@@ -97,11 +76,6 @@ Register-DuneRoute -Method POST -Path '/api/db/world-restart/research-recover' -
             Write-DuneError -Response $res -Status 400 -Message 'characterName, funcomId, and itemKeys are required.'
             return
         }
-        $world = Get-DuneSelectedNextGenWorld $req
-        if ($world) {
-            Write-DuneJson -Response $res -Body (Invoke-DuneNextGenWorldResearchRecovery -World $world -CharacterName $characterName -FuncomId $funcomId -ItemKeys $itemKeys)
-            return
-        }
         if (-not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action 'stopping the battlegroup for World Restart research recovery')) { return }
         $result = Invoke-WithDuneLock -Name $script:DuneWorldRestartLockName -TimeoutSec 5 -Script {
             Invoke-DuneWorldRestartResearchRecovery -CharacterName $characterName -FuncomId $funcomId -ItemKeys $itemKeys
@@ -118,14 +92,6 @@ Register-DuneRoute -Method POST -Path '/api/db/world-restart/research-rollback' 
         $confirm = if ($body -is [hashtable]) { [string]$body.confirm } elseif ($body) { [string]$body.confirm } else { '' }
         if ($confirm -cne $script:DuneWorldRestartResearchRollbackConfirm) {
             Write-DuneError -Response $res -Status 400 -Message "Type $script:DuneWorldRestartResearchRollbackConfirm exactly to continue."
-            return
-        }
-        $world = Get-DuneSelectedNextGenWorld $req
-        if ($world) {
-            Assert-DuneActiveBackupLane -World $world
-            Write-DuneJson -Response $res -Body (Invoke-WithDuneLock -Name "nextgen-world-restart-$world" -TimeoutSec 5 -Script {
-                Invoke-DuneNextGenRequest -ExpectedWorld $world -Action world-research-rollback -Payload @{confirm=$confirm}
-            })
             return
         }
         if (-not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action 'stopping the battlegroup to roll back research recovery')) { return }

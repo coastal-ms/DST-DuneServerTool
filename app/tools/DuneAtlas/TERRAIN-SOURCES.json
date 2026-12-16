@@ -128,15 +128,6 @@
         1024,
         1024
       ]
-    },
-    {
-      "file": "polar-sink-coastal.png",
-      "sha256": "ebd7d87f174018ebe9f2c5a7e99a61ba414d5842afaa03c1bf33ede59fcf10f2",
-      "source": "Coastal-supplied PolarSinkMap.png. The renderer displays the original 1118 px square at x=253, y=0, with Snow Icea at lower right.",
-      "dimensions": [
-        1623,
-        1118
-      ]
     }
   ]
 }

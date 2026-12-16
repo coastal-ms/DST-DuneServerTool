@@ -282,17 +282,8 @@ function ConvertTo-DuneInventoryItem {
     }
 }
 
-function Invoke-DuneInventoryReadQuery {
-    param([string]$Ip, [string]$World, [string]$Sql, [int]$MaxRows, [int]$TimeoutSec, [switch]$Bulk)
-    if ($World) {
-        return Invoke-DuneWorldListQuery -World $World -Sql $Sql -MaxRows $MaxRows -TimeoutSec $TimeoutSec
-    }
-    return Invoke-DuneSqlQuery -Ip $Ip -Sql $Sql -ReadOnly $true -MaxRows $MaxRows -TimeoutSec $TimeoutSec -Bulk:$Bulk
-}
-
 function Invoke-DuneInventorySearchLive {
     param(
-        [string]$World,
         [string]$Ip,
         [string]$Query,
         [string[]]$EntityTypes,
@@ -302,12 +293,12 @@ function Invoke-DuneInventorySearchLive {
         [int]$Limit = 101
     )
     if ('vehicle' -in $EntityTypes) {
-        $scope = Test-DuneVehicleCargoReadScope -Ip $Ip -World $World -ScopeType $ScopeType -ScopeId $ScopeId
+        $scope = Test-DuneVehicleCargoReadScope -Ip $Ip -ScopeType $ScopeType -ScopeId $ScopeId
         if (-not $scope.ok) { return $scope }
     }
     $sql = Get-DuneInventorySearchSql -Query $Query -EntityTypes $EntityTypes `
         -ScopeType $ScopeType -ScopeId $ScopeId -AfterItemId $AfterItemId -Limit $Limit
-    $result = Invoke-DuneInventoryReadQuery -Ip $Ip -World $World -Sql $sql -MaxRows $Limit -TimeoutSec 45 -Bulk
+    $result = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows $Limit -TimeoutSec 45 -Bulk
     if (-not $result.ok) { return @{ ok = $false; error = $result.error } }
     $items = @()
     foreach ($row in (ConvertTo-DuneRowMaps -Result $result)) {
@@ -406,7 +397,6 @@ function Select-DuneInventoryDemoItems {
 
 function Invoke-DuneInventoryRequestedPage {
     param(
-        [string]$World,
         [ValidateSet('live', 'demo')][string]$Mode,
         [string]$Query,
         [string[]]$EntityTypes,
@@ -425,11 +415,11 @@ function Invoke-DuneInventoryRequestedPage {
         return @{ ok = $true; source = 'static'; mode = 'demo'; items = $items }
     }
 
-    $context = if ($World) { @{ ok = $true; ip = "" } } else { Get-DuneDbContext }
+    $context = Get-DuneDbContext
     if (-not $context.ok) {
         return @{ ok = $false; status = 503; error = "Inventory database unavailable: $([string]$context.message)" }
     }
-    $live = Invoke-DuneInventorySearchLive -World $World -Ip $context.ip -Query $Query -EntityTypes $EntityTypes `
+    $live = Invoke-DuneInventorySearchLive -Ip $context.ip -Query $Query -EntityTypes $EntityTypes `
         -ScopeType $ScopeType -ScopeId $ScopeId -AfterItemId $AfterItemId -Limit $Limit
     if (-not $live.ok) {
         return @{ ok = $false; status = 503; error = "Inventory database read failed: $([string]$live.error)" }
@@ -560,8 +550,8 @@ function Get-DuneInventoryMetadataMatchesJson {
 }
 
 function Test-DuneVehicleCargoReadScope {
-    param([string]$World, [string]$Ip, [string]$ScopeType, [long]$ScopeId)
-    if (-not $World) { [void](Get-DuneVehicleHostScope -Ip $Ip) }
+    param([string]$Ip, [string]$ScopeType, [long]$ScopeId)
+    [void](Get-DuneVehicleHostScope -Ip $Ip)
     $filter = if ($ScopeType -eq 'vehicle') { "AND v.id = $ScopeId::bigint" } else { '' }
     $sql = @"
 SELECT EXISTS (
@@ -572,7 +562,7 @@ SELECT EXISTS (
     HAVING count(*) > 1 OR bool_or(inv.exchange_id IS NOT NULL OR inv.item_id IS NOT NULL OR inv.vehicle_module_id IS NOT NULL)
 )::text AS ambiguous;
 "@
-    $result = Invoke-DuneInventoryReadQuery -Ip $Ip -World $World -Sql $sql -MaxRows 1 -TimeoutSec 20
+    $result = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 20
     if (-not $result.ok) { return @{ ok = $false; error = "Vehicle cargo scope could not be proven: $($result.error)" } }
     $rows = ConvertTo-DuneRowMaps -Result $result
     if ($rows.Count -ne 1 -or [string]$rows[0]['ambiguous'] -notin @('f','false')) {
@@ -1141,7 +1131,6 @@ function Get-DuneInventoryGroupedDemo {
 
 function Invoke-DuneInventoryGroupedLive {
     param(
-        [string]$World,
         [string]$Ip, [string]$Query, [string[]]$EntityTypes, [string]$ScopeType = '', [long]$ScopeId = 0,
         [long]$PlayerId = 0, [string]$LocationType = '', [long]$LocationId = 0,
         [string]$Sort = 'name-asc', [string]$AfterSortValue = '', [string]$AfterSortSecondary = '',
@@ -1155,7 +1144,7 @@ function Invoke-DuneInventoryGroupedLive {
     $sortSpec = Resolve-DuneInventoryGroupSort -Value $Sort
     if (-not $sortSpec.ok) { return @{ ok = $false; error = $sortSpec.error } }
     if ('vehicle' -in $EntityTypes) {
-        $scope = Test-DuneVehicleCargoReadScope -Ip $Ip -World $World -ScopeType $ScopeType -ScopeId $ScopeId
+        $scope = Test-DuneVehicleCargoReadScope -Ip $Ip -ScopeType $ScopeType -ScopeId $ScopeId
         if (-not $scope.ok) { return $scope }
     }
     $cte = Get-DuneInventoryFilteredCteSql -IncludeVehicles:('vehicle' -in $EntityTypes)
@@ -1219,7 +1208,7 @@ WHERE $pageWhere
 ORDER BY $($sortSpec.sql) LIMIT (SELECT row_limit FROM _dst_parameters)
 "@
     $effectiveSql = New-DuneInventoryParameterizedSql -Sql $sql -Parameters $binding.values -ParameterTypes $binding.types
-    $groupResult = Invoke-DuneInventoryReadQuery -Ip $Ip -World $World -Sql $effectiveSql -MaxRows $Limit -TimeoutSec 45 -Bulk
+    $groupResult = Invoke-DuneSqlQuery -Ip $Ip -Sql $effectiveSql -ReadOnly $true -MaxRows $Limit -TimeoutSec 45 -Bulk
     if (-not $groupResult.ok) { return @{ ok = $false; error = $groupResult.error } }
 
     $facetSql = @"
@@ -1255,7 +1244,7 @@ WHERE NOT EXISTS (SELECT 1 FROM search_facets s WHERE s.player_id = a.player_id)
 ORDER BY player_name, player_id LIMIT 50000
 "@
     $effectiveFacetSql = New-DuneInventoryParameterizedSql -Sql $facetSql -Parameters $binding.values -ParameterTypes $binding.types
-    $facetResult = Invoke-DuneInventoryReadQuery -Ip $Ip -World $World -Sql $effectiveFacetSql -MaxRows 50000 -TimeoutSec 45 -Bulk
+    $facetResult = Invoke-DuneSqlQuery -Ip $Ip -Sql $effectiveFacetSql -ReadOnly $true -MaxRows 50000 -TimeoutSec 45 -Bulk
     if (-not $facetResult.ok) { return @{ ok = $false; error = $facetResult.error } }
     $locationSql = @"
 WITH $cte,
@@ -1302,7 +1291,7 @@ WHERE NOT EXISTS (
 ORDER BY entity_type, entity_label, entity_id LIMIT 50000
 "@
     $effectiveLocationSql = New-DuneInventoryParameterizedSql -Sql $locationSql -Parameters $binding.values -ParameterTypes $binding.types
-    $locationResult = Invoke-DuneInventoryReadQuery -Ip $Ip -World $World -Sql $effectiveLocationSql -MaxRows 50000 -TimeoutSec 45 -Bulk
+    $locationResult = Invoke-DuneSqlQuery -Ip $Ip -Sql $effectiveLocationSql -ReadOnly $true -MaxRows 50000 -TimeoutSec 45 -Bulk
     if (-not $locationResult.ok) { return @{ ok = $false; error = $locationResult.error } }
     $validitySql = @"
 WITH $cte
@@ -1326,9 +1315,9 @@ SELECT
     )) AS location_valid
 FROM _dst_parameters p
 "@
-    $validityResult = Invoke-DuneInventoryReadQuery -Ip $Ip -World $World `
+    $validityResult = Invoke-DuneSqlQuery -Ip $Ip `
         -Sql (New-DuneInventoryParameterizedSql -Sql $validitySql -Parameters $binding.values -ParameterTypes $binding.types) `
-        -MaxRows 1 -TimeoutSec 45 -Bulk
+        -ReadOnly $true -MaxRows 1 -TimeoutSec 45 -Bulk
     if (-not $validityResult.ok) { return @{ ok = $false; error = $validityResult.error } }
     try {
         $validityRows = ConvertTo-DuneRowMaps -Result $validityResult
@@ -1361,7 +1350,6 @@ FROM _dst_parameters p
 
 function Invoke-DuneInventoryGroupedPage {
     param(
-        [string]$World,
         [ValidateSet('live', 'demo')][string]$Mode, [string]$Query, [string[]]$EntityTypes,
         [string]$ScopeType = '', [long]$ScopeId = 0, [long]$PlayerId = 0,
         [string]$LocationType = '', [long]$LocationId = 0,
@@ -1388,7 +1376,7 @@ function Invoke-DuneInventoryGroupedPage {
     # The derived item cache cannot represent empty player inventories. Player
     # facets must come from the live inventory table so an empty type-30 bank
     # remains discoverable; storage-only grouped views may still use the cache.
-    if (-not $World -and -not $PlayerId -and -not $ScopeType -and 'vehicle' -notin $EntityTypes -and 'player' -notin $EntityTypes -and $CursorSource -ne 'live' -and
+    if (-not $PlayerId -and -not $ScopeType -and 'vehicle' -notin $EntityTypes -and 'player' -notin $EntityTypes -and $CursorSource -ne 'live' -and
         (Get-Command Invoke-DuneInventoryGroupedCachePage -ErrorAction SilentlyContinue)) {
         $cached = Invoke-DuneInventoryGroupedCachePage `
             -Query $Query `
@@ -1406,9 +1394,9 @@ function Invoke-DuneInventoryGroupedPage {
             return $cached
         }
     }
-    $context = if ($World) { @{ ok = $true; ip = "" } } else { Get-DuneDbContext }
+    $context = Get-DuneDbContext
     if (-not $context.ok) { return @{ ok = $false; status = 503; error = "Inventory database unavailable: $([string]$context.message)" } }
-    $result = Invoke-DuneInventoryGroupedLive -World $World -Ip $context.ip -Query $Query -EntityTypes $EntityTypes `
+    $result = Invoke-DuneInventoryGroupedLive -Ip $context.ip -Query $Query -EntityTypes $EntityTypes `
         -ScopeType $ScopeType -ScopeId $ScopeId -PlayerId $PlayerId -LocationType $LocationType `
         -LocationId $LocationId -Sort $Sort -AfterSortValue $AfterSortValue `
         -AfterSortSecondary $AfterSortSecondary -AfterSortName $AfterSortName `
@@ -1474,7 +1462,6 @@ function Get-DuneInventoryOccurrencesDemo {
 
 function Invoke-DuneInventoryOccurrencesLive {
     param(
-        [string]$World,
         [string]$Ip, [string]$TemplateId, [string[]]$EntityTypes, [string]$ScopeType = '', [long]$ScopeId = 0,
         [long]$PlayerId = 0, [string]$LocationType = '', [long]$LocationId = 0,
         [string]$Sort = 'player-asc', [string]$AfterSortValue = '', [long]$AfterItemId = 0, [int]$Limit = 51
@@ -1492,7 +1479,7 @@ function Invoke-DuneInventoryOccurrencesLive {
         $pageWhere = "(p.after_item_id = 0 OR $primary IS NULL OR $primary $comparison p.after_sort_value::double precision OR ($primary = p.after_sort_value::double precision AND r.item_id > p.after_item_id))"
     }
     if ('vehicle' -in $EntityTypes) {
-        $scope = Test-DuneVehicleCargoReadScope -Ip $Ip -World $World -ScopeType $ScopeType -ScopeId $ScopeId
+        $scope = Test-DuneVehicleCargoReadScope -Ip $Ip -ScopeType $ScopeType -ScopeId $ScopeId
         if (-not $scope.ok) { return $scope }
     }
     $cte = Get-DuneInventoryFilteredCteSql -IncludeVehicles:('vehicle' -in $EntityTypes)
@@ -1509,7 +1496,7 @@ WHERE lower(trim(r.template_id)) = lower(trim(p.template_id))
 ORDER BY $($sortSpec.sql) LIMIT (SELECT row_limit FROM _dst_parameters)
 "@
     $effectiveSql = New-DuneInventoryParameterizedSql -Sql $sql -Parameters $binding.values -ParameterTypes $binding.types
-    $result = Invoke-DuneInventoryReadQuery -Ip $Ip -World $World -Sql $effectiveSql -MaxRows $Limit -TimeoutSec 45 -Bulk
+    $result = Invoke-DuneSqlQuery -Ip $Ip -Sql $effectiveSql -ReadOnly $true -MaxRows $Limit -TimeoutSec 45 -Bulk
     if (-not $result.ok) { return @{ ok = $false; error = $result.error } }
     try {
         $items = @(foreach ($row in (ConvertTo-DuneRowMaps -Result $result)) {
@@ -1542,9 +1529,9 @@ SELECT player_id, MAX(player_name) AS player_name, COUNT(*)::bigint AS occurrenc
 FROM template_rows WHERE player_id IS NOT NULL AND player_id > 0
 GROUP BY player_id ORDER BY player_name, player_id LIMIT 500
 "@
-    $facetResult = Invoke-DuneInventoryReadQuery -Ip $Ip -World $World `
+    $facetResult = Invoke-DuneSqlQuery -Ip $Ip `
         -Sql (New-DuneInventoryParameterizedSql -Sql $facetSql -Parameters $binding.values -ParameterTypes $binding.types) `
-        -MaxRows 500 -TimeoutSec 45 -Bulk
+        -ReadOnly $true -MaxRows 500 -TimeoutSec 45 -Bulk
     if (-not $facetResult.ok) { return @{ ok = $false; error = $facetResult.error } }
     $locationSql = @"
 WITH $cte,
@@ -1559,9 +1546,9 @@ FROM template_rows t CROSS JOIN _dst_parameters p
 WHERE (p.player_id = 0 OR t.player_id = p.player_id)
 GROUP BY t.location_type, t.location_id ORDER BY t.location_type, entity_label, t.location_id LIMIT 1000
 "@
-    $locationResult = Invoke-DuneInventoryReadQuery -Ip $Ip -World $World `
+    $locationResult = Invoke-DuneSqlQuery -Ip $Ip `
         -Sql (New-DuneInventoryParameterizedSql -Sql $locationSql -Parameters $binding.values -ParameterTypes $binding.types) `
-        -MaxRows 1000 -TimeoutSec 45 -Bulk
+        -ReadOnly $true -MaxRows 1000 -TimeoutSec 45 -Bulk
     if (-not $locationResult.ok) { return @{ ok = $false; error = $locationResult.error } }
     $validitySql = @"
 WITH $cte,
@@ -1580,9 +1567,9 @@ SELECT
     )) AS location_valid
 FROM _dst_parameters p
 "@
-    $validityResult = Invoke-DuneInventoryReadQuery -Ip $Ip -World $World `
+    $validityResult = Invoke-DuneSqlQuery -Ip $Ip `
         -Sql (New-DuneInventoryParameterizedSql -Sql $validitySql -Parameters $binding.values -ParameterTypes $binding.types) `
-        -MaxRows 1 -TimeoutSec 45 -Bulk
+        -ReadOnly $true -MaxRows 1 -TimeoutSec 45 -Bulk
     if (-not $validityResult.ok) { return @{ ok = $false; error = $validityResult.error } }
     try {
         $players = @(foreach ($row in (ConvertTo-DuneRowMaps -Result $facetResult)) {
@@ -1612,7 +1599,6 @@ FROM _dst_parameters p
 
 function Invoke-DuneInventoryOccurrencesPage {
     param(
-        [string]$World,
         [ValidateSet('live','demo')][string]$Mode,
         [Parameter(Mandatory)][string]$TemplateId,
         [string[]]$EntityTypes,
@@ -1658,7 +1644,7 @@ function Invoke-DuneInventoryOccurrencesPage {
     if ('vehicle' -in $EntityTypes -and $CursorSource -eq 'cache') {
         return @{ ok = $false; status = 409; error = 'Vehicle cargo uses current database reads. Refresh to discard the cache cursor.' }
     }
-    if (-not $World -and -not $PlayerId -and -not $ScopeType -and 'vehicle' -notin $EntityTypes -and $CursorSource -ne 'live' -and
+    if (-not $PlayerId -and -not $ScopeType -and 'vehicle' -notin $EntityTypes -and $CursorSource -ne 'live' -and
         (Get-Command Invoke-DuneInventoryOccurrenceCachePage -ErrorAction SilentlyContinue)) {
         $cached = Invoke-DuneInventoryOccurrenceCachePage `
             -TemplateId $TemplateId `
@@ -1677,12 +1663,12 @@ function Invoke-DuneInventoryOccurrencesPage {
         }
     }
 
-    $context = if ($World) { @{ ok = $true; ip = "" } } else { Get-DuneDbContext }
+    $context = Get-DuneDbContext
     if (-not $context.ok) {
         return @{ ok = $false; status = 503; error = "Inventory database unavailable: $([string]$context.message)" }
     }
     $result = Invoke-DuneInventoryOccurrencesLive `
-        -World $World -Ip $context.ip `
+        -Ip $context.ip `
         -TemplateId $TemplateId `
         -EntityTypes $EntityTypes `
         -ScopeType $ScopeType `

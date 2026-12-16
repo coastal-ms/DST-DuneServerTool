@@ -1,4 +1,4 @@
-#Requires -RunAsAdministrator
+﻿#Requires -RunAsAdministrator
 
 [CmdletBinding()]
 param(
@@ -22,7 +22,7 @@ param(
 # Wraps the original battlegroup.ps1 menu and adds extra tools
 # ============================================================
 
-$script:ToolVersion = "17.0.0-NextGen1"
+$script:ToolVersion = "16.9.6.3"
 
 # Cold-boot readiness budgets (seconds). A fresh battlegroup's FIRST boot can
 # take 10-30 min: k3s + funcom-operators initialize, metrics-server restarts a
@@ -684,21 +684,6 @@ function Save-PhaseTiming {
         $data | ConvertTo-Json -Depth 5 | Set-Content $script:BootTimesFile -Encoding UTF8
     } catch {
         Write-Host "  (warn: could not save boot timing for '$Phase': $_)" -ForegroundColor DarkYellow
-    }
-}
-
-function Write-DuneRebootProgress {
-    param([hashtable]$Record, [string]$Phase)
-    $path = Join-Path $script:DuneDataDir 'reboot-progress.json'
-    $temp = "$path.$($Record.id).tmp"
-    try {
-        $Record.phase = $Phase
-        $Record.updatedAt = [datetime]::UtcNow.ToString('o')
-        [IO.File]::WriteAllText($temp, ($Record | ConvertTo-Json -Compress))
-        [IO.File]::Move($temp, $path, $true)
-    } catch {
-        # Progress is optional. A file error must never interrupt the reboot.
-        Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue
     }
 }
 
@@ -2381,306 +2366,283 @@ while ($true) {
     }
 
     if ($cmdName -eq "reboot") {
-        $rebootRecord = @{
-            id = [guid]::NewGuid().ToString('N')
-            consolePid = $PID
-            startedAt = [datetime]::UtcNow.ToString('o')
+        Write-Host ""
+        Write-Host "=== Reboot ===" -ForegroundColor Cyan
+        Write-Host "  1. Stop battlegroup (waits for game/mq/gateway/director pods to terminate)" -ForegroundColor DarkGray
+        Write-Host "  2. Hard-stop and restart the VM" -ForegroundColor DarkGray
+        Write-Host "  3. Start battlegroup again" -ForegroundColor DarkGray
+        Write-Host ""
+        if (-not (Confirm-NoPlayersOnline -ActionLabel "reboot")) {
+            Write-Host "Aborted." -ForegroundColor Cyan; continue
         }
-        $rebootOutcome = 'interrupted'
-        Write-DuneRebootProgress $rebootRecord 'confirming'
-        try {
-            Write-Host ""
-            Write-Host "=== Reboot ===" -ForegroundColor Cyan
-            Write-Host "  1. Stop battlegroup (waits for game/mq/gateway/director pods to terminate)" -ForegroundColor DarkGray
-            Write-Host "  2. Hard-stop and restart the VM" -ForegroundColor DarkGray
-            Write-Host "  3. Start battlegroup again" -ForegroundColor DarkGray
-            Write-Host ""
-            if (-not (Confirm-NoPlayersOnline -ActionLabel "reboot")) {
-                $rebootOutcome = 'cancelled'
-                Write-Host "Aborted." -ForegroundColor Cyan; continue
-            }
 
-            Write-DuneRebootProgress $rebootRecord 'stopping-battlegroup'
-            $t0 = Get-Date
+        $t0 = Get-Date
 
-            # ---- Step 1: stop battlegroup ----
-            Write-Host ""
-            Write-Host "[1/3] Stopping battlegroup..." -ForegroundColor Cyan
-            if (-not (Test-DuneBattlegroupHasPods -Ip $ip -SshUser $sshUser -SshKey $sshKey)) {
-                Write-Host "  Battlegroup not running (no game/infra pods) - skipping stop." -ForegroundColor DarkGray
-            } else {
-                Sync-DuneBattlegroupPhaseReader -Ip $ip
-                ssh -t -o StrictHostKeyChecking=no -o LogLevel=QUIET -i "$sshKey" "$sshUser@$ip" "$bgBinPath stop"
-                if ($LASTEXITCODE -ne 0) {
-                    Write-Warning "battlegroup stop returned exit code $LASTEXITCODE. Aborting reboot."
-                    continue
-                }
+        # ---- Step 1: stop battlegroup ----
+        Write-Host ""
+        Write-Host "[1/3] Stopping battlegroup..." -ForegroundColor Cyan
+        if (-not (Test-DuneBattlegroupHasPods -Ip $ip -SshUser $sshUser -SshKey $sshKey)) {
+            Write-Host "  Battlegroup not running (no game/infra pods) - skipping stop." -ForegroundColor DarkGray
+        } else {
+            Sync-DuneBattlegroupPhaseReader -Ip $ip
+            ssh -t -o StrictHostKeyChecking=no -o LogLevel=QUIET -i "$sshKey" "$sshUser@$ip" "$bgBinPath stop"
+            if ($LASTEXITCODE -ne 0) {
+                Write-Warning "battlegroup stop returned exit code $LASTEXITCODE. Aborting reboot."
+                continue
             }
+        }
 
-            # Wait for game/infra pods to fully terminate (only db/fb/operator pods should remain).
-            # Pattern matches the dynamic Funcom pod families: sg-* (servers), mq-* (rabbitmq),
-            # sgw-* (gateway), tr-* (traffic router), bgd-* (battlegroup director).
-            $estTerm = Format-PhaseEstimate 'pods-terminate'
-            $waitStart = Get-Date
-            $maxWaitSec = 360
-            $finalCount = $null
-            while ($true) {
-                $remain = Get-DuneActiveBattlegroupPodCount -Ip $ip -SshUser $sshUser -SshKey $sshKey
-                if ($null -eq $remain) { throw 'Could not verify battlegroup shutdown. VM restart aborted.' }
-                $elapsed = [int]((Get-Date) - $waitStart).TotalSeconds
-                if ($remain -eq '0') {
-                    $finalCount = 0; break
-                }
-                if ($elapsed -gt $maxWaitSec) {
-                    $finalCount = [int]$remain; break
-                }
-                Write-WaitCounter -Start $waitStart -Label "Waiting for pods to terminate ($remain remaining)..." -EstimateText $estTerm
-                for ($i = 0; $i -lt 5 -and ((Get-Date) - $waitStart).TotalSeconds -le $maxWaitSec; $i++) {
-                    Start-Sleep -Seconds 1
-                    Write-WaitCounter -Start $waitStart -Label "Waiting for pods to terminate ($remain remaining)..." -EstimateText $estTerm
-                }
-            }
+        # Wait for game/infra pods to fully terminate (only db/fb/operator pods should remain).
+        # Pattern matches the dynamic Funcom pod families: sg-* (servers), mq-* (rabbitmq),
+        # sgw-* (gateway), tr-* (traffic router), bgd-* (battlegroup director).
+        $estTerm = Format-PhaseEstimate 'pods-terminate'
+        $waitStart = Get-Date
+        $maxWaitSec = 360
+        $finalCount = $null
+        while ($true) {
+            $remain = Get-DuneActiveBattlegroupPodCount -Ip $ip -SshUser $sshUser -SshKey $sshKey
+            if ($null -eq $remain) { throw 'Could not verify battlegroup shutdown. VM restart aborted.' }
             $elapsed = [int]((Get-Date) - $waitStart).TotalSeconds
-            if ($finalCount -eq 0) {
-                Save-PhaseTiming 'pods-terminate' $elapsed
-                Complete-WaitCounter -Message "All game/infra pods terminated after $(Format-Duration $elapsed)."
-
-            } else {
-                throw "$finalCount pod(s) still terminating after $(Format-Duration $elapsed). VM restart aborted."
+            if ($remain -eq '0') {
+                $finalCount = 0; break
             }
-
-            # ---- Step 2: VM restart ----
-            Write-Host ""
-            Write-DuneRebootProgress $rebootRecord 'restarting-vm'
-            $estVm = Format-PhaseEstimate 'vm-start'
-            $vmHint = if ($estVm) { " $estVm" } else { "" }
-            Write-Host "[2/3] Restarting VM '$vmName'...$vmHint" -ForegroundColor Cyan
-            $estVmStop = Format-PhaseEstimate 'vm-stop'
-            try {
-                $vmStopSec = Stop-VmWithEscalation -Name $vmName -Label "Stopping VM" -EstimateText $estVmStop
-                Save-PhaseTiming 'vm-stop' $vmStopSec
-                Complete-WaitCounter -Message "VM stopped in $(Format-Duration $vmStopSec)." -Color Green
-            } catch {
-                Complete-WaitCounter -Message $_.Exception.Message -Color Red
-                Write-Warning "VM may still be in a stuck state - aborting reboot. Check Hyper-V Manager."
-                continue
+            if ($elapsed -gt $maxWaitSec) {
+                $finalCount = [int]$remain; break
             }
-            $t_vm = Get-Date
-            $arguments = ConvertTo-DuneHyperVCimSplat -HyperV $hvSplat
-            Start-VM -Name $vmName @arguments -ErrorAction Stop | Out-Null
-            do { Start-Sleep -Seconds 2; $vm = Get-VM -Name $vmName @arguments -ErrorAction Stop } while ($vm.State -ne 'Running')
-            Save-PhaseTiming 'vm-start' ([int]((Get-Date) - $t_vm).TotalSeconds)
-            Write-DuneRebootProgress $rebootRecord 'awaiting-ip'
-            $estIp = Format-PhaseEstimate 'vm-ip'
-            $ipHint = if ($estIp) { " $estIp" } else { "" }
-            Write-Host "  VM running. Waiting for IP...$ipHint" -ForegroundColor DarkGray
-
-            $newIp = $null; $timeout = $script:WaitVmIpSec; $elapsed = 0; $dots = 0
-            $t_ip = Get-Date
-            while (-not $newIp -and $elapsed -lt $timeout) {
-                $dots = ($dots % 3) + 1
-                Write-Host -NoNewline ("`r  Waiting for IP$('.' * $dots)   ")
-                Start-Sleep -Seconds 1; $elapsed += 1
-                $newIp = Resolve-DuneCliVmIp
+            Write-WaitCounter -Start $waitStart -Label "Waiting for pods to terminate ($remain remaining)..." -EstimateText $estTerm
+            for ($i = 0; $i -lt 5 -and ((Get-Date) - $waitStart).TotalSeconds -le $maxWaitSec; $i++) {
+                Start-Sleep -Seconds 1
+                Write-WaitCounter -Start $waitStart -Label "Waiting for pods to terminate ($remain remaining)..." -EstimateText $estTerm
             }
-            Write-Host ""
-            if (-not $newIp) { Write-Warning "VM did not acquire IP within $(Format-Duration $timeout). Aborting."; continue }
-            Save-PhaseTiming 'vm-ip' ([int]((Get-Date) - $t_ip).TotalSeconds)
-            $ip = $newIp
-            Write-Host "  VM IP: $ip" -ForegroundColor Green
+        }
+        $elapsed = [int]((Get-Date) - $waitStart).TotalSeconds
+        if ($finalCount -eq 0) {
+            Save-PhaseTiming 'pods-terminate' $elapsed
+            Complete-WaitCounter -Message "All game/infra pods terminated after $(Format-Duration $elapsed)."
 
-            # Wait for SSH to be responsive
-            Write-DuneRebootProgress $rebootRecord 'awaiting-ssh'
-            $estSsh = Format-PhaseEstimate 'ssh-ready'
-            $t_ssh = Get-Date; $sshReady = $false; $maxSec = $script:WaitSshSec
-            while (((Get-Date) - $t_ssh).TotalSeconds -lt $maxSec) {
+        } else {
+            throw "$finalCount pod(s) still terminating after $(Format-Duration $elapsed). VM restart aborted."
+        }
+
+        # ---- Step 2: VM restart ----
+        Write-Host ""
+        $estVm = Format-PhaseEstimate 'vm-start'
+        $vmHint = if ($estVm) { " $estVm" } else { "" }
+        Write-Host "[2/3] Restarting VM '$vmName'...$vmHint" -ForegroundColor Cyan
+        $estVmStop = Format-PhaseEstimate 'vm-stop'
+        try {
+            $vmStopSec = Stop-VmWithEscalation -Name $vmName -Label "Stopping VM" -EstimateText $estVmStop
+            Save-PhaseTiming 'vm-stop' $vmStopSec
+            Complete-WaitCounter -Message "VM stopped in $(Format-Duration $vmStopSec)." -Color Green
+        } catch {
+            Complete-WaitCounter -Message $_.Exception.Message -Color Red
+            Write-Warning "VM may still be in a stuck state - aborting reboot. Check Hyper-V Manager."
+            continue
+        }
+        $t_vm = Get-Date
+        $arguments = ConvertTo-DuneHyperVCimSplat -HyperV $hvSplat
+        Start-VM -Name $vmName @arguments -ErrorAction Stop | Out-Null
+        do { Start-Sleep -Seconds 2; $vm = Get-VM -Name $vmName @arguments -ErrorAction Stop } while ($vm.State -ne 'Running')
+        Save-PhaseTiming 'vm-start' ([int]((Get-Date) - $t_vm).TotalSeconds)
+        $estIp = Format-PhaseEstimate 'vm-ip'
+        $ipHint = if ($estIp) { " $estIp" } else { "" }
+        Write-Host "  VM running. Waiting for IP...$ipHint" -ForegroundColor DarkGray
+
+        $newIp = $null; $timeout = $script:WaitVmIpSec; $elapsed = 0; $dots = 0
+        $t_ip = Get-Date
+        while (-not $newIp -and $elapsed -lt $timeout) {
+            $dots = ($dots % 3) + 1
+            Write-Host -NoNewline ("`r  Waiting for IP$('.' * $dots)   ")
+            Start-Sleep -Seconds 1; $elapsed += 1
+            $newIp = Resolve-DuneCliVmIp
+        }
+        Write-Host ""
+        if (-not $newIp) { Write-Warning "VM did not acquire IP within $(Format-Duration $timeout). Aborting."; continue }
+        Save-PhaseTiming 'vm-ip' ([int]((Get-Date) - $t_ip).TotalSeconds)
+        $ip = $newIp
+        Write-Host "  VM IP: $ip" -ForegroundColor Green
+
+        # Wait for SSH to be responsive
+        $estSsh = Format-PhaseEstimate 'ssh-ready'
+        $t_ssh = Get-Date; $sshReady = $false; $maxSec = $script:WaitSshSec
+        while (((Get-Date) - $t_ssh).TotalSeconds -lt $maxSec) {
+            Write-WaitCounter -Start $t_ssh -Label "Waiting for SSH..." -EstimateText $estSsh
+            $probe = ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o LogLevel=QUIET -o ConnectTimeout=3 -i "$sshKey" "$sshUser@$ip" "echo ok" 2>$null
+            if ($probe -match 'ok') { $sshReady = $true; break }
+            for ($i = 0; $i -lt 3 -and ((Get-Date) - $t_ssh).TotalSeconds -lt $maxSec; $i++) {
+                Start-Sleep -Seconds 1
                 Write-WaitCounter -Start $t_ssh -Label "Waiting for SSH..." -EstimateText $estSsh
-                $probe = ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o LogLevel=QUIET -o ConnectTimeout=3 -i "$sshKey" "$sshUser@$ip" "echo ok" 2>$null
-                if ($probe -match 'ok') { $sshReady = $true; break }
-                for ($i = 0; $i -lt 3 -and ((Get-Date) - $t_ssh).TotalSeconds -lt $maxSec; $i++) {
-                    Start-Sleep -Seconds 1
-                    Write-WaitCounter -Start $t_ssh -Label "Waiting for SSH..." -EstimateText $estSsh
-                }
             }
-            $elapsed = [int]((Get-Date) - $t_ssh).TotalSeconds
-            if (-not $sshReady) {
-                Complete-WaitCounter -Message "SSH not responsive after $(Format-Duration $elapsed). Aborting." -Color Red
-                Write-Host "  Likely SSH key auth failure (the tool requires passwordless key auth - it will not use a password)." -ForegroundColor Yellow
-                Write-Host "  Fixes: run 'rotate-ssh-key' to generate + authorize a fresh key, OR add this key's .pub to ~/.ssh/authorized_keys on the VM:" -ForegroundColor DarkGray
-                Write-Host "    Get-Content `"$sshKey.pub`" | ssh $sshUser@$ip `"mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys`"" -ForegroundColor DarkGray
-                continue
-            }
-            Save-PhaseTiming 'ssh-ready' $elapsed
-            Complete-WaitCounter -Message "SSH responsive after $(Format-Duration $elapsed)."
+        }
+        $elapsed = [int]((Get-Date) - $t_ssh).TotalSeconds
+        if (-not $sshReady) {
+            Complete-WaitCounter -Message "SSH not responsive after $(Format-Duration $elapsed). Aborting." -Color Red
+            Write-Host "  Likely SSH key auth failure (the tool requires passwordless key auth - it will not use a password)." -ForegroundColor Yellow
+            Write-Host "  Fixes: run 'rotate-ssh-key' to generate + authorize a fresh key, OR add this key's .pub to ~/.ssh/authorized_keys on the VM:" -ForegroundColor DarkGray
+            Write-Host "    Get-Content `"$sshKey.pub`" | ssh $sshUser@$ip `"mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys`"" -ForegroundColor DarkGray
+            continue
+        }
+        Save-PhaseTiming 'ssh-ready' $elapsed
+        Complete-WaitCounter -Message "SSH responsive after $(Format-Duration $elapsed)."
 
-            # Wait for k3s API + DB + operator webhook to be FULLY ready.
-            # "Pod Running" is not enough: the mutating webhook needs the operator
-            # pod's Ready condition true AND its Service endpoints populated, otherwise
-            # 'battlegroup start' fails with: 502 Bad Gateway from the API-server proxy.
+        # Wait for k3s API + DB + operator webhook to be FULLY ready.
+        # "Pod Running" is not enough: the mutating webhook needs the operator
+        # pod's Ready condition true AND its Service endpoints populated, otherwise
+        # 'battlegroup start' fails with: 502 Bad Gateway from the API-server proxy.
 
-            # 2a. k3s API responsive
-            Write-DuneRebootProgress $rebootRecord 'waiting-kubernetes'
-            $estApi = Format-PhaseEstimate 'k3s-api'
-            $t_api = Get-Date; $apiReady = $false
-            Write-Host "  First boot can take 10-30 min (k3s, operators, and the database initializing). Please be patient." -ForegroundColor DarkGray
-            while (((Get-Date) - $t_api).TotalSeconds -lt $script:WaitK3sApiSec) {
+        # 2a. k3s API responsive
+        $estApi = Format-PhaseEstimate 'k3s-api'
+        $t_api = Get-Date; $apiReady = $false
+        Write-Host "  First boot can take 10-30 min (k3s, operators, and the database initializing). Please be patient." -ForegroundColor DarkGray
+        while (((Get-Date) - $t_api).TotalSeconds -lt $script:WaitK3sApiSec) {
+            Write-WaitCounter -Start $t_api -Label "Waiting for k3s API..." -EstimateText $estApi
+            $apiOk = ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o LogLevel=QUIET -i "$sshKey" "$sshUser@$ip" `
+                "sudo k3s kubectl get --raw='/readyz' 2>/dev/null"
+            if ($apiOk -match 'ok') { $apiReady = $true; break }
+            for ($i = 0; $i -lt 3 -and ((Get-Date) - $t_api).TotalSeconds -lt $script:WaitK3sApiSec; $i++) {
+                Start-Sleep -Seconds 1
                 Write-WaitCounter -Start $t_api -Label "Waiting for k3s API..." -EstimateText $estApi
-                $apiOk = ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o LogLevel=QUIET -i "$sshKey" "$sshUser@$ip" `
-                    "sudo k3s kubectl get --raw='/readyz' 2>/dev/null"
-                if ($apiOk -match 'ok') { $apiReady = $true; break }
-                for ($i = 0; $i -lt 3 -and ((Get-Date) - $t_api).TotalSeconds -lt $script:WaitK3sApiSec; $i++) {
-                    Start-Sleep -Seconds 1
-                    Write-WaitCounter -Start $t_api -Label "Waiting for k3s API..." -EstimateText $estApi
-                }
             }
-            $elapsed = [int]((Get-Date) - $t_api).TotalSeconds
-            if (-not $apiReady) {
-                Complete-WaitCounter -Message "k3s API not ready after $(Format-Duration $elapsed) - starting battlegroup anyway." -Color Yellow
-            } else {
-                Save-PhaseTiming 'k3s-api' $elapsed
-                Complete-WaitCounter -Message "k3s API ready ($(Format-Duration $elapsed))."
-            }
+        }
+        $elapsed = [int]((Get-Date) - $t_api).TotalSeconds
+        if (-not $apiReady) {
+            Complete-WaitCounter -Message "k3s API not ready after $(Format-Duration $elapsed) - starting battlegroup anyway." -Color Yellow
+        } else {
+            Save-PhaseTiming 'k3s-api' $elapsed
+            Complete-WaitCounter -Message "k3s API ready ($(Format-Duration $elapsed))."
+        }
 
-            # 2b. DB pod(s) Ready - target actual DB pods by name pattern, not "--all" in the namespace
-            # (which would also wait on backup Jobs, file-browser deployments, etc).
-            # Awk prints space-separated to avoid embedded double quotes (PowerShell
-            # mangles \" inside a double-quoted string passed to ssh).
-            #
-            # Exclude util/mon/pghero helpers and terminal (Completed/Succeeded)
-            # pods: a finished `db-dbdepl-util` Job pod stays Completed forever and
-            # `kubectl wait --for=condition=Ready` against it blocks for the full
-            # --timeout (900s) before failing, which made start/reboot hang ~15
-            # min. We only want the real DB StatefulSet pod (db-dbdepl-sts-*).
-            Write-DuneRebootProgress $rebootRecord 'waiting-database'
-            $estDb = Format-PhaseEstimate 'db-pods'
-            $dbPodList = ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o LogLevel=QUIET -i "$sshKey" "$sshUser@$ip" `
-                "sudo k3s kubectl get pods -A --no-headers 2>/dev/null | awk '`$2 ~ /(-db-|postgres|^pg-|-pg-)/ && `$2 !~ /(dump|backup|fb-|migration|util|mon|pghero)/ && `$4 !~ /(Completed|Succeeded)/ {print `$1, `$2}'"
-            $dbPodList = ($dbPodList | Out-String).Trim()
-            # Keep only well-formed "namespace podname" lines. An early-boot kubectl
-            # race can emit a partial/garbage line (seen in the field as a bare "f"),
-            # which previously became the namespace and produced
-            # "namespaces \"f\" not found". Require a real battlegroup namespace
-            # (funcom-seabass-*) and a non-empty pod name; if none survive, fall
-            # through to the no-DB-pods branch.
-            $dbPods = @($dbPodList -split "`r?`n" | Where-Object {
-                $_p = $_.Trim() -split '\s+', 2
-                $_p.Count -eq 2 -and $_p[0] -like 'funcom-seabass-*' -and $_p[1]
-            })
-            if ($dbPods.Count -gt 0) {
-                $dbNs = ($dbPods[0] -split '\s+', 2)[0]
-                $podArgs = ($dbPods | ForEach-Object { "pod/$(($_ -split '\s+', 2)[1])" }) -join ' '
-                $dbResult = Invoke-WithLiveCounter -Label "Waiting for DB pod(s) Ready..." -EstimateText $estDb `
-                    -ArgumentList $sshKey,$sshUser,$ip,$dbNs,$podArgs,$script:WaitDbPodsSec `
-                    -Action {
-                        param($sshKey, $sshUser, $ip, $dbNs, $podArgs, $timeoutSec)
-                        $output = ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o LogLevel=QUIET -i "$sshKey" "$sshUser@$ip" `
-                            "sudo k3s kubectl wait --for=condition=Ready $podArgs -n '$dbNs' --timeout=${timeoutSec}s 2>&1"
-                        return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $output }
-                    }
-                $podCount = $dbPods.Count
-                $podLabel = if ($podCount -eq 1) { "1 pod" } else { "$podCount pods" }
-                if ($dbResult.Output.ExitCode -eq 0) {
-                    Save-PhaseTiming 'db-pods' $dbResult.Elapsed
-                    Complete-WaitCounter -Message "DB ready in $(Format-Duration $dbResult.Elapsed) ($podLabel in $dbNs)."
-                } else {
-                    Complete-WaitCounter -Message "DB wait failed after $(Format-Duration $dbResult.Elapsed) ($podLabel in $dbNs) - proceeding anyway." -Color Yellow
-                    if ($dbResult.Output.Output) { $dbResult.Output.Output | Select-Object -Last 5 | ForEach-Object { Write-Host "    $_" -ForegroundColor DarkGray } }
-                }
-            } else {
-                Write-Host "  No DB pods detected by name pattern - skipping (operator readiness will catch DB issues)." -ForegroundColor DarkGray
-            }
-
-            # 2c. ALL funcom-operators pods Ready (not just Running)
-            $estOp = Format-PhaseEstimate 'operators'
-            $opResult = Invoke-WithLiveCounter -Label "Waiting for operator pods Ready..." -EstimateText $estOp `
-                -ArgumentList $sshKey,$sshUser,$ip,$script:WaitOperatorsSec `
+        # 2b. DB pod(s) Ready - target actual DB pods by name pattern, not "--all" in the namespace
+        # (which would also wait on backup Jobs, file-browser deployments, etc).
+        # Awk prints space-separated to avoid embedded double quotes (PowerShell
+        # mangles \" inside a double-quoted string passed to ssh).
+        #
+        # Exclude util/mon/pghero helpers and terminal (Completed/Succeeded)
+        # pods: a finished `db-dbdepl-util` Job pod stays Completed forever and
+        # `kubectl wait --for=condition=Ready` against it blocks for the full
+        # --timeout (900s) before failing, which made start/reboot hang ~15
+        # min. We only want the real DB StatefulSet pod (db-dbdepl-sts-*).
+        $estDb = Format-PhaseEstimate 'db-pods'
+        $dbPodList = ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o LogLevel=QUIET -i "$sshKey" "$sshUser@$ip" `
+            "sudo k3s kubectl get pods -A --no-headers 2>/dev/null | awk '`$2 ~ /(-db-|postgres|^pg-|-pg-)/ && `$2 !~ /(dump|backup|fb-|migration|util|mon|pghero)/ && `$4 !~ /(Completed|Succeeded)/ {print `$1, `$2}'"
+        $dbPodList = ($dbPodList | Out-String).Trim()
+        # Keep only well-formed "namespace podname" lines. An early-boot kubectl
+        # race can emit a partial/garbage line (seen in the field as a bare "f"),
+        # which previously became the namespace and produced
+        # "namespaces \"f\" not found". Require a real battlegroup namespace
+        # (funcom-seabass-*) and a non-empty pod name; if none survive, fall
+        # through to the no-DB-pods branch.
+        $dbPods = @($dbPodList -split "`r?`n" | Where-Object {
+            $_p = $_.Trim() -split '\s+', 2
+            $_p.Count -eq 2 -and $_p[0] -like 'funcom-seabass-*' -and $_p[1]
+        })
+        if ($dbPods.Count -gt 0) {
+            $dbNs = ($dbPods[0] -split '\s+', 2)[0]
+            $podArgs = ($dbPods | ForEach-Object { "pod/$(($_ -split '\s+', 2)[1])" }) -join ' '
+            $dbResult = Invoke-WithLiveCounter -Label "Waiting for DB pod(s) Ready..." -EstimateText $estDb `
+                -ArgumentList $sshKey,$sshUser,$ip,$dbNs,$podArgs,$script:WaitDbPodsSec `
                 -Action {
-                    param($sshKey, $sshUser, $ip, $timeoutSec)
+                    param($sshKey, $sshUser, $ip, $dbNs, $podArgs, $timeoutSec)
                     $output = ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o LogLevel=QUIET -i "$sshKey" "$sshUser@$ip" `
-                        "sudo k3s kubectl wait --for=condition=Ready pods --all -n funcom-operators --timeout=${timeoutSec}s 2>&1"
+                        "sudo k3s kubectl wait --for=condition=Ready $podArgs -n '$dbNs' --timeout=${timeoutSec}s 2>&1"
                     return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $output }
                 }
-            if ($opResult.Output.ExitCode -ne 0) {
-                Complete-WaitCounter -Message "Operator pods not Ready after $(Format-Duration $opResult.Elapsed) - starting battlegroup anyway." -Color Yellow
-                if ($opResult.Output.Output) { $opResult.Output.Output | Select-Object -Last 5 | ForEach-Object { Write-Host "    $_" -ForegroundColor DarkGray } }
+            $podCount = $dbPods.Count
+            $podLabel = if ($podCount -eq 1) { "1 pod" } else { "$podCount pods" }
+            if ($dbResult.Output.ExitCode -eq 0) {
+                Save-PhaseTiming 'db-pods' $dbResult.Elapsed
+                Complete-WaitCounter -Message "DB ready in $(Format-Duration $dbResult.Elapsed) ($podLabel in $dbNs)."
             } else {
-                Save-PhaseTiming 'operators' $opResult.Elapsed
-                Complete-WaitCounter -Message "Operator pods Ready ($(Format-Duration $opResult.Elapsed))."
+                Complete-WaitCounter -Message "DB wait failed after $(Format-Duration $dbResult.Elapsed) ($podLabel in $dbNs) - proceeding anyway." -Color Yellow
+                if ($dbResult.Output.Output) { $dbResult.Output.Output | Select-Object -Last 5 | ForEach-Object { Write-Host "    $_" -ForegroundColor DarkGray } }
             }
+        } else {
+            Write-Host "  No DB pods detected by name pattern - skipping (operator readiness will catch DB issues)." -ForegroundColor DarkGray
+        }
 
-            # 2d. Webhook Service must have endpoints populated, else API-server proxy returns 502
-            $estWh = Format-PhaseEstimate 'webhook-endpoints'
-            $t_wh = Get-Date; $epReady = $false
-            while (((Get-Date) - $t_wh).TotalSeconds -lt $script:WaitWebhookSec) {
+        # 2c. ALL funcom-operators pods Ready (not just Running)
+        $estOp = Format-PhaseEstimate 'operators'
+        $opResult = Invoke-WithLiveCounter -Label "Waiting for operator pods Ready..." -EstimateText $estOp `
+            -ArgumentList $sshKey,$sshUser,$ip,$script:WaitOperatorsSec `
+            -Action {
+                param($sshKey, $sshUser, $ip, $timeoutSec)
+                $output = ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o LogLevel=QUIET -i "$sshKey" "$sshUser@$ip" `
+                    "sudo k3s kubectl wait --for=condition=Ready pods --all -n funcom-operators --timeout=${timeoutSec}s 2>&1"
+                return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $output }
+            }
+        if ($opResult.Output.ExitCode -ne 0) {
+            Complete-WaitCounter -Message "Operator pods not Ready after $(Format-Duration $opResult.Elapsed) - starting battlegroup anyway." -Color Yellow
+            if ($opResult.Output.Output) { $opResult.Output.Output | Select-Object -Last 5 | ForEach-Object { Write-Host "    $_" -ForegroundColor DarkGray } }
+        } else {
+            Save-PhaseTiming 'operators' $opResult.Elapsed
+            Complete-WaitCounter -Message "Operator pods Ready ($(Format-Duration $opResult.Elapsed))."
+        }
+
+        # 2d. Webhook Service must have endpoints populated, else API-server proxy returns 502
+        $estWh = Format-PhaseEstimate 'webhook-endpoints'
+        $t_wh = Get-Date; $epReady = $false
+        while (((Get-Date) - $t_wh).TotalSeconds -lt $script:WaitWebhookSec) {
+            Write-WaitCounter -Start $t_wh -Label "Waiting for webhook Service endpoints..." -EstimateText $estWh
+            $epOut = ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o LogLevel=QUIET -i "$sshKey" "$sshUser@$ip" `
+                "sudo k3s kubectl -n funcom-operators get endpoints battlegroupoperator-webhook-svc -o jsonpath='{.subsets[*].addresses[*].ip}' 2>/dev/null"
+            if ($epOut -match '\d+\.\d+\.\d+\.\d+') { $epReady = $true; break }
+            for ($i = 0; $i -lt 3 -and ((Get-Date) - $t_wh).TotalSeconds -lt $script:WaitWebhookSec; $i++) {
+                Start-Sleep -Seconds 1
                 Write-WaitCounter -Start $t_wh -Label "Waiting for webhook Service endpoints..." -EstimateText $estWh
-                $epOut = ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o LogLevel=QUIET -i "$sshKey" "$sshUser@$ip" `
-                    "sudo k3s kubectl -n funcom-operators get endpoints battlegroupoperator-webhook-svc -o jsonpath='{.subsets[*].addresses[*].ip}' 2>/dev/null"
-                if ($epOut -match '\d+\.\d+\.\d+\.\d+') { $epReady = $true; break }
-                for ($i = 0; $i -lt 3 -and ((Get-Date) - $t_wh).TotalSeconds -lt $script:WaitWebhookSec; $i++) {
-                    Start-Sleep -Seconds 1
-                    Write-WaitCounter -Start $t_wh -Label "Waiting for webhook Service endpoints..." -EstimateText $estWh
-                }
-            }
-            $elapsed = [int]((Get-Date) - $t_wh).TotalSeconds
-            if (-not $epReady) {
-                Complete-WaitCounter -Message "battlegroupoperator-webhook-svc has no endpoints after $(Format-Duration $elapsed) - starting battlegroup anyway (it may need a retry if the operator webhook returns 502)." -Color Yellow
-            } else {
-                Save-PhaseTiming 'webhook-endpoints' $elapsed
-                Complete-WaitCounter -Message "Webhook endpoints populated ($(Format-Duration $elapsed))."
-            }
-            Write-Host "  Settling 10s before starting battlegroup..." -ForegroundColor DarkGray
-            Start-Sleep -Seconds 10
-
-            # The VM reboot restarted OpenRC already; refresh the service definition
-            # before battlegroup start so first-listener DNAT is readiness-independent.
-            Invoke-DuneHyperVGuestRecoveryInstall -Ip $ip -Phase 'pre-reboot-start'
-            Invoke-DuneDnatWatchdogInstall -Ip $ip -Phase 'pre-reboot-start'
-
-            # ---- Step 3: start battlegroup ----
-            Write-Host ""
-            Write-DuneRebootProgress $rebootRecord 'starting-battlegroup'
-            $estBg = Format-PhaseEstimate 'battlegroup-start'
-            $bgHint = if ($estBg) { " $estBg" } else { "" }
-            Write-Host "[3/3] Starting battlegroup...$bgHint" -ForegroundColor Cyan
-            $t_bg = Get-Date
-            Sync-DuneRetailSettingsBeforeStart -Ip $ip
-            Sync-DuneBattlegroupPhaseReader -Ip $ip
-            $bgStartExit = Invoke-DuneBattlegroupStartWithWarmSequence -Ip $ip
-            Save-PhaseTiming 'battlegroup-start' ([int]((Get-Date) - $t_bg).TotalSeconds)
-
-            # Reset cached director port; it'll be resolved on next 'open-director'
-            $directorPort = $null
-
-            $totalSec = [int]((Get-Date) - $t0).TotalSeconds
-            Save-PhaseTiming 'total-reboot' $totalSec
-            $estTotal = Format-PhaseEstimate 'total-reboot'
-            Write-Host ""
-            if ($bgStartExit -ne 0) { throw "VM restarted, but battlegroup start failed (exit $bgStartExit)." }
-            $rebootOutcome = 'maps-starting'
-            Write-DuneRebootProgress $rebootRecord $rebootOutcome
-            Write-Host "=== VM restarted; battlegroup start accepted in $(Format-Duration $totalSec) ===" -ForegroundColor Green
-            if ($estTotal) { Write-Host "  $estTotal" -ForegroundColor DarkGray }
-            Write-Host "Pods may take another 1-2 min to all reach Healthy. Check with 'status'." -ForegroundColor DarkGray
-
-            # Probe once immediately after reboot, matching the normal start/restart
-            # paths. The conservative heal leaves actively starting maps alone; the
-            # VM boot hook and 15-minute cron pass cover slower operator drift.
-            if ($bgStartExit -eq 0) {
-                Invoke-OnDemandPartitionClear -Ip $ip -DelaySec 0 -Phase 'post-reboot' -Mode cron -Fast
-                Invoke-DuneBackupDumpPodPrune -Ip $ip -Phase 'post-reboot'
-            } else {
-                Write-Host "  Skipped on-demand partition auto-clear because battlegroup start exited $bgStartExit." -ForegroundColor DarkYellow
-            }
-
-            # Same memory-pressure surfacing as startup (a reboot ends by starting
-            # the battlegroup, so the OOM signature is just as relevant here).
-            Show-DuneVmMemoryPressureWarning -Ip $ip
-            continue
-        } finally {
-            if ($rebootOutcome -ne 'maps-starting') {
-                Write-DuneRebootProgress $rebootRecord $rebootOutcome
             }
         }
+        $elapsed = [int]((Get-Date) - $t_wh).TotalSeconds
+        if (-not $epReady) {
+            Complete-WaitCounter -Message "battlegroupoperator-webhook-svc has no endpoints after $(Format-Duration $elapsed) - starting battlegroup anyway (it may need a retry if the operator webhook returns 502)." -Color Yellow
+        } else {
+            Save-PhaseTiming 'webhook-endpoints' $elapsed
+            Complete-WaitCounter -Message "Webhook endpoints populated ($(Format-Duration $elapsed))."
+        }
+        Write-Host "  Settling 10s before starting battlegroup..." -ForegroundColor DarkGray
+        Start-Sleep -Seconds 10
+
+        # The VM reboot restarted OpenRC already; refresh the service definition
+        # before battlegroup start so first-listener DNAT is readiness-independent.
+        Invoke-DuneHyperVGuestRecoveryInstall -Ip $ip -Phase 'pre-reboot-start'
+        Invoke-DuneDnatWatchdogInstall -Ip $ip -Phase 'pre-reboot-start'
+
+        # ---- Step 3: start battlegroup ----
+        Write-Host ""
+        $estBg = Format-PhaseEstimate 'battlegroup-start'
+        $bgHint = if ($estBg) { " $estBg" } else { "" }
+        Write-Host "[3/3] Starting battlegroup...$bgHint" -ForegroundColor Cyan
+        $t_bg = Get-Date
+        Sync-DuneRetailSettingsBeforeStart -Ip $ip
+        Sync-DuneBattlegroupPhaseReader -Ip $ip
+        $bgStartExit = Invoke-DuneBattlegroupStartWithWarmSequence -Ip $ip
+        Save-PhaseTiming 'battlegroup-start' ([int]((Get-Date) - $t_bg).TotalSeconds)
+
+        # Reset cached director port; it'll be resolved on next 'open-director'
+        $directorPort = $null
+
+        $totalSec = [int]((Get-Date) - $t0).TotalSeconds
+        Save-PhaseTiming 'total-reboot' $totalSec
+        $estTotal = Format-PhaseEstimate 'total-reboot'
+        Write-Host ""
+        if ($bgStartExit -ne 0) { throw "VM restarted, but battlegroup start failed (exit $bgStartExit)." }
+        Write-Host "=== VM restarted; battlegroup start accepted in $(Format-Duration $totalSec) ===" -ForegroundColor Green
+        if ($estTotal) { Write-Host "  $estTotal" -ForegroundColor DarkGray }
+        Write-Host "Pods may take another 1-2 min to all reach Healthy. Check with 'status'." -ForegroundColor DarkGray
+
+        # Probe once immediately after reboot, matching the normal start/restart
+        # paths. The conservative heal leaves actively starting maps alone; the
+        # VM boot hook and 15-minute cron pass cover slower operator drift.
+        if ($bgStartExit -eq 0) {
+            Invoke-OnDemandPartitionClear -Ip $ip -DelaySec 0 -Phase 'post-reboot' -Mode cron -Fast
+            Invoke-DuneBackupDumpPodPrune -Ip $ip -Phase 'post-reboot'
+        } else {
+            Write-Host "  Skipped on-demand partition auto-clear because battlegroup start exited $bgStartExit." -ForegroundColor DarkYellow
+        }
+
+        # Same memory-pressure surfacing as startup (a reboot ends by starting
+        # the battlegroup, so the OOM signature is just as relevant here).
+        Show-DuneVmMemoryPressureWarning -Ip $ip
+        continue
     }
 
     if ($cmdName -eq "shutdown") {

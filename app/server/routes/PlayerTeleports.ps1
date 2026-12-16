@@ -10,10 +10,9 @@ $playerTeleportHandler = {
                 if (-not ($body -is [hashtable])) { throw 'A JSON object is required.' }
                 foreach($key in $body.Keys){if($key -notin @('account_id','action','name','id','scope')){throw 'Unsupported teleport field.'}}
             }
-            $world=Get-DuneSelectedNextGenWorld $req
-            $ctx = if ($world) { @{ok=$true;ip=''} } else { Get-DuneDbContext }
+            $ctx=Get-DuneDbContext
             if(-not $ctx.ok){throw 'The game database is unavailable.'}
-            $target=Get-DunePlayerTeleportTarget -Ip $ctx.ip -World $world -AccountId $id
+            $target=Get-DunePlayerTeleportTarget -Ip $ctx.ip -AccountId $id
             if($req.HttpMethod -eq 'GET') { $result=Get-DunePlayerTeleportView -Target $target }
             elseif($req.HttpMethod -eq 'DELETE') { $result=Remove-DunePlayerTeleport -Target $target -Id ([string]$body.id) }
             elseif($body.action -eq 'capture') { $result=Start-DunePlayerTeleportCapture -Ip $ctx.ip -Target $target -Name ([string]$body.name) }

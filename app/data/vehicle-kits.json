@@ -88,6 +88,24 @@
       "qty": { "OrnithopterTransportLocomotion_Unique_Speed_6": 8, "OrnithopterTransportHullBack_6": 2, "OrnithopterTransportHullFront_6": 2, "FuelCanister_Large": 4 }
     },
     {
+      "id": "ChromiumSandbike",
+      "label": "Chromium Sandbike",
+      "className": "",
+      "templates": [],
+      "kit": ["SandbikeChassis_7", "SandbikeGenerator_7", "SandbikeHull_7", "SandbikeLocomotion_7", "SandbikeEngine_7", "SandbikeInventory_7", "SandbikeScanner_7", "SandbikeBoost_7"],
+      "unique": [],
+      "qty": {"SandbikeLocomotion_7": 3}
+    },
+    {
+      "id": "ChromiumBuggy",
+      "label": "Chromium Buggy",
+      "className": "",
+      "templates": [],
+      "kit": ["BuggyChassis_7", "BuggyGenerator_7", "BuggyHullFront_7", "BuggyHullBack_7", "BuggyHullBackExtra_7", "BuggyLocomotion_7", "BuggyEngine_7", "BuggyInventory_7", "BuggyBoost_7"],
+      "unique": ["BuggyMining_Unique_YieldIncrease_06"],
+      "qty": {"BuggyLocomotion_7": 4}
+    },
+    {
       "id": "PolarSandbike",
       "label": "Polar Sandbike",
       "className": "",

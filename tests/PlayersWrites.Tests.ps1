@@ -1061,42 +1061,6 @@ Describe 'Invoke-DunePlayerResetFaction tag coverage' -Tag 'Pure' {
         $body | Should -Match "tag LIKE 'Faction\.%'"
         $body | Should -Match "tag LIKE 'FactionStoryline%'"
     }
-
-    It 'resets faction journeys and both Landsraad onboarding branches with active faction contracts in the same transaction' {
-        $rawCatalog = Get-Content (Join-Path (Get-DstRepoRoot) 'app/data/dune-tags.json') -Raw | ConvertFrom-Json -AsHashtable
-        $script:resetFactionCatalog = @{contractChains=$rawCatalog.contract_chains;contractTags=$rawCatalog.contract_tags}
-        Mock Get-DuneTagsData { $script:resetFactionCatalog }
-        Mock Get-DunePlayerControllerFromAccount { 89L }
-        Mock Get-DunePlayerPawnFromAccount { 90L }
-        Mock Invoke-DuneProgressionQuery { @{ok=$true;columns=@('name','tag_n','node_n','contract_n','lore_n');rows=,@('Fixture','3','6','2','0')} }
-        $r = Invoke-DunePlayerResetFaction -World 'sh-0123456789abcdef-abcdef' -AccountId 42 -Faction both
-        $r.ok | Should -BeTrue
-        $r.nodes | Should -Be 6
-        $r.contracts | Should -Be 2
-        Should -Invoke Invoke-DuneProgressionQuery -Times 1 -Exactly -ParameterFilter {
-            -not $ReadOnly -and $Bulk -and $Sql -match '(?s)^BEGIN;.*COMMIT;' -and
-            $Sql -match "left\(story_node_id,length\('DA_FQ_ClimbTheRanks\.'\)\)" -and
-            $Sql -match "DA_SQ_OverlandMap\.AtreLandsraadMission\.'" -and
-            $Sql -match "DA_SQ_OverlandMap\.HarkLandsraadMission\.'" -and
-            $Sql -match 'has_pending_reward=false' -and
-            $Sql -match '(?s)DELETE FROM dune\.items.*actor_id=90::bigint AND inventory_type=29' -and
-            $Sql -match "IN \('Fac_Atre_','Fac_Hark_'\)" -and
-            $Sql -match 'Survival1_Deserters1_01' -and $Sql -match 'Survival1_SandFlies2_01' -and
-            $Sql -match 'Survival1_Slavers2_01' -and $Sql -match 'Survival1_Deserters2_01' -and
-            $Sql -match 'Contract\.Tracking\.Completed\.Deserters1_Contract1' -and
-            $Sql -notmatch 'Survival1_Slavers1_06' -and
-            $Sql -match 'NOT EXISTS \(SELECT 1 FROM dune\.items it WHERE'
-        }
-    }
-
-    It 'keeps faction progression intact when NextGen cannot resolve a pawn for contract reset' {
-        Mock Get-DunePlayerControllerFromAccount { 89L }
-        Mock Get-DunePlayerPawnFromAccount { 0L }
-        Mock Invoke-DuneProgressionQuery { throw 'No mutation expected.' }
-        $r = Invoke-DunePlayerResetFaction -World 'sh-0123456789abcdef-abcdef' -AccountId 42 -Faction both
-        $r.ok | Should -BeFalse
-        Should -Invoke Invoke-DuneProgressionQuery -Times 0 -Exactly
-    }
 }
 
 Describe 'Invoke-DunePlayerProgressionReverse transport' -Tag 'Pure' {

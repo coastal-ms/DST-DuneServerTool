@@ -1525,7 +1525,6 @@ export function GameConfig({ mode = 'standard', embedded = false, section = 'adv
       <ServerNameCard
         vmRunning={vmRunning}
         currentName={(status?.serverName ?? '').trim()}
-        nextGen={status?.vm?.backend === 'nextgen'}
         onRenamed={() => { void forceRefresh() }}
       />
       )}

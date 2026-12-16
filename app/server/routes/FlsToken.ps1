@@ -29,15 +29,6 @@ Register-DuneRoute -Method GET -Path '/api/fls-token/world' -Handler {
             Write-DuneError -Response $res -Status 403 -Message 'Token rotation can only be managed from the host machine.'
             return
         }
-        $world = Get-DuneSelectedNextGenWorld -Request $req
-        if ($world) {
-            $selected = Invoke-DuneNextGenRequest -ExpectedWorld $world -Action status
-            Write-DuneJson -Response $res -Body @{
-                ok=$true; reachable=$true; world=$world; hostId=$world.Split('-')[1]
-                phase=if ($selected.gatewayRunning) { 'Running' } elseif ($selected.worldRunning) { 'Starting' } else { 'Stopped' }
-            }
-            return
-        }
         $w = Get-DuneFlsWorldContext
         Write-DuneJson -Response $res -Body @{
             ok        = [bool]$w.ok
@@ -60,12 +51,6 @@ Register-DuneRoute -Method GET -Path '/api/fls-token/status' -Handler {
             Write-DuneError -Response $res -Status 403 -Message 'Token rotation can only be managed from the host machine.'
             return
         }
-        $world = Get-DuneSelectedNextGenWorld -Request $req
-        if ($world) {
-            $nextGen = Invoke-DuneNextGenRequest -ExpectedWorld $world -Action fls-status
-            Write-DuneJson -Response $res -Body $nextGen.state
-            return
-        }
         Write-DuneJson -Response $res -Body (Get-DuneFlsRotateStatus)
     } catch {
         Write-DuneError -Response $res -Status 500 -Message $_.Exception.Message
@@ -82,8 +67,7 @@ Register-DuneRoute -Method POST -Path '/api/fls-token/rotate' -Handler {
             Write-DuneError -Response $res -Status 403 -Message 'Token rotation can only be managed from the host machine.'
             return
         }
-        $world = Get-DuneSelectedNextGenWorld -Request $req
-        if (-not $world -and -not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action 'rotating the FLS token and restarting the battlegroup')) { return }
+        if (-not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action 'rotating the FLS token and restarting the battlegroup')) { return }
         $token = $null
         if ($body -is [System.Collections.IDictionary]) {
             if ($body.Contains('token')) { $token = [string]$body['token'] }
@@ -108,15 +92,6 @@ Register-DuneRoute -Method POST -Path '/api/fls-token/rotate' -Handler {
             return
         }
 
-        if ($world) {
-            try {
-                $result = Invoke-DuneNextGenRequest -ExpectedWorld $world -Action fls-rotate -Payload @{token=$token}
-                Write-DuneJson -Response $res -Body @{ok=$true; running=$false; message=$result.message}
-            } catch {
-                Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message
-            }
-            return
-        }
         $r = Start-DuneFlsRotateAsync -Jwt $token
         if (-not $r.ok) {
             $status = if ($r.running) { 409 } else { 500 }

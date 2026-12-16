@@ -97,12 +97,9 @@ if resources:resources[0]['groups']=[{k:v for k,v in g.items() if k!='fields'} f
 for p in live_pawns:
  data=m.cache[(p['root'],544)];p.update(parent=u64(data,336),location=vec(data,456));worm[0]['worms'].append(p)
 storm_spec=importlib.util.spec_from_file_location('storm_reader',shared/'storm-reader.py');storm_module=importlib.util.module_from_spec(storm_spec);storm_spec.loader.exec_module(storm_module);result['storms']=storm_module.read_storms(m,result['stormManagers'])
-if not polar:
+if result.get('stormSchedule'):
  from atlas_storm_timing import read_anchor
- try:
-  anchor=read_anchor(m,result['stormManagers'],'HaggaBasin' if r.name=='hagga' else 'DeepDesert')
-  result['observedStormStarts']=anchor.get('recentSpawnAts',[])
-  if result['stormSchedule'] is not None:result['stormSchedule'].update(anchor)
+ try:result['stormSchedule'].update(read_anchor(m,result['stormManagers'],'HaggaBasin' if r.name=='hagga' else 'DeepDesert'))
  except (OSError,ValueError,TypeError):pass
 result['capturedAt']=stamp()
 try:

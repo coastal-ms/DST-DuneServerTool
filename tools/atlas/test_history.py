@@ -36,14 +36,4 @@ class HistoryTests(unittest.TestCase):
    loaded,_=history.load(folder)
    self.assertEqual(len(loaded),4)
    self.assertEqual({(f['map'],f['storms'][0]['id']) for f in loaded},{(f['map'],f['storms'][0]['id']) for f in frames})
- def test_storm_starts_exist_without_positions_and_are_separate_by_region(self):
-  with tempfile.TemporaryDirectory() as folder:
-   first='2026-10-17T12:00:00+00:00'
-   second='2026-10-17T13:00:00+00:00'
-   third='2026-10-17T14:00:00+00:00'
-   starts={'HaggaBasin':history.merge_starts([first,second],['invalid',third,third]),
-           'DeepDesert':[first]}
-   history.save_starts(folder,starts)
-   self.assertEqual(history.load_starts(folder),{'HaggaBasin':[second,third],'DeepDesert':[first]})
-   self.assertEqual(history.load(folder),([],{}))
 if __name__=='__main__':unittest.main()

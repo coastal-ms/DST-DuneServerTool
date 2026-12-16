@@ -5,12 +5,10 @@ import { PageHeader } from '../components/PageHeader'
 import { Icon } from '../components/Icon'
 import { CollapsibleCard } from '../components/CollapsibleCard'
 import { useStatus } from '../hooks/useStatus'
-import { useApi } from '../hooks/useApi'
 import { ScheduledRestarts } from './dashboard/ScheduledRestarts'
 import { VmMemoryPressureBanner } from './dashboard/VmMemoryPressureBanner'
 import type { BgState, BgGameServer } from '../api/types'
-import { isShellHost, openShellExternal } from '../util/shellBridge'
-import { getLinks, getNextGenWebLink, type DuneLink, type LinksResponse } from '../api/links'
+import { getLinks, type LinksResponse } from '../api/links'
 import { api, ApiError } from '../api/client'
 import { mapLabel } from '../util/mapLabel'
 import { HealthRefreshControl } from '../components/HealthRefreshControl'
@@ -23,21 +21,6 @@ const BG_STYLES: Record<BgState | 'unknown', { cls: string; label: string }> = {
   updating: { cls: 'text-info',    label: 'Updating' },
   unknown:  { cls: 'text-text-muted', label: 'Unknown'  },
 }
-
-const REBOOT_PHASES = {
-  confirming: 'Waiting for reboot confirmation',
-  'stopping-battlegroup': 'Stopping the battlegroup',
-  'restarting-vm': 'Restarting the Hyper-V VM',
-  'awaiting-ip': 'Waiting for the VM address',
-  'awaiting-ssh': 'Waiting for SSH',
-  'waiting-kubernetes': 'Waiting for Kubernetes',
-  'waiting-database': 'Waiting for the database and server services',
-  'starting-battlegroup': 'Starting the battlegroup',
-  'maps-starting': 'Waiting for the game maps to be ready',
-  interrupted: 'Reboot stopped before the battlegroup could start. See the command console for details.',
-} as const
-
-type RebootProgress = { id: string; phase: keyof typeof REBOOT_PHASES; updatedAt: string }
 
 function fmtUptime(seconds: number): string {
   if (!seconds || seconds <= 0) return '—'
@@ -75,13 +58,13 @@ function GameServerRow({ s }: { s: BgGameServer }) {
         {s.schedulingMessage && <p className="mt-0.5 text-xs text-warning">{s.schedulingMessage}</p>}
       </td>
       <td className={`break-words py-1 pr-3 ${healthClass(s.ready)}`}>{s.ready || '—'}</td>
-      <td className="py-1 pr-3 font-mono tabular-nums">{s.overviewPlayers ?? (s.players || 'Unknown')}</td>
+      <td className="py-1 pr-3 font-mono tabular-nums">{s.players || '0'}</td>
       <td className="py-1 font-mono tabular-nums text-text-dim">{s.age || '—'}</td>
     </tr>
   )
 }
 
-function GameServerMobileRow({ s, ageLabel }: { s: BgGameServer; ageLabel: string }) {
+function GameServerMobileRow({ s }: { s: BgGameServer }) {
   const name = s.sietchName || mapLabel(s.map)
   return (
     <li className="border-t border-border/30 py-3 first:border-t-0 first:pt-1 last:pb-1">
@@ -105,10 +88,10 @@ function GameServerMobileRow({ s, ageLabel }: { s: BgGameServer; ageLabel: strin
         </div>
         <div className="min-w-0">
           <dt className="text-text-dim">Players</dt>
-          <dd className="mt-0.5 font-mono tabular-nums text-text">{s.overviewPlayers ?? (s.players || 'Unknown')}</dd>
+          <dd className="mt-0.5 font-mono tabular-nums text-text">{s.players || '0'}</dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-text-dim">{ageLabel}</dt>
+          <dt className="text-text-dim">Age</dt>
           <dd className="mt-0.5 font-mono tabular-nums text-text-muted">{s.age || '—'}</dd>
         </div>
       </dl>
@@ -116,7 +99,7 @@ function GameServerMobileRow({ s, ageLabel }: { s: BgGameServer; ageLabel: strin
   )
 }
 
-export function GameServerList({ servers, ageLabel = "Age" }: { servers: BgGameServer[]; ageLabel?: string }) {
+export function GameServerList({ servers }: { servers: BgGameServer[] }) {
   return (
     <>
       <ul className="md:hidden" data-game-server-layout="stacked">
@@ -124,7 +107,6 @@ export function GameServerList({ servers, ageLabel = "Age" }: { servers: BgGameS
           <GameServerMobileRow
             key={`${server.sietchName || server.map}-${index}`}
             s={server}
-            ageLabel={ageLabel}
           />
         ))}
       </ul>
@@ -143,7 +125,7 @@ export function GameServerList({ servers, ageLabel = "Age" }: { servers: BgGameS
               <th className="pb-1 text-left">Phase</th>
               <th className="pb-1 text-left">Ready</th>
               <th className="pb-1 text-left">Players</th>
-              <th className="pb-1 text-left">{ageLabel}</th>
+              <th className="pb-1 text-left">Age</th>
             </tr>
           </thead>
           <tbody>
@@ -212,41 +194,12 @@ export function Dashboard() {
   const bgState = (status?.bg?.state ?? 'unknown') as BgState | 'unknown'
   const bg = BG_STYLES[bgState]
   const bgInfo = status?.bg?.info ?? null
-  const observedServers = status?.bg?.gameServers ?? []
-  const gameServers = status?.vm?.backend === 'nextgen'
-    ? [...observedServers].sort((a, b) => mapLabel(a.map).localeCompare(mapLabel(b.map), undefined, { numeric: true }))
-    : observedServers
+  const gameServers = status?.bg?.gameServers ?? []
   const survivalPhase = findSurvivalServer(gameServers)?.phase?.trim() || ''
   const ports = status?.ports
 
   // Deep Desert / Arakeen / Harko Village — on-demand map pods.
   const bgReady = bgState === 'running'
-  const nextGen = vm?.backend === 'nextgen'
-  const rebootRequest = useApi<{ progress: RebootProgress | null }>('/api/status/reboot-progress', {
-    enabled: !nextGen,
-    intervalMs: 2_000,
-  })
-  const reboot = nextGen ? null : rebootRequest.data?.progress
-  const completedReboot = useRef<string | null>(null)
-  const mapsReady = reboot?.phase === 'maps-starting'
-    && Date.parse(status?.bg?.observedAt ?? '') >= Date.parse(reboot.updatedAt)
-    && /^(true|ready|yes|ok)$/i.test(findSurvivalServer(gameServers)?.ready ?? '')
-    && gameServers.some(server => /^overmap$/i.test(server.map) && /^(true|ready|yes|ok)$/i.test(server.ready))
-  const lastRebootRefresh = useRef<string | null>(null)
-  useEffect(() => {
-    if (!reboot) return
-    if (mapsReady) {
-      completedReboot.current = reboot.id
-      return
-    }
-    if (!['awaiting-ssh', 'starting-battlegroup', 'maps-starting'].includes(reboot.phase)) return
-    const milestone = `${reboot.id}:${reboot.phase}`
-    if (lastRebootRefresh.current === milestone || completedReboot.current === reboot.id) return
-    lastRebootRefresh.current = milestone
-    void forceRefresh(true)
-  }, [reboot, mapsReady, forceRefresh])
-  const rebootMessage = reboot && !mapsReady && completedReboot.current !== reboot.id
-    ? REBOOT_PHASES[reboot.phase] : null
 
   // Per-visit toggle for the raw `battlegroup status` text. Local state only,
   // so it resets to hidden whenever the user navigates away from the page.
@@ -255,50 +208,19 @@ export function Dashboard() {
   // Web Interfaces (File Browser + Director URLs)
   const [links, setLinks] = useState<LinksResponse | null>(null)
   const [linksLoading, setLinksLoading] = useState(false)
-  const [linksFailure, setLinksFailure] = useState<{ message: string; retriesLeft: number } | null>(null)
-  const retryingNextGenLinks = (linksFailure?.retriesLeft ?? 0) > 0
-  const [linkLaunchError, setLinkLaunchError] = useState<string | null>(null)
-  const [openingLink, setOpeningLink] = useState<NonNullable<DuneLink['nextGenTool']> | null>(null)
-
-  async function openNextGenTool(tool: NonNullable<DuneLink['nextGenTool']>, copy = false) {
-    const desktop = isShellHost()
-    const browser = copy || desktop ? null : window.open('about:blank', '_blank')
-    if (browser) browser.opener = null
-    setOpeningLink(tool)
-    setLinkLaunchError(null)
-    try {
-      if (!copy && !desktop && !browser) throw new Error('Allow pop-ups for DST or use Copy URL.')
-      const { url } = await getNextGenWebLink(tool)
-      if (copy) await navigator.clipboard.writeText(url)
-      else if (browser) browser.location.replace(url)
-      else if (!openShellExternal(url)) throw new Error('The desktop browser launcher is unavailable.')
-    } catch (failure) {
-      browser?.close()
-      setLinkLaunchError(failure instanceof Error ? failure.message : String(failure))
-    } finally {
-      setOpeningLink(null)
-    }
-  }
+  const [linksError, setLinksError] = useState<string | null>(null)
   const linksRequestPending = useRef(false)
-  const refreshedForDirectorStart = useRef(false)
 
-  const refreshLinks = useCallback(async (force = false, retry = false) => {
+  const refreshLinks = useCallback(async (force = false) => {
     if (linksRequestPending.current) return
     linksRequestPending.current = true
-    setLinksLoading(true)
+    setLinksLoading(true); setLinksError(null)
     try {
       const r = await getLinks({ force })
       setLinks(r)
-      setLinksFailure(null)
     } catch (e) {
       setLinks(null)
-      const message = e instanceof Error ? e.message : String(e)
-      // Only the NextGen branch of /api/links returns 503 during guest startup.
-      const retryable = e instanceof ApiError && e.status === 503
-      setLinksFailure(previous => ({
-        message,
-        retriesLeft: retryable ? Math.max(0, (previous?.retriesLeft ?? 3) - Number(retry)) : 0,
-      }))
+      setLinksError(e instanceof ApiError ? e.message : String(e))
     } finally {
       linksRequestPending.current = false
       setLinksLoading(false)
@@ -313,23 +235,6 @@ export function Dashboard() {
     return () => window.clearInterval(timer)
   }, [refreshLinks])
 
-  useEffect(() => {
-    if (!linksFailure?.retriesLeft || linksLoading) return
-    const timer = window.setTimeout(() => { void refreshLinks(false, true) }, 8_000)
-    return () => window.clearTimeout(timer)
-  }, [linksFailure, linksLoading, refreshLinks])
-
-  const nextGenDirectorRunning = nextGen && bgInfo?.director === 'Running'
-  useEffect(() => {
-    if (!nextGenDirectorRunning) {
-      refreshedForDirectorStart.current = false
-      return
-    }
-    if (!links || links.director.available || linksLoading || refreshedForDirectorStart.current) return
-    refreshedForDirectorStart.current = true
-    void refreshLinks()
-  }, [nextGenDirectorRunning, links, linksLoading, refreshLinks])
-
   // Log exports — run-command wrappers
   const [exportBusy, setExportBusy] = useState<string | null>(null)
   const [exportMsg,  setExportMsg]  = useState<string | null>(null)
@@ -338,8 +243,8 @@ export function Dashboard() {
   const runExport = useCallback(async (name: string, label: string) => {
     setExportBusy(name); setExportErr(null); setExportMsg(null)
     try {
-      const result = await api<{ message?: string }>(`/api/commands/run/${encodeURIComponent(name)}`, { method: 'POST' })
-      setExportMsg(result.message ?? `${label} launched in a console window.`)
+      await api(`/api/commands/run/${encodeURIComponent(name)}`, { method: 'POST' })
+      setExportMsg(`${label} launched in a console window.`)
     } catch (e) {
       setExportErr(e instanceof ApiError ? e.message : String(e))
     } finally {
@@ -373,26 +278,6 @@ export function Dashboard() {
         description="Live VM, battlegroup, and port status."
         actions={<HealthRefreshControl />}
       />
-
-      {rebootMessage && (
-        <div role="status" className="card mb-4 flex items-center gap-3 px-4 py-3">
-          <Icon name="RefreshCw" size={16} className={reboot?.phase === 'interrupted' ? 'text-danger' : 'text-warning'} />
-          <div>
-            <p className="text-sm font-semibold">Reboot All</p>
-            <p className="text-xs text-text-muted">{rebootMessage}</p>
-          </div>
-        </div>
-      )}
-
-      {retryingNextGenLinks && (
-        <div role="status" className="card mb-4 flex items-center gap-3 px-4 py-3">
-          <Icon name="RefreshCw" size={16} className="animate-spin text-warning" />
-          <div>
-            <p className="text-sm font-semibold">Connecting to NextGen</p>
-            <p className="text-xs text-text-muted">Waiting for the guest to respond. DST will retry automatically.</p>
-          </div>
-        </div>
-      )}
 
       <VmMemoryPressureBanner vmRunning={Boolean(vm?.running)} />
 
@@ -534,7 +419,7 @@ export function Dashboard() {
           {gameServers.length === 0 ? (
             <p className="text-sm text-text-dim italic">{status?.bg?.reason || 'No game servers reported.'}</p>
           ) : (
-            <GameServerList servers={gameServers} ageLabel={nextGen ? 'Age' : 'Pod age'} />
+            <GameServerList servers={gameServers} />
           )}
           <HeartbeatSensor servers={gameServers} loading={loading} />
         </CollapsibleCard>
@@ -561,11 +446,8 @@ export function Dashboard() {
             </button>
           }
         >
-          {linkLaunchError && <p className="mb-2 text-sm text-danger break-words" role="alert">{linkLaunchError}</p>}
-          {retryingNextGenLinks ? (
-            <p className="text-sm text-text-dim italic">Checking availability…</p>
-          ) : linksFailure ? (
-            <p className="text-sm text-danger break-words" role="alert">{linksFailure.message}</p>
+          {linksError ? (
+            <p className="text-sm text-danger break-words">{linksError}</p>
           ) : !links ? (
             <p className="text-sm text-text-dim italic">Loading…</p>
           ) : (
@@ -590,26 +472,10 @@ export function Dashboard() {
                         {row.link.url}
                       </a>
                     ) : (
-                      <div className="text-xs text-text-dim italic">
-                        {nextGen && row.key === 'dir' && !row.link.available && (bgState === 'starting' || nextGenDirectorRunning)
-                          ? 'Loading'
-                          : (typeof row.link.reason === 'string' && row.link.reason) || (row.link.available ? 'Ready to open' : 'Unavailable')}
-                      </div>
+                      <div className="text-xs text-text-dim italic">{row.link.reason ?? 'Unavailable'}</div>
                     )}
                   </div>
-                  {row.link.nextGenTool ? (
-                    <div className="flex gap-1 shrink-0">
-                      <button className="btn-secondary" type="button" title="Copy URL"
-                        disabled={!row.link.available || openingLink !== null}
-                        onClick={() => { if (row.link.nextGenTool) void openNextGenTool(row.link.nextGenTool, true) }}>
-                        <Icon name="Copy" size={14} />
-                      </button>
-                      <button className="btn-primary" type="button" disabled={!row.link.available || openingLink !== null}
-                        onClick={() => { if (row.link.nextGenTool) void openNextGenTool(row.link.nextGenTool) }}>
-                        <Icon name="ExternalLink" size={14} /> {openingLink === row.link.nextGenTool ? 'Opening…' : 'Open'}
-                      </button>
-                    </div>
-                  ) : <div className="flex gap-1 shrink-0">
+                  <div className="flex gap-1 shrink-0">
                     <button
                       className="btn-secondary"
                       disabled={!row.link.url}
@@ -626,7 +492,7 @@ export function Dashboard() {
                     >
                       <Icon name="ExternalLink" size={14} /> Open
                     </a>
-                  </div>}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -650,7 +516,7 @@ export function Dashboard() {
           bodyClassName="px-5 pb-5"
         >
           <p className="text-xs text-text-dim mb-3">
-            {nextGen ? 'Collects recent battlegroup logs and writes them to your desktop.' : 'Collects logs from every pod and writes them to your desktop. Each export opens a console window.'}
+            Collects logs from every pod and writes them to your desktop. Each export opens a console window.
           </p>
           <div className="flex flex-wrap gap-2">
             <button
@@ -665,11 +531,11 @@ export function Dashboard() {
             <button
               className="btn-primary"
               disabled={!bgReady || exportBusy !== null}
-              onClick={() => { void runExport('operator-logs-export', nextGen ? 'Management service log export' : 'Operator log export') }}
-              title={!bgReady ? 'Battlegroup must be running' : nextGen ? 'Export Director, gateway, and chat service logs' : 'Export operator pod logs'}
+              onClick={() => { void runExport('operator-logs-export', 'Operator log export') }}
+              title={!bgReady ? 'Battlegroup must be running' : 'Export operator pod logs'}
             >
               <Icon name={exportBusy === 'operator-logs-export' ? 'Loader2' : 'Download'} size={14} className={exportBusy === 'operator-logs-export' ? 'animate-spin' : ''} />
-              {nextGen ? 'Management service logs' : 'Operator logs'}
+              Operator logs
             </button>
           </div>
           {exportMsg && <p className="mt-3 text-xs text-text-muted border-l-2 border-accent pl-2">{exportMsg}</p>}

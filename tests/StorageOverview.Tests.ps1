@@ -4,7 +4,6 @@ BeforeAll {
     Import-DstLib 'GameplayPlayers.ps1'
     Import-DstLib 'GameplayWorld.ps1'
     Import-DstLib 'Database.ps1'
-    $script:duneRowConverter = (Get-Item Function:\ConvertTo-DuneRowMaps).ScriptBlock
     function global:Invoke-DuneSqlQuery { throw 'Test must mock Invoke-DuneSqlQuery.' }
     function global:ConvertTo-DuneRowMaps { param($Result) return @($Result.rows) }
 }
@@ -170,13 +169,12 @@ Describe 'Storage overview container coverage' -Tag 'Pure' {
     }
 
     It 'blocks Reserve quantity reductions while allowing non-destructive increases' {
-        Mock ConvertTo-DuneRowMaps { param($Result) & $script:duneRowConverter -Result $Result }
         Mock Invoke-DuneSqlQuery {
             param($Sql)
             if ($Sql -match 'SET stack_size = 3') {
-                return @{ ok = $true; columns = @('status'); rows = @(,@('reserve_blocked')) }
+                return @{ ok = $true; rows = @(@{ status = 'reserve_blocked' }) }
             }
-            return @{ ok = $true; columns = @('status'); rows = @(,@('updated')) }
+            return @{ ok = $true; rows = @(@{ status = 'updated' }) }
         }
         (Invoke-DunePlayerSetItemStack -Ip fixture -ItemId 43 -StackSize 3 -ExpectedStackSize 4).ok | Should -BeFalse
         (Invoke-DunePlayerSetItemStack -Ip fixture -ItemId 43 -StackSize 5 -ExpectedStackSize 4).ok | Should -BeTrue

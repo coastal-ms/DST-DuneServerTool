@@ -31,20 +31,6 @@ AfterAll {
 }
 
 Describe 'Trusted bridge origin forwarding' {
-    It 'forwards each browser cookie without retaining cookies in the shared HTTP handler' {
-        $script:BridgeHttpHandler.UseCookies | Should -BeFalse
-        $headers = [Collections.Specialized.NameValueCollection]::new()
-        $headers.Add('Cookie', 'portal_session=browser-fixture')
-        $inbound = [pscustomobject]@{Headers=$headers; UserHostName='host-name.tailnet.ts.net'}
-        $outbound = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Get, 'http://127.0.0.1:8080/api/test')
-        try {
-            Set-DuneBridgeForwardingHeaders -InboundRequest $inbound -OutboundRequest $outbound
-            @($outbound.Headers.GetValues('Cookie')) | Should -Be @('portal_session=browser-fixture')
-        } finally {
-            $outbound.Dispose()
-        }
-    }
-
     It 'replaces client-supplied internal headers with the inbound public authority' {
         $headers = [Collections.Specialized.NameValueCollection]::new()
         $headers.Add('Origin', 'https://host-name.tailnet.ts.net')

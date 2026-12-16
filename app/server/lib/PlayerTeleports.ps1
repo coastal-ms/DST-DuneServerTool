@@ -1,9 +1,9 @@
 # Personal destinations are separate from the host's shared bookmarks. All
 # reads/writes are on demand; capture uses the existing authenticated game chat.
 function Get-DunePlayerTeleportTarget {
-    param([string]$Ip, [long]$AccountId, [string]$World)
+    param([string]$Ip, [long]$AccountId)
     if ($AccountId -le 0) { throw 'A linked character is required.' }
-    $server = if ($World) { @{key=$World} } else { Get-DuneVehicleHostScope -Ip $Ip }
+    $server = Get-DuneVehicleHostScope -Ip $Ip
     $sql = @"
 SELECT ps.account_id, ps.player_pawn_id AS pawn, ps.player_controller_id AS controller,
        a.funcom_id, a."user" AS fls,
@@ -13,8 +13,8 @@ FROM dune.player_state ps JOIN dune.accounts a ON a.id = ps.account_id
 JOIN dune.actors actor ON actor.id = ps.player_pawn_id
 WHERE ps.account_id = $AccountId::bigint;
 "@
-    $read = Invoke-DuneChatReadQuery -Ip $Ip -World $World -Sql $sql -ReadOnly $true -MaxRows 2 -TimeoutSec 10
-    [object[]]$rows = ConvertTo-DuneRowMaps -Result $read
+    $read = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 2 -TimeoutSec 10
+    $rows = @(ConvertTo-DuneRowMaps -Result $read)
     if (-not $read.ok -or $rows.Count -ne 1) { throw 'Your linked character could not be uniquely resolved.' }
     $row = $rows[0]
     if (-not $row.funcom_id -or -not $row.fls -or [long]$row.pawn -le 0 -or [long]$row.controller -le 0) { throw 'Your linked character identity is unavailable.' }
@@ -23,7 +23,7 @@ WHERE ps.account_id = $AccountId::bigint;
     $hash = [Security.Cryptography.SHA256]::Create()
     try { $key = [BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes("$($server.key)|$AccountId|$($row.funcom_id)"))).Replace('-','').ToLowerInvariant() }
     finally { $hash.Dispose() }
-    return @{ key=$key; backendWorld=$World; account=$AccountId; pawn=[long]$row.pawn; controller=[long]$row.controller;
+    return @{ key=$key; account=$AccountId; pawn=[long]$row.pawn; controller=[long]$row.controller;
         funcom=[string]$row.funcom_id; fls=[string]$row.fls; status=[string]$row.status;
         map=[string]$row.map; partition=[long]$row.partition; dimension=[int]$row.dimension }
 }
@@ -56,8 +56,7 @@ function Save-DunePlayerTeleports {
 }
 
 function Assert-DunePlayerTeleportEnabled {
-    param([string]$World)
-    $settings = Read-DuneChatCommandsState -World $World
+    $settings = Read-DuneChatCommandsState
     if (-not $settings.enabled -or -not $settings.commands.tp.enabled) { throw 'The host has disabled !tp. Ask the host to enable it in Community tools.' }
     return $settings
 }
@@ -70,7 +69,7 @@ function Assert-DunePlayerTeleportOnline {
 function Get-DunePlayerTeleportWorld {
     param([string]$Ip, [hashtable]$Target)
     # Read existing recorded seeds only. Never change or regenerate a world.
-    $seeds = Get-DuneCoriolisSeedsLive -Ip $Ip -World $Target.backendWorld
+    $seeds = Get-DuneCoriolisSeedsLive -Ip $Ip
     # Actor maps and partition maps use different names (HaggaBasin versus
     # Survival_1). The actor's partition ID is the authoritative relationship;
     # the map seed still uses the actor's map name independently.
@@ -88,16 +87,16 @@ function Get-DunePlayerTeleportView {
     $pending = $state.pending
     if ($pending -and [datetimeoffset]$pending.expiresAt -le [datetimeoffset]::UtcNow) { $pending=$null }
     $enabled = $false
-    try { [void](Assert-DunePlayerTeleportEnabled -World $Target.backendWorld); $enabled=$true } catch {}
+    try { [void](Assert-DunePlayerTeleportEnabled); $enabled=$true } catch {}
     return @{ ok=$true; enabled=$enabled; limit=5;
-        shared=@(Read-DuneChatTeleports -World $Target.backendWorld | ForEach-Object { @{ id=$_.key; name=$_.name; map=$_.map } });
+        shared=@(Read-DuneChatTeleports | ForEach-Object { @{ id=$_.key; name=$_.name; map=$_.map } });
         private=@($state.bookmarks | ForEach-Object { @{ id=$_.id; name=$_.name; map=$_.map } });
         pending=$(if ($pending) { @{ command="!tp save $($pending.token)"; name=$pending.name; expiresAt=$pending.expiresAt } } else { $null }) }
 }
 
 function Start-DunePlayerTeleportCapture {
     param([string]$Ip, [hashtable]$Target, [string]$Name)
-    [void](Assert-DunePlayerTeleportEnabled -World $Target.backendWorld)
+    [void](Assert-DunePlayerTeleportEnabled)
     Assert-DunePlayerTeleportOnline $Target
     $nameValue = ConvertTo-DuneChatTeleportName $Name
     if (-not $nameValue) { throw 'Use a location name of 1-40 letters, numbers, spaces, apostrophes, underscores or hyphens.' }
@@ -114,20 +113,20 @@ function Start-DunePlayerTeleportCapture {
 }
 
 function Get-DunePlayerTeleportChatTarget {
-    param([string]$Ip, [string]$FuncomId, [string]$World)
+    param([string]$Ip, [string]$FuncomId)
     # Resolve the sender's active character; never scan every player's files.
     $safe = $FuncomId -replace "'", "''"
-    $read = Invoke-DuneChatReadQuery -Ip $Ip -World $World -Sql "SELECT ps.account_id FROM dune.player_state ps JOIN dune.accounts a ON a.id=ps.account_id WHERE a.funcom_id='$safe';" -ReadOnly $true -MaxRows 2 -TimeoutSec 10
-    [object[]]$rows = ConvertTo-DuneRowMaps -Result $read
+    $read = Invoke-DuneSqlQuery -Ip $Ip -Sql "SELECT ps.account_id FROM dune.player_state ps JOIN dune.accounts a ON a.id=ps.account_id WHERE a.funcom_id='$safe';" -ReadOnly $true -MaxRows 2 -TimeoutSec 10
+    $rows = @(ConvertTo-DuneRowMaps -Result $read)
     if (-not $read.ok -or $rows.Count -ne 1) { throw 'The command sender could not be uniquely resolved.' }
-    return Get-DunePlayerTeleportTarget -Ip $Ip -World $World -AccountId ([long]$rows[0].account_id)
+    return Get-DunePlayerTeleportTarget -Ip $Ip -AccountId ([long]$rows[0].account_id)
 }
 
 function Find-DunePlayerTeleportChatDestination {
-    param([string]$Ip, [string]$FuncomId, [string]$Name, [string]$World)
+    param([string]$Ip, [string]$FuncomId, [string]$Name)
     $root = Join-Path (Split-Path -Parent (Get-DuneChatTeleportsPath)) 'player-teleports'
     if (-not (Test-Path -LiteralPath $root)) { return $null }
-    $target = Get-DunePlayerTeleportChatTarget -Ip $Ip -World $World -FuncomId $FuncomId
+    $target = Get-DunePlayerTeleportChatTarget -Ip $Ip -FuncomId $FuncomId
     $state = Read-DunePlayerTeleports $target.key
     $matches = @($state.bookmarks | Where-Object { $_.name -ieq $Name })
     if ($matches.Count -gt 1) { throw 'Private location names are ambiguous.' }
@@ -136,9 +135,9 @@ function Find-DunePlayerTeleportChatDestination {
 }
 
 function Complete-DunePlayerTeleportCapture {
-    param([string]$Ip, [string]$FuncomId, [string]$Token, [hashtable]$Location, [string]$World)
-    [void](Assert-DunePlayerTeleportEnabled -World $World)
-    $target = Get-DunePlayerTeleportChatTarget -Ip $Ip -World $World -FuncomId $FuncomId
+    param([string]$Ip, [string]$FuncomId, [string]$Token, [hashtable]$Location)
+    [void](Assert-DunePlayerTeleportEnabled)
+    $target = Get-DunePlayerTeleportChatTarget -Ip $Ip -FuncomId $FuncomId
     Assert-DunePlayerTeleportOnline $target
     $world = Get-DunePlayerTeleportWorld -Ip $Ip -Target $target
     return Invoke-DuneChatTeleportFileLock -Script {
@@ -182,10 +181,10 @@ function Remove-DunePlayerTeleport {
 
 function Invoke-DunePlayerTeleport {
     param([string]$Ip, [hashtable]$Target, [string]$Id, [ValidateSet('shared','private')][string]$Scope)
-    $settings=Assert-DunePlayerTeleportEnabled -World $Target.backendWorld
+    $settings=Assert-DunePlayerTeleportEnabled
     Assert-DunePlayerTeleportOnline $Target
     $state=Read-DunePlayerTeleports $Target.key
-    $bookmarks=if($Scope -eq 'shared'){@(Read-DuneChatTeleports -World $Target.backendWorld)}else{@($state.bookmarks)}
+    $bookmarks=if($Scope -eq 'shared'){@(Read-DuneChatTeleports)}else{@($state.bookmarks)}
     $b=@($bookmarks | Where-Object { $(if($Scope -eq 'shared'){$_.key}else{$_.id}) -ceq $Id })
     if($b.Count -ne 1){throw 'Location not found.'}; $b=$b[0]
     if($Target.map -ine $b.map -or $Target.partition -ne $b.partition -or $Target.dimension -ne $b.dimension){throw 'Travel to the destination map first.'}
@@ -212,21 +211,17 @@ function Invoke-DunePlayerTeleport {
     $cool=Test-DuneChatCooldown -Cooldowns $settings.cooldowns -Key $key -CooldownSeconds $seconds -Now ([datetime]::UtcNow)
     if(-not $cool.allowed){throw 'Teleport is on cooldown. Please wait before trying again.'}
     foreach($axis in @('x','y','z')){if($null -eq $b[$axis] -or [double]::IsNaN([double]$b[$axis]) -or [double]::IsInfinity([double]$b[$axis])){throw 'Invalid destination coordinates.'}}
-    Enter-DunePlayerTeleportCooldown -Ip $Ip -World $Target.backendWorld -FuncomId $Target.funcom -Seconds $seconds -Create
-    $result = if ($Target.backendWorld) {
-        Invoke-DuneNextGenChatTeleport -World $Target.backendWorld -FuncomId $Target.funcom -Bookmark $b
-    } else {
-        Invoke-DuneRmqTeleportTo -FlsId $Target.fls -X $b.x -Y $b.y -Z $b.z -RepeatForReliability
-    }
+    Enter-DunePlayerTeleportCooldown -Ip $Ip -FuncomId $Target.funcom -Seconds $seconds -Create
+    $result=Invoke-DuneRmqTeleportTo -FlsId $Target.fls -X $b.x -Y $b.y -Z $b.z -RepeatForReliability
     if(-not $result.ok){throw 'Teleport could not be confirmed. Wait for the cooldown before trying again.'}
     return @{ok=$true;message='Teleport command sent.'}
 }
 function Enter-DunePlayerTeleportCooldown {
-    param([string]$Ip, [string]$FuncomId, [int]$Seconds, [switch]$Create, [string]$World)
+    param([string]$Ip, [string]$FuncomId, [int]$Seconds, [switch]$Create)
     # Both portal and chat use this small timestamp store. No background job.
-    $path=Join-Path (Split-Path -Parent (Get-DuneChatTeleportsPath -World $World)) 'player-teleport-cooldowns.json'
+    $path=Join-Path (Split-Path -Parent (Get-DuneChatTeleportsPath)) 'player-teleport-cooldowns.json'
     if(-not $Create -and -not (Test-Path -LiteralPath $path)){return}
-    $server = if ($World) { @{key=$World} } else { Get-DuneVehicleHostScope -Ip $Ip }
+    $server=Get-DuneVehicleHostScope -Ip $Ip
     if(-not $server.key -or -not $FuncomId){throw 'Teleport identity is unavailable.'}
     $key="$($server.key)|$($FuncomId.ToLowerInvariant())"
     Invoke-DuneChatTeleportFileLock -Script {

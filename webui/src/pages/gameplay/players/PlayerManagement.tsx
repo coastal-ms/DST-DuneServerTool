@@ -6,7 +6,7 @@ import { Icon } from '../../../components/Icon'
 import { CHARACTER_HOMES, CHARACTER_ITEM_VIEWS, CHARACTER_PROGRESSION_VIEWS, CharacterHomeNavigation, CharacterViewNavigation, type CharacterHome } from '../../../components/CharacterHomeNavigation'
 import { characterToolDestinations } from '../../../components/CharacterToolSearch'
 import { mapLabel } from '../../../util/mapLabel'
-import { ActionsSection, InventorySection, LastDungeonRuns, SECTION_COMPONENTS, getPlayerActionTools, type SectionId, type SectionProps } from './sections'
+import { ActionsSection, InventorySection, SECTION_COMPONENTS, getPlayerActionTools, type SectionId, type SectionProps } from './sections'
 import './playerManagement.css'
 import './playersDesk.css'
 
@@ -58,14 +58,13 @@ export function PlayerManagement(props: SectionProps & { initialSection?: Sectio
     Overview: ['Snapshot', 'Currency & identity'],
     Items: [CHARACTER_ITEM_VIEWS[0], 'Storage containers', ...CHARACTER_ITEM_VIEWS.slice(1, 4), ...(tools.some(item => item.group === 'Vehicle') ? [CHARACTER_ITEM_VIEWS[4]] : []), 'Bank'],
     Progression: [...CHARACTER_PROGRESSION_VIEWS, ...(!isPlayer ? ['Landsraad'] : [])],
-    Activity: ['History', 'Dungeon runs'], Advanced: ['Character tags', 'Session controls', 'Identity & resets', 'All tools'],
+    Activity: ['History'], Advanced: ['Character tags', 'Session controls', 'Identity & resets', 'All tools'],
     'Teleport Locations': ['Teleport Locations'],
   }
   const destinations = [
     ...characterToolDestinations('self-host').filter(item => item.view !== 'Vehicles' || tools.some(tool => tool.group === 'Vehicle')),
     { label: 'Teleport Locations', home: 'Teleport Locations' as const, view: 'Teleport Locations', keywords: 'teleport tp bookmark private shared location' },
     { label: 'Bank', home: 'Items' as const, view: 'Bank', keywords: 'bank storage' },
-    { label: 'Last dungeon clears', home: 'Activity' as const, view: 'Dungeon runs', keywords: 'clear time difficulty testing stations quarry facility' },
     { label: 'Storage containers', home: 'Items' as const, view: 'Storage containers', keywords: 'inventory chests bases' },
     ...(!isPlayer ? [{ label: 'Landsraad', home: 'Progression' as const, view: 'Landsraad', keywords: 'house contributions' }] : []),
   ]
@@ -107,7 +106,6 @@ export function PlayerManagement(props: SectionProps & { initialSection?: Sectio
   else {
     const section: SectionId | undefined = ({ Specializations: 'specs', Journey: 'journey', Landsraad: 'landsraad', History: 'history', 'Character tags': 'tags' } as Record<string, SectionId>)[view]
     if (section) { const Component = SECTION_COMPONENTS[section]; body = <Component {...shared} /> }
-    else if (view === 'Dungeon runs') body = <LastDungeonRuns key={props.player.controller_id} {...shared} />
     else if (view === 'Blueprints') body = <BlueprintImport key={props.player.id} player={props.player} canWrite={props.canWrite} onChanged={props.onChanged} />
     else if (view === 'Character Inventory') body = <InventorySection {...shared} key={props.player.id} embedded initialView="tools" />
     else {

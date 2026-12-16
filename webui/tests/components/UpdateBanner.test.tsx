@@ -43,7 +43,7 @@ describe('UpdateBanner', () => {
     installUpdate.mockResolvedValue({ launched: false, reason: 'test stop' })
     const user = userEvent.setup()
     render(<UpdateBanner />)
-    await user.click(screen.getByRole('button', { name: 'Update DST' }))
+    await user.click(screen.getByRole('button', { name: 'Update now' }))
     expect(installUpdate).toHaveBeenCalledWith({ mode: 'silent', source: 'banner' })
   })
 
@@ -52,8 +52,8 @@ describe('UpdateBanner', () => {
     updateData.releaseCommit = 'abcdef1234567890abcdef1234567890abcdef12'
     updateData.latestVersion = '14.0.0-test10'
     render(<UpdateBanner />)
-    expect(screen.getByText('Published DST build available')).toBeInTheDocument()
+    expect(screen.getByText('Published build available:')).toBeInTheDocument()
     expect(screen.getByText('(this local/dev build uses a different commit)')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Install published DST build' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Install published build' })).toBeInTheDocument()
   })
 })
