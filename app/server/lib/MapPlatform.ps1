@@ -944,7 +944,7 @@ function New-DuneMapsActiveSpiceLayerEnvelope {
     })
     $freshness = New-DuneMapsCacheFreshness -Layer $layer
     $freshnessState = [string]$freshness.state
-    $source = if (-not $State.available -or $freshnessState -eq 'unavailable') { 'unavailable' } elseif ($State.live) { 'live' } else { 'cache' }
+    $source = if (-not $State.available -or $freshnessState -eq 'unavailable') { 'unavailable' } else { 'cache' }
     return New-DuneApiLayerEnvelope `
         -LayerId 'active-spice' `
         -Source $source `
@@ -988,46 +988,11 @@ function New-DuneMapsPublicPoiLayerEnvelope {
         -Data @()
 }
 
-# NextGen map reads are on demand and scoped to the selected world. They do not
-# renew the legacy collector lease or read its persisted map snapshots.
-function Get-DuneNextGenMapState {
-    param([Parameter(Mandatory)][string]$World)
-    try { $result = Get-DuneActiveSpiceLive -World $World } catch { $result = @{ ok=$false } }
-    $rows = @()
-    $reason = [string]$result.reasonCode
-    $state = 'unavailable'
-    $observed = $null
-    if ($result.ok) {
-        $rows = @(ConvertTo-DuneMapsActiveSpiceCacheRows -Result $result)
-        $observed = [string]$result.freshness.observedAt
-        $state = if ($result.status -eq 'partial') { 'partial' } else { 'fresh' }
-    } elseif (-not $reason) {
-        $reason = 'source-unavailable'
-    }
-    $active = New-DuneMapsLayerRecord -LayerId 'active-spice' -SourceKey $script:DuneMapsActiveSpiceSourceKey -FreshnessState $state -ObservedAt $observed -LastErrorCode $reason -RowCount $rows.Count -Truncated ([bool]$result.truncated) -Payload $rows
-    $poi = New-DuneMapsLayerRecord -LayerId 'public-poi' -SourceKey $script:DuneMapsPublicPoiSourceKey -FreshnessState 'unavailable' -LastErrorCode 'privacy-proof-unavailable'
-    return @{
-        available = [bool]$result.ok
-        live = $true
-        lastErrorCode = $reason
-        snapshot = @{
-            maps = @(@{
-                farmId=$script:DuneMapsFarmId; mapId=$script:DuneMapsDeepDesertId; partitionId=$script:DuneMapsCurrentPartitionId
-                label='Deep Desert'; kind='deep-desert'; lastSeenAt=$observed; active=$true
-            })
-            layers = @($active,$poi)
-            activeSpice = $rows
-            activeSpiceHistory = @()
-        }
-    }
-}
-
 function Get-DuneMapsCatalogResponse {
     param(
         [Parameter(Mandatory)][string]$RequestId,
         [ValidateSet('windows','linux','macos','unknown')]
-        [string]$RuntimePlatform,
-        [string]$World
+        [string]$RuntimePlatform
     )
     if (-not (Test-DunePlatformLiveCacheSupported -RuntimePlatform $RuntimePlatform)) {
         return New-DuneApiV1Envelope `
@@ -1043,12 +1008,12 @@ function Get-DuneMapsCatalogResponse {
             }) `
             -Page (New-DuneApiPage -Limit 500)
     }
-    $state = if ($World) { Get-DuneNextGenMapState -World $World } else { Get-DunePlatformSnapshot }
+    $state = Get-DunePlatformSnapshot
     $maps = @(Get-DuneMapsSnapshotItems -Snapshot $state.snapshot -Name 'maps')
     $activeLayer = New-DuneMapsActiveSpiceLayerEnvelope -State $state
     return New-DuneApiV1Envelope `
         -RequestId $RequestId `
-        -Source $(if ($state.available) { $activeLayer.source } else { 'unavailable' }) `
+        -Source $(if ($state.available) { 'cache' } else { 'unavailable' }) `
         -Freshness $activeLayer.freshness `
         -Capabilities @('map.live-cache') `
         -Data ([ordered]@{
@@ -1062,8 +1027,7 @@ function Get-DuneDeepDesertMapResponse {
     param(
         [Parameter(Mandatory)][string]$RequestId,
         [ValidateSet('windows','linux','macos','unknown')]
-        [string]$RuntimePlatform,
-        [string]$World
+        [string]$RuntimePlatform
     )
     if (-not (Test-DunePlatformLiveCacheSupported -RuntimePlatform $RuntimePlatform)) {
         return New-DuneApiAggregateEnvelope `
@@ -1084,7 +1048,7 @@ function Get-DuneDeepDesertMapResponse {
                 health = Get-DuneMapsUnsupportedCacheHealth
             })
     }
-    $state = if ($World) { Get-DuneNextGenMapState -World $World } else { Get-DunePlatformSnapshot }
+    $state = Get-DunePlatformSnapshot
     $layers = @(
         New-DuneMapsActiveSpiceLayerEnvelope -State $state
         New-DuneMapsPublicPoiLayerEnvelope -State $state
@@ -1110,8 +1074,7 @@ function Get-DuneDeepDesertLayerResponse {
         [Parameter(Mandatory)][string]$RequestId,
         [Parameter(Mandatory)][ValidateSet('active-spice','public-poi')][string]$LayerId,
         [ValidateSet('windows','linux','macos','unknown')]
-        [string]$RuntimePlatform,
-        [string]$World
+        [string]$RuntimePlatform
     )
     if (-not (Test-DunePlatformLiveCacheSupported -RuntimePlatform $RuntimePlatform)) {
         $unsupportedLayer = New-DuneMapsUnsupportedLayerEnvelope -LayerId $LayerId
@@ -1123,7 +1086,7 @@ function Get-DuneDeepDesertLayerResponse {
             -Data $unsupportedLayer `
             -Page $unsupportedLayer.page
     }
-    $state = if ($World) { Get-DuneNextGenMapState -World $World } else { Get-DunePlatformSnapshot }
+    $state = Get-DunePlatformSnapshot
     $layer = if ($LayerId -eq 'active-spice') {
         New-DuneMapsActiveSpiceLayerEnvelope -State $state
     } else {

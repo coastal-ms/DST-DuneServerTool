@@ -5,7 +5,7 @@ BeforeAll {
     Import-DstLib 'HyperVLanImage.ps1'
     Import-DstLib 'HyperVLanGuest.ps1'
     Import-DstLib 'HyperVLanInstall.ps1'
-    function Invoke-Command { [CmdletBinding()] param($Session,$ArgumentList,$ScriptBlock,$ComputerName,$Credential) }
+    function global:Invoke-Command { param($Session,$ArgumentList,$ScriptBlock,$ComputerName,$Credential,$ErrorAction) }
     $script:token = 'e30.' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{"HostId":"fixture"}')).TrimEnd('=') + '.signature'
 }
 Describe 'Partial-attempt removal guards' {
@@ -28,6 +28,7 @@ Describe 'Partial-attempt removal guards' {
         Should -Invoke New-PSSession -Times 0
     }
 }
+AfterAll { Remove-Item function:global:Invoke-Command -ErrorAction SilentlyContinue }
 Describe 'LAN installation phase flow' {
     BeforeEach {
         Mock Assert-DuneHyperVLanInstallContinuing {}

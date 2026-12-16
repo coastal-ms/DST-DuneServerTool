@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useApi } from './useApi'
 import type { StatusSnapshot } from '../api/types'
-import { api, ApiError } from '../api/client'
+import { api } from '../api/client'
 import { useHealthRefreshPreset } from './useHealthRefresh'
 import { useSoloInstallation } from './useInstallationMode'
 
@@ -10,7 +10,7 @@ type StatusCtx = {
   loading: boolean
   error: string | null
   refresh: () => Promise<void>
-  forceRefresh: (skipPortRecheck?: boolean) => Promise<void>
+  forceRefresh: () => Promise<void>
 }
 
 const Ctx = createContext<StatusCtx | null>(null)
@@ -41,9 +41,7 @@ export function readCachedStatus(
       || !parsed.status.vm
       || typeof parsed.status.vm !== 'object'
     ) return null
-    const cached = { ...parsed.status }
-    delete cached.nextGenUpdate
-    return cached as StatusSnapshot
+    return parsed.status as StatusSnapshot
   } catch {
     return null
   }
@@ -55,9 +53,7 @@ export function writeCachedStatus(
   now = Date.now(),
 ): void {
   try {
-    const cached = { ...status }
-    delete cached.nextGenUpdate
-    storage.setItem(STATUS_CACHE_KEY, JSON.stringify({ savedAt: now, status: cached }))
+    storage.setItem(STATUS_CACHE_KEY, JSON.stringify({ savedAt: now, status }))
   } catch {
     // Storage may be disabled or full; live status remains authoritative.
   }
@@ -72,35 +68,7 @@ export function StatusProvider({ children }: { children: ReactNode }) {
     window.addEventListener('dst-map-viewer-paused', receive)
     return () => window.removeEventListener('dst-map-viewer-paused', receive)
   }, [])
-  const s = useApi<StatusSnapshot>('/api/status', {
-    intervalMs: refreshPreset.statusIntervalMs,
-    enabled: !soloOnly && !mapViewerPaused,
-    wakePath: '/api/status?fresh=1',
-  })
-  const nextGenConnected = s.data?.vm.backend === 'nextgen' && s.data.vm.running
-  useEffect(() => {
-    if (!nextGenConnected || !['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname)) return
-    let disposed = false
-    let retry: number | undefined
-    const update = async () => {
-      try {
-        await api('/api/commands/run/update-runtime', {
-          method: 'POST',
-          body: JSON.stringify({ automatic: true }),
-        })
-      } catch (error) {
-        if (!disposed && error instanceof ApiError && error.status === 409) {
-          retry = window.setTimeout(() => { void update() }, 60_000)
-        }
-      }
-    }
-    void update()
-    return () => {
-      disposed = true
-      window.clearTimeout(retry)
-    }
-  }, [nextGenConnected])
-
+  const s = useApi<StatusSnapshot>('/api/status', { intervalMs: refreshPreset.statusIntervalMs, enabled: !soloOnly && !mapViewerPaused })
   const [forcing, setForcing] = useState(false)
   const [forceError, setForceError] = useState<string | null>(null)
   const forcedRequest = useRef<Promise<void> | null>(null)
@@ -115,15 +83,13 @@ export function StatusProvider({ children }: { children: ReactNode }) {
     loading:  !soloOnly && (s.loading || forcing),
     error:    soloOnly ? null : forceError ?? s.error,
     refresh:  s.refresh,
-    forceRefresh: async (skipPortRecheck) => {
+    forceRefresh: async () => {
       if (soloOnly) return
       if (forcedRequest.current) return forcedRequest.current
       setForcing(true); setForceError(null)
       const pending = (async () => {
         try {
-          const fresh = skipPortRecheck
-            ? await api<StatusSnapshot>('/api/status?fresh=1')
-            : await api<StatusSnapshot>('/api/status/refresh', { method: 'POST' })
+          const fresh = await api<StatusSnapshot>('/api/status/refresh', { method: 'POST' })
           s.replaceData(fresh)
         } catch (e) {
           setForceError(`Status refresh failed: ${e instanceof Error ? e.message : String(e)}`)

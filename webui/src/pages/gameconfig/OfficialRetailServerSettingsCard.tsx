@@ -293,16 +293,16 @@ export function OfficialRetailServerSettingsCard({
       .filter((entry): entry is [string, string] => entry[1] !== null),
   ), [state, values])
   const hasDraftValidationErrors = Object.keys(draftValidationErrors).length > 0
-  const canStage = state?.writeBehavior?.requiresStoppedBattlegroup === false
   const canSave = state?.available === true
-    && (canStage || state.target.stopped === true && state.target.serverPodCount === 0)
+    && state.target.stopped === true
+    && state.target.serverPodCount === 0
     && dirtyCount > 0
     && !hasDraftValidationErrors
     && !saving
     && !loading
 
   const applyDefaults = () => {
-    if (!state?.available || (!canStage && !coordinated && (!state.target.stopped || state.target.serverPodCount !== 0)) || saving) return
+    if (!state?.available || (!coordinated && (!state.target.stopped || state.target.serverPodCount !== 0)) || saving) return
     setValues(previous => {
       const next = { ...previous }
       for (const setting of state.settings) {
@@ -350,8 +350,7 @@ export function OfficialRetailServerSettingsCard({
       setValues(Object.fromEntries(
         nextSettings.map(setting => [setting.key, normalizeSettingValue(setting, setting.value)]),
       ))
-      const backup = result.backup?.path ? ` with backup ${result.backup.path}` : ''
-      setMessage(`${result.applied} setting${result.applied === 1 ? '' : 's'} saved${backup}. Start the battlegroup to apply them.`)
+      setMessage(`${result.applied} setting${result.applied === 1 ? '' : 's'} saved with backup ${result.backup.path}. Start the battlegroup to apply them.`)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
       if (fromReview) throw e
@@ -436,7 +435,7 @@ export function OfficialRetailServerSettingsCard({
             disabled={coordinated ? dirtyCount === 0 || loading || saving || hasDraftValidationErrors : !canSave}
             title={hasDraftValidationErrors
               ? 'Correct invalid setting values before saving'
-              : canStage || state?.target.stopped
+              : state?.target.stopped
                 ? 'Save changed settings to the Linux UserSettings file'
               : 'Stop the battlegroup fully before saving'}
           >
@@ -449,7 +448,7 @@ export function OfficialRetailServerSettingsCard({
       <div className="mb-3 rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs text-text-muted">
         <strong className="text-text">Official server controls · all players.</strong>{' '}
         Refresh reads manual edits to <span className="font-mono">UserSettings/UserServerCustomSettings.ini</span>.
-        {canStage ? ' Save stages the changes for the next map start.' : coordinated ? ' Edit a draft, then Review & Apply saves it while the battlegroup is fully stopped.' : ' Save writes changes to that same file while the battlegroup is fully stopped.'}
+        {coordinated ? ' Edit a draft, then Review & Apply saves it while the battlegroup is fully stopped.' : ' Save writes changes to that same file while the battlegroup is fully stopped.'}
         {' '}Starting the battlegroup synchronizes those values to its Linux runtime configuration when DST management is enabled.
       </div>
       {state?.operatorMismatch && (
@@ -459,7 +458,7 @@ export function OfficialRetailServerSettingsCard({
             : 'The Linux UserSettings file and current YAML settings differ. Read current settings first to review the YAML values before saving.'}
         </div>
       )}
-      {state?.available && !state.target.stopped && !coordinated && !canStage && (
+      {state?.available && !state.target.stopped && !coordinated && (
         <div className="mb-3 border-y border-border py-2 text-xs text-text-muted">
           Stop the battlegroup to unlock edits. Saving creates a timestamped copy of the complete current file;
           start the battlegroup afterward to mount the new settings into every game pod.
@@ -529,7 +528,7 @@ export function OfficialRetailServerSettingsCard({
           )}
 
           <RetailServerSettingsRows settings={state.settings} values={values} draftValidationErrors={draftValidationErrors}
-            disabled={(!canStage && !coordinated && (!state.target.stopped || state.target.serverPodCount !== 0)) || saving}
+            disabled={(!coordinated && (!state.target.stopped || state.target.serverPodCount !== 0)) || saving}
             onChange={(key, value) => setValues(previous => ({ ...previous, [key]: value }))} />
         </>
       )}

@@ -2,8 +2,7 @@
 Register-DuneRoute -Method GET -Path '/api/player-portal/status' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-        $snapshot = if ($nextGen) { (Get-DuneNextGenStatusSnapshot -World $nextGen).bg } else { Get-DuneBattlegroupSnapshot }
+        $snapshot = Get-DuneBattlegroupSnapshot
         $maps = @($snapshot.gameServers | Where-Object { $_ -and $_.map } | ForEach-Object {
             $ready = ([string]$_.ready -ieq 'true')
             $phase = [string]$_.phase

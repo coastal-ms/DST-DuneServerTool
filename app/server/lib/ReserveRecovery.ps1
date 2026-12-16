@@ -76,66 +76,8 @@ function Get-DuneReserveActiveRollback {
     return $null
 }
 
-function Get-DuneReserveNextGenScopeSql {
-    param([Parameter(Mandatory)][ValidatePattern('^sh-[a-f0-9]+-[a-z]{6}$')][string]$World)
-    return "(SELECT encode(sha256(convert_to('nextgen|$World|' || system_identifier::text || '|' || d.oid::text, 'UTF8')), 'hex') FROM pg_control_system() CROSS JOIN pg_database d WHERE d.datname = current_database())"
-}
-
-function Invoke-DuneReserveQuery {
-    param([string]$Ip, [string]$World, [string]$Sql, [bool]$ReadOnly, [int]$MaxRows, [int]$TimeoutSec,
-        [switch]$Bulk, [string]$DatabaseScope)
-
-    if (-not $World) {
-        return Invoke-DuneSqlQuery -Ip $Ip -Sql $Sql -ReadOnly $ReadOnly -MaxRows $MaxRows -TimeoutSec $TimeoutSec -Bulk:$Bulk
-    }
-    try {
-        if (-not $ReadOnly) {
-            if ($DatabaseScope -cnotmatch '^[a-f0-9]{64}$') { throw 'A proven NextGen database scope is required.' }
-            # Existing move and rollback builders wrap one DO block in a psql
-            # transaction. NextGen's SQL transport owns the surrounding transaction.
-            $wrapper = '\ABEGIN;\s*SET LOCAL lock_timeout = ''5s'';\s*SET LOCAL statement_timeout = ''30s'';\s*(?<operation>DO \$dst\$[\s\S]+\$dst\$;)\s*COMMIT;\s*\z'
-            $match = [regex]::Match($Sql.Trim(),$wrapper)
-            if (-not $match.Success) { throw 'Invalid NextGen Reserve transaction.' }
-            $scopeSql = Get-DuneReserveNextGenScopeSql -World $World
-            $guard = "BEGIN`n    PERFORM set_config('lock_timeout','5s',true);`n    IF $scopeSql IS DISTINCT FROM '$DatabaseScope' THEN RAISE EXCEPTION 'NextGen database scope changed'; END IF;`n    PERFORM 1 FROM dune.encrypted_player_state"
-            $body = [regex]::new('(?m)^BEGIN\r?\n    PERFORM 1 FROM dune\.encrypted_player_state')
-            if (-not $body.IsMatch($match.Groups['operation'].Value)) { throw 'Missing NextGen Reserve transaction guard.' }
-            $Sql = $body.Replace($match.Groups['operation'].Value, { param($unused) $guard }, 1)
-        }
-        $reply = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action db-query -Payload @{
-            sql=$Sql; readOnly=$ReadOnly; maxRows=$MaxRows; timeoutSec=$TimeoutSec
-        }
-        if (-not $reply.query) { throw 'NextGen did not return a database result.' }
-        if ($reply.query.truncated) { throw 'The NextGen Reserve query exceeded its verified result size.' }
-        return $reply.query
-    } catch {
-        return @{ok=$false;error=$_.Exception.Message}
-    }
-}
-
-function Invoke-DuneReserveSafetyBackup {
-    param([string]$Ip, [string]$World, [string]$StemPrefix, [string]$DatabaseScope)
-    if (-not $World) {
-        return Invoke-DuneVerifiedSafetyBackup -Ip $Ip -StemPrefix $StemPrefix -ProofLabel 'DST_RESERVE_BACKUP'
-    }
-    try {
-        Assert-DuneActiveBackupLane -World $World
-        $scopeSql = Get-DuneReserveNextGenScopeSql -World $World
-        $before = Invoke-DuneReserveQuery -World $World -Sql "SELECT $scopeSql AS database_scope;" -ReadOnly $true -MaxRows 1 -TimeoutSec 15
-        $rows = ConvertTo-DuneRowMaps -Result $before
-        if ($rows.Count -ne 1 -or [string]$rows[0].database_scope -cne $DatabaseScope) { throw 'The selected database changed before the backup.' }
-        $backup = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action backup-create
-        if ([string]$backup.path -cnotmatch '^dst-nextgen-\d{8}T\d{6}Z-[a-f0-9]{8}\.backup$' -or [long]$backup.sizeBytes -le 0) {
-            throw 'The guest did not return a verified database archive.'
-        }
-        return @{ok=$true;database_scope=$DatabaseScope;path=[string]$backup.path;bytes=[long]$backup.sizeBytes}
-    } catch {
-        return @{ok=$false;error=$_.Exception.Message}
-    }
-}
-
 function Test-DunePlayerReserveItems {
-    param([string]$Ip, [long]$PawnId, [string]$World)
+    param([string]$Ip, [long]$PawnId)
     if ($PawnId -le 0) { return @{ ok = $false; error = 'A proven player pawn is required.' } }
     $sql = @"
 SELECT count(i.id)::text AS item_rows,
@@ -148,7 +90,7 @@ LEFT JOIN dune.items i ON i.inventory_id = inv.id
 WHERE inv.actor_id = $PawnId::bigint
   AND inv.inventory_type = $script:DuneReserveInventoryType;
 "@
-    $result = Invoke-DuneReserveQuery -Ip $Ip -World $World -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 15
+    $result = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 15
     if (-not $result.ok) {
         return @{ ok = $false; error = "Reserve inventory could not be checked. $($result.error)" }
     }
@@ -242,34 +184,26 @@ function ConvertFrom-DuneReserveJson {
 }
 
 function Get-DuneReserveSnapshot {
-    param([string]$Ip, [long]$PawnId, [long]$ControllerId, [string]$World)
+    param([string]$Ip, [long]$PawnId, [long]$ControllerId)
     if ($PawnId -le 0 -or $ControllerId -le 0) {
         return @{ ok = $false; error = 'Both pawn and controller identities are required.' }
     }
-    $sql = Get-DuneReserveSnapshotSql -PawnId $PawnId -ControllerId $ControllerId
     try {
-        if ($World) {
-            $inner = $sql.Trim().TrimEnd(';')
-            $scopeExpression = Get-DuneReserveNextGenScopeSql -World $World
-            $sql = "SELECT snapshot.*, $scopeExpression AS database_scope FROM ($inner) snapshot;"
-        } else {
-            $scope = Get-DuneVehicleHostScope -Ip $Ip
-        }
+        $scope = Get-DuneVehicleHostScope -Ip $Ip
     } catch {
         return @{ ok = $false; error = "Database scope could not be proven. $($_.Exception.Message)" }
     }
-    $result = Invoke-DuneReserveQuery -Ip $Ip -World $World -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 30
+    $result = Invoke-DuneSqlQuery -Ip $Ip -Sql (Get-DuneReserveSnapshotSql -PawnId $PawnId -ControllerId $ControllerId) `
+        -ReadOnly $true -MaxRows 1 -TimeoutSec 30
     if (-not $result.ok) { return @{ ok = $false; error = $result.error } }
     # ConvertTo-DuneRowMaps already returns a non-enumerated array of row maps.
     $rows = ConvertTo-DuneRowMaps -Result $result
     if ($rows.Count -ne 1) { return @{ ok = $false; error = 'Reserve snapshot did not return exactly one result.' } }
     $row = $rows[0]
     try {
-        $scopeKey = if ($World) { [string]$row['database_scope'] } else { [string]$scope.key }
-        if ($World -and $scopeKey -cnotmatch '^[a-f0-9]{64}$') { throw 'The NextGen database identity could not be proven.' }
         return @{
             ok = $true
-            database_scope = $scopeKey
+            database_scope = [string]$scope.key
             player_count = [int](ConvertTo-DuneInt $row['player_count'])
             online_status = [string]$row['online_status']
             player_identity_revision = [string]$row['player_identity_revision']
@@ -450,8 +384,8 @@ function ConvertTo-DuneReservePreview {
 }
 
 function Get-DuneReserveRecoveryPreview {
-    param([string]$Ip, [long]$PawnId, [long]$ControllerId, [string]$World)
-    $snapshot = Get-DuneReserveSnapshot -Ip $Ip -PawnId $PawnId -ControllerId $ControllerId -World $World
+    param([string]$Ip, [long]$PawnId, [long]$ControllerId)
+    $snapshot = Get-DuneReserveSnapshot -Ip $Ip -PawnId $PawnId -ControllerId $ControllerId
     if (-not $snapshot.ok) { return $snapshot }
     return ConvertTo-DuneReservePreview -Snapshot $snapshot -PawnId $PawnId -ControllerId $ControllerId
 }
@@ -576,7 +510,7 @@ COMMIT;
 }
 
 function Test-DuneReserveMovedReadback {
-    param([string]$Ip, [Parameter(Mandatory)]$Entry, [string]$World)
+    param([string]$Ip, [Parameter(Mandatory)]$Entry)
     $ids = @($Entry.items | ForEach-Object { [long]$_.item_id }) -join ','
     $sql = @"
 SELECT i.id::text AS item_id, i.inventory_id::text AS inventory_id,
@@ -586,7 +520,7 @@ FROM dune.items i
 WHERE i.id IN ($ids)
 ORDER BY i.id;
 "@
-    $result = Invoke-DuneReserveQuery -Ip $Ip -World $World -Sql $sql -ReadOnly $true -MaxRows @($Entry.items).Count -TimeoutSec 20
+    $result = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows @($Entry.items).Count -TimeoutSec 20
     if (-not $result.ok) { return @{ ok = $false; error = $result.error } }
     $actual = ConvertTo-DuneRowMaps -Result $result
     if ($actual.Count -ne @($Entry.items).Count) { return @{ ok = $false; error = 'Moved item count did not read back exactly.' } }
@@ -598,7 +532,7 @@ ORDER BY i.id;
             return @{ ok = $false; error = "Moved item $($expected.item_id) did not read back exactly." }
         }
     }
-    $reserve = Test-DunePlayerReserveItems -Ip $Ip -PawnId ([long]$Entry.pawn_id) -World $World
+    $reserve = Test-DunePlayerReserveItems -Ip $Ip -PawnId ([long]$Entry.pawn_id)
     if (-not $reserve.ok -or $reserve.item_rows -ne 0) {
         return @{ ok = $false; error = 'Reserve did not read back empty.' }
     }
@@ -606,14 +540,14 @@ ORDER BY i.id;
 }
 
 function Invoke-DuneReserveRecovery {
-    param([string]$Ip, [long]$PawnId, [long]$ControllerId, [string]$Revision, [string]$World)
+    param([string]$Ip, [long]$PawnId, [long]$ControllerId, [string]$Revision)
     if ($Revision -notmatch '^[a-f0-9]{64}$') { return @{ ok = $false; error = 'A current Reserve preview revision is required.' } }
-    $preview = Get-DuneReserveRecoveryPreview -Ip $Ip -PawnId $PawnId -ControllerId $ControllerId -World $World
+    $preview = Get-DuneReserveRecoveryPreview -Ip $Ip -PawnId $PawnId -ControllerId $ControllerId
     if (-not $preview.ok) { return $preview }
     if (-not $preview.available) { return @{ ok = $false; error = [string]$preview.blocked_reason } }
     if ($preview.revision -cne $Revision) { return @{ ok = $false; error = 'Reserve or Backpack changed. Refresh the preview before recovering.' } }
 
-    $backup = Invoke-DuneReserveSafetyBackup -Ip $Ip -World $World -StemPrefix 'dst-reserve-recovery' -DatabaseScope $preview.database_scope
+    $backup = Invoke-DuneVerifiedSafetyBackup -Ip $Ip -StemPrefix 'dst-reserve-recovery' -ProofLabel 'DST_RESERVE_BACKUP'
     if (-not $backup.ok) { return @{ ok = $false; error = "Reserve recovery stopped because $($backup.error)" } }
     if ($backup.database_scope -cne $preview.database_scope) {
         return @{ ok = $false; error = 'The database scope changed before backup. Nothing was moved.' }
@@ -640,7 +574,7 @@ function Invoke-DuneReserveRecovery {
     $state.entries = @(@($state.entries) + $entry)
     Save-DuneReserveRecoveryState -State $state
 
-    $write = Invoke-DuneReserveQuery -Ip $Ip -World $World -Sql (Get-DuneReserveMoveSql -Preview $preview) -ReadOnly $false -MaxRows 1 -TimeoutSec 45 -Bulk -DatabaseScope $entry.database_scope
+    $write = Invoke-DuneSqlQuery -Ip $Ip -Sql (Get-DuneReserveMoveSql -Preview $preview) -ReadOnly $false -MaxRows 1 -TimeoutSec 45 -Bulk
     if (-not $write.ok) {
         Set-DuneReserveStateValue -Entry $entry -Name status -Value 'failed'
         Set-DuneReserveStateValue -Entry $entry -Name updated_at -Value ([datetime]::UtcNow.ToString('o'))
@@ -653,7 +587,7 @@ function Invoke-DuneReserveRecovery {
     Set-DuneReserveStateValue -Entry $entry -Name message -Value 'Reserve rows moved intact to Backpack; rollback remains available.'
     Save-DuneReserveRecoveryState -State $state
 
-    $readback = Test-DuneReserveMovedReadback -Ip $Ip -Entry $entry -World $World
+    $readback = Test-DuneReserveMovedReadback -Ip $Ip -Entry $entry
     if (-not $readback.ok) {
         Set-DuneReserveStateValue -Entry $entry -Name status -Value 'readback_failed'
         Set-DuneReserveStateValue -Entry $entry -Name message -Value $readback.error
@@ -761,17 +695,11 @@ COMMIT;
 }
 
 function Invoke-DuneReserveRecoveryRollback {
-    param([string]$Ip, [long]$PawnId, [long]$ControllerId, [string]$RecoveryId, [string]$World)
+    param([string]$Ip, [long]$PawnId, [long]$ControllerId, [string]$RecoveryId)
     if ($PawnId -le 0 -or $ControllerId -le 0 -or $RecoveryId -notmatch '^[a-f0-9]{32}$') {
         return @{ ok = $false; error = 'A player identity and recovery_id are required.' }
     }
-    if ($World) {
-        $snapshot = Get-DuneReserveSnapshot -World $World -PawnId $PawnId -ControllerId $ControllerId
-        if (-not $snapshot.ok) { return $snapshot }
-        $scope = @{key=$snapshot.database_scope}
-    } else {
-        try { $scope = Get-DuneVehicleHostScope -Ip $Ip } catch { return @{ ok = $false; error = $_.Exception.Message } }
-    }
+    try { $scope = Get-DuneVehicleHostScope -Ip $Ip } catch { return @{ ok = $false; error = $_.Exception.Message } }
     $state = Read-DuneReserveRecoveryState
     $matches = @($state.entries | Where-Object {
         [string]$_.recovery_id -ceq $RecoveryId -and [long]$_.pawn_id -eq $PawnId -and
@@ -783,10 +711,8 @@ function Invoke-DuneReserveRecoveryRollback {
     if ([string]$entry.player_identity_revision -notmatch '^[a-f0-9]{32}$') {
         return @{ ok = $false; error = 'The recovery record has no proven character/account identity. Nothing was restored.' }
     }
-    if (-not $World) {
-        $snapshot = Get-DuneReserveSnapshot -Ip $Ip -PawnId $PawnId -ControllerId $ControllerId
-        if (-not $snapshot.ok) { return $snapshot }
-    }
+    $snapshot = Get-DuneReserveSnapshot -Ip $Ip -PawnId $PawnId -ControllerId $ControllerId
+    if (-not $snapshot.ok) { return $snapshot }
     if ($snapshot.database_scope -cne [string]$entry.database_scope -or $snapshot.player_count -ne 1 -or
         $snapshot.online_status -cne 'Offline' -or
         $snapshot.player_identity_revision -cne [string]$entry.player_identity_revision -or
@@ -795,12 +721,12 @@ function Invoke-DuneReserveRecoveryRollback {
         [long]$snapshot.backpack_inventory.id -ne [long]$entry.backpack_inventory_id) {
         return @{ ok = $false; error = 'The exact player, Offline state, database or inventory identity changed. Nothing was restored.' }
     }
-    $backup = Invoke-DuneReserveSafetyBackup -Ip $Ip -World $World -StemPrefix 'dst-reserve-rollback' -DatabaseScope $entry.database_scope
+    $backup = Invoke-DuneVerifiedSafetyBackup -Ip $Ip -StemPrefix 'dst-reserve-rollback' -ProofLabel 'DST_RESERVE_BACKUP'
     if (-not $backup.ok) { return @{ ok = $false; error = "Rollback stopped because $($backup.error)" } }
     if ($backup.database_scope -cne [string]$entry.database_scope) {
         return @{ ok = $false; error = 'The database scope changed before rollback. Nothing was moved.' }
     }
-    $write = Invoke-DuneReserveQuery -Ip $Ip -World $World -Sql (Get-DuneReserveRollbackSql -Entry $entry) -ReadOnly $false -MaxRows 1 -TimeoutSec 45 -Bulk -DatabaseScope $entry.database_scope
+    $write = Invoke-DuneSqlQuery -Ip $Ip -Sql (Get-DuneReserveRollbackSql -Entry $entry) -ReadOnly $false -MaxRows 1 -TimeoutSec 45 -Bulk
     if (-not $write.ok) { return @{ ok = $false; error = "Reserve rollback transaction made no changes. $($write.error)" } }
     Set-DuneReserveStateValue -Entry $entry -Name status -Value 'rolled_back'
     Set-DuneReserveStateValue -Entry $entry -Name updated_at -Value ([datetime]::UtcNow.ToString('o'))

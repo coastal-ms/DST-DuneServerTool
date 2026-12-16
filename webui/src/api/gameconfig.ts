@@ -283,11 +283,11 @@ export function getDeepDesertPvp() {
   return api<DeepDesertPvpState>('/api/gameconfig/deep-desert-pvp')
 }
 
-export function saveDeepDesertPvp(enabled: boolean, partitionIds: number[], revision?: string) {
+export function saveDeepDesertPvp(enabled: boolean, partitionIds: number[]) {
   return withOnlinePlayerGuard(force =>
     api<DeepDesertPvpState>(`/api/gameconfig/deep-desert-pvp${fq(force)}`, {
       method: 'PUT',
-      body: JSON.stringify({ enabled, partitionIds, revision }),
+      body: JSON.stringify({ enabled, partitionIds }),
     }),
   )
 }

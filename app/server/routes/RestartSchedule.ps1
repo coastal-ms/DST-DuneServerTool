@@ -11,12 +11,6 @@
 Register-DuneRoute -Method GET -Path '/api/restart-schedule' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-        if ($nextGen) {
-            $schedule = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action restart-schedule-read
-            Write-DuneJson -Response $res -Body (ConvertTo-DuneNextGenRestartSchedule -Schedule $schedule)
-            return
-        }
         $state = Get-DuneRestartSchedule
         Write-DuneJson -Response $res -Body @{
             enabled              = [bool]$state.enabled
@@ -45,29 +39,6 @@ Register-DuneRoute -Method GET -Path '/api/restart-schedule' -Handler {
 
 Register-DuneRoute -Method PUT -Path '/api/restart-schedule' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if ($nextGen) {
-        try {
-            if ($null -ne $body.applyFuncomUpdates -and $body.applyFuncomUpdates -isnot [bool]) {
-                throw 'Choose whether to apply Funcom updates at the scheduled restart.'
-            }
-            $payload = @{
-                enabled=$body.enabled; time=$body.time; broadcastLeadMinutes=$body.broadcastLeadMinutes; timeZone=$body.timeZone
-                applyFuncomUpdates=($body.applyFuncomUpdates -eq $true)
-            }
-            foreach ($key in 'discordEnabled','discordNotifyOnline','discordNotifyOffline','discordNotifyRestarting','discordNotifyUpdate','discordWebhookUrl') {
-                if ($body.ContainsKey($key)) { $payload[$key] = $body[$key] }
-            }
-            if ($body.ContainsKey('discordMentionId')) {
-                $mention = Resolve-DuneDiscordMentionInput -Mention $body.discordMentionId
-                if ($null -eq $mention) { throw 'Enter a Discord role ID, everyone, or here.' }
-                $payload.discordMentionId = $mention
-            }
-            $schedule = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action restart-schedule-save -Payload $payload
-            Write-DuneJson -Response $res -Body (ConvertTo-DuneNextGenRestartSchedule -Schedule $schedule)
-        } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
-        return
-    }
     $enabled = $false
     $time = $null
     $lead = 10
@@ -148,16 +119,6 @@ Register-DuneRoute -Method PUT -Path '/api/restart-schedule' -Handler {
     }
 }
 
-function ConvertTo-DuneNextGenRestartSchedule {
-    param($Schedule)
-    $Schedule.backend = 'nextgen'
-    $Schedule | Add-Member -NotePropertyName updateCheckedAt -NotePropertyValue ([string]$Schedule.checkedAt) -Force
-    if ($Schedule.enabled -and -not $Schedule.automationActive) {
-        $Schedule | Add-Member -NotePropertyName automationMessage -NotePropertyValue 'The guest restart timer is inactive.' -Force
-    }
-    return $Schedule
-}
-
 # Send sample notifications to the saved (or supplied) Discord webhook so the
 # user can verify the integration without waiting for a real event. Sends one
 # representative message PER ENABLED notification type (online / offline /
@@ -166,12 +127,6 @@ function ConvertTo-DuneNextGenRestartSchedule {
 # like, instead of always sending the same restart message.
 Register-DuneRoute -Method POST -Path '/api/restart-schedule/test-discord' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if ($nextGen) {
-        try { Write-DuneJson -Response $res -Body (Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action restart-discord-test) }
-        catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
-        return
-    }
     try {
         $state = Get-DuneRestartSchedule
         $url = [string]$state.discordWebhookUrl
@@ -245,14 +200,6 @@ Register-DuneRoute -Method POST -Path '/api/restart-schedule/test-discord' -Hand
 Register-DuneRoute -Method POST -Path '/api/restart-schedule/check-update' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-        if ($nextGen) {
-            $build = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action update-check
-            $message = if ($build.updateAvailable) { 'A newer Funcom server build is available.' } else { 'The game server is up to date.' }
-            Write-DuneJson -Response $res -Body @{ok=$true; available=$build.updateAvailable; message=$message
-                installedBuild=$build.installedBuild; latestBuild=$build.latestBuild; checkedAt=$build.checkedAt}
-            return
-        }
         $r = Get-DuneFuncomServerUpdateStatus -Persist
         if (-not $r.ok -and $r.status) {
             Write-DuneError -Response $res -Status ([int]$r.status) -Message $r.message

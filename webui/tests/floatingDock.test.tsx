@@ -10,7 +10,7 @@ const access = vi.hoisted(() => ({ owner: true, local: true, windows: true }))
 vi.mock('../src/hooks/useStatus', () => ({ useStatus: () => ({ status: null, loading: false, error: null }) }))
 vi.mock('../src/hooks/useUpdateCheck', () => ({ useUpdateCheck: () => ({ data: { currentVersion: '15.0.0-finalphase-1.2' } }) }))
 vi.mock('../src/auth/portalAccess', () => ({ usePortalAccess: () => ({ canAccessOwnerSurfaces: access.owner }) }))
-vi.mock('../src/util/viewer', () => ({ isLocalViewer: () => access.local, isWindowsViewer: () => access.windows, desktopServerTarget: () => undefined }))
+vi.mock('../src/util/viewer', () => ({ isLocalViewer: () => access.local, isWindowsViewer: () => access.windows }))
 
 const geometry = { left: 80, top: 56, width: 1000, height: 664, slotLeft: 260, slotTop: 900, dockWidth: 600, dockHeight: 80 }
 const stageGeometry = { left: 700, top: 680, width: 350, height: 68, stageTop: 180, stageHeight: 760 }

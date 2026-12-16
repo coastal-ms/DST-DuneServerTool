@@ -11,9 +11,6 @@ export interface PodSummary {
   node: string
   ip: string
   startTime: string
-  displayName?: string
-  map?: string
-  partition?: number
 }
 
 export interface PodsListResponse {

@@ -19,8 +19,6 @@ $script:DuneCommands = @(
     @{ Section='VM'; Key='d';  Name='startup';         Label='Start All';          Mode='Console'; Requires='exists';  DisabledWhen='bg-running';  Desc='Power on VM, start battlegroup, wait for maps Ready' }
     @{ Section='VM'; Key='e';  Name='shutdown';        Label='Stop All';           Mode='Console'; Requires='running'; Desc='Stop the battlegroup (if running) and power off the VM' }
     @{ Section='VM'; Key='f';  Name='reboot';          Label='Reboot All';         Mode='Console'; Requires='running'; Desc='Stop battlegroup, reboot VM, start battlegroup' }
-    @{ Section='VM'; Name='update-runtime'; Label='Update VM Management Software'; Mode='InApp'; Requires='running'; NextGenOnly=$true; Desc='Update the paired guest management software over SSH while the server is running.' }
-    @{ Section='VM'; Name='nextgen-connection'; Label='NextGen Connection'; Mode='InApp'; Requires='none'; NextGenOnly=$true; Desc='Check or reconnect the paired management connection' }
     @{ Section='VM'; Key='g';  Name='rotate-ssh-key';  Label='Generate SSH key'; Mode='Console'; Requires='running'; Desc='Generate a new SSH key and authorize it on the VM' }
     @{ Section='VM'; Key='h';  Name='change-password'; Mode='Console'; Requires='running'; Desc="Change the password of the 'dune' user on the VM" }
     @{ Section='VM'; Key='i';  Name='change-vm-ip';    Mode='Console'; Requires='running'; Desc="Change the VM's IP address or how it gets one (DHCP/static)" }
@@ -35,7 +33,6 @@ $script:DuneCommands = @(
     @{ Section='Battlegroup'; Key='23'; Name='update-with-tanks'; Label='Update with Tank support'; Mode='Console'; Requires='running'; Desc='Update the server and restore Tank support before restarting' }
     @{ Section='Battlegroup'; Key='6';  Name='edit';                     Mode='Console'; Requires='running'; External=$true; Desc='Edit battlegroup via utilities interface' }
     @{ Section='Battlegroup'; Key='7';  Name='edit-advanced';            Label='Edit Director';   Mode='Console'; Requires='running'; External=$true; Desc='(Advanced) Edit battlegroup YAML directly' }
-    @{ Section='Battlegroup'; Name='edit-transfer-rules'; Label='Edit Transfer Rules'; Mode='InApp'; Requires='running'; NextGenOnly=$true; Desc='Save character transfer rules for the next battlegroup start' }
     @{ Section='Battlegroup'; Key='21'; Name='change-battlegroup-ip';    Label='Change Player IP'; Mode='Console'; Requires='running'; Desc='Change the IP that players connect to' }
     @{ Section='Battlegroup'; Key='8';  Name='enable-experimental-swap'; Label='Enable experimental swap'; Mode='Console'; Requires='running'; DisabledWhen='bg-running'; Desc='Save current memory settings and enable the Funcom swap preset; stop the battlegroup first' }
     @{ Section='Battlegroup'; Key='24'; Name='disable-experimental-swap'; Label='Disable experimental swap'; Mode='Console'; Requires='running'; DisabledWhen='bg-running'; Desc='Restore saved pre-swap settings and remove the swap file; stop the battlegroup first' }

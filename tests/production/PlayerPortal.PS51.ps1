@@ -14,18 +14,7 @@ try {
         Copy-Item -LiteralPath (Join-Path $repo "app\server\lib\$name.ps1") -Destination (Join-Path $fixtureServer 'lib')
     }
     $fixtureText = @'
-function Get-DuneBackupLane {
-    $target = if (Test-Path (Join-Path $env:APPDATA 'use-nextgen')) { 'sh-1234567890abcdef-abcdef' } else { 'windows' }
-    @{target=$target}
-}
-function Get-DuneDbContext { @{ ok=((Get-DuneBackupLane).target -eq 'windows'); ip='fixture' } }
-function Get-DuneShortClass { param($Class) $Class }
-function Invoke-DuneNextGenRequest {
-    param($ExpectedWorld,$Action)
-    if ($ExpectedWorld -cne 'sh-1234567890abcdef-abcdef' -or $Action -ne 'players-list') { throw 'Unexpected fixture query.' }
-    @{players=@(@{id=121;account_id=11;controller_id=131;name='Own';class='';online_status='Offline'},
-                @{id=122;account_id=12;controller_id=132;name='Other';class='';online_status='Offline'})}
-}
+function Get-DuneDbContext { @{ ok=$true; ip='fixture' } }
 function Get-DunePlayersLive { param($Ip) @{ ok=$true; players=@(@{id=21;account_id=11;controller_id=31;name='Own';online_status='Offline'}) } }
 function Test-DuneDemoRequested { param($Request) [bool]$Request.QueryString['demo'] }
 function Get-DuneQ { param($Request,$Name) $Request.QueryString[$Name] }
@@ -64,18 +53,6 @@ function Get-DuneBodyValue { param($Body,$Name) if($Body -is [Collections.IDicti
     }
     Register-DuneRoute GET '/api/v1/inventory/items' -Handler {
         param($req,$res,$routeParams,$body) Write-DuneJson $res @{ ownInventory=$true; linkedId=$routeParams.linkedPlayer.id }
-    }
-    Register-DuneRoute GET '/api/gameplay/players' -Handler {
-        param($req,$res,$routeParams,$body)
-        Write-DuneJson $res @{ players=@($routeParams.linkedPlayer); world=(Get-DuneSelectedNextGenWorld $req) }
-    }
-    Register-DuneRoute GET '/api/gameplay/players/detail' -Handler {
-        param($req,$res,$routeParams,$body)
-        Write-DuneJson $res @{ world=(Get-DuneSelectedNextGenWorld $req) }
-    }
-    Register-DuneRoute GET '/api/player-portal/status' -Handler {
-        param($req,$res,$routeParams,$body)
-        Write-DuneJson $res @{ world=(Get-DuneSelectedNextGenWorld $req) }
     }
     $created = New-DunePortalAccount -Username 'seam-player' -Role player -GameCharacterId '11'
     $issued = Set-DunePortalPassword -AccountId $created.account.id -CurrentPassword $created.oneTimePassword -NewPassword 'fixture replacement password'
@@ -135,21 +112,7 @@ function Get-DuneBodyValue { param($Body,$Name) if($Body -is [Collections.IDicti
         $stop=Invoke-PlayerSeamRequest '/api/maps/deepdesert/stop' @{}
         Assert-PlayerSeam ($stop.status -eq 403) 'Player could stop a map.'
     }
-    $null = New-Item -ItemType File -Path (Join-Path $env:APPDATA 'use-nextgen')
-    foreach($pooled in @($false,$true)) {
-        $script:DuneApiPoolEnabled=$pooled
-        $status=Invoke-PlayerSeamRequest '/api/player-portal/status' $null GET
-        Assert-PlayerSeam ($status.status -eq 200 -and $status.body.world -eq 'sh-1234567890abcdef-abcdef') ("Status used the wrong world: " + ($status | ConvertTo-Json -Compress))
-        $directory=Invoke-PlayerSeamRequest '/api/gameplay/players' $null GET
-        Assert-PlayerSeam ($directory.status -eq 200 -and $directory.body.players.Count -eq 1 -and $directory.body.players[0].id -eq 121 -and $directory.body.world -eq $status.body.world) ("Character directory used the wrong world or exposed another character: " + ($directory | ConvertTo-Json -Compress))
-        $own=Invoke-PlayerSeamRequest '/api/gameplay/players/detail' $null GET @{pawn='121';controller='131'}
-        Assert-PlayerSeam ($own.status -eq 200 -and $own.body.world -eq $status.body.world) 'Own NextGen character detail failed.'
-        $other=Invoke-PlayerSeamRequest '/api/gameplay/players/detail' $null GET @{pawn='122';controller='132'}
-        Assert-PlayerSeam ($other.status -eq 403) 'Foreign NextGen character detail was allowed.'
-        $command=Invoke-PlayerSeamRequest '/api/commands/execute' @{command='stop'}
-        Assert-PlayerSeam ($command.status -eq 403) 'NextGen player reached server commands.'
-    }
-    'PS51 Player dispatcher and worker seam passed for Windows and NextGen.'
+    'PS51 Player dispatcher and worker seam passed.'
 } finally {
     if($script:DuneApiPool){$script:DuneApiPool.Close();$script:DuneApiPool.Dispose()}
     $env:APPDATA=$priorAppData

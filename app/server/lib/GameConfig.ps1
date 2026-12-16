@@ -183,12 +183,6 @@ function Get-DuneTwilightLockConfig {
 
     $paths = Resolve-DuneTwilightLiveGameConfigTarget -Ip $Ip
     $raw = Read-DuneTwilightLiveGameConfig -Ip $Ip -Path $paths.game
-    return ConvertTo-DuneTwilightLockConfig -Raw $raw
-}
-
-function ConvertTo-DuneTwilightLockConfig {
-    param([string]$Raw)
-
     $effective = Get-DuneIniEffective -Raw $raw
     $prefix = "$script:DuneGcSecTimeOfDay||"
     $startKey = "${prefix}m_StartTime"
@@ -401,7 +395,7 @@ $script:DuneGameConfigSchema = @(
     @{ Section=$script:DuneGcSecGame; Key='m_WaterConsumptionRate'; File='game'; Type='float'; Min=0; Default='1.0'; Label='Water Consumption Rate'; Help='How quickly players consume water. Also needs client-side apply.'; ClientApply=$true; Category='Survival' }
     @{ Section=$script:DuneGcSecGame; Key='m_WaterConsumptionInStormMultiplier'; File='game'; Type='float'; Min=0; Default='2.0'; Label='Water Consumption in Storm'; Help='Additional water drain during sandstorms. Also needs client-side apply.'; ClientApply=$true; Category='Survival' }
     @{ Section=$script:DuneGcSecGame; Key='m_PlayerStartingWater'; File='game'; Type='float'; Min=0; Default='100.0'; Label='Player Starting Water'; Help='Water amount when a player spawns. Also needs client-side apply.'; ClientApply=$true; Category='Survival' }
-    @{ Section=$script:DuneGcSecOnline; Key='m_DefaultReconnectGracePeriodSeconds'; File='game'; Type='int'; Min=0; Unit='sec'; Default='300'; Label='Reconnect Grace Period'; Help="How long a disconnected player keeps their reconnect slot. An empty NextGen map can stay running during this period. This also affects how long the player's body stays in the world after disconnecting. Apply the matching client settings."; ClientApply=$true; Category='Survival' }
+    @{ Section=$script:DuneGcSecOnline; Key='m_DefaultReconnectGracePeriodSeconds'; File='game'; Type='int'; Min=0; Unit='sec'; Default='300'; Label='Reconnect Grace Period'; Help="Seconds a player's corpse persists after disconnect. Also needs client-side apply."; ClientApply=$true; Category='Survival' }
     @{ Section=$script:DuneGcSecDurab; Key='m_ItemDurabilityLossMultiplier'; File='game'; Type='float'; Min=0; Max=10; Default='1.0'; Label='Item Durability Loss Multiplier'; Help='Scales durability loss for all items. 0 = off. Also needs client-side apply.'; ClientApply=$true; Category='Survival' }
     @{ Section=$script:DuneGcSecDurab; Key='UpdateRateInSeconds'; File='game'; Type='float'; Min=0; Max=10; Unit='sec'; Default='1.0'; Label='Item Decay Update Interval'; Help='Seconds between item-deterioration updates. Higher positive values mean a longer interval between updates; lower positive values mean a shorter interval. Also needs client-side apply.'; ClientApply=$true; Category='Survival' }
     @{ Section=$script:DuneGcSecRespawn; Key='m_bCrossMapRespawnDropItems'; File='game'; Type='bool'; Default='True'; Label='Drop Items on Cross-Map Respawn'; Help='Whether items are dropped when a player respawns on a different map. Also needs client-side apply.'; ClientApply=$true; Category='Survival' }
@@ -443,7 +437,7 @@ $script:DuneGameConfigSchema = @(
     # --- BaseBackUp ---
     # Every key here is read by the CLIENT as well as the server, so each player
     # needs the same values in their own Game.ini for the tool to behave.
-    @{ Section=$script:DuneGcSecBuilding; Key='m_BaseBackupToolMapRestriction'; File='game'; Type='string'; Wide=$true; Default='((Name="HaggaBasin"), (Name="Editor_Default"), (Name="IGW_Test_Small"), (Name="PolarCap_1"))'; Label='Allowed Maps'; Help='Funcom allows base backups in Hagga Basin and Polar Sink by default. If your existing custom list lacks (Name="PolarCap_1"), add it while keeping the other entries, then deploy and apply matching client settings. For Deep Desert, add (Name="DeepDesert") inside the same list, keeping the other map entries. Use Review & Apply to deploy the server setting, then apply the same list to each participating game client.'; ClientApply=$true; Category='BaseBackUp' }
+    @{ Section=$script:DuneGcSecBuilding; Key='m_BaseBackupToolMapRestriction'; File='game'; Type='string'; Wide=$true; Default='((Name="HaggaBasin"), (Name="Editor_Default"), (Name="IGW_Test_Small"), (Name="PolarCap_1"))'; Label='Allowed Maps'; Help='Funcom allows base backups in Hagga Basin and Polar Sink by default. If your existing custom list lacks (Name="PolarCap_1"), add it while keeping the other entries, then deploy and apply matching client settings. Deep Desert requires a separate opt-in.'; ClientApply=$true; Category='BaseBackUp' }
     @{ Section=$script:DuneGcSecBuilding; Key='m_BaseBackupToolTimeRestrictionInSeconds'; File='game'; Type='int'; Min=0; Unit='sec'; Default='604800'; Label='Cooldown Between Backups'; Help='How long a player waits between base backups. Default 604800 = 7 days. Also needs client-side apply.'; ClientApply=$true; Category='BaseBackUp' }
     @{ Section=$script:DuneGcSecBuilding; Key='m_BaseBackupMaxExtensions'; File='game'; Type='int'; Min=0; Default='8'; Label='Max Extensions'; Help='Backup (reconstruction) extension slots per base. Also needs client-side apply.'; ClientApply=$true; Category='BaseBackUp' }
     @{ Section=$script:DuneGcSecBuilding; Key='m_BuildingBlueprintSnapToOriginBaseBackupMaxAllowedDistance'; File='game'; Type='float'; Min=0; Default='5000.0'; Label='Snap-To-Origin Max Distance'; Help='How far from its original location a base backup may still snap back to that origin. Also needs client-side apply.'; ClientApply=$true; Category='BaseBackUp' }
@@ -2505,17 +2499,12 @@ function Get-DuneRetailSpicefieldDefinitions {
 }
 
 function Get-DuneRetailSpicefieldRows {
-    param([string]$Ip, [string]$World)
+    param([Parameter(Mandatory)][string]$Ip)
 
-    $snapshot = $null
-    if ($World) {
-        $snapshot = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action ini-read
-        $raw = [string]$snapshot.files.game
-        $defaults = (Invoke-DuneNextGenRequest -ExpectedWorld $World -Action ini-defaults).defaults
-    } else {
-        $raw = [string](Get-DuneGameConfig -Ip $Ip).game.raw
-        try { $defaults = Get-DuneGameConfigDefaults -Ip $Ip } catch { $defaults = $null }
-    }
+    $config = Get-DuneGameConfig -Ip $Ip
+    $defaults = $null
+    try { $defaults = Get-DuneGameConfigDefaults -Ip $Ip } catch { $defaults = $null }
+    $raw = [string]$config.game.raw
     $defaultRaw = if ($defaults) { [string]$defaults.game } else { '' }
 
     $blob = Get-DuneIniSectionScalarValue -Raw $raw -Section $script:DuneGcSecSpice -Key 'm_PerMapSystemSettings'
@@ -2544,7 +2533,6 @@ function Get-DuneRetailSpicefieldRows {
         $defaultLimits = Get-DuneSpicefieldLimitsFromBlob -Blob $defaultBlob `
             -MapId $definition.mapId -FieldType $definition.fieldType
         $limits = $configuredLimits
-        if ($World -and -not $limits.found -and $defaultLimits.found) { $limits = $defaultLimits }
         if (-not $limits.found) {
             $limits = Get-DuneSpicefieldDefaultLimitsFromBlob -Blob $fallback -FieldType $definition.fieldType
         }
@@ -2587,14 +2575,12 @@ function Get-DuneRetailSpicefieldRows {
         raw = $raw
         defaultRaw = $defaultRaw
         blob = $blob
-        snapshot = $snapshot
     }
 }
 
 function Set-DuneRetailSpicefieldRow {
     param(
-        [string]$Ip,
-        [string]$World,
+        [Parameter(Mandatory)][string]$Ip,
         [Parameter(Mandatory)][int]$TypeId,
         [Parameter(Mandatory)][int]$MaxActive,
         [Parameter(Mandatory)][int]$MaxPrimed,
@@ -2610,7 +2596,7 @@ function Set-DuneRetailSpicefieldRow {
         throw "Spice field limits for $($definition[0].mapId)/$($definition[0].fieldType) cannot exceed the approved cap of $cap for either active or primed fields."
     }
 
-    $state = Get-DuneRetailSpicefieldRows -Ip $Ip -World $World
+    $state = Get-DuneRetailSpicefieldRows -Ip $Ip
     $defaultBlob = Get-DuneIniSectionScalarValue -Raw $state.defaultRaw -Section $script:DuneGcSecSpice -Key 'm_PerMapSystemSettings'
     $newBlob = Set-DuneSpicefieldLimitsInBlob -Blob $state.blob `
         -MapId $definition[0].mapId -FieldType $definition[0].fieldType `
@@ -2626,13 +2612,9 @@ function Set-DuneRetailSpicefieldRow {
             value=$spawnValue; remove=$false
         })
     }
-    if ($World) {
-        $null = Save-DuneNextGenIniUpdates -World $World -Updates $updates.ToArray() -Snapshot $state.snapshot
-    } else {
-        Save-DuneGameConfigLocked -Ip $Ip -Updates $updates.ToArray()
-    }
+    Save-DuneGameConfigLocked -Ip $Ip -Updates $updates.ToArray()
 
-    $fresh = Get-DuneRetailSpicefieldRows -Ip $Ip -World $World
+    $fresh = Get-DuneRetailSpicefieldRows -Ip $Ip
     return @($fresh.rows | Where-Object { [int]$_.spicefield_type_id -eq $TypeId } | Select-Object -First 1)
 }
 
@@ -3843,19 +3825,12 @@ function Read-DuneLandclaimServerTimer {
 }
 
 function Get-DuneLandclaimTimer {
-    param([string]$Ip, [hashtable]$ServerState, [string]$World)
+    param([string]$Ip, [hashtable]$ServerState)
     $server = $ServerState
     if (-not $server) {
         try {
-            if ($World) {
-                $snapshot = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action ini-read
-                $server = (Get-DuneLandclaimTimerState -Raw ([string]$snapshot.files.game)) + @{
-                    available=$true; path='Saved/UserSettings/UserGame.ini'
-                }
-            } else {
-                $paths = Resolve-DuneGameConfigPaths -Ip $Ip
-                $server = Read-DuneLandclaimServerTimer -Ip $Ip -Path $paths.game
-            }
+            $paths = Resolve-DuneGameConfigPaths -Ip $Ip
+            $server = Read-DuneLandclaimServerTimer -Ip $Ip -Path $paths.game
         } catch {
             $server = @{ available = $false; enabled = $false; seconds = ''; formattedOk = $false; reason = $_.Exception.Message }
         }
@@ -3888,21 +3863,14 @@ function Get-DuneLandclaimTimer {
 # 'game' file over SSH; also writes the local client Game.ini best-effort when the
 # configured client folder exists. Returns per-target outcomes.
 function Set-DuneLandclaimTimer {
-    param([string]$Ip, [bool]$Enabled, [string]$Seconds, [string]$World)
+    param([string]$Ip, [bool]$Enabled, [string]$Seconds)
     $result = @{ ok = $true; server = @{}; client = @{} }
 
     # --- server 'game' file (UserGame.ini) ---
+    $paths = Resolve-DuneGameConfigPaths -Ip $Ip
     $ups   = Build-DuneLandclaimUpdates -Enabled $Enabled -Seconds $Seconds -File 'game'
-    if ($World) {
-        $saved = Save-DuneNextGenIniUpdates -World $World -Updates $ups
-        $verified = (Get-DuneLandclaimTimerState -Raw $saved.game.raw) + @{
-            available=$true; path=$saved.game.path; backup=$saved.backup; restartRequired=$saved.restartRequired
-        }
-    } else {
-        $paths = Resolve-DuneGameConfigPaths -Ip $Ip
-        Save-DuneGameConfigLocked -Ip $Ip -Updates $ups -ResolvedPaths $paths
-        $verified = Read-DuneLandclaimServerTimer -Ip $Ip -Path $paths.game
-    }
+    Save-DuneGameConfigLocked -Ip $Ip -Updates $ups -ResolvedPaths $paths
+    $verified = Read-DuneLandclaimServerTimer -Ip $Ip -Path $paths.game
     if (($Enabled -and (-not $verified.formattedOk -or -not (Test-DuneGameConfigValuesEqual -Left $verified.seconds -Right $Seconds))) -or
         (-not $Enabled -and $verified.hasOverrides)) {
         throw 'The server UserGame.ini did not return the requested land-claim timer after saving. Refresh the server file before retrying.'
@@ -4094,12 +4062,8 @@ function Get-DuneGameConfigInferType {
 function Get-DuneGameConfigCatalog {
     param([string]$Ip, [switch]$ForceDefaults)
     $defaults = Get-DuneGameConfigDefaults -Ip $Ip -Force:$ForceDefaults
-    $live = Get-DuneGameConfig -Ip $Ip
-    ConvertTo-DuneGameConfigCatalog -Defaults $defaults -Live $live
-}
+    $live     = Get-DuneGameConfig -Ip $Ip
 
-function ConvertTo-DuneGameConfigCatalog {
-    param($Defaults, $Live)
     $sectionsGame   = ConvertTo-DuneIniSectionsApi -Raw $defaults.game
     $sectionsEngine = ConvertTo-DuneIniSectionsApi -Raw $defaults.engine
 

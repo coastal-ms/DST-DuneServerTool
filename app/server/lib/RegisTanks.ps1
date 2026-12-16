@@ -2,19 +2,7 @@
 # A version label alone is not enough: grants require the accepted executable
 # and all three generated compatibility files on the exact player's map.
 function Get-DuneRegisTankSupport {
-    param([string]$Ip, [long]$ActorId = 0, [string]$World)
-    if ($World) {
-        if ($ActorId -gt 0) {
-            $lookup = Invoke-DuneWorldListQuery -World $World -MaxRows 1 -TimeoutSec 10 -Sql "
-                SELECT a.partition_id::text AS partition_id FROM dune.player_state ps JOIN dune.actors a ON a.id=ps.player_pawn_id
-                WHERE ps.player_pawn_id=${ActorId}::bigint AND ps.online_status::text='Online';"
-            $rows = @(ConvertTo-DuneRowMaps -Result $lookup)
-            if (-not $lookup.ok -or $rows.Count -ne 1 -or $rows[0]['partition_id'] -ne '1') {
-                return @{enabled=$false;message='Log into Hagga before granting a Tank.'}
-            }
-        }
-        return Invoke-DuneNextGenRequest -ExpectedWorld $World -Action regis-support
-    }
+    param([string]$Ip, [long]$ActorId = 0)
     $target = Resolve-DuneRetailServerSettingsTarget -Ip $Ip
     if (-not $target.available) { return @{ enabled = $false; message = 'Server is unavailable.' } }
     $map = 'HaggaBasin'
@@ -74,7 +62,7 @@ function Get-DuneRegisTankSupport {
 }
 
 function Invoke-DuneRegisTankGrant {
-    param([string]$Ip, [long]$ActorId, [string]$TemplateName, [string]$World)
+    param([string]$Ip, [long]$ActorId, [string]$TemplateName)
     if ($ActorId -le 0 -or $TemplateName -cnotin @('T6_CombatDart','T6_CombatFire')) { throw 'Select an online player and a Regis Tank variant.' }
-    return Invoke-DuneVehicleSpawnLive -Ip $Ip -World $World -ActorId $ActorId -VehicleId 'Tank' -ActorClass '/Game/Dune/Systems/Vehicles/Blueprints/GroundVehicles/BP_Tank_CHOAM.BP_Tank_CHOAM_C' -TemplateName $TemplateName -Persistent $true
+    return Invoke-DuneVehicleSpawnLive -Ip $Ip -ActorId $ActorId -VehicleId 'Tank' -ActorClass '/Game/Dune/Systems/Vehicles/Blueprints/GroundVehicles/BP_Tank_CHOAM.BP_Tank_CHOAM_C' -TemplateName $TemplateName -Persistent $true
 }

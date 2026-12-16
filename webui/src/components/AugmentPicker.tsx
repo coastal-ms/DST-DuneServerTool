@@ -1,5 +1,4 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
-import { Icon } from './Icon'
 import {
   getAugmentCatalog,
   type AugmentCatalog,
@@ -126,12 +125,13 @@ export function AugmentPicker({
   }
 
   return (
-    <details className="group/augments space-y-2">
-      <summary className="flex cursor-pointer select-none items-center gap-2 rounded-lg border border-border bg-surface-2/50 px-3 py-2.5 text-[11px] uppercase tracking-wider text-text-muted hover:bg-surface-2">
-        <Icon name="ChevronRight" size={14} className="shrink-0 group-open/augments:rotate-90" />
-        Augments ({selected.length}/{limit})
-      </summary>
-      <div className="rounded-lg border border-border bg-surface-2/50 p-2 space-y-1">
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[11px] uppercase tracking-wider text-text-dim">
+          Augments ({selected.length}/{limit})
+        </span>
+      </div>
+      <div className="max-h-72 overflow-y-auto rounded-lg border border-border bg-surface-2/50 p-2 space-y-1">
         {eligible.map(([id, augment], index) => {
           const selection = selected.find(value => value.id === id)
           const grades = augmentGrades(augment.gradeEffects)
@@ -196,6 +196,6 @@ export function AugmentPicker({
       <p className="text-[11px] text-text-dim">
         Optional. Selected augments are granted at maximum rolls. Pre-augmented grants require the player or Solo game to be offline.
       </p>
-    </details>
+    </div>
   )
 }

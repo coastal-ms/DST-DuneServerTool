@@ -19,7 +19,7 @@ Register-DuneRoute -Method GET -Path '/api/catalog/items' -Handler {
 Register-DuneRoute -Method GET -Path '/api/catalog/cosmetics' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        Write-DuneJson -Response $res -Body (Get-DuneCosmeticsCatalog -NextGen:([bool](Get-DuneSelectedNextGenWorld $req)))
+        Write-DuneJson -Response $res -Body (Get-DuneCosmeticsCatalog)
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Cosmetics catalog load failed: $($_.Exception.Message)"
     }

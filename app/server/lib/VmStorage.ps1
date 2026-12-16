@@ -124,37 +124,3 @@ function Expand-DuneVmStorage {
         }catch{$state.phase='failed';$state.error=$_.Exception.Message;$state.message='Expansion was not completed. Recovery data was retained; inspect storage before retrying.';Save-DuneVmStorageState $state;throw}
     }
 }
-
-function Expand-DuneNextGenVmStorage {
-    param([string]$World, [string]$Revision)
-    if ($Revision -cnotmatch '^[a-f0-9]{64}$') { throw 'Inspect storage before expanding.' }
-    return Invoke-WithDuneLock -Name "nextgen-storage-$World" -Script {
-        $plan = (Invoke-DuneNextGenRequest -ExpectedWorld $World -Action storage-inspect).data
-        if (-not $plan.canGrow -or $plan.revision -cne $Revision) {
-            throw 'Storage changed or no supported expansion remains. Inspect it again.'
-        }
-        $lane = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action backup-schedule
-        if (-not $lane.laneActive) { throw 'Select NextGen as the active backup backend before expanding storage.' }
-        $directory = Join-Path $env:LOCALAPPDATA ('DuneServer\storage-recovery\'+$World+'-'+[guid]::NewGuid().ToString('N'))
-        [void][IO.Directory]::CreateDirectory($directory)
-        $archive = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action backup-create
-        $localArchive = Join-Path $directory 'database.backup'
-        $null = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action backup-download -Payload @{path=$archive.path} -Destination $localArchive
-        $prepared = (Invoke-DuneNextGenRequest -ExpectedWorld $World -Action storage-prepare -Payload @{
-            revision=$Revision; backup=$archive.path; backupSha256=(Get-FileHash -LiteralPath $localArchive).Hash.ToLowerInvariant()
-        }).data
-        if ($prepared.id -cnotmatch '^[a-f0-9]{32}$' -or $prepared.metadataSha256 -cnotmatch '^[a-f0-9]{64}$') {
-            throw 'The selected guest did not verify its storage recovery metadata.'
-        }
-        $metadata = Join-Path $directory 'metadata.tar.gz'
-        $null = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action storage-metadata -Payload @{id=$prepared.id} -Destination $metadata
-        if ((Get-FileHash -LiteralPath $metadata).Hash -ne $prepared.metadataSha256) {
-            throw 'The storage recovery copy checksum did not match. No disk growth was started.'
-        }
-        $result = (Invoke-DuneNextGenRequest -ExpectedWorld $World -Action storage-apply -Payload @{
-            id=$prepared.id; sha256=$prepared.metadataSha256
-        }).data
-        if ($result.phase -ne 'completed') { throw 'Storage expansion did not return a completion receipt. Inspect the selected VM.' }
-        Add-Member -InputObject $result -NotePropertyName recoveryDirectory -NotePropertyValue $directory -PassThru
-    }
-}

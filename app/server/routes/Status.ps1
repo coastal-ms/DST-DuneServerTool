@@ -1,13 +1,6 @@
 ﻿# GET /api/status — combined VM + Battlegroup + Ports snapshot
 Register-DuneRoute -Method GET -Path '/api/status' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if ($nextGen) {
-        $snapshot = Get-DuneNextGenStatusSnapshot -World $nextGen
-        $snapshot.bg = Add-DuneOverviewPlayerCounts -Battlegroup $snapshot.bg -World $nextGen
-        Write-DuneJson -Response $res -Body $snapshot
-        return
-    }
     if (Test-DuneSoloInstallation) {
         Write-DuneJson -Response $res -Body @{
             vm = @{ exists=$false; running=$false; name=''; state='Not applicable'; ip=$null; uptime=0 }
@@ -18,8 +11,7 @@ Register-DuneRoute -Method GET -Path '/api/status' -Handler {
     $vm = Get-DuneVmStatus
     $bg = $null
     if ($vm.running) {
-        $fresh = (Get-DuneQ $req 'fresh') -ceq '1'
-        try { $bg = Get-DuneBattlegroupSnapshot -VmStatus $vm -Force:$fresh } catch { $bg = @{ available=$false; reason=$_.Exception.Message } }
+        try { $bg = Get-DuneBattlegroupSnapshot -VmStatus $vm } catch { $bg = @{ available=$false; reason=$_.Exception.Message } }
     }
     $ports = $null
     try { $ports = Get-DunePortStatus -BattlegroupState $bg.state } catch { $ports = $null }
@@ -33,21 +25,12 @@ Register-DuneRoute -Method GET -Path '/api/status' -Handler {
     }
     Write-DuneJson -Response $res -Body @{
         vm           = $vm
-        bg           = (Add-DuneOverviewPlayerCounts -Battlegroup $bg -Ip $vm.ip)
+        bg           = $bg
         ports        = $ports
         serverName   = $serverName
         funcomUpdate = (Get-DuneFuncomUpdateBadge)
         ts           = (Get-Date).ToString('o')
     }
-}
-
-Register-DuneRoute -Method GET -Path '/api/status/reboot-progress' -Handler {
-    param($req, $res, $routeParams, $body)
-    $progress = $null
-    if (-not (Get-DuneSelectedNextGenWorld -Request $req) -and -not (Test-DuneSoloInstallation)) {
-        $progress = Get-DuneRebootProgress
-    }
-    Write-DuneJson -Response $res -Body @{ progress = $progress }
 }
 
 # Read the last persisted Funcom server-update result from the restart-schedule
@@ -69,13 +52,6 @@ function Get-DuneFuncomUpdateBadge {
 # POST /api/status/refresh — force re-check (ports + everything)
 Register-DuneRoute -Method POST -Path '/api/status/refresh' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if ($nextGen) {
-        $snapshot = Get-DuneNextGenStatusSnapshot -World $nextGen
-        $snapshot.bg = Add-DuneOverviewPlayerCounts -Battlegroup $snapshot.bg -World $nextGen
-        Write-DuneJson -Response $res -Body $snapshot
-        return
-    }
     # Apply needs the remote VM/BG state, not slow public port observers.
     $lifecycleOnly = $body -and $body.lifecycleOnly -eq $true
     $vm = Get-DuneVmStatus
@@ -97,7 +73,7 @@ Register-DuneRoute -Method POST -Path '/api/status/refresh' -Handler {
     }
     Write-DuneJson -Response $res -Body @{
         vm         = $vm
-        bg         = if ($lifecycleOnly) { $bg } else { Add-DuneOverviewPlayerCounts -Battlegroup $bg -Ip $vm.ip }
+        bg         = $bg
         ports      = $ports
         serverName = $serverName
         ts         = (Get-Date).ToString('o')
@@ -113,16 +89,6 @@ Register-DuneRoute -Method POST -Path '/api/server/name' -Handler {
         $name = [string](Get-DuneBodyValue -Body $body -Name 'name')
         if ([string]::IsNullOrWhiteSpace($name)) {
             Write-DuneError -Response $res -Status 400 -Message 'A non-empty "name" is required.'
-            return
-        }
-        $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-        if ($nextGen) {
-            try {
-                $result = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action server-rename -Payload @{name=$name}
-                Write-DuneJson -Response $res -Body $result
-            } catch {
-                Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message
-            }
             return
         }
         if (-not (Get-Command Set-DuneServerName -ErrorAction SilentlyContinue)) {

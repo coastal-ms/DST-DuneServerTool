@@ -9,8 +9,7 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/landsraad/overview' -Handler
     param($req, $res, $routeParams, $body)
     try {
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
-            -World (Get-DuneSelectedNextGenWorld $req) `
-            -LiveBlock { param($ip,$world) Get-DuneLandsraadOverview -Ip $ip -World $world } `
+            -LiveBlock { param($ip) Get-DuneLandsraadOverview -Ip $ip } `
             -DemoBlock {
                 @{ ok = $true; term_id = 4; settings = @(); houses = @(
                     [ordered]@{ task_id=90; board_index=14; house_name='DA_HouseEcaz'; display_name='Ecaz'; goal_amount=5000; completed=$false; winning_faction_id=0 }
@@ -32,8 +31,7 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/landsraad/player-contributio
         [void][Int64]::TryParse((Get-DuneQ $req 'controller'), [ref]$controller)
         if ($controller -le 0) { Write-DuneError -Response $res -Status 400 -Message 'controller id is required.'; return }
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
-            -World (Get-DuneSelectedNextGenWorld $req) `
-            -LiveBlock { param($ip,$world) Get-DuneLandsraadPlayerContributions -Ip $ip -World $world -ControllerId $controller } `
+            -LiveBlock { param($ip) Get-DuneLandsraadPlayerContributions -Ip $ip -ControllerId $controller } `
             -DemoBlock { @{ ok = $true; term_id = 4; contributions = @(
                 [ordered]@{ task_id=90; house_name='DA_HouseEcaz'; display_name='Ecaz'; amount=1300.0 }
             ) } } `
@@ -63,8 +61,8 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/landsraad/set-contribution'
         if (-not [double]::TryParse([string]$av, [System.Globalization.NumberStyles]::Float, $ci, [ref]$amt)) {
             Write-DuneError -Response $res -Status 400 -Message 'amount must be a number.'; return
         }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world)
-            Set-DuneLandsraadPlayerContribution -Ip $ip -World $world -ControllerId $cid -TaskId $tid -Amount $amt
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip)
+            Set-DuneLandsraadPlayerContribution -Ip $ip -ControllerId $cid -TaskId $tid -Amount $amt
         }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Set Landsraad contribution failed: $($_.Exception.Message)"
@@ -80,8 +78,7 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/landsraad/rewards' -Handler 
     param($req, $res, $routeParams, $body)
     try {
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
-            -World (Get-DuneSelectedNextGenWorld $req) `
-            -LiveBlock { param($ip,$world) Get-DuneLandsraadRewards -Ip $ip -World $world } `
+            -LiveBlock { param($ip) Get-DuneLandsraadRewards -Ip $ip } `
             -DemoBlock {
                 @{ ok = $true; term_id = 2; houses = @(
                     [ordered]@{
@@ -137,8 +134,8 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/landsraad/set-thresholds' -
         if ($mapArray.Count -eq 0) {
             Write-DuneError -Response $res -Status 400 -Message 'No valid mappings (each must have old>0 and new>0).'; return
         }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world)
-            Set-DuneLandsraadRewardThresholds -Ip $ip -World $world -Mappings $mapArray
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip)
+            Set-DuneLandsraadRewardThresholds -Ip $ip -Mappings $mapArray
         }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Set Landsraad thresholds failed: $($_.Exception.Message)"
@@ -159,8 +156,8 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/landsraad/set-reward-tier' 
         if ([string]::IsNullOrWhiteSpace($tmpl) -and ($null -eq $amt -or $amt -le 0)) {
             Write-DuneError -Response $res -Status 400 -Message 'At least one of template_id or amount must be provided.'; return
         }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world)
-            Set-DuneLandsraadRewardTier -Ip $ip -World $world -TaskId $tid -Threshold $thr -TemplateId $tmpl -Amount ([int]$amt)
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip)
+            Set-DuneLandsraadRewardTier -Ip $ip -TaskId $tid -Threshold $thr -TemplateId $tmpl -Amount ([int]$amt)
         }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Set Landsraad reward tier failed: $($_.Exception.Message)"
@@ -180,8 +177,7 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/landsraad/term-control' -Han
     param($req, $res, $routeParams, $body)
     try {
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
-            -World (Get-DuneSelectedNextGenWorld $req) `
-            -LiveBlock { param($ip,$world) Get-DuneLandsraadTermControl -Ip $ip -World $world } `
+            -LiveBlock { param($ip) Get-DuneLandsraadTermControl -Ip $ip } `
             -DemoBlock {
                 @{
                     ok = $true; term_id = 4
@@ -226,8 +222,8 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/landsraad/set-term-control'
         if (($null -eq $fid -or $fid -le 0) -and ($null -eq $did -or $did -le 0)) {
             Write-DuneError -Response $res -Status 400 -Message 'At least one of faction_id or decree_id is required.'; return
         }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world)
-            Set-DuneLandsraadTermControl -Ip $ip -World $world -FactionId ([int]$fid) -DecreeId ([long]$did)
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip)
+            Set-DuneLandsraadTermControl -Ip $ip -FactionId ([int]$fid) -DecreeId ([long]$did)
         }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Set Landsraad term control failed: $($_.Exception.Message)"
@@ -242,8 +238,8 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/landsraad/restart-bg' -Hand
     param($req, $res, $routeParams, $body)
     try {
         if (-not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action 'restarting the battlegroup to apply Landsraad control')) { return }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world)
-            Invoke-DuneLandsraadBgRestart -Ip $ip -World $world
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip)
+            Invoke-DuneLandsraadBgRestart -Ip $ip
         }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Landsraad battlegroup restart failed: $($_.Exception.Message)"

@@ -7,13 +7,6 @@
 # -----------------------------------------------------------------------------
 Register-DuneRoute -Method GET -Path '/api/db/info' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if ($nextGen) {
-        try {
-            Write-DuneJson -Response $res -Body (Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action db-info)
-        } catch { Write-DuneError -Response $res -Status 503 -Message $_.Exception.Message }
-        return
-    }
     $ctx = Get-DuneDbContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
@@ -46,15 +39,6 @@ Register-DuneRoute -Method GET -Path '/api/db/info' -Handler {
 # -----------------------------------------------------------------------------
 Register-DuneRoute -Method POST -Path '/api/db/test-connection' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if ($nextGen) {
-        try {
-            $db = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action db-info
-            $message = if ($db.available) { 'PostgreSQL answered inside the selected NextGen guest.' } else { 'PostgreSQL is unavailable in the selected NextGen guest.' }
-            Write-DuneJson -Response $res -Body @{ok=[bool]$db.available; port=5432; message=$message}
-        } catch { Write-DuneError -Response $res -Status 503 -Message $_.Exception.Message }
-        return
-    }
     $ctx = Get-DuneDbContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
@@ -104,13 +88,10 @@ Register-DuneRoute -Method POST -Path '/api/db/test-connection' -Handler {
 # -----------------------------------------------------------------------------
 Register-DuneRoute -Method POST -Path '/api/db/query' -LocalOnly -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if (-not $nextGen) {
-        $ctx = Get-DuneDbContext
-        if (-not $ctx.ok) {
-            Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
-            return
-        }
+    $ctx = Get-DuneDbContext
+    if (-not $ctx.ok) {
+        Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
+        return
     }
     $sql = $null
     $readOnly = $true
@@ -134,14 +115,6 @@ Register-DuneRoute -Method POST -Path '/api/db/query' -LocalOnly -Handler {
     if ($timeoutSec -lt 1 -or $timeoutSec -gt 300) { $timeoutSec = 30 }
 
     try {
-        if ($nextGen) {
-            if ($maxRows -le 0) { $maxRows = 1000 }
-            $reply = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action db-query -Payload @{
-                sql=$sql; readOnly=$readOnly; maxRows=$maxRows; timeoutSec=$timeoutSec
-            }
-            Write-DuneJson -Response $res -Body $reply.query
-            return
-        }
         $result = Invoke-DuneSqlQuery -Ip $ctx.ip -Sql $sql -ReadOnly $readOnly -MaxRows $maxRows -TimeoutSec $timeoutSec
         if (-not $result.ok) {
             # Return 200 with ok:false so the client can render the error inline

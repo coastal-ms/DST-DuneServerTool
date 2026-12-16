@@ -3,8 +3,6 @@
 import { api } from './client'
 
 export interface RestartSchedule {
-  backend?: 'nextgen'
-  timeZone?: string
   enabled: boolean
   time: string                 // 24h HH:mm in the DST host's local time
   broadcastLeadMinutes: number // 0 = no broadcast
@@ -59,7 +57,6 @@ export function saveRestartSchedule(body: {
   discordNotifyUpdate: boolean
   discordWebhookUrl?: string   // omit to leave the stored URL unchanged
   discordMentionId?: string    // omit to leave the stored mention unchanged
-  timeZone?: string
 }) {
   return api<RestartSchedule>('/api/restart-schedule', {
     method: 'PUT',

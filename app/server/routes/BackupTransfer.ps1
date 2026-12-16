@@ -14,15 +14,6 @@
 
 Register-DuneRoute -Method POST -Path '/api/db/backup-download' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if ($nextGen) {
-        try {
-            $payload = @{path=[string]$body.vmPath}
-            $result = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action backup-download -Payload $payload -Destination ([string]$body.localPath)
-            Write-DuneJson -Response $res -Body $result
-        } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
-        return
-    }
     $ctx = Get-DuneBackupContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
@@ -91,16 +82,6 @@ Register-DuneRoute -Method POST -Path '/api/db/backup-download' -Handler {
 
 Register-DuneRoute -Method POST -Path '/api/db/backup-upload' -Handler {
     param($req, $res, $routeParams, $body)
-    $world = Get-DuneSelectedNextGenWorld $req
-    if ($world) {
-        try {
-            $path = [string]$body.localPath
-            if ($path -notmatch '^[A-Za-z]:[\\/].+\.(?:backup|dump)$' -or -not [IO.File]::Exists($path)) { throw 'Choose an existing .backup or .dump file on this PC.' }
-            $archive = Invoke-DuneNextGenRequest -ExpectedWorld $world -Action backup-upload -SourceFile $path
-            Write-DuneJson -Response $res -Body @{ok=$true;remotePath=$archive.path;sizeBytes=$archive.sizeBytes;message='Uploaded the verified backup. It is available in backup history.'}
-        } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
-        return
-    }
     $ctx = Get-DuneBackupContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
@@ -164,13 +145,10 @@ Register-DuneRoute -Method POST -Path '/api/db/backup-upload' -Handler {
 
 Register-DuneRoute -Method POST -Path '/api/db/backup-delete' -Handler {
     param($req, $res, $routeParams, $body)
-    $world = Get-DuneSelectedNextGenWorld $req
-    if (-not $world) {
-        $ctx = Get-DuneBackupContext
-        if (-not $ctx.ok) {
-            Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
-            return
-        }
+    $ctx = Get-DuneBackupContext
+    if (-not $ctx.ok) {
+        Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
+        return
     }
 
     # Accept either { paths: [...] } (bulk) or { vmPath: '...' } (single).
@@ -193,11 +171,6 @@ Register-DuneRoute -Method POST -Path '/api/db/backup-delete' -Handler {
     }
 
     try {
-        if ($world) {
-            $result = Invoke-DuneNextGenRequest -ExpectedWorld $world -Action backup-delete -Payload @{paths=$paths}
-            Write-DuneJson -Response $res -Body $result
-            return
-        }
         $result = Invoke-WithDuneLock -Name 'backup-delete' -Script {
             Remove-DuneBackupFiles -Ip $ctx.ip -Paths $paths
         }
@@ -215,25 +188,7 @@ Register-DuneRoute -Method POST -Path '/api/db/backup-delete' -Handler {
 }
 
 function Invoke-DuneBackupBundleTransferRoute {
-    param($Response, $Body, [switch]$Download, [string]$NextGenWorld)
-
-    if ($NextGenWorld) {
-        try {
-            $path = [string]$Body.localPath
-            if ($path -notmatch '^[A-Za-z]:[\\/].+\.zip$') { throw 'Choose a local Windows .zip bundle path.' }
-            if ($Download) {
-                $result = Invoke-DuneNextGenRequest -ExpectedWorld $NextGenWorld -Action backup-download -Destination $path -Payload @{
-                    path=[string]$Body.vmPath;bundle=$true
-                }
-            } else {
-                if (-not [IO.File]::Exists($path)) { throw 'Choose an existing DST backup bundle.' }
-                $archive = Invoke-DuneNextGenRequest -ExpectedWorld $NextGenWorld -Action backup-upload -SourceFile $path
-                $result = @{ok=$true;remotePath=$archive.path;sizeBytes=$archive.sizeBytes;message='Uploaded the database and its saved settings. The bundle is available in backup history.'}
-            }
-            Write-DuneJson -Response $Response -Body $result
-        } catch { Write-DuneError -Response $Response -Status 409 -Message $_.Exception.Message }
-        return
-    }
+    param($Response, $Body, [switch]$Download)
 
     $ctx = Get-DuneBackupContext
     if (-not $ctx.ok) { Write-DuneError -Response $Response -Status $ctx.status -Message $ctx.message; return }
@@ -255,33 +210,23 @@ function Invoke-DuneBackupBundleTransferRoute {
 
 Register-DuneRoute -Method POST -Path '/api/db/backup-bundle/download' -LocalOnly -Handler {
     param($req, $res, $routeParams, $body)
-    Invoke-DuneBackupBundleTransferRoute -Response $res -Body $body -Download -NextGenWorld (Get-DuneSelectedNextGenWorld $req)
+    Invoke-DuneBackupBundleTransferRoute -Response $res -Body $body -Download
 }
 
 Register-DuneRoute -Method POST -Path '/api/db/backup-bundle/upload' -LocalOnly -Handler {
     param($req, $res, $routeParams, $body)
-    Invoke-DuneBackupBundleTransferRoute -Response $res -Body $body -NextGenWorld (Get-DuneSelectedNextGenWorld $req)
+    Invoke-DuneBackupBundleTransferRoute -Response $res -Body $body
 }
 
 Register-DuneRoute -Method POST -Path '/api/db/backup-bundle/restore-names' -LocalOnly -Handler {
     param($req, $res, $routeParams, $body)
+    $ctx = Get-DuneBackupContext
+    if (-not $ctx.ok) { Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message; return }
     if ($body.confirm -cne 'RESTORE NAMES') {
         Write-DuneError -Response $res -Status 400 -Message 'Confirm restoration of the saved names.'
         return
     }
-    $world = Get-DuneSelectedNextGenWorld $req
     try {
-        if ($world) {
-            $result = Invoke-WithDuneLock -Name "nextgen-vm-$world" -Script {
-                Invoke-DuneNextGenRequest -ExpectedWorld $world -Action backup-restore-names -Payload @{
-                    path=[string]$body.vmPath; confirm='RESTORE NAMES'
-                }
-            }
-            Write-DuneJson -Response $res -Body $result
-            return
-        }
-        $ctx = Get-DuneBackupContext
-        if (-not $ctx.ok) { Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message; return }
         $result = Invoke-WithDuneLock -Name 'backup-bundle' -Script {
             Restore-DuneBackupSettings -Ip $ctx.ip -VmPath $body.vmPath
         }

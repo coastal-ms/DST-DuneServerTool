@@ -2,20 +2,8 @@
 
 Register-DuneRoute -Method GET -Path '/api/widget/status' -Handler {
     param($req, $res, $routeParams, $body)
-    try {
-        $world = Get-DuneSelectedNextGenWorld -Request $req
-        if ($world) {
-            $target = Get-DuneNextGenPreviewStatus -ExpectedWorld $world
-            $maps = @($target.maps | Where-Object {
-                $_.map -in @('Overmap','Survival_1') -or $_.state -in @('running','stopping','restarting','paused')
-            } | ForEach-Object {
-                @{ map=[string]$_.map; alive=($_.state -eq 'running'); ready=($_.state -eq 'running' -and $_.gameReady -eq $true) }
-            })
-            Write-DuneJson -Response $res -Body @{ observedAt=[DateTime]::UtcNow.ToString('o'); maps=$maps }
-            return
-        }
-        Write-DuneJson -Response $res -Body (Get-DuneWidgetStatus)
-    } catch { Write-DuneError -Response $res -Status 503 -Message 'Map status unavailable.' }
+    try { Write-DuneJson -Response $res -Body (Get-DuneWidgetStatus) }
+    catch { Write-DuneError -Response $res -Status 503 -Message 'Map status unavailable.' }
 }
 
 function Get-DunePublicIpBodyValue {
@@ -70,30 +58,6 @@ Register-DuneRoute -Method POST -Path '/api/public-ip/validate' -Handler {
     Write-DuneJson -Response $res -Body @{ ok=$true; publicIp=$v.publicIp }
 }
 
-Register-DuneRoute -Method GET -Path '/api/public-ip/local-route' -LocalOnly -Handler {
-    param($req, $res, $routeParams, $body)
-    if (-not (Test-DuneLaunchToken -Request $req)) {
-        Write-DuneError -Response $res -Status 403 -Message 'Local game routing requires the DST desktop.'
-        return
-    }
-    try { Write-DuneJson -Response $res -Body @{ targets=@(Get-DuneLocalGameRouteOptions) } }
-    catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
-}
-
-Register-DuneRoute -Method PUT -Path '/api/public-ip/local-route' -LocalOnly -Handler {
-    param($req, $res, $routeParams, $body)
-    if (-not (Test-DuneLaunchToken -Request $req)) {
-        Write-DuneError -Response $res -Status 403 -Message 'Local game routing requires the DST desktop.'
-        return
-    }
-    if ($body.target -cnotin @('kubernetes','nextgen') -or $body.useRouter -isnot [bool]) {
-        Write-DuneError -Response $res -Status 400 -Message 'Choose a backend and a local routing mode.'
-        return
-    }
-    try { Write-DuneJson -Response $res -Body (Set-DuneLocalGameRoute -Target $body.target -UseRouter $body.useRouter) }
-    catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
-}
-
 Register-DuneRoute -Method GET -Path '/api/public-ip/apply/status' -Handler {
     param($req, $res, $routeParams, $body)
     try {
@@ -108,7 +72,7 @@ Register-DuneRoute -Method POST -Path '/api/public-ip/apply' -Handler {
     if (-not $body) { Write-DuneError -Response $res -Status 400 -Message 'Missing JSON body.'; return }
     $mode = [string](Get-DunePublicIpBodyValue -Body $body -Name 'mode' -Default '')
     $confirmed = [bool](Get-DunePublicIpBodyValue -Body $body -Name 'confirmed' -Default $false)
-    $hostRouteEnabled = Get-DunePublicIpBodyValue -Body $body -Name 'hostRouteEnabled'
+    $hostRouteEnabled = [bool](Get-DunePublicIpBodyValue -Body $body -Name 'hostRouteEnabled' -Default $true)
     if (-not $confirmed) { Write-DuneError -Response $res -Status 400 -Message 'Confirmation is required before applying a public IP change.'; return }
     if (-not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action 'applying the public IP and restarting the battlegroup')) { return }
 
@@ -125,7 +89,7 @@ Register-DuneRoute -Method POST -Path '/api/public-ip/apply' -Handler {
         $v = Assert-DuneManualPublicIp -PublicIp $resolvedIp -AllowUnchanged
         if (-not $v.ok) { Write-DuneError -Response $res -Status ([int]$v.status) -Message $v.message; return }
         $target = $resolvedIp
-        if ($hostRouteEnabled -is [bool]) { [void](Set-DunePublicIpHostRouteEnabled -Enabled $hostRouteEnabled) }
+        [void](Set-DunePublicIpHostRouteEnabled -Enabled $hostRouteEnabled)
         $launch = Start-DunePublicIpApplyAsync -PublicIp $target -Mode 'ddns' -Hostname $r.hostname
     }
     elseif ($mode -eq 'manual') {
@@ -133,7 +97,7 @@ Register-DuneRoute -Method POST -Path '/api/public-ip/apply' -Handler {
         $v = Assert-DuneManualPublicIp -PublicIp $publicIp -AllowUnchanged
         if (-not $v.ok) { Write-DuneError -Response $res -Status ([int]$v.status) -Message $v.message; return }
         $target = $v.publicIp
-        if ($hostRouteEnabled -is [bool]) { [void](Set-DunePublicIpHostRouteEnabled -Enabled $hostRouteEnabled) }
+        [void](Set-DunePublicIpHostRouteEnabled -Enabled $hostRouteEnabled)
         $launch = Start-DunePublicIpApplyAsync -PublicIp $target -Mode 'manual'
     }
     else {
@@ -157,20 +121,6 @@ Register-DuneRoute -Method POST -Path '/api/public-ip/apply' -Handler {
 # the CR already carries the recommended "dune-awakening" id. Read-only.
 Register-DuneRoute -Method GET -Path '/api/public-ip/datacenter-id' -Handler {
     param($req, $res, $routeParams, $body)
-    $world = Get-DuneSelectedNextGenWorld -Request $req
-    if ($world) {
-        try {
-            $guest = Invoke-DuneNextGenRequest -Action status -ExpectedWorld $world
-            $supported = $null -ne $guest.PSObject.Properties['datacenterId']
-            $id = if ($supported) { [string]$guest.datacenterId } else { 'dune-testing' }
-            Write-DuneJson -Response $res -Body @{
-                currentDatacenterId=$id; currentDatacenterIp=[string]$guest.publicAddress
-                recommendedDatacenterId='dune-awakening'; datacenterIdIsRecommended=($id -ceq 'dune-awakening')
-                nextGenSupported=$supported
-            }
-        } catch { Write-DuneError -Response $res -Status 503 -Message 'The paired NextGen VM must be running to read its Datacenter ID.' }
-        return
-    }
     $vm = $null
     try { $vm = Get-DuneVmStatus } catch {}
     if (-not $vm -or -not $vm.running -or -not $vm.ip) {
@@ -194,28 +144,6 @@ Register-DuneRoute -Method GET -Path '/api/public-ip/datacenter-id' -Handler {
 # fix that makes the in-game server-browser Ping column populate.
 Register-DuneRoute -Method POST -Path '/api/public-ip/datacenter-id' -Handler {
     param($req, $res, $routeParams, $body)
-    $world = Get-DuneSelectedNextGenWorld -Request $req
-    if ($world) {
-        $id = ([string](Get-DunePublicIpBodyValue -Body $body -Name 'datacenterId')).Trim()
-        if ($id -cnotmatch '^[A-Za-z0-9][A-Za-z0-9.-]{0,63}$') {
-            Write-DuneError -Response $res -Status 400 -Message 'Enter a Datacenter ID using letters, numbers, dots, or hyphens.'
-            return
-        }
-        try {
-            $result = Invoke-WithDuneLock -Name "nextgen-vm-$world" -Script {
-                $guest = Invoke-DuneNextGenRequest -Action status -ExpectedWorld $world
-                if ($null -eq $guest.PSObject.Properties['datacenterId']) {
-                    throw 'The paired NextGen guest needs the Datacenter ID feature before it can save this setting.'
-                }
-                $address = ([string](Get-DunePublicIpBodyValue -Body $body -Name 'publicIp' -Default $guest.publicAddress)).Trim()
-                Invoke-DuneNextGenRequest -Action player-access-save -ExpectedWorld $world -Payload @{publicAddress=$address;datacenterId=$id}
-            }
-            $message = if ($result.restarted) { 'Datacenter ID saved. The battlegroup is starting.' }
-                else { 'Datacenter ID saved. It will apply when the battlegroup starts.' }
-            Write-DuneJson -Response $res -Body @{ok=$true;message=$message;datacenterId=$result.datacenterId;publicIp=$result.publicAddress}
-        } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
-        return
-    }
     $vm = $null
     try { $vm = Get-DuneVmStatus } catch {}
     if (-not $vm -or -not $vm.running -or -not $vm.ip) {

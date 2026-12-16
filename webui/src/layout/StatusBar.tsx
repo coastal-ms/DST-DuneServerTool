@@ -112,7 +112,7 @@ export function StatusBar() {
           <Icon name="Plug" size={11} /> 31982 TCP · {rabbitPort.label}
         </span>
         <span className={`${vmPillClass(vm)} hidden sm:inline-flex`}>
-          <Icon name="HardDrive" size={11} /> {vm?.backend === 'nextgen' ? 'NextGen' : 'VM'} · {vmPillText(vm)}
+          <Icon name="HardDrive" size={11} /> VM · {vmPillText(vm)}
         </span>
         <span className={bg.cls}>
           <Icon name="Activity" size={11} />

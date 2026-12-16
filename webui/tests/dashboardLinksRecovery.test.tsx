@@ -26,19 +26,6 @@ beforeEach(() => { vi.useFakeTimers(); getLinks.mockReset(); localStorage.clear(
 afterEach(() => { cleanup(); vi.useRealTimers() })
 
 describe('dashboard web interfaces after VM startup', () => {
-  it('renders available NextGen interfaces when Windows serialized an empty reason as an object', async () => {
-    getLinks.mockResolvedValue({
-      vmRunning: true, bgRunning: true,
-      fileBrowser: { available: true, url: null, nextGenTool: 'fileBrowser' },
-      director: { available: true, url: null, nextGenTool: 'director', reason: {} },
-    })
-    render(<Dashboard />)
-    await act(async () => { await Promise.resolve() })
-    expect(screen.getByText('Battlegroup Director')).toBeVisible()
-    expect(screen.getAllByText('Ready to open')).toHaveLength(2)
-    expect(screen.getAllByRole('button', { name: 'Open' })).toHaveLength(2)
-  })
-
   it('keeps map phase details visible during startup and stopping without suggesting a memory change', async () => {
     getLinks.mockResolvedValue(ready)
     snapshot.value = { bg: { state: 'stopping', info: { status: 'Reconciling' }, gameServers: [

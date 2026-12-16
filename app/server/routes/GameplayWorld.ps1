@@ -8,13 +8,6 @@
 Register-DuneRoute -Method GET -Path '/api/gameplay/bases' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $world = Get-DuneSelectedNextGenWorld $req
-        if ($world) {
-            $live = Get-DuneBasesLive -World $world
-            if (-not $live.ok) { Write-DuneError -Response $res -Status 503 -Message $live.error; return }
-            Write-DuneJson -Response $res -Body @{source='live'; bases=@($live.bases); total=@($live.bases).Count}
-            return
-        }
         $source = 'demo'; $bases = $null; $liveError = $null
         if (-not (Test-DuneDemoRequested $req)) {
             $ctx = Get-DuneDbContext
@@ -39,13 +32,6 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/bases' -Handler {
 Register-DuneRoute -Method GET -Path '/api/gameplay/storage' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $world = Get-DuneSelectedNextGenWorld $req
-        if ($world) {
-            $live = Get-DuneStorageLive -World $world
-            if (-not $live.ok) { Write-DuneError -Response $res -Status 503 -Message $live.error; return }
-            Write-DuneJson -Response $res -Body @{source='live'; containers=@($live.containers); total=@($live.containers).Count}
-            return
-        }
         $source = 'demo'; $containers = $null; $liveError = $null
         if (-not (Test-DuneDemoRequested $req)) {
             $ctx = Get-DuneDbContext
@@ -74,13 +60,6 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/storage/items' -Handler {
         [void][Int64]::TryParse((Get-DuneQ $req 'id'), [ref]$cid)
         if ($cid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'container id is required.'; return }
 
-        $world = Get-DuneSelectedNextGenWorld $req
-        if ($world) {
-            $live = Get-DuneStorageItemsLive -World $world -ContainerId $cid
-            if (-not $live.ok) { Write-DuneError -Response $res -Status 503 -Message $live.error; return }
-            Write-DuneJson -Response $res -Body @{source='live'; items=@($live.items)}
-            return
-        }
         $source = 'demo'; $items = $null; $liveError = $null
         if (-not (Test-DuneDemoRequested $req)) {
             $ctx = Get-DuneDbContext
@@ -105,13 +84,6 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/storage/items' -Handler {
 Register-DuneRoute -Method GET -Path '/api/gameplay/blueprints' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $world = Get-DuneSelectedNextGenWorld $req
-        if ($world) {
-            $live = Get-DuneBlueprintsLive -World $world
-            if (-not $live.ok) { Write-DuneError -Response $res -Status 503 -Message $live.error; return }
-            Write-DuneJson -Response $res -Body @{source='live'; blueprints=@($live.blueprints); total=@($live.blueprints).Count}
-            return
-        }
         $source = 'demo'; $blueprints = $null; $liveError = $null
         if (-not (Test-DuneDemoRequested $req)) {
             $ctx = Get-DuneDbContext
@@ -140,16 +112,6 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/blueprints/export' -Handler 
         $id = 0L
         [void][Int64]::TryParse((Get-DuneQ $req 'id'), [ref]$id)
         if ($id -le 0) { Write-DuneError -Response $res -Status 400 -Message 'blueprint id is required.'; return }
-
-        $world = Get-DuneSelectedNextGenWorld $req
-        if ($world) {
-            $live = Get-DuneBlueprintExportLive -World $world -BlueprintId $id
-            if (-not $live.ok) { Write-DuneError -Response $res -Status 409 -Message $live.error; return }
-            $name = [string]$live.blueprint['name']
-            $filename = (Get-DuneBlueprintFilename -Name $name -Id $id)
-            Write-DuneJson -Response $res -Body @{ blueprint=$live.blueprint; filename=$filename; source='live' }
-            return
-        }
 
         $source = 'demo'; $bp = $null; $liveError = $null
         if (-not (Test-DuneDemoRequested $req)) {
@@ -181,7 +143,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/blueprints/import' -Handler
         $bp  = Get-DuneBodyValue -Body $body -Name 'blueprint'
         if ($null -eq $playerId -or $playerId -le 0) { Write-DuneError -Response $res -Status 400 -Message 'player_id is required.'; return }
         if ($null -eq $bp) { Write-DuneError -Response $res -Status 400 -Message 'blueprint is required.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world) Import-DuneBlueprintLive -Ip $ip -World $world -PlayerPawnId $playerId -Blueprint $bp }
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Import-DuneBlueprintLive -Ip $ip -PlayerPawnId $playerId -Blueprint $bp }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Blueprint import failed: $($_.Exception.Message)"
     }
@@ -197,16 +159,6 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/bases/export' -Handler {
         $id = 0L
         [void][Int64]::TryParse((Get-DuneQ $req 'id'), [ref]$id)
         if ($id -le 0) { Write-DuneError -Response $res -Status 400 -Message 'base id is required.'; return }
-
-        $world = Get-DuneSelectedNextGenWorld $req
-        if ($world) {
-            $live = Get-DuneBaseExportLive -World $world -BaseId $id
-            if (-not $live.ok) { Write-DuneError -Response $res -Status 409 -Message $live.error; return }
-            $name = [string]$live.blueprint['name']
-            $filename = "base_$id.json"
-            Write-DuneJson -Response $res -Body @{ blueprint=$live.blueprint; filename=$filename; source='live' }
-            return
-        }
 
         $source = 'demo'; $bp = $null; $liveError = $null
         if (-not (Test-DuneDemoRequested $req)) {
@@ -236,7 +188,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/storage/repair-all' -Handle
     try {
         $cid = Get-DuneBodyInt -Body $body -Name 'container_id'
         if ($null -eq $cid -or $cid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'container_id is required.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world) Invoke-DuneStorageRepairAll -Ip $ip -World $world -ContainerId $cid }
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DuneStorageRepairAll -Ip $ip -ContainerId $cid }
     } catch { Write-DuneError -Response $res -Status 500 -Message "Storage repair failed: $($_.Exception.Message)" }
 }
 
@@ -252,8 +204,8 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/storage/rename' -Handler {
         if ($name.Length -gt 64) { Write-DuneError -Response $res -Status 400 -Message 'name must be 64 characters or fewer.'; return }
         if ($name -match '[\x00-\x1F\x7F]') { Write-DuneError -Response $res -Status 400 -Message 'name cannot contain control characters.'; return }
         if ($name.StartsWith('##') -or $name -eq 'None') { Write-DuneError -Response $res -Status 400 -Message 'name is reserved by the game.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action {
-            param($ip,$world) Invoke-DuneStorageRename -Ip $ip -World $world -ContainerId $cid -Name $name
+        Invoke-DunePlayerWriteRoute -Response $res -Action {
+            param($ip) Invoke-DuneStorageRename -Ip $ip -ContainerId $cid -Name $name
         }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Storage rename failed: $($_.Exception.Message)"
@@ -274,7 +226,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/storage/give-item' -Handler
         if ($null -eq $qty -or $qty -le 0) { $qty = 1L }
         $tv = Test-DuneValidGiveTemplate -TemplateId $tmpl
         if (-not $tv.ok) { Write-DuneError -Response $res -Status 400 -Message $tv.error; return }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world) Invoke-DuneStorageGiveItem -Ip $ip -World $world -ContainerId $cid -Template $tmpl -Qty $qty -Quality $qual }
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DuneStorageGiveItem -Ip $ip -ContainerId $cid -Template $tmpl -Qty $qty -Quality $qual }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Storage give item failed: $($_.Exception.Message)"
     }
@@ -288,7 +240,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/storage/give-items' -Handle
         $items = Get-DuneBodyValue -Body $body -Name 'items'
         if ($null -eq $cid -or $cid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'container_id is required.'; return }
         if ($null -eq $items -or @($items).Count -eq 0) { Write-DuneError -Response $res -Status 400 -Message 'items is required.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world) Invoke-DuneStorageGiveItems -Ip $ip -World $world -ContainerId $cid -Items $items }
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DuneStorageGiveItems -Ip $ip -ContainerId $cid -Items $items }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Storage give items failed: $($_.Exception.Message)"
     }
@@ -302,7 +254,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/storage/delete-item' -Handl
         $expected = Get-DuneBodyInt -Body $body -Name 'expected_stack_size'
         if ($null -eq $iid -or $iid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'item_id is required.'; return }
         if ($null -ne $expected -and $expected -lt 0) { Write-DuneError -Response $res -Status 400 -Message 'expected_stack_size cannot be negative.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world) Invoke-DuneStorageDeleteItem -Ip $ip -World $world -ItemId $iid -ExpectedStackSize $expected }
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DuneStorageDeleteItem -Ip $ip -ItemId $iid -ExpectedStackSize $expected }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Storage delete item failed: $($_.Exception.Message)"
     }
@@ -321,7 +273,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/storage/set-item-stack' -Ha
         if ($null -eq $iid -or $iid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'item_id is required.'; return }
         if ($null -eq $ss -or $ss -lt 1) { Write-DuneError -Response $res -Status 400 -Message 'stack_size must be at least 1.'; return }
         if ($null -ne $expected -and $expected -lt 1) { Write-DuneError -Response $res -Status 400 -Message 'expected_stack_size must be at least 1.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world) Invoke-DuneStorageSetItemStack -Ip $ip -World $world -ItemId $iid -StackSize $ss -ExpectedStackSize $expected }
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DuneStorageSetItemStack -Ip $ip -ItemId $iid -StackSize $ss -ExpectedStackSize $expected }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Storage set item stack failed: $($_.Exception.Message)"
     }
@@ -340,7 +292,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/bases/destroy-claim' -Handl
     try {
         $tid = Get-DuneBodyInt -Body $body -Name 'totem_id'
         if ($null -eq $tid -or $tid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'totem_id is required.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world) Invoke-DuneDestroyClaim -Ip $ip -World $world -TotemId $tid }
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DuneDestroyClaim -Ip $ip -TotemId $tid }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Destroy claim failed: $($_.Exception.Message)"
     }

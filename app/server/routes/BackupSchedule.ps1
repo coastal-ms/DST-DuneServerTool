@@ -9,24 +9,13 @@
 
 Register-DuneRoute -Method GET -Path '/api/db/backup-schedule' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    try { Assert-DuneActiveBackupLane -World $nextGen }
-    catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message; return }
-    if ($nextGen) {
-        try { Write-DuneJson -Response $res -Body (Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action backup-schedule) }
-        catch { Write-DuneError -Response $res -Status 503 -Message $_.Exception.Message }
-        return
-    }
     $ctx = Get-DuneBackupContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
         return
     }
     try {
-        $schedule = Invoke-WithDuneLock -Name 'backup-backend' -Script {
-            Assert-DuneActiveBackupLane
-            Get-DuneBackupSchedule -Ip $ctx.ip
-        }
+        $schedule = Get-DuneBackupSchedule -Ip $ctx.ip
         Write-DuneJson -Response $res -Body $schedule
     } catch {
         Write-DuneError -Response $res -Status 502 -Message "Schedule read failed: $($_.Exception.Message)"
@@ -35,21 +24,6 @@ Register-DuneRoute -Method GET -Path '/api/db/backup-schedule' -Handler {
 
 Register-DuneRoute -Method PUT -Path '/api/db/backup-schedule' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    try { Assert-DuneActiveBackupLane -World $nextGen }
-    catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message; return }
-    if ($nextGen) {
-        try {
-            $schedule = Invoke-WithDuneLock -Name 'backup-backend' -Script {
-                Assert-DuneActiveBackupLane -World $nextGen
-                Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action backup-schedule-save -Payload @{
-                    preset=$body.preset;keepLast=$body.keepLast
-                }
-            }
-            Write-DuneJson -Response $res -Body $schedule
-        } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
-        return
-    }
     $ctx = Get-DuneBackupContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
@@ -75,16 +49,13 @@ Register-DuneRoute -Method PUT -Path '/api/db/backup-schedule' -Handler {
         return
     }
     try {
-        $result = Invoke-WithDuneLock -Name 'backup-backend' -Script {
-            Assert-DuneActiveBackupLane
-            Set-DuneBackupSchedule -Ip $ctx.ip -Preset $preset -KeepLast $keepLast -KeepLastPods $keepLastPods -KeepDaysPods $keepDaysPods
-        }
+        $result = Invoke-WithDuneLock -Name 'backup-schedule' -Script { Set-DuneBackupSchedule -Ip $ctx.ip -Preset $preset -KeepLast $keepLast -KeepLastPods $keepLastPods -KeepDaysPods $keepDaysPods }
         if (-not $result.ok) {
             Write-DuneError -Response $res -Status ([int]$result.status) -Message $result.message
             return
         }
         # Return the freshly-read schedule so the UI has authoritative state.
-        $schedule = Get-DuneBackupSchedule -Ip $ctx.ip -SkipReconcile
+        $schedule = Get-DuneBackupSchedule -Ip $ctx.ip
         Write-DuneJson -Response $res -Body $schedule
     } catch {
         Write-DuneError -Response $res -Status 502 -Message "Schedule save failed: $($_.Exception.Message)"
@@ -93,13 +64,6 @@ Register-DuneRoute -Method PUT -Path '/api/db/backup-schedule' -Handler {
 
 Register-DuneRoute -Method GET -Path '/api/db/backup-history' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if ($nextGen) {
-        try {
-            Write-DuneJson -Response $res -Body (Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action backup-list)
-        } catch { Write-DuneError -Response $res -Status 503 -Message $_.Exception.Message }
-        return
-    }
     $ctx = Get-DuneBackupContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message

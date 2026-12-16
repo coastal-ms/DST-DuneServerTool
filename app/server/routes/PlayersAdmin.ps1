@@ -12,19 +12,6 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/give-scrip' -Handle
         if ($null -eq $cid) { $cid = 0L }
         if ($null -eq $aid -or $aid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'actor_id is required.'; return }
         if ($null -eq $delta) { Write-DuneError -Response $res -Status 400 -Message 'delta must be an integer.'; return }
-        $world = Get-DuneSelectedNextGenWorld $req
-        if ($world) {
-            try {
-                $wallet = Invoke-DuneNextGenRequest -ExpectedWorld $world -Action player-scrip -Payload @{
-                    controllerId=$aid; amount=$delta; currencyId=$cid
-                }
-                $message = "Adjusted scrip by $delta. New balance: $($wallet.new_balance)."
-                Write-DuneJson -Response $res -Body @{ok=$true;message=$message;result=@{
-                    ok=$true;message=$message;balance=$wallet.new_balance;currency_id=$wallet.currency_id
-                }}
-            } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
-            return
-        }
         Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerGiveScrip -Ip $ip -ActorId $aid -Delta $delta -CurrencyIdOverride ([int]$cid) }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Give scrip failed: $($_.Exception.Message)"
@@ -41,7 +28,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/give-faction-rep' -
         if ($null -eq $aid -or $aid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'actor_id is required.'; return }
         if ($null -eq $fid -or $fid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'faction_id is required (1=Atreides, 2=Harkonnen, 4=Smuggler).'; return }
         if ($null -eq $delta) { Write-DuneError -Response $res -Status 400 -Message 'delta must be an integer.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world) Invoke-DunePlayerGiveFactionRep -Ip $ip -World $world -ActorId $aid -FactionId ([int]$fid) -Delta ([int]$delta) }
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerGiveFactionRep -Ip $ip -ActorId $aid -FactionId ([int]$fid) -Delta ([int]$delta) }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Give faction rep failed: $($_.Exception.Message)"
     }
@@ -57,7 +44,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/set-faction-tier' -
         if ($null -eq $aid -or $aid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'actor_id is required.'; return }
         if ($null -eq $fid -or $fid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'faction_id is required.'; return }
         if ($null -eq $tier) { Write-DuneError -Response $res -Status 400 -Message 'tier (0..20) is required.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world) Invoke-DunePlayerSetFactionTier -Ip $ip -World $world -ActorId $aid -FactionId ([int]$fid) -Tier ([int]$tier) }
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerSetFactionTier -Ip $ip -ActorId $aid -FactionId ([int]$fid) -Tier ([int]$tier) }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Set faction tier failed: $($_.Exception.Message)"
     }
@@ -78,9 +65,8 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/award-char-xp' -Han
         if ([string]::IsNullOrWhiteSpace($cat)) { $cat = 'Combat' }
         if ($null -eq $pawn -or $pawn -le 0) { Write-DuneError -Response $res -Status 400 -Message 'pawn_id is required.'; return }
         if ($null -eq $delta) { Write-DuneError -Response $res -Status 400 -Message 'delta must be an integer.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action {
-            param($ip,$world)
-            if ($world) { return Invoke-DuneNextGenPlayerAwardXp -World $world -PawnId $pawn -XpDelta $delta -Category $cat }
+        Invoke-DunePlayerWriteRoute -Response $res -Action {
+            param($ip)
             $off = Test-DunePlayerOffline -Ip $ip -PawnId $pawn
             if (-not $off.ok) {
                 # Player is online — apply live via RMQ AwardXP instead of the DB write.
@@ -106,7 +92,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/award-intel' -Handl
         if ($null -eq $pawn) { $pawn = 0L }
         if ($aid -le 0 -and $pawn -le 0) { Write-DuneError -Response $res -Status 400 -Message 'actor_id or pawn_id is required.'; return }
         if ($null -eq $delta) { Write-DuneError -Response $res -Status 400 -Message 'delta must be an integer.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world) Invoke-DunePlayerAwardIntel -Ip $ip -World $world -ActorId $aid -PawnId $pawn -IntelDelta ([int]$delta) }
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerAwardIntel -Ip $ip -ActorId $aid -PawnId $pawn -IntelDelta ([int]$delta) }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Award intel failed: $($_.Exception.Message)"
     }
@@ -120,8 +106,7 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/players/char-xp' -Handler {
         [void][Int64]::TryParse((Get-DuneQ $req 'actor_id'), [ref]$aid)
         if ($aid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'actor_id is required.'; return }
         Invoke-DunePlayerReadRoute -Response $res -Request $req `
-            -World (Get-DuneSelectedNextGenWorld $req) `
-            -LiveBlock { param($ip,$world) Invoke-DunePlayerGetCharXp -Ip $ip -World $world -ActorId $aid } `
+            -LiveBlock { param($ip) Invoke-DunePlayerGetCharXp -Ip $ip -ActorId $aid } `
             -DemoBlock { @{ ok = $true; actor_id = $aid; xp = 0; level = 0; skill_points_spent = 0; skill_points_total = 0 } } `
             -PayloadKey 'char_xp'
     } catch {
@@ -137,7 +122,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/delete-account' -Ha
         $confirm = [string](Get-DuneBodyValue -Body $body -Name 'confirm')
         if ($null -eq $aid -or $aid -le 0) { Write-DuneError -Response $res -Status 400 -Message 'account_id is required.'; return }
         if ($confirm -ne 'DELETE') { Write-DuneError -Response $res -Status 400 -Message 'confirm must equal "DELETE" to authorize this destructive action.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action { param($ip,$world) Invoke-DunePlayerDeleteAccount -Ip $ip -World $world -AccountId $aid }
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerDeleteAccount -Ip $ip -AccountId $aid }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Delete account failed: $($_.Exception.Message)"
     }

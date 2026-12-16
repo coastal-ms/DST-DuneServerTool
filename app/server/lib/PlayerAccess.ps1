@@ -68,28 +68,20 @@ function Get-DunePlayerRoutePolicy {
 }
 
 function Get-DuneLinkedPlayer {
-    param($Principal, [string]$World)
+    param($Principal)
     $accountId = 0L
     if (-not [long]::TryParse([string]$Principal.linkedCharacter.id, [ref]$accountId) -or $accountId -le 0) {
         throw 'Ask the host to link your Player account to a game character.'
     }
-    $ip = ''
-    if ($World) {
-        try { $live = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action players-list }
-        catch { throw 'Character ownership cannot be verified while the game database is unavailable.' }
-    } else {
-        $ctx = Get-DuneDbContext
-        if (-not $ctx.ok) { throw 'Character ownership cannot be verified while the game database is unavailable.' }
-        $ip = $ctx.ip
-        $live = Get-DunePlayersLive -Ip $ip
-        if (-not $live.ok) { throw 'Character ownership could not be verified.' }
-    }
+    $ctx = Get-DuneDbContext
+    if (-not $ctx.ok) { throw 'Character ownership cannot be verified while the game database is unavailable.' }
+    $live = Get-DunePlayersLive -Ip $ctx.ip
+    if (-not $live.ok) { throw 'Character ownership could not be verified.' }
     $matches = @($live.players | Where-Object { [string]$_.account_id -ceq [string]$accountId })
     if ($matches.Count -ne 1 -or [long]$matches[0].id -le 0 -or [long]$matches[0].controller_id -le 0) {
         throw 'The linked character is missing or ambiguous. Ask the host to check the character link.'
     }
-    if ($World) { $matches[0].class = Get-DuneShortClass $matches[0].class }
-    return @{ player = $matches[0]; ip = $ip }
+    return @{ player = $matches[0]; ip = $ctx.ip }
 }
 
 function Test-DunePlayerRequestAccess {
@@ -105,8 +97,7 @@ function Test-DunePlayerRequestAccess {
     if ($policy -eq 'shared') { return $true }
     try {
         if (Test-DuneDemoRequested $Request) { throw 'Player accounts require live character data.' }
-        $world = Get-DuneSelectedNextGenWorld -Request $Request
-        $linked = Get-DuneLinkedPlayer -Principal $principal -World $world
+        $linked = Get-DuneLinkedPlayer $principal
         $player = $linked.player
         $RouteParams['linkedPlayer'] = $player
         if ($policy -eq 'teleports') {
@@ -160,13 +151,7 @@ function Test-DunePlayerRequestAccess {
             if (-not [long]::TryParse([string]$value, [ref]$number) -or $number -le 0) { throw "A valid $field is required." }
             if ($field -eq 'item_id') {
                 $sql = "SELECT i.id FROM dune.items i JOIN dune.inventories inv ON inv.id = i.inventory_id WHERE i.id = $number::bigint AND inv.actor_id = $([long]$player.id)::bigint;"
-                $result = if ($world) {
-                    (Invoke-DuneNextGenRequest -ExpectedWorld $world -Action db-query -Payload @{
-                        sql=$sql; readOnly=$true; maxRows=1; timeoutSec=10
-                    }).query
-                } else {
-                    Invoke-DuneSqlQuery -Ip $linked.ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
-                }
+                $result = Invoke-DuneSqlQuery -Ip $linked.ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
                 if (-not $result.ok -or @(ConvertTo-DuneRowMaps -Result $result).Count -ne 1) { throw 'This item does not belong to your linked character.' }
             } elseif ($number -ne [long]$expected[$field]) { throw 'Player accounts can manage only their linked character.' }
         }

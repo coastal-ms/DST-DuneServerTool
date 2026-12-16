@@ -4,9 +4,7 @@
 Register-DuneRoute -Method GET -Path '/api/sietches' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $world = Get-DuneSelectedNextGenWorld $req
-        $r = if ($world) { Invoke-DuneNextGenRequest -ExpectedWorld $world -Action sietches-read }
-             else { Get-DuneSietchOverview }
+        $r = Get-DuneSietchOverview
         if (-not $r.ok -and $r.status) {
             Write-DuneError -Response $res -Status $r.status -Message $r.message
             return
@@ -22,8 +20,7 @@ Register-DuneRoute -Method GET -Path '/api/sietches' -Handler {
 Register-DuneRoute -Method POST -Path '/api/sietches/config' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $world = Get-DuneSelectedNextGenWorld $req
-        if (-not $world -and -not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action 'reconfiguring Sietches and restarting the battlegroup')) { return }
+        if (-not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action 'reconfiguring Sietches and restarting the battlegroup')) { return }
         # $body is a [hashtable] (see ConvertFrom-DuneRequestJson) - use ContainsKey,
         # NOT $body.PSObject.Properties[...] which reads the hashtable's own .NET
         # members (Count/Keys/...) and silently misses JSON keys like applyNames.
@@ -33,13 +30,7 @@ Register-DuneRoute -Method POST -Path '/api/sietches/config' -Handler {
         if ($body -is [hashtable] -and $body.ContainsKey('applyNames')) { $applyNames = [bool]$body['applyNames'] }
         $names = @()
         if ($body -is [hashtable] -and $body.ContainsKey('names') -and $body['names']) { $names = @($body['names'] | ForEach-Object { [string]$_ }) }
-        $r = if ($world) {
-            Invoke-WithDuneLock -Name "nextgen-vm-$world" -Script {
-                Invoke-DuneNextGenRequest -ExpectedWorld $world -Action sietches-save -Payload @{
-                    count=$count;names=$names;applyNames=$applyNames
-                }
-            }
-        } else { Set-DuneSietchConfig -Count $count -Names $names -ApplyNames $applyNames }
+        $r = Set-DuneSietchConfig -Count $count -Names $names -ApplyNames $applyNames
         if (-not $r.ok -and $r.status) {
             Write-DuneError -Response $res -Status $r.status -Message $r.message
             return

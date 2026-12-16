@@ -29,7 +29,6 @@ type BrowserPingStatus = {
   datacenterIdIsRecommended: boolean
   bgNamespace: string
   bgName: string
-  nextGenSupported?: boolean
 }
 
 type ReconcileResult = {
@@ -55,7 +54,7 @@ function fmtElapsed(sec: number): string {
   return m > 0 ? `${m}m ${s.toString().padStart(2, '0')}s` : `${s}s`
 }
 
-export function ServerBrowserPingCard({ nextGen = false }: { nextGen?: boolean }) {
+export function ServerBrowserPingCard() {
   const { open, setOpen } = useCardCollapse('settings.serverBrowserPing', false)
   const [status, setStatus] = useState<BrowserPingStatus | null>(null)
   const [loading, setLoading] = useState(false)
@@ -76,7 +75,7 @@ export function ServerBrowserPingCard({ nextGen = false }: { nextGen?: boolean }
     try {
       const [s, pip] = await Promise.all([
         api<BrowserPingStatus>('/api/public-ip/datacenter-id'),
-        nextGen ? Promise.resolve(null) : api<PublicIpStatus>('/api/public-ip/status').catch(() => null),
+        api<PublicIpStatus>('/api/public-ip/status').catch(() => null),
       ])
       setStatus(s)
       // IP box default: the detected public IP, falling back to whatever DST
@@ -107,7 +106,7 @@ export function ServerBrowserPingCard({ nextGen = false }: { nextGen?: boolean }
     } finally {
       setLoading(false)
     }
-  }, [nextGen])
+  }, [])
 
   // Read status only when the card is expanded. Read-only -- never applies.
   useEffect(() => {
@@ -148,12 +147,13 @@ export function ServerBrowserPingCard({ nextGen = false }: { nextGen?: boolean }
         }),
       )
       setMessage(r.message)
-      await load()
     } catch (e) {
       setErr(`Save failed: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
       setSaving(false)
     }
+    // Refresh so the "Currently on CR" line reflects the patched values.
+    void load()
   }
 
   const currentMatches = status?.datacenterIdIsRecommended
@@ -187,9 +187,7 @@ export function ServerBrowserPingCard({ nextGen = false }: { nextGen?: boolean }
               What this does
             </div>
             <p className="text-text-muted">Sets the Datacenter ID used by the in-game Ping display.</p>
-            <p className="text-text-dim text-xs">{nextGen
-              ? 'If the battlegroup is running, DST restarts it after everyone signs out.'
-              : 'Saving restarts the battlegroup and disconnects players.'}</p>
+            <p className="text-text-dim text-xs">Saving restarts the battlegroup and disconnects players.</p>
           </div>
 
           {err && (
@@ -198,9 +196,6 @@ export function ServerBrowserPingCard({ nextGen = false }: { nextGen?: boolean }
               <span>{err}</span>
             </div>
           )}
-          {status?.nextGenSupported === false && <p className="text-sm text-warning">
-            The paired NextGen guest needs the Datacenter ID feature before it can save this setting.
-          </p>}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <label className="flex flex-col gap-1 text-sm">
@@ -251,9 +246,9 @@ export function ServerBrowserPingCard({ nextGen = false }: { nextGen?: boolean }
             <button
               type="button"
               onClick={() => void save()}
-              disabled={loading || saving || status?.nextGenSupported === false || !draftDatacenterId.trim()}
+              disabled={loading || saving || !draftDatacenterId.trim()}
               className="btn-primary"
-              title="Apply the Datacenter ID and public IP. Reapply saved values to repair a running battlegroup."
+              title="Patch HOST_DATACENTER_ID (+ IP) on the battlegroup CR and restart the battlegroup. Runs even when values are unchanged, so you can re-apply to repair a bad state."
             >
               <Icon name={saving ? 'Loader2' : 'Save'} size={14} className={saving ? 'animate-spin' : ''} />
               {saving ? `Saving… ${fmtElapsed(savingElapsed)}` : 'Save & restart battlegroup'}
@@ -265,11 +260,12 @@ export function ServerBrowserPingCard({ nextGen = false }: { nextGen?: boolean }
               <Icon name="Loader2" size={14} className="animate-spin mt-0.5 shrink-0" />
               <div className="leading-relaxed">
                 <div>
-                  <strong>Applying the Datacenter ID…</strong>{' '}
+                  <strong>Patching the battlegroup CR and restarting…</strong>{' '}
                   <span className="font-mono">{fmtElapsed(savingElapsed)}</span> elapsed
                 </div>
                 <div className="text-text-muted mt-0.5 text-xs">
-                  The battlegroup may take a few minutes to come back up after a restart.
+                  A few seconds for the CR patch, then <strong>1–3 minutes</strong> for the battlegroup to come
+                  back up. Safe to leave this page open — it finishes on the server.
                 </div>
               </div>
             </div>
@@ -285,7 +281,7 @@ export function ServerBrowserPingCard({ nextGen = false }: { nextGen?: boolean }
           {status && (
             <div className="text-xs text-text-dim border-t border-border pt-3">
               <div>
-                {'Current Datacenter ID '}{' '}
+                Currently on CR:{' '}
                 <span className="font-mono text-text">{status.currentDatacenterId || '(empty)'}</span>
                 {status.currentDatacenterIp && (
                   <> · IP <span className="font-mono text-text">{status.currentDatacenterIp}</span></>

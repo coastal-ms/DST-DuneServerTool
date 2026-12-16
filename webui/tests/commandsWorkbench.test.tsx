@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, registerOnlinePlayerConfirmationHandler } from '../src/api/client'
-import type { Command, CommandsResponse, StatusSnapshot } from '../src/api/types'
+import type { Command, CommandsResponse } from '../src/api/types'
 import type { PortalAccountRole } from '../src/auth/portalAccess'
 import { COMMAND_DECK_KEY } from '../src/hooks/useCommandDeck'
 import { Commands } from '../src/pages/Commands'
@@ -12,23 +12,18 @@ const state = vi.hoisted(() => ({
   local: true,
   role: null as PortalAccountRole,
   data: null as CommandsResponse | null,
-  catalogue: null as CommandsResponse | null,
   loading: false,
   error: null as string | null,
   refresh: vi.fn(async () => {}),
   forceRefresh: vi.fn(async () => {}),
   navigate: vi.fn(),
   search: '',
-  status: null as StatusSnapshot | null,
 }))
-vi.mock('../src/hooks/useStatus', () => ({
-  useStatus: () => ({ status: state.status, refresh: state.refresh, forceRefresh: state.forceRefresh }),
-}))
-vi.mock('../src/hooks/useApi', () => ({ useApi: (path: string) => ({
-  data: path.includes('?catalogue=') ? state.catalogue ?? state.data : state.data,
-  loading: state.loading, error: state.error, refresh: state.refresh, replaceData: vi.fn(),
+vi.mock('../src/hooks/useStatus', () => ({ useStatus: () => ({ forceRefresh: state.forceRefresh }) }))
+vi.mock('../src/hooks/useApi', () => ({ useApi: () => ({
+  data: state.data, loading: state.loading, error: state.error, refresh: state.refresh,
 }) }))
-vi.mock('../src/util/viewer', () => ({ isLocalViewer: () => state.local, desktopServerTarget: () => undefined }))
+vi.mock('../src/util/viewer', () => ({ isLocalViewer: () => state.local }))
 vi.mock('../src/auth/PortalAuthGate', () => ({ usePortalAuth: () => ({
   status: { account: state.role ? { role: state.role } : null },
 }) }))
@@ -90,10 +85,8 @@ beforeEach(() => {
   state.search = ''
   state.role = null
   state.data = fixture()
-  state.catalogue = null
   state.loading = false
   state.error = null
-  state.status = null
 })
 afterEach(() => {
   unregisterGuard?.()
@@ -116,41 +109,6 @@ function selectTask(name: RegExp) {
 }
 
 describe('Contextual Commands workbench', () => {
-  it('shows the catalogue and keeps actions disabled while the live check is pending', () => {
-    state.catalogue = fixture()
-    state.catalogue.commands = state.catalogue.commands.map(command => ({
-      ...command, available: false, reason: 'Checking command availability.',
-    }))
-    state.data = null
-    state.loading = true
-    const view = render(<Commands />)
-    fireEvent.click(choices().getByRole('button', { name: COMMAND_CATEGORIES.find(group => group.id === getCommandCategory(state.catalogue!.commands.find(command => command.name === 'restart')!))!.label, exact: true }))
-    expect(screen.getByText('Checking command availability…')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Run Restart battlegroup' })).toBeDisabled()
-    state.data = fixture()
-    state.loading = false
-    view.rerender(<Commands />)
-    expect(screen.getByRole('button', { name: 'Run Restart battlegroup' })).toBeEnabled()
-  })
-
-  it('shows Restart BG progress immediately and leaves a declined request visible', async () => {
-    const data = fixture()
-    data.state.vm.backend = 'nextgen'
-    state.data = data
-    let reject!: (error: Error) => void
-    vi.mocked(api).mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail }))
-    render(<Commands />)
-    selectTask(/^Restart battlegroup/)
-    fireEvent.click(screen.getByRole('button', { name: 'Run Restart battlegroup' }))
-    expect(screen.getByText(/Restart BG requested/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Launching…' })).toBeDisabled()
-    fireEvent.click(screen.getByRole('button', { name: 'Launching…' }))
-    expect(api).toHaveBeenCalledOnce()
-    await act(async () => { reject(new Error('Guest is still stopping.')) })
-    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
-    expect(screen.getByRole('alert')).toHaveTextContent('Restart BG failed: Guest is still stopping.')
-  })
-
   it('opens server updates directly from Classic without running an operation', () => {
     localStorage.removeItem(COMMAND_DECK_KEY)
     state.search = 'task=updates'
@@ -159,79 +117,6 @@ describe('Contextual Commands workbench', () => {
     expect(screen.getAllByRole('article').map(article => article.getAttribute('aria-label'))).toEqual(['Update server'])
     expect(screen.getByRole('link', { name: 'All commands' })).toHaveAttribute('href', '/commands')
     expect(api).not.toHaveBeenCalled()
-    expect(screen.queryByRole('log')).not.toBeInTheDocument()
-  })
-
-  it('shows NextGen update progress without starting an update from the status panel', () => {
-    state.search = 'task=updates'
-    state.status = {
-      vm: { ...fixture().state.vm!, backend: 'nextgen' },
-      bg: null, ports: null, ts: '2026-12-10T20:00:00Z',
-      nextGenUpdate: {
-        phase: 'downloading', running: true, previous: '10', current: '12',
-        steps: [{ phase: 'downloading', time: '2026-12-10T20:00:00Z' }],
-        steam: { action: 'downloading', percent: 42.5 },
-      },
-    }
-    const { rerender } = render(<Commands />)
-    expect(screen.getByText('Build 10 → 12')).toBeInTheDocument()
-    expect(within(screen.getByRole('log')).getByText(/Downloading Funcom server files/)).toBeInTheDocument()
-    expect(within(screen.getByRole('log')).getByText(/downloading 42.5%/)).toBeInTheDocument()
-    expect(state.refresh).toHaveBeenCalled()
-    expect(api).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
-    expect(within(screen.getByRole('log')).getByText(/downloading 42.5%/)).toBeInTheDocument()
-    state.status.nextGenUpdate = {
-      phase: 'done', running: false, steps: [
-        { phase: 'downloading', time: '2026-12-10T20:00:00Z' },
-        { phase: 'done', time: '2026-12-10T20:01:00Z' },
-      ],
-    }
-    rerender(<Commands />)
-    expect(within(screen.getByRole('log')).getByText(/Server update complete/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
-    expect(screen.queryByRole('log')).not.toBeInTheDocument()
-    rerender(<Commands />)
-    expect(screen.queryByRole('log')).not.toBeInTheDocument()
-  })
-
-  it('hides a previous update log when opening the page and keeps recovery visible', () => {
-    state.search = 'task=updates'
-    state.status = {
-      vm: { ...fixture().state.vm!, backend: 'nextgen' },
-      bg: null, ports: null, ts: '2026-12-10T20:01:00Z',
-      nextGenUpdate: {
-        phase: 'error', running: false, recoveryRequired: true,
-        steps: [{ phase: 'error', time: '2026-12-10T20:00:00Z' }],
-      },
-    }
-    render(<Commands />)
-    expect(screen.queryByRole('log')).not.toBeInTheDocument()
-    expect(screen.getByRole('alert')).toHaveTextContent('Recovery is required before another update.')
-  })
-
-  it('opens the NextGen File Browser using the paired guest link', async () => {
-    state.search = 'category=logs'
-    state.data!.commands.push(command('open-file-browser', 'Open File Browser', { mode: 'InApp' }))
-    state.data!.sections[1].push('open-file-browser')
-    state.status = {
-      vm: { ...fixture().state.vm!, backend: 'nextgen' },
-      bg: null, ports: null, ts: '2026-12-10T20:00:00Z',
-    }
-    const popup = { opener: window, location: { replace: vi.fn() }, close: vi.fn() }
-    vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window)
-    vi.mocked(api)
-      .mockResolvedValueOnce({ ok: true, nextGenTool: 'fileBrowser' })
-      .mockResolvedValueOnce({ url: 'http://192.168.23.116:48100/' })
-    render(<Commands />)
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Open File Browser/ }))
-    })
-    expect(vi.mocked(api).mock.calls.map(([path]) => path)).toEqual([
-      '/api/commands/run/open-file-browser', '/api/links/nextgen/fileBrowser',
-    ])
-    expect(popup.opener).toBeNull()
-    expect(popup.location.replace).toHaveBeenCalledWith('http://192.168.23.116:48100/')
   })
 
   it.each(['owner', 'admin'] as const)('offers only update controls on the updates shortcut for remote %s', role => {

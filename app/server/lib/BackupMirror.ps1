@@ -7,107 +7,6 @@
 
 $script:DuneBackupMirrorStateFile = $null
 
-function Get-DuneNextGenBackupMirrorPath {
-    param([string]$World)
-    if ($World -cnotmatch '^sh-[a-f0-9]+-[a-z]{6}$') { throw 'Select a valid NextGen world.' }
-    $folder = Split-Path -Parent (Get-DuneNextGenProfilePath)
-    Join-Path $folder "backup-mirror-$World.json"
-}
-
-function Read-DuneNextGenBackupMirror {
-    param([string]$World)
-    $path = Get-DuneNextGenBackupMirrorPath $World
-    $state = [ordered]@{enabled=$false;folder='';includeSettings=$false;lastMirroredAt='';lastError='';lastCopiedCount=0}
-    if ([IO.File]::Exists($path)) {
-        $saved = [IO.File]::ReadAllText($path) | ConvertFrom-Json -ErrorAction Stop
-        foreach ($key in @($state.Keys)) { $state[$key] = $saved.$key }
-    }
-    return $state
-}
-
-function Save-DuneNextGenBackupMirror {
-    param([string]$World, $State)
-    $path = Get-DuneNextGenBackupMirrorPath $World
-    $temporary = "$path.$([guid]::NewGuid().ToString('N')).tmp"
-    $previous = "$temporary.previous"
-    try {
-        [IO.File]::WriteAllText($temporary, ($State | ConvertTo-Json -Compress))
-        if ([IO.File]::Exists($path)) { [IO.File]::Replace($temporary, $path, $previous) }
-        else { [IO.File]::Move($temporary, $path) }
-    } finally {
-        [IO.File]::Delete($temporary)
-        [IO.File]::Delete($previous)
-    }
-}
-
-function Invoke-DuneNextGenBackupMirrorLocked {
-    param([string]$World, [scriptblock]$Action)
-    $mutex = [Threading.Mutex]::new($false, "Local\DuneServer.NextGenBackupMirror.$World")
-    $entered = $false
-    try {
-        try { $entered = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $entered = $true }
-        if (-not $entered) { throw 'A local backup mirror operation is already running.' }
-        & $Action
-    } finally {
-        if ($entered) { $mutex.ReleaseMutex() }
-        $mutex.Dispose()
-    }
-}
-
-function Invoke-DuneNextGenBackupMirrorSync {
-    param([string]$World)
-    Invoke-DuneNextGenBackupMirrorLocked -World $World -Action {
-        $state = Read-DuneNextGenBackupMirror $World
-        if (-not $state.enabled) {
-            $state.ok = $true
-            $state.skipped = $true
-            $state.reason = 'disabled'
-            return $state
-        }
-        $state.lastMirroredAt = [DateTimeOffset]::UtcNow.ToString('o')
-        $state.lastError = ''
-        $state.lastCopiedCount = 0
-        $copied = @()
-        $failed = @()
-        $skipped = 0
-        $sourceCount = 0
-        try {
-            if ($state.folder -notmatch '^[A-Za-z]:[\\/]') { throw 'Choose a local Windows backup folder.' }
-            $target = Join-Path $state.folder $World
-            $listing = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action backup-list
-            $sourceCount = [int]$listing.total
-            foreach ($backup in $listing.recent) {
-                $name = [string]$backup.path
-                if ($name -cnotmatch '^dst-nextgen-(?:scheduled-)?[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}\.backup$') { throw 'The NextGen backup list contained an invalid filename.' }
-                $mirrorName = if ($state.includeSettings) { $name -replace '\.backup$', '-with-settings.zip' } else { $name }
-                $destination = Join-Path $target $mirrorName
-                if ([IO.File]::Exists($destination) -or ($state.includeSettings -and -not $backup.hasSettings) -or ($copied.Count + $failed.Count) -ge 20) {
-                    $skipped++
-                    continue
-                }
-                try {
-                    [void][IO.Directory]::CreateDirectory($target)
-                    $null = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action backup-download -Destination $destination -Payload @{
-                        path=$name; bundle=[bool]$state.includeSettings
-                    }
-                    $copied += $mirrorName
-                } catch { $failed += @{name=$name;error=$_.Exception.Message} }
-            }
-            if ($failed.Count) { $state.lastError = "$($failed.Count) file(s) failed to copy. $($failed[0].error)" }
-        } catch { $state.lastError = $_.Exception.Message }
-        $state.lastCopiedCount = $copied.Count
-        Save-DuneNextGenBackupMirror -World $World -State $state
-        $state.ok = -not $state.lastError
-        $state.error = $state.lastError
-        $state.vmFileCount = $sourceCount
-        $state.copied = $copied
-        $state.copiedCount = $copied.Count
-        $state.failed = $failed
-        $state.skipped = $skipped
-        return $state
-    }
-}
-
 function Get-DuneBackupMirrorStatePath {
     if ($script:DuneBackupMirrorStateFile) { return $script:DuneBackupMirrorStateFile }
     $dir = if ($env:APPDATA) { Join-Path $env:APPDATA 'DuneServer' } else { $env:TEMP }
@@ -316,27 +215,8 @@ $script:DuneBackupMirrorTickCounter = 0
 $script:DuneBackupMirrorTickEvery = 20
 
 function Invoke-DuneBackupMirrorSchedulerTick {
-    Update-DuneSelectedBackupSchedules
     $script:DuneBackupMirrorTickCounter++
     if (($script:DuneBackupMirrorTickCounter % $script:DuneBackupMirrorTickEvery) -ne 0) {
-        return
-    }
-    Invoke-WithDuneLock -Name 'backup-backend' -TimeoutSec 1 -Script {
-        $selection = Get-DuneBackupLane
-        if (-not $selection.pending) { Invoke-DuneActiveBackupMirrorPass -Target $selection.target }
-    }
-}
-
-function Invoke-DuneActiveBackupMirrorPass {
-    param([string]$Target)
-    if ($Target -ne 'windows') {
-        try {
-            if ((Get-DunePairedBackupWorld) -ceq $Target -and (Read-DuneNextGenBackupMirror $Target).enabled) {
-                Invoke-DuneNextGenBackupMirrorSync $Target | Out-Null
-            }
-        } catch {
-            if (Get-Command Write-DuneLog -ErrorAction SilentlyContinue) { Write-DuneLog "NextGen backup mirror: $($_.Exception.Message)" }
-        }
         return
     }
 

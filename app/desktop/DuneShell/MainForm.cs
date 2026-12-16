@@ -111,21 +111,6 @@ internal sealed class MainForm : Form
         Load += async (_, _) => await InitializeAsync();
     }
 
-    protected override void OnActivated(EventArgs e)
-    {
-        base.OnActivated(e);
-        if (!_firstLoadDone || _web.IsDisposed) return;
-
-        try
-        {
-            _web.CoreWebView2?.PostWebMessageAsJson("""{"channel":"dune-shell","type":"window.activated"}""");
-        }
-        catch (InvalidOperationException)
-        {
-            // Navigation or process recovery can briefly leave no active document.
-        }
-    }
-
     private void BuildStatus()
     {
         _status.Dock = DockStyle.Fill;

@@ -54,19 +54,9 @@ if (-not (Get-Command Invoke-V6Ssh -ErrorAction SilentlyContinue)) {
 # Config + state files.
 # ----------------------------------------------------------------------------
 function Get-DuneBotConfigPath {
-    param([string]$World)
-    if ($World) {
-        if ($World -cnotmatch '^sh-[a-f0-9]+-[a-z]{6}$') { throw 'Invalid NextGen market world.' }
-        return Join-Path $env:APPDATA "DuneServer\nextgen\$World\gameplay-bot.json"
-    }
     Join-Path $env:APPDATA 'DuneServer\gameplay-bot.json'
 }
 function Get-DuneBotStatePath {
-    param([string]$World)
-    if ($World) {
-        if ($World -cnotmatch '^sh-[a-f0-9]+-[a-z]{6}$') { throw 'Invalid NextGen market world.' }
-        return Join-Path $env:APPDATA "DuneServer\nextgen\$World\gameplay-bot-state.json"
-    }
     Join-Path $env:APPDATA 'DuneServer\gameplay-bot-state.json'
 }
 # Persistent cache of (template_id -> category_mask / category_depth), harvested
@@ -76,10 +66,6 @@ function Get-DuneBotStatePath {
 # can list catalog items even on a virgin BG. Ports the SQLite `categories`
 # cache from Icehunter/dune-market-bot exchange.go to a flat JSON file.
 function Get-DuneBotMaskCachePath {
-    param([string]$World)
-    if ($World) {
-        return Join-Path (Split-Path -Parent (Get-DuneBotConfigPath -World $World)) 'gameplay-bot-mask-cache.json'
-    }
     Join-Path $env:APPDATA 'DuneServer\gameplay-bot-mask-cache.json'
 }
 
@@ -99,42 +85,45 @@ function Get-DuneBotMaskSeedPath {
     return $null
 }
 
-# A zero mask with a positive depth is the first path in the category tree
-# (for example, scout armor helmets). A depth of zero means uncategorized.
-function Read-DuneBotMaskFile {
-    param([string]$Path)
+# Load the persistent mask cache as a hashtable: lowercase template_id ->
+# @{ mask = int32; depth = int16 }. On first run (cache file absent) the
+# bundled seed is copied verbatim so Duke has coverage immediately. Returns
+# an empty hashtable on any read failure rather than throwing.
+function Read-DuneBotMaskCache {
+    $path = Get-DuneBotMaskCachePath
+    if (-not (Test-Path -LiteralPath $path)) {
+        $seed = Get-DuneBotMaskSeedPath
+        if ($seed) {
+            try {
+                $dir = Split-Path -Parent $path
+                if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+                Copy-Item -LiteralPath $seed -Destination $path -Force
+            } catch {}
+        }
+    }
     $cache = @{}
-    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return $cache }
+    if (-not (Test-Path -LiteralPath $path)) { return $cache }
     try {
-        $obj = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
-        foreach ($property in $obj.PSObject.Properties) {
-            $entry = $property.Value
-            $mask = 0
-            $depth = 0
-            if ([int]::TryParse([string]$entry.mask, [ref]$mask) -and
-                [int]::TryParse([string]$entry.depth, [ref]$depth) -and
-                $mask -ge 0 -and $depth -ge 1 -and $depth -le 4) {
-                $cache[$property.Name] = @{ mask = $mask; depth = $depth }
-            }
+        $raw = Get-Content -LiteralPath $path -Raw -Encoding UTF8
+        if (-not $raw) { return $cache }
+        $obj = $raw | ConvertFrom-Json -ErrorAction Stop
+        foreach ($p in $obj.PSObject.Properties) {
+            $entry = $p.Value
+            if ($null -eq $entry) { continue }
+            $mask  = 0; $depth = 0
+            try { $mask  = [int]$entry.mask  } catch {}
+            try { $depth = [int]$entry.depth } catch {}
+            if ($mask -eq 0) { continue }
+            $cache[$p.Name.ToLower()] = @{ mask = $mask; depth = $depth }
         }
     } catch {}
     return $cache
 }
 
-function Read-DuneBotMaskCache {
-    param([string]$World)
-    # Existing servers also get new bundled items. Exchange observations take
-    # precedence over the bundled masks for items already seen on this world.
-    $cache = Read-DuneBotMaskFile -Path (Get-DuneBotMaskSeedPath)
-    $observed = Read-DuneBotMaskFile -Path (Get-DuneBotMaskCachePath -World $World)
-    foreach ($key in $observed.Keys) { $cache[$key] = $observed[$key] }
-    return $cache
-}
-
 function Save-DuneBotMaskCache {
-    param([hashtable]$Cache, [string]$World)
+    param([hashtable]$Cache)
     if ($null -eq $Cache) { return }
-    $path = Get-DuneBotMaskCachePath -World $World
+    $path = Get-DuneBotMaskCachePath
     $dir  = Split-Path -Parent $path
     if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
     $obj = [ordered]@{}
@@ -151,7 +140,7 @@ function Save-DuneBotMaskCache {
     }
 }
 
-# Harvest categories from categorized orders on the exchange (player, NPC,
+# Harvest masks from EVERY non-zero-mask order on the exchange (player, NPC,
 # prior Duke listings — all are valid). Mirrors refreshCategoryCache() from
 # the reference implementation/internal/marketbot/exchange.go. Returns the merged cache so the
 # caller can pass it straight to Resolve-DuneBotListingCandidates.
@@ -165,14 +154,13 @@ function Save-DuneBotMaskCache {
 # returned untouched and the list tick continues normally.
 function Update-DuneBotMaskCache {
     param(
-        [string]$World,
         [string]$Ip,
         [int64]$ExchangeId,
         [int]$RefreshIntervalSec = 21600,
         [int]$MinSeededCount      = 1000
     )
-    $cache = Read-DuneBotMaskCache -World $World
-    $state = Read-DuneBotState -World $World
+    $cache = Read-DuneBotMaskCache
+    $state = Read-DuneBotState
     $skip  = $false
     if ($cache.Count -ge $MinSeededCount -and $state.last_mask_refresh) {
         $last = ConvertTo-DuneBotUtcInstant $state.last_mask_refresh
@@ -187,16 +175,14 @@ function Update-DuneBotMaskCache {
     # interval check on the next tick — prevents a wedged ssh socket from
     # turning every list tick into a fresh 15s hang.
     $state.last_mask_refresh = (Get-Date).ToUniversalTime().ToString('o')
-    Save-DuneBotState -World $World -State $state
+    Save-DuneBotState -State $state
 
     $sql = @"
-SELECT template_id, MIN(category_mask) AS category_mask, MIN(category_depth) AS category_depth
+SELECT DISTINCT template_id, category_mask, category_depth
 FROM dune.dune_exchange_orders
-WHERE category_mask >= 0 AND category_depth BETWEEN 1 AND 4 AND exchange_id = $ExchangeId
-GROUP BY template_id
-HAVING COUNT(DISTINCT (category_mask, category_depth)) = 1
+WHERE category_mask != 0 AND exchange_id = $ExchangeId
 "@
-    $r = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $sql -ReadOnly $true -MaxRows 50000 -TimeoutSec 15
+    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 50000 -TimeoutSec 15
     if (-not $r.ok) { return $cache }
     $added = 0
     foreach ($row in (ConvertTo-DuneRowMaps -Result $r)) {
@@ -204,15 +190,15 @@ HAVING COUNT(DISTINCT (category_mask, category_depth)) = 1
         if (-not $tmpl) { continue }
         $mask  = ConvertTo-DuneInt $row['category_mask']
         $depth = ConvertTo-DuneInt $row['category_depth']
-        if ($mask -lt 0 -or $depth -lt 1 -or $depth -gt 4) { continue }
-        $key = $tmpl.ToLowerInvariant()
+        if ($mask -le 0) { continue }
+        $key = $tmpl.ToLower()
         $existing = $cache[$key]
         if ($null -eq $existing -or [int]$existing.mask -ne $mask -or [int]$existing.depth -ne $depth) {
             $cache[$key] = @{ mask = [int]$mask; depth = [int]$depth }
             $added++
         }
     }
-    if ($added -gt 0) { Save-DuneBotMaskCache -World $World -Cache $cache }
+    if ($added -gt 0) { Save-DuneBotMaskCache -Cache $cache }
     return $cache
 }
 
@@ -353,9 +339,8 @@ function ConvertFrom-DuneBotJsonArray {
 }
 
 function Read-DuneBotConfig {
-    param([string]$World)
     $cfg = Get-DuneBotConfigDefaults
-    $path = Get-DuneBotConfigPath -World $World
+    $path = Get-DuneBotConfigPath
     if (Test-Path -LiteralPath $path) {
         try {
             $json = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
@@ -434,8 +419,8 @@ function Read-DuneBotConfig {
 
 # Clamp/whitelist incoming config and persist. Returns the saved config.
 function Save-DuneBotConfig {
-    param($Incoming, [string]$World)
-    $cfg = Read-DuneBotConfig -World $World
+    param($Incoming)
+    $cfg = Read-DuneBotConfig
     # Capture the pre-save market-follow toggle so we can detect a transition
     # below (either direction requires a Duke-listings wipe + relist).
     $prevFollow = [bool]$cfg['market_follow_enabled']
@@ -508,13 +493,13 @@ function Save-DuneBotConfig {
     # bot state; the next list tick wipes Duke's listings before re-listing.
     if ([bool]$cfg['market_follow_enabled'] -ne $prevFollow) {
         try {
-            $st = Read-DuneBotState -World $World
+            $st = Read-DuneBotState
             $st['relist_pending'] = $true
-            Save-DuneBotState -State $st -World $World
+            Save-DuneBotState -State $st
         } catch {}
     }
 
-    $path = Get-DuneBotConfigPath -World $World
+    $path = Get-DuneBotConfigPath
     $dir = Split-Path -Parent $path
     if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
     ($cfg | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath $path -Encoding UTF8
@@ -530,9 +515,8 @@ function Save-DuneBotConfig {
 # Returns the saved config.
 # ---------------------------------------------------------------------------
 function Reset-DuneBotConfig {
-    param([string]$World)
     $prevEnabled = $false
-    try { $prevEnabled = [bool](Read-DuneBotConfig -World $World)['enabled'] } catch {}
+    try { $prevEnabled = [bool](Read-DuneBotConfig)['enabled'] } catch {}
 
     $cfg = Get-DuneBotConfigDefaults
     $cfg['enabled'] = $prevEnabled
@@ -543,12 +527,12 @@ function Reset-DuneBotConfig {
     # Pricing basis is back to defaults -> any existing Duke listings are now
     # stale; flag a relist so the next list tick wipes + re-prices them.
     try {
-        $st = Read-DuneBotState -World $World
+        $st = Read-DuneBotState
         $st['relist_pending'] = $true
-        Save-DuneBotState -State $st -World $World
+        Save-DuneBotState -State $st
     } catch {}
 
-    $path = Get-DuneBotConfigPath -World $World
+    $path = Get-DuneBotConfigPath
     $dir = Split-Path -Parent $path
     if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
     ($cfg | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath $path -Encoding UTF8
@@ -556,7 +540,6 @@ function Reset-DuneBotConfig {
 }
 
 function Read-DuneBotState {
-    param([string]$World)
     $state = [ordered]@{
         last_buy_tick     = $null
         last_list_tick    = $null
@@ -568,8 +551,7 @@ function Read-DuneBotState {
         seed_progress     = $null   # see Invoke-DuneBotSeedMarket
         relist_pending    = $false  # set when market_follow_enabled toggles; next list tick wipes + relists
     }
-    if ($World) { $state['list_tick_progress'] = $null }
-    $path = Get-DuneBotStatePath -World $World
+    $path = Get-DuneBotStatePath
     if (Test-Path -LiteralPath $path) {
         try {
             $json = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
@@ -577,13 +559,6 @@ function Read-DuneBotState {
                 if ($null -ne $json.PSObject.Properties[$k]) { $state[$k] = $json.$k }
             }
         } catch {}
-    }
-    if ($World) {
-        # NextGen runspaces update independent fields in the same file.
-        # Remember which fields this caller actually changes.
-        $snapshot = @{}
-        foreach ($key in $state.Keys) { $snapshot[$key] = ConvertTo-Json -InputObject $state[$key] -Depth 8 -Compress }
-        $state['__original'] = $snapshot
     }
     return $state
 }
@@ -612,37 +587,11 @@ function ConvertTo-DuneBotUtcInstant {
 }
 
 function Save-DuneBotState {
-    param([hashtable]$State, [string]$World)
-    $path = Get-DuneBotStatePath -World $World
+    param([hashtable]$State)
+    $path = Get-DuneBotStatePath
     $dir = Split-Path -Parent $path
     if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-    if (-not $World) {
-        try { ($State | ConvertTo-Json -Depth 8) | Set-Content -LiteralPath $path -Encoding UTF8 } catch {}
-        return
-    }
-    $result = Invoke-DuneNextGenBotLaunchLock -World $World -Script {
-        $current = Read-DuneBotState -World $World
-        $current.Remove('__original')
-        $original = $State['__original']
-        foreach ($key in $State.Keys) {
-            if ($key -eq '__original') { continue }
-            $encoded = ConvertTo-Json -InputObject $State[$key] -Depth 8 -Compress
-            if (-not $original -or $encoded -cne $original[$key]) { $current[$key] = $State[$key] }
-        }
-        $temporary = "$path.$([guid]::NewGuid().ToString('N')).tmp"
-        $previous = "$temporary.previous"
-        try {
-            [IO.File]::WriteAllText($temporary, (ConvertTo-Json -InputObject $current -Depth 8))
-            if ([IO.File]::Exists($path)) { [IO.File]::Replace($temporary, $path, $previous) }
-            else { [IO.File]::Move($temporary, $path) }
-        } finally {
-            foreach ($file in @($temporary, $previous)) {
-                if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) }
-            }
-        }
-        return @{ok=$true}
-    }
-    if (-not $result.ok) { throw $result.error }
+    try { ($State | ConvertTo-Json -Depth 8) | Set-Content -LiteralPath $path -Encoding UTF8 } catch {}
 }
 
 # ----------------------------------------------------------------------------
@@ -655,8 +604,8 @@ function ConvertTo-DuneSqlLiteral {
 
 # Run a read-only scalar query; returns @{ ok; value; error }.
 function Get-DuneBotScalar {
-    param([string]$Ip, [string]$Sql, [string]$World)
-    $r = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $Sql -MaxRows 5 -TimeoutSec 30
+    param([string]$Ip, [string]$Sql)
+    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $Sql -ReadOnly $true -MaxRows 5 -TimeoutSec 30
     if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
     $val = $null
     if ($r.rows -and @($r.rows).Count -ge 1 -and @($r.rows)[0].Length -ge 1) { $val = @($r.rows)[0][0] }
@@ -674,7 +623,7 @@ function Get-DuneBotScalar {
 # can never return an id that isn't a live FK target.
 # ----------------------------------------------------------------------------
 function Resolve-DuneBotAccessPointId {
-    param([string]$Ip, [int64]$ExchangeId, [string]$World)
+    param([string]$Ip, [int64]$ExchangeId)
     $apId = 0L
     foreach ($q in @(
         # Tier 1 (authoritative): an access point belonging to this exchange.
@@ -686,7 +635,7 @@ function Resolve-DuneBotAccessPointId {
         # different exchange_id than the one we resolved).
         'SELECT id FROM dune.dune_exchange_accesspoints ORDER BY id LIMIT 1'
     )) {
-        $r = Get-DuneBotScalar -Ip $Ip -World $World -Sql $q
+        $r = Get-DuneBotScalar -Ip $Ip -Sql $q
         if ($r.ok -and $r.value) { $apId = ConvertTo-DuneInt $r.value; if ($apId -gt 0) { break } }
     }
     if ($apId -le 0) {
@@ -694,7 +643,7 @@ function Resolve-DuneBotAccessPointId {
     }
     # Final guard: confirm the resolved id is a live FK target before we hand it
     # to an INSERT.
-    $v = Get-DuneBotScalar -Ip $Ip -World $World -Sql "SELECT id FROM dune.dune_exchange_accesspoints WHERE id = $apId"
+    $v = Get-DuneBotScalar -Ip $Ip -Sql "SELECT id FROM dune.dune_exchange_accesspoints WHERE id = $apId"
     if (-not ($v.ok -and $v.value)) {
         return @{ ok = $false; error = "resolved access point id $apId is not a valid FK target." }
     }
@@ -707,15 +656,15 @@ function Resolve-DuneBotAccessPointId {
 # provision the Duke actor + exchange user. Cached per-runspace once resolved.
 # ----------------------------------------------------------------------------
 function Get-DuneBotIdentity {
-    param([string]$Ip, [switch]$CreateIfMissing, [string]$World)
+    param([string]$Ip, [switch]$CreateIfMissing)
 
     # Validate any cached identity against the current "clean Duke" filter
     # (owner_account_id IS NULL). Stale caches from a previous run where the
     # bot was bound to a player account would otherwise label every new
     # listing with that player's character_name.
-    if (-not $World -and $script:DuneBotIdentityCache -and $script:DuneBotIdentityCache.ownerId -gt 0) {
+    if ($script:DuneBotIdentityCache -and $script:DuneBotIdentityCache.ownerId -gt 0) {
         $cachedId = [int64]$script:DuneBotIdentityCache.ownerId
-        $vc = Get-DuneBotScalar -Ip $Ip -World $World -Sql "SELECT id FROM dune.actors WHERE id = $cachedId AND class = 'Duke' AND owner_account_id IS NULL"
+        $vc = Get-DuneBotScalar -Ip $Ip -Sql "SELECT id FROM dune.actors WHERE id = $cachedId AND class = 'Duke' AND owner_account_id IS NULL"
         if ($vc.ok -and $vc.value) {
             return $script:DuneBotIdentityCache
         }
@@ -730,36 +679,9 @@ function Get-DuneBotIdentity {
     # under that player's character_name (e.g. "Revy") because the market
     # owner-label query falls through ps.character_name first.
     $ownerId = 0L
-    $r = Get-DuneBotScalar -Ip $Ip -World $World -Sql "SELECT id FROM dune.actors WHERE class = 'Duke' AND owner_account_id IS NULL ORDER BY id LIMIT 1"
+    $r = Get-DuneBotScalar -Ip $Ip -Sql "SELECT id FROM dune.actors WHERE class = 'Duke' AND owner_account_id IS NULL ORDER BY id LIMIT 1"
     if (-not $r.ok) { return @{ ok = $false; error = "actor lookup: $($r.error)" } }
     if ($r.value) { $ownerId = ConvertTo-DuneInt $r.value }
-
-    if ($World -and $CreateIfMissing) {
-        # Resolve the exchange before provisioning any rows.
-        $market = Get-DuneBotIdentity -World $World
-        if (-not $market.ok) { return $market }
-        if ($market.accessPointId -le 0) { return @{ok=$false;error='No exchange access point is installed in the selected world.'} }
-        $provisionSql = @'
-DO $provision$
-DECLARE bot_id bigint;
-BEGIN
-    PERFORM pg_advisory_xact_lock(445354, 701);
-    SELECT id INTO bot_id FROM dune.actors
-    WHERE class = 'Duke' AND owner_account_id IS NULL ORDER BY id LIMIT 1;
-    IF NOT FOUND THEN
-    INSERT INTO dune.actors (class, serial, gas_attributes, properties, dimension_index, partition_id, owner_account_id)
-    SELECT 'Duke', 0, '{}', '{}', 0, partition_id, NULL
-    FROM dune.world_partition ORDER BY partition_id LIMIT 1 RETURNING id INTO bot_id;
-    END IF;
-    IF bot_id IS NULL THEN RAISE EXCEPTION 'The selected world has no partitions.'; END IF;
-    INSERT INTO dune.dune_exchange_users(owner_id) VALUES (bot_id) ON CONFLICT (owner_id) DO NOTHING;
-END;
-$provision$;
-'@
-        $provisioned = Invoke-DuneWorldListQuery -World $World -Sql $provisionSql -ReadOnly $false -MaxRows 5 -TimeoutSec 30
-        if (-not $provisioned.ok) { return @{ok=$false;error=$provisioned.error} }
-        return Get-DuneBotIdentity -World $World
-    }
 
     if ($ownerId -le 0) {
         if (-not $CreateIfMissing) {
@@ -781,23 +703,23 @@ $provision$;
                 'SELECT id FROM dune.dune_exchanges ORDER BY id LIMIT 1',
                 "SELECT dune.get_dune_exchange_id('Global')"
             )) {
-                $er = Get-DuneBotScalar -Ip $Ip -World $World -Sql $q
+                $er = Get-DuneBotScalar -Ip $Ip -Sql $q
                 if ($er.ok -and $er.value) { $exId = ConvertTo-DuneInt $er.value; if ($exId -gt 0) { break } }
             }
             # Final guard: if every fallback yielded a phantom id, force-create
             # the canonical Global exchange row so get_exchange_inventory_id
             # has a valid FK target on its first call.
             if ($exId -gt 0) {
-                $vex = Get-DuneBotScalar -Ip $Ip -World $World -Sql "SELECT id FROM dune.dune_exchanges WHERE id = $exId"
+                $vex = Get-DuneBotScalar -Ip $Ip -Sql "SELECT id FROM dune.dune_exchanges WHERE id = $exId"
                 if (-not ($vex.ok -and $vex.value)) {
-                    $fc = Get-DuneBotScalar -Ip $Ip -World $World -Sql "SELECT dune.get_dune_exchange_id('Global')"
+                    $fc = Get-DuneBotScalar -Ip $Ip -Sql "SELECT dune.get_dune_exchange_id('Global')"
                     if ($fc.ok -and $fc.value) { $exId = ConvertTo-DuneInt $fc.value }
                 }
             }
             if ($exId -le 0) { return @{ ok = $false; provisioned = $false; error = 'could not resolve exchange id.' } }
             # Read-only/dry path: resolve best-effort. No order insert happens
             # here, so a missing access point is non-fatal for preview.
-            $apr = Resolve-DuneBotAccessPointId -Ip $Ip -World $World -ExchangeId $exId
+            $apr = Resolve-DuneBotAccessPointId -Ip $Ip -ExchangeId $exId
             $apId = if ($apr.ok) { $apr.value } else { 0L }
             return @{ ok = $true; provisioned = $false; ownerId = 0L; exchangeId = $exId; accessPointId = $apId }
         }
@@ -833,16 +755,16 @@ SELECT id FROM ins UNION ALL SELECT id FROM existing LIMIT 1;
         'SELECT id FROM dune.dune_exchanges ORDER BY id LIMIT 1',
         "SELECT dune.get_dune_exchange_id('Global')"
     )) {
-        $er = Get-DuneBotScalar -Ip $Ip -World $World -Sql $q
+        $er = Get-DuneBotScalar -Ip $Ip -Sql $q
         if ($er.ok -and $er.value) { $exchangeId = ConvertTo-DuneInt $er.value; if ($exchangeId -gt 0) { break } }
     }
     # Final guard: validate that the resolved exchange row exists. If not (e.g.
     # cascade hit a phantom from a stale dependent table), force-create the
     # canonical Global exchange so the FK target is present.
     if ($exchangeId -gt 0) {
-        $vex = Get-DuneBotScalar -Ip $Ip -World $World -Sql "SELECT id FROM dune.dune_exchanges WHERE id = $exchangeId"
+        $vex = Get-DuneBotScalar -Ip $Ip -Sql "SELECT id FROM dune.dune_exchanges WHERE id = $exchangeId"
         if (-not ($vex.ok -and $vex.value)) {
-            $fc = Get-DuneBotScalar -Ip $Ip -World $World -Sql "SELECT dune.get_dune_exchange_id('Global')"
+            $fc = Get-DuneBotScalar -Ip $Ip -Sql "SELECT dune.get_dune_exchange_id('Global')"
             if ($fc.ok -and $fc.value) { $exchangeId = ConvertTo-DuneInt $fc.value }
         }
     }
@@ -850,12 +772,12 @@ SELECT id FROM ins UNION ALL SELECT id FROM existing LIMIT 1;
 
     # Access point id — must be a live FK target in dune_exchange_accesspoints,
     # otherwise the order insert trips dune_exchange_orders_access_point_id_fkey.
-    $apMain = Resolve-DuneBotAccessPointId -Ip $Ip -World $World -ExchangeId $exchangeId
+    $apMain = Resolve-DuneBotAccessPointId -Ip $Ip -ExchangeId $exchangeId
     if (-not $apMain.ok) { return @{ ok = $false; error = $apMain.error } }
     $accessPointId = $apMain.value
 
     $ident = @{ ok = $true; provisioned = $true; ownerId = $ownerId; exchangeId = $exchangeId; accessPointId = $accessPointId }
-    if (-not $World) { $script:DuneBotIdentityCache = $ident }
+    $script:DuneBotIdentityCache = $ident
     return $ident
 }
 
@@ -863,45 +785,19 @@ SELECT id FROM ins UNION ALL SELECT id FROM existing LIMIT 1;
 # Solari balance — read + maintain (top-up/draw-down to a target).
 # ----------------------------------------------------------------------------
 function Get-DuneBotBalance {
-    param([string]$Ip, [int64]$OwnerId, [string]$World)
-    $sql = if ($World) {
-        "SELECT u.solari_balance FROM dune.dune_exchange_users u JOIN dune.actors a ON a.id=u.owner_id WHERE a.id=$OwnerId AND a.class='Duke' AND a.owner_account_id IS NULL"
-    } else {
-        "SELECT dune.dune_exchange_retrieve_solari_balance($OwnerId)"
-    }
-    $r = Get-DuneBotScalar -Ip $Ip -World $World -Sql $sql
+    param([string]$Ip, [int64]$OwnerId)
+    $r = Get-DuneBotScalar -Ip $Ip -Sql "SELECT dune.dune_exchange_retrieve_solari_balance($OwnerId)"
     if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
     return @{ ok = $true; balance = (ConvertTo-DuneInt $r.value) }
 }
 
 # Adjust the bot balance to exactly $TargetBalance via the game's delta proc.
 function Set-DuneBotBalance {
-    param([int64]$TargetBalance, [string]$World)
-    $ctx = if ($World) { @{ok=$true;ip=''} } else { Get-DuneDbContext }
+    param([int64]$TargetBalance)
+    $ctx = Get-DuneDbContext
     if (-not $ctx.ok) { return @{ ok = $false; error = $ctx.message } }
-    $ident = Get-DuneBotIdentity -Ip $ctx.ip -World $World -CreateIfMissing
+    $ident = Get-DuneBotIdentity -Ip $ctx.ip -CreateIfMissing
     if (-not $ident.ok) { return @{ ok = $false; error = $ident.error } }
-    if ($World) {
-        # Stop concurrent ticks from turning an exact target into a stale delta.
-        # Only the accountless NPC wallet participates in this update.
-        $sql = @"
-WITH old AS MATERIALIZED (
-    SELECT u.id, u.solari_balance FROM dune.dune_exchange_users u
-    JOIN dune.actors a ON a.id=u.owner_id
-    WHERE a.id=$($ident.ownerId) AND a.class='Duke' AND a.owner_account_id IS NULL
-    FOR UPDATE OF u FOR SHARE OF a
-)
-UPDATE dune.dune_exchange_users u SET solari_balance=$TargetBalance
-FROM old WHERE u.id=old.id RETURNING old.solari_balance AS before,u.solari_balance AS after;
-"@
-        $result = Invoke-DuneWorldListQuery -World $World -Sql $sql -ReadOnly $false -MaxRows 5 -TimeoutSec 30
-        if (-not $result.ok) { return @{ok=$false;error=$result.error} }
-        $row = (ConvertTo-DuneRowMaps -Result $result) | Select-Object -First 1
-        if (-not $row) { return @{ok=$false;error='The selected world has no Market Bot wallet.'} }
-        $before = ConvertTo-DuneInt $row.before
-        $after = ConvertTo-DuneInt $row.after
-        return @{ok=$true;before=$before;after=$after;delta=($after-$before)}
-    }
     $bal = Get-DuneBotBalance -Ip $ctx.ip -OwnerId $ident.ownerId
     if (-not $bal.ok) { return @{ ok = $false; error = $bal.error } }
     $before = $bal.balance
@@ -931,70 +827,7 @@ FROM old WHERE u.id=old.id RETURNING old.solari_balance AS before,u.solari_balan
 # so they stay in one transaction. Player listings are never touched.
 # ----------------------------------------------------------------------------
 $script:DuneBotClearChunk = 500000
-function Invoke-DuneBotListingWrite {
-    param([string]$Ip, [string]$World, [hashtable]$Ident, [string]$Sql)
-    if (-not $World) {
-        return Invoke-DuneSqlQuery -Ip $Ip -Sql $Sql -ReadOnly $false -MaxRows 5 -TimeoutSec 600 -Bulk
-    }
-    $statements = [regex]::Match($Sql, '(?is)^\s*BEGIN;\s*(?<body>.*)\s*COMMIT;\s*$').Groups['body'].Value
-    if (-not $statements) { return @{ok=$false;error='The Market Bot listing batch is empty.'} }
-    $delimiter = '$dst_' + [guid]::NewGuid().ToString('N') + '$'
-    if ($statements.Contains($delimiter)) { return @{ok=$false;error='Refresh the Market Bot listing names and retry.'} }
-    # The selected database driver accepts one SQL statement. Lock the exact
-    # exchange inventory while allocating positions, and recheck its bot.
-    $transaction = @"
-DO $delimiter
-DECLARE dst_exchange_inventory_id bigint;
-BEGIN
-    SET LOCAL search_path TO pg_catalog, dune;
-    PERFORM pg_advisory_xact_lock(445354, 702);
-    PERFORM 1 FROM dune.actors WHERE id=$($Ident.ownerId) AND class='Duke'
-      AND owner_account_id IS NULL FOR SHARE;
-    IF NOT FOUND THEN RAISE EXCEPTION 'The selected world has no Market Bot actor.'; END IF;
-    dst_exchange_inventory_id := dune.get_exchange_inventory_id($($Ident.exchangeId));
-    PERFORM 1 FROM dune.inventories WHERE id=dst_exchange_inventory_id
-      AND exchange_id=$($Ident.exchangeId) FOR UPDATE;
-    IF NOT FOUND THEN RAISE EXCEPTION 'The exchange inventory changed. Refresh and retry.'; END IF;
-    $statements
-END;
-$delimiter;
-"@
-    return Invoke-DuneWorldListQuery -World $World -Sql $transaction -ReadOnly $false -MaxRows 5 -TimeoutSec 240
-}
-
-function Remove-DuneNextGenBotListings {
-    param([string]$World, [switch]$Legacy, [long]$OwnerId, [long[]]$OrderIds)
-    $classes = if ($Legacy) { "'Revy'" } else { "'Duke','Revy'" }
-    $scope = if ($OwnerId -gt 0) { "AND o.owner_id=$OwnerId" } else { '' }
-    if ($OrderIds.Count -gt 0) { $scope += " AND o.id IN ($($OrderIds -join ','))" }
-    # The retail order FK cascades when an exchange-owned item is removed.
-    # A nil or out-of-scope item only permits removing its exact NPC order.
-    $sql = @"
-WITH matched AS MATERIALIZED (
-    SELECT o.id, o.item_id, CASE WHEN inv.exchange_id=o.exchange_id THEN i.id END AS exchange_item
-    FROM dune.dune_exchange_orders o
-    JOIN dune.actors a ON a.id=o.owner_id
-    LEFT JOIN dune.items i ON i.id=o.item_id
-    LEFT JOIN dune.inventories inv ON inv.id=i.inventory_id
-    WHERE a.class IN ($classes) AND a.owner_account_id IS NULL AND o.is_npc_order $scope
-    FOR UPDATE OF o FOR SHARE OF a
-), removed_items AS (
-    DELETE FROM dune.items i USING matched m WHERE i.id=m.exchange_item RETURNING i.id
-), removed_orders AS (
-    DELETE FROM dune.dune_exchange_orders o USING matched m
-    WHERE o.id=m.id AND m.exchange_item IS NULL RETURNING o.id
-)
-SELECT (SELECT count(*) FROM removed_items) + (SELECT count(*) FROM removed_orders) AS cleared;
-"@
-    $result = Invoke-DuneWorldListQuery -World $World -Sql $sql -ReadOnly $false -MaxRows 5 -TimeoutSec 120
-    if (-not $result.ok) { return @{ok=$false;error=$result.error} }
-    $row = (ConvertTo-DuneRowMaps -Result $result) | Select-Object -First 1
-    return @{ok=$true;cleared=(ConvertTo-DuneInt $row.cleared)}
-}
-
 function Clear-DuneBotListings {
-    param([string]$World)
-    if ($World) { return Remove-DuneNextGenBotListings -World $World }
     $ctx = Get-DuneDbContext
     if (-not $ctx.ok) { return @{ ok = $false; error = $ctx.message } }
 
@@ -1153,8 +986,8 @@ function Invoke-DuneMarketItemsCacheBust {
 # the 999_999_999 sentinel the reference implementation uses when the epoch is unknown.
 # ----------------------------------------------------------------------------
 function Get-DuneBotOrderExpiry {
-    param([string]$Ip, [string]$World)
-    $r = Get-DuneBotScalar -Ip $Ip -World $World -Sql 'SELECT COALESCE(MAX(expiration_time), 999999999) FROM dune.dune_exchange_orders WHERE expiration_time < 999999999'
+    param([string]$Ip)
+    $r = Get-DuneBotScalar -Ip $Ip -Sql 'SELECT COALESCE(MAX(expiration_time), 999999999) FROM dune.dune_exchange_orders WHERE expiration_time < 999999999'
     if ($r.ok -and $r.value) { $v = ConvertTo-DuneInt $r.value; if ($v -gt 0) { return $v } }
     return 999999999L
 }
@@ -1164,9 +997,9 @@ function Get-DuneBotOrderExpiry {
 # WOULD buy without writing anything to the DB.
 # ----------------------------------------------------------------------------
 function Invoke-DuneBotBuyTick {
-    param([switch]$DryRun, [string]$World)
+    param([switch]$DryRun)
 
-    $cfg = Read-DuneBotConfig -World $World
+    $cfg = Read-DuneBotConfig
     $summary = [ordered]@{
         ok          = $true
         dryRun      = [bool]$DryRun
@@ -1183,17 +1016,17 @@ function Invoke-DuneBotBuyTick {
         message     = ''
     }
 
-    $ctx = if ($World) { @{ok=$true;ip=''} } else { Get-DuneDbContext }
+    $ctx = Get-DuneDbContext
     if (-not $ctx.ok) { $summary.ok = $false; $summary.message = $ctx.message; return $summary }
 
-    $ident = Get-DuneBotIdentity -Ip $ctx.ip -World $World -CreateIfMissing:(!$DryRun)
+    $ident = Get-DuneBotIdentity -Ip $ctx.ip -CreateIfMissing:(!$DryRun)
     if (-not $ident.ok) { $summary.ok = $false; $summary.message = $ident.error; return $summary }
 
     # Optional balance maintenance before buying (live runs only).
     if (-not $DryRun -and $cfg.maintain_balance) {
-        $bal = Get-DuneBotBalance -Ip $ctx.ip -World $World -OwnerId $ident.ownerId
+        $bal = Get-DuneBotBalance -Ip $ctx.ip -OwnerId $ident.ownerId
         if ($bal.ok -and $bal.balance -lt ([int64]$cfg.target_balance / 2)) {
-            [void](Set-DuneBotBalance -World $World -TargetBalance ([int64]$cfg.target_balance))
+            [void](Set-DuneBotBalance -TargetBalance ([int64]$cfg.target_balance))
         }
     }
 
@@ -1209,13 +1042,13 @@ LEFT JOIN dune.items i ON i.id = o.item_id
 WHERE o.is_npc_order = FALSE AND o.exchange_id = $($ident.exchangeId)
 LIMIT $limit
 "@
-    $cand = Invoke-DuneWorldListQuery -Ip $ctx.ip -World $World -Sql $candSql -MaxRows $limit -TimeoutSec 45
+    $cand = Invoke-DuneSqlQuery -Ip $ctx.ip -Sql $candSql -ReadOnly $true -MaxRows $limit -TimeoutSec 45
     if (-not $cand.ok) { $summary.ok = $false; $summary.message = "candidate query: $($cand.error)"; return $summary }
 
     $rows = ConvertTo-DuneRowMaps -Result $cand
     $summary.candidates = @($rows).Count
 
-    $orderExpiry = if ($DryRun) { 999999999L } else { Get-DuneBotOrderExpiry -Ip $ctx.ip -World $World }
+    $orderExpiry = if ($DryRun) { 999999999L } else { Get-DuneBotOrderExpiry -Ip $ctx.ip }
     $disabled = @{}
     foreach ($d in @($cfg.disabled_items)) { $disabled[[string]$d] = $true }
 
@@ -1247,8 +1080,8 @@ LIMIT $limit
             # the full catalog (mask cache + seed_from_catalog), not just the
             # exchange-scoped vendor snapshot. Read (not Update) the mask cache
             # so a guarded buy tick never triggers an extra SSH/mask refresh.
-            $maskCache = Read-DuneBotMaskCache -World $World
-            $snap = Get-DuneBotVendorSnapshot -Ip $ctx.ip -World $World -ExchangeId $ident.exchangeId -ExcludeOwnerId $ident.ownerId
+            $maskCache = Read-DuneBotMaskCache
+            $snap = Get-DuneBotVendorSnapshot -Ip $ctx.ip -ExchangeId $ident.exchangeId -ExcludeOwnerId $ident.ownerId
             $snapData = if ($snap.ok) { $snap.snapshot } else { @{} }
             # Resolve with stackables_only off (so gear gets a real reference
             # price) and seed_from_catalog on (so catalog-only templates a
@@ -1268,7 +1101,7 @@ LIMIT $limit
             # In follow mode the reference is the live market median, not the
             # formula price; snapshot it once for this tick.
             if ($followOn) {
-                $fm = Get-DuneBotMarketMedianSnapshot -Ip $ctx.ip -World $World -ExchangeId $ident.exchangeId -ExcludeOwnerId $ident.ownerId
+                $fm = Get-DuneBotMarketMedianSnapshot -Ip $ctx.ip -ExchangeId $ident.exchangeId -ExcludeOwnerId $ident.ownerId
                 if ($fm.ok) { $followMedianMap = $fm.map }
             }
         } catch { }
@@ -1291,10 +1124,6 @@ LIMIT $limit
         $sellerId  = ConvertTo-DuneInt $row['owner_id']
         $stack     = ConvertTo-DuneInt $row['actual_stack']
         if ($stack -le 0) { $stack = 1 }
-        if ($World -and ($price -lt 0 -or ([long]::MaxValue / [decimal]$stack) -lt [decimal]$price)) {
-            $summary.blocked++
-            continue
-        }
         $totalCost = $price * $stack
         # Player-facing Solari == the raw item_price column, 1:1 (verified against
         # the live game DB): dune.dune_exchange_add_sell_order stores item_price
@@ -1372,54 +1201,7 @@ DELETE FROM dune.dune_exchange_orders WHERE id = $orderId;
 $itemDelete
 COMMIT;
 "@
-        $w = if ($World) {
-            $safeDelimiter = '$dst_' + [guid]::NewGuid().ToString('N') + '$'
-            if ($tmplLit.Contains($safeDelimiter)) {
-                @{ok=$false;error='The market listing name must be refreshed.'}
-            } else {
-                $nextBuySql = @"
-DO $safeDelimiter
-DECLARE receipt_id bigint;
-BEGIN
-    PERFORM 1
-    FROM dune.dune_exchange_orders o
-    JOIN dune.dune_exchange_sell_orders s ON s.order_id=o.id
-    WHERE o.id=$orderId AND o.exchange_id=$($ident.exchangeId) AND NOT o.is_npc_order
-      AND o.owner_id=$sellerId AND o.item_price=$price AND COALESCE(o.item_id,0)=$itemId
-      AND o.template_id='$tmplLit'
-    FOR UPDATE OF o, s;
-    IF NOT FOUND THEN RAISE EXCEPTION 'The market listing changed. Refresh and retry.'; END IF;
-    IF $itemId > 0 THEN
-        PERFORM 1 FROM dune.items WHERE id=$itemId AND stack_size=$stack FOR UPDATE;
-    ELSE
-        PERFORM 1 FROM dune.dune_exchange_sell_orders WHERE order_id=$orderId AND initial_stack_size=$stack;
-    END IF;
-    IF NOT FOUND THEN RAISE EXCEPTION 'The market item stack changed.'; END IF;
-    PERFORM 1 FROM dune.actors WHERE id=$($ident.ownerId) AND class='Duke'
-      AND owner_account_id IS NULL FOR SHARE;
-    IF NOT FOUND THEN RAISE EXCEPTION 'The selected world has no Market Bot actor.'; END IF;
-    UPDATE dune.dune_exchange_users SET solari_balance=solari_balance-$payoutTotal
-    WHERE owner_id=$($ident.ownerId) AND solari_balance >= $payoutTotal;
-    IF NOT FOUND THEN RAISE EXCEPTION 'The Market Bot has insufficient solari to buy this order.'; END IF;
-    INSERT INTO dune.dune_exchange_orders
-      (exchange_id,access_point_id,owner_id,template_id,expiration_time,
-       durability_cur,durability_max,item_price,category_mask,category_depth,is_npc_order)
-    VALUES ($($ident.exchangeId),$($ident.accessPointId),$sellerId,'$tmplLit',$orderExpiry,
-            1.0,1.0,$payoutUnit,0,0,FALSE) RETURNING id INTO receipt_id;
-    INSERT INTO dune.dune_exchange_fulfilled_orders
-      (order_id,source_order_id,completion_type,stack_size,original_order_id)
-    VALUES (receipt_id,NULL,4,$stack,$orderId);
-    DELETE FROM dune.dune_exchange_sell_orders WHERE order_id=$orderId;
-    DELETE FROM dune.dune_exchange_orders WHERE id=$orderId;
-    $itemDelete
-END;
-$safeDelimiter;
-"@
-                Invoke-DuneWorldListQuery -World $World -Sql $nextBuySql -ReadOnly $false -MaxRows 5 -TimeoutSec 45
-            }
-        } else {
-            Invoke-DuneSqlQuery -Ip $ctx.ip -Sql $buySql -ReadOnly $false -MaxRows 5 -TimeoutSec 45
-        }
+        $w = Invoke-DuneSqlQuery -Ip $ctx.ip -Sql $buySql -ReadOnly $false -MaxRows 5 -TimeoutSec 45
         if (-not $w.ok) {
             $summary.errors++
             $summary.message = "buy ${tmpl}: $($w.error)"
@@ -1430,15 +1212,14 @@ $safeDelimiter;
     }
 
     # Persist runtime state for status reporting.
-    if ($World -and $DryRun) { return $summary }
-    $state = Read-DuneBotState -World $World
+    $state = Read-DuneBotState
     # Keep the independent listing/mask timers and pending work. Replacing the
     # state here makes every buy tick trigger a full listing pass as well.
     $state.last_buy_tick = (Get-Date).ToUniversalTime().ToString('o')
     $state.last_result = @{ candidates = $summary.candidates; rolled = $summary.rolled; won = $summary.won; purchased = $summary.purchased; blocked = $summary.blocked; errors = $summary.errors; dryRun = $summary.dryRun }
     $state.error_count = ([int]$state.error_count + [int]$summary.errors)
     $state.last_error = [string]$summary.message
-    Save-DuneBotState -World $World -State $state
+    Save-DuneBotState -State $state
 
     return $summary
 }
@@ -1456,7 +1237,7 @@ $safeDelimiter;
 # ============================================================================
 
 function Get-DuneBotVendorSnapshot {
-    param([string]$Ip, [int64]$ExchangeId, [int64]$ExcludeOwnerId = 0, [string]$World)
+    param([string]$Ip, [int64]$ExchangeId, [int64]$ExcludeOwnerId = 0)
     # Exclude Duke's own listings from the "vendor snapshot" so we never
     # use our own seeded grade-multiplied prices as the vendor floor. If
     # we did, the floor calc (vp*0.95) would put the grade-0 target at
@@ -1476,7 +1257,7 @@ LEFT JOIN dune.items i ON i.id = o.item_id
 WHERE o.is_npc_order = TRUE AND o.exchange_id = $ExchangeId $excludeClause
 GROUP BY o.template_id
 "@
-    $r = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $sql -ReadOnly $true -MaxRows 50000 -TimeoutSec 25
+    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 50000 -TimeoutSec 25
     if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
     $snap = @{}
     foreach ($row in (ConvertTo-DuneRowMaps -Result $r)) {
@@ -1558,15 +1339,16 @@ function Resolve-DuneBotListingCandidates {
         $rule = if ($rules.ContainsKey($tmpl)) { $rules[$tmpl] } else { $null }
         # Category mask: snapshot wins; otherwise pull from MaskCache.
         $mask = 0; $depth = 0
-        if ($sn -and $sn.category_mask -ge 0 -and $sn.category_depth -ge 1 -and $sn.category_depth -le 4) {
+        if ($sn -and $sn.category_mask -gt 0) {
             $mask  = [int]$sn.category_mask
             $depth = [int]$sn.category_depth
         } else {
             $mc = $MaskCache[$tmpl.ToLower()]
             if ($mc) { $mask = [int]$mc.mask; $depth = [int]$mc.depth }
         }
-        # The exchange filters by depth as well as mask.
-        if ($mask -lt 0 -or $depth -lt 1 -or $depth -gt 4) { continue }
+        # Listing requires a real category_mask — without it the item is
+        # invisible in every in-game market tab.
+        if ($mask -le 0) { continue }
         $cat    = if ($rule) { [string]$rule.category } else { '' }
         $tier   = if ($rule) { [int]$rule.tier } else { 0 }
         $rarity = if ($rule) { ([string]$rule.rarity).ToLower() } else { '' }
@@ -1814,7 +1596,7 @@ function Get-DuneBotItemPrice {
 # aggregate, used as fallback when a specific grade has no competing orders).
 # ----------------------------------------------------------------------------
 function Get-DuneBotMarketMedianSnapshot {
-    param([string]$Ip, [int64]$ExchangeId, [int64]$ExcludeOwnerId = 0, [string]$World)
+    param([string]$Ip, [int64]$ExchangeId, [int64]$ExcludeOwnerId = 0)
     $excludeClause = if ($ExcludeOwnerId -gt 0) { "AND o.owner_id <> $ExcludeOwnerId" } else { '' }
     $sql = @"
 SELECT o.template_id,
@@ -1829,8 +1611,7 @@ WHERE o.exchange_id = $ExchangeId
   $excludeClause
 GROUP BY GROUPING SETS ((o.template_id, o.quality_level), (o.template_id))
 "@
-    $limit = if ($World) { 100000 } else { 200000 }
-    $r = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $sql -ReadOnly $true -MaxRows $limit -TimeoutSec 30
+    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 200000 -TimeoutSec 30
     if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
     $map = @{}
     foreach ($row in (ConvertTo-DuneRowMaps -Result $r)) {
@@ -1915,7 +1696,7 @@ function Limit-DuneBotMarketFollowPrice {
 
 # Snapshot of Duke's own current listings keyed by template_id.
 function Get-DuneBotCurrentListings {
-    param([string]$Ip, [int64]$OwnerId, [int64]$ExchangeId, [string]$World)
+    param([string]$Ip, [int64]$OwnerId, [int64]$ExchangeId)
     $sql = @"
 SELECT o.id, o.template_id, COALESCE(o.item_id, 0) AS item_id, o.item_price,
        COALESCE(i.stack_size, s.initial_stack_size) AS stack_size,
@@ -1925,7 +1706,7 @@ JOIN dune.dune_exchange_sell_orders s ON s.order_id = o.id
 LEFT JOIN dune.items i ON i.id = o.item_id
 WHERE o.owner_id = $OwnerId AND o.is_npc_order = TRUE AND o.exchange_id = $ExchangeId
 "@
-    $r = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $sql -ReadOnly $true -MaxRows 50000 -TimeoutSec 60
+    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 50000 -TimeoutSec 60
     if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
     $by = @{}
     foreach ($row in (ConvertTo-DuneRowMaps -Result $r)) {
@@ -2021,8 +1802,8 @@ COMMIT;
 
 # Top-up list tick. -DryRun reports the plan without writing.
 function Invoke-DuneBotListTick {
-    param([switch]$DryRun, [string]$World)
-    $cfg = Read-DuneBotConfig -World $World
+    param([switch]$DryRun)
+    $cfg = Read-DuneBotConfig
     $summary = [ordered]@{
         ok            = $true
         dryRun        = [bool]$DryRun
@@ -2041,12 +1822,12 @@ function Invoke-DuneBotListTick {
         planned       = @()
         message       = ''
     }
-    $ctx = if ($World) { @{ok=$true;ip=''} } else { Get-DuneDbContext }
+    $ctx = Get-DuneDbContext
     if (-not $ctx.ok) { $summary.ok = $false; $summary.message = $ctx.message; return $summary }
 
-    $ident = Get-DuneBotIdentity -Ip $ctx.ip -World $World -CreateIfMissing:(!$DryRun)
+    $ident = Get-DuneBotIdentity -Ip $ctx.ip -CreateIfMissing:(!$DryRun)
     if (-not $ident.ok) { $summary.ok = $false; $summary.message = $ident.error; return $summary }
-    if ($ident.ownerId -le 0 -and -not ($World -and $DryRun)) {
+    if ($ident.ownerId -le 0) {
         $summary.message = 'Bot not provisioned (run any live tick once to create the Duke actor).'
         return $summary
     }
@@ -2056,14 +1837,14 @@ function Invoke-DuneBotListTick {
     # are stale and must be wiped before re-listing under the new basis. The
     # flag is set in Save-DuneBotConfig. On a real tick we clear Duke's listings
     # and drop the flag; on a dry run we only report that a wipe is pending.
-    $relistState = Read-DuneBotState -World $World
+    $relistState = Read-DuneBotState
     if ([bool]$relistState.relist_pending) {
         $summary.wiped = $true
         if (-not $DryRun) {
-            $clr = Clear-DuneBotListings -World $World
+            $clr = Clear-DuneBotListings
             if (-not $clr.ok) { $summary.ok = $false; $summary.message = "relist wipe: $($clr.error)"; return $summary }
             $relistState.relist_pending = $false
-            Save-DuneBotState -World $World -State $relistState
+            Save-DuneBotState -State $relistState
         }
     }
 
@@ -2072,12 +1853,12 @@ function Invoke-DuneBotListTick {
     # the tick on the very next 15s poll. The final timestamp/result is
     # rewritten on successful completion below.
     if (-not $DryRun) {
-        $earlyState = Read-DuneBotState -World $World
+        $earlyState = Read-DuneBotState
         $earlyState.last_list_tick = (Get-Date).ToUniversalTime().ToString('o')
-        Save-DuneBotState -World $World -State $earlyState
+        Save-DuneBotState -State $earlyState
     }
 
-    $vs = Get-DuneBotVendorSnapshot -Ip $ctx.ip -World $World -ExchangeId $ident.exchangeId -ExcludeOwnerId $ident.ownerId
+    $vs = Get-DuneBotVendorSnapshot -Ip $ctx.ip -ExchangeId $ident.exchangeId -ExcludeOwnerId $ident.ownerId
     if (-not $vs.ok) { $summary.ok = $false; $summary.message = "vendor snapshot: $($vs.error)"; return $summary }
     $summary.considered = $vs.snapshot.Count
 
@@ -2086,23 +1867,21 @@ function Invoke-DuneBotListTick {
     # Get-DuneBotListingPrice below. Empty map when the mode is OFF.
     $medianMap = @{}
     if ([bool]$cfg.market_follow_enabled) {
-        $ms = Get-DuneBotMarketMedianSnapshot -Ip $ctx.ip -World $World -ExchangeId $ident.exchangeId -ExcludeOwnerId $ident.ownerId
+        $ms = Get-DuneBotMarketMedianSnapshot -Ip $ctx.ip -ExchangeId $ident.exchangeId -ExcludeOwnerId $ident.ownerId
         if (-not $ms.ok) { $summary.ok = $false; $summary.message = "market median snapshot: $($ms.error)"; return $summary }
         $medianMap = $ms.map
         $summary.market_medians = $ms.count
     }
 
-    # Refresh persistent mask cache from categorized orders on this
+    # Refresh persistent mask cache from any non-zero-mask order on this
     # exchange (player, NPC, prior Duke). Seeded with the bundled snapshot
     # on first run so a brand-new BG already has coverage. Throttled to
     # mask_refresh_interval (default 6h) so a wedged SSH doesn't repeatedly
     # hang every list tick.
-    $maskCache = if ($World -and $DryRun) { Read-DuneBotMaskCache -World $World } else {
-        Update-DuneBotMaskCache -Ip $ctx.ip -World $World -ExchangeId $ident.exchangeId -RefreshIntervalSec ([int]$cfg.mask_refresh_interval)
-    }
+    $maskCache = Update-DuneBotMaskCache -Ip $ctx.ip -ExchangeId $ident.exchangeId -RefreshIntervalSec ([int]$cfg.mask_refresh_interval)
     $summary.masks_known = $maskCache.Count
 
-    $cl = Get-DuneBotCurrentListings -Ip $ctx.ip -World $World -OwnerId $ident.ownerId -ExchangeId $ident.exchangeId
+    $cl = Get-DuneBotCurrentListings -Ip $ctx.ip -OwnerId $ident.ownerId -ExchangeId $ident.exchangeId
     if (-not $cl.ok) { $summary.ok = $false; $summary.message = "current listings: $($cl.error)"; return $summary }
     $current = $cl.byTemplate
     foreach ($k in $current.Keys) { $summary.listed_before += @($current[$k]).Count }
@@ -2112,7 +1891,7 @@ function Invoke-DuneBotListTick {
     $summary.from_catalog = @($candidates | Where-Object { $_.source -eq 'catalog' }).Count
 
     $perGrade = [int]$cfg.listings_per_grade
-    $orderExpiry = if ($DryRun) { 999999999L } else { Get-DuneBotOrderExpiry -Ip $ctx.ip -World $World }
+    $orderExpiry = if ($DryRun) { 999999999L } else { Get-DuneBotOrderExpiry -Ip $ctx.ip }
 
     # v11.5.9: list tick must be grade-aware. The seed now fans out per
     # quality grade (0,2,3,4,5 for gradeable equipment) and prices each tier
@@ -2228,13 +2007,9 @@ DELETE FROM dune.dune_exchange_orders WHERE id IN ($orderIds) AND owner_id = $($
 $delItems
 COMMIT;
 "@
-                $dr = if ($World) {
-                    Remove-DuneNextGenBotListings -World $World -OwnerId $ident.ownerId -OrderIds @($deleteIds[$di..$endIdx].order_id)
-                } else {
-                    Invoke-DuneSqlQuery -Ip $ctx.ip -Sql $delSql -ReadOnly $false -MaxRows 5 -TimeoutSec 300 -Bulk
-                }
+                $dr = Invoke-DuneSqlQuery -Ip $ctx.ip -Sql $delSql -ReadOnly $false -MaxRows 5 -TimeoutSec 300 -Bulk
                 if ($dr.ok) {
-                    $summary.deleted += if ($World) { $dr.cleared } else { $endIdx - $di + 1 }
+                    $summary.deleted += ($endIdx - $di + 1)
                 } else {
                     $summary.errors++
                     $summary.message = "stale delete chunk: $($dr.error)"
@@ -2257,11 +2032,11 @@ COMMIT;
                 for ($j = $ii; $j -le $endIdx; $j++) {
                     $w = $insertWork[$j]
                     $chunk = New-DuneBotListingSqlChunk -Ident $ident -Cand $w.cand `
-                                -ItemPrice $w.target -OrderExpiry $orderExpiry -Count $w.need -Grade $w.grade -UseLockedInventory:([bool]$World)
+                                -ItemPrice $w.target -OrderExpiry $orderExpiry -Count $w.need -Grade $w.grade
                     [void]$sb.AppendLine($chunk)
                 }
                 [void]$sb.AppendLine('COMMIT;')
-                $ir = Invoke-DuneBotListingWrite -Ip $ctx.ip -World $World -Ident $ident -Sql ($sb.ToString())
+                $ir = Invoke-DuneSqlQuery -Ip $ctx.ip -Sql ($sb.ToString()) -ReadOnly $false -MaxRows 5 -TimeoutSec 600 -Bulk
                 if ($ir.ok) {
                     for ($j = $ii; $j -le $endIdx; $j++) { $summary.inserted += [int]$insertWork[$j].need }
                 } else {
@@ -2274,7 +2049,7 @@ COMMIT;
         }
 
         # Snapshot Duke's final listing count for the UI.
-        $cl2 = Get-DuneBotCurrentListings -Ip $ctx.ip -World $World -OwnerId $ident.ownerId -ExchangeId $ident.exchangeId
+        $cl2 = Get-DuneBotCurrentListings -Ip $ctx.ip -OwnerId $ident.ownerId -ExchangeId $ident.exchangeId
         if ($cl2.ok) { foreach ($k in $cl2.byTemplate.Keys) { $summary.listed_after += @($cl2.byTemplate[$k]).Count } }
     } else {
         # Dry-run: project the would-be post count so the UI shows accurate deltas.
@@ -2283,7 +2058,7 @@ COMMIT;
     }
 
     if (-not $DryRun) {
-        $state = Read-DuneBotState -World $World
+        $state = Read-DuneBotState
         $state.last_list_tick   = (Get-Date).ToUniversalTime().ToString('o')
         $state.last_list_result = @{
             considered   = $summary.considered;  eligible    = $summary.eligible
@@ -2293,7 +2068,7 @@ COMMIT;
         }
         if ($summary.errors -gt 0) { $state.error_count = ([int]$state.error_count + [int]$summary.errors) }
         if ($summary.message)      { $state.last_error  = [string]$summary.message }
-        Save-DuneBotState -World $World -State $state
+        Save-DuneBotState -State $state
     }
     return $summary
 }
@@ -2306,7 +2081,7 @@ COMMIT;
 # Uses only:
 #   * bundled gameplay-item-data.json (item catalog with stack_max / vendor_price)
 #   * persistent mask cache file (template -> category_mask), pre-seeded
-#     from gameplay-bot-mask-seed.json
+#     from gameplay-bot-mask-seed.json on first run
 #   * ONE SQL read for Duke's current listings
 #   * ONE SQL write per chunk (default 200 templates per chunk = ~7 chunks
 #     for a full catalog) — each chunk is a single BEGIN/COMMIT containing
@@ -2318,7 +2093,7 @@ COMMIT;
 # ----------------------------------------------------------------------------
 function New-DuneBotListingSqlChunk {
     param([hashtable]$Ident, [hashtable]$Cand, [int]$ItemPrice, [int64]$OrderExpiry, [int]$Count, [int]$Grade = 0,
-          [int64]$InvId = 0, [int64]$StartPos = -1, [switch]$UseLockedInventory)
+          [int64]$InvId = 0, [int64]$StartPos = -1)
     if ($Count -le 0) { return '' }
     $tmplLit = ConvertTo-DuneSqlLiteral $Cand.template_id
     $stack   = [int]$Cand.stack_max; if ($stack -lt 1) { $stack = 1 }
@@ -2358,9 +2133,8 @@ SELECT id, $stack, $ItemPrice FROM ins_orders;
     # the precomputed-position fast path. Each invocation triggers its own
     # get_exchange_inventory_id() call and a MAX(position_index) scan, which
     # is fine for single-template inserts but is slow when looped per chunk.
-    $inventory = if ($UseLockedInventory) { 'dst_exchange_inventory_id' } else { "dune.get_exchange_inventory_id($ex)" }
     return @"
-WITH inv AS (SELECT $inventory AS id),
+WITH inv AS (SELECT dune.get_exchange_inventory_id($ex) AS id),
      base AS (
        SELECT inv.id AS inv_id,
               COALESCE((SELECT MAX(position_index) FROM dune.items WHERE inventory_id = inv.id), -1) AS pos
@@ -2395,10 +2169,9 @@ function Invoke-DuneBotSeedMarket {
         # ~500 INSERTs per chunk of 100). 200 historically timed out at the
         # old 300s SSH cap on slow VMs; 100 is safe under the current 600s
         # cap and roughly halves the SSH round-trip count vs the old 50.
-        [int]$ChunkSize = 100,
-        [string]$World
+        [int]$ChunkSize = 100
     )
-    $cfg = Read-DuneBotConfig -World $World
+    $cfg = Read-DuneBotConfig
     # Force catalog-seed mode for this call regardless of saved config — the
     # whole point of the seed button is to populate without a live snapshot.
     $cfg.seed_from_catalog = $true
@@ -2407,7 +2180,7 @@ function Invoke-DuneBotSeedMarket {
         ok            = $true
         dryRun        = [bool]$DryRun
         considered    = 0   # all candidates from catalog+mask cache
-        eligible      = 0   # listing groups eligible under the current settings
+        eligible      = 0   # candidates with mask>0 and (stackable if cfg says so)
         masks_known   = 0
         listed_before = 0
         listed_after  = 0
@@ -2425,7 +2198,7 @@ function Invoke-DuneBotSeedMarket {
         param([hashtable]$Patch, [bool]$Running = $true)
         if ($DryRun) { return }
         try {
-            $st = Read-DuneBotState -World $World
+            $st = Read-DuneBotState
             $base = @{}
             if ($st.seed_progress) {
                 if ($st.seed_progress -is [hashtable]) {
@@ -2438,7 +2211,7 @@ function Invoke-DuneBotSeedMarket {
             $base['running'] = $Running
             $base['updated'] = (Get-Date).ToUniversalTime().ToString('o')
             $st.seed_progress = $base
-            Save-DuneBotState -World $World -State $st
+            Save-DuneBotState -State $st
         } catch {}
     }
 
@@ -2454,33 +2227,35 @@ function Invoke-DuneBotSeedMarket {
         started      = (Get-Date).ToUniversalTime().ToString('o')
     } $true
 
-    $ctx = if ($World) { @{ok=$true;ip=''} } else { Get-DuneDbContext }
+    $ctx = Get-DuneDbContext
     if (-not $ctx.ok) {
         $summary.ok = $false; $summary.message = $ctx.message
         & $writeProgress @{ phase = 'error'; message = $summary.message } $false
         return $summary
     }
 
-    $ident = Get-DuneBotIdentity -World $World -Ip $ctx.ip -CreateIfMissing:(!$DryRun)
+    $ident = Get-DuneBotIdentity -Ip $ctx.ip -CreateIfMissing:(!$DryRun)
     if (-not $ident.ok) {
         $summary.ok = $false; $summary.message = $ident.error
         & $writeProgress @{ phase = 'error'; message = $summary.message } $false
         return $summary
     }
-    if ($ident.ownerId -le 0 -and -not ($World -and $DryRun)) {
+    if ($ident.ownerId -le 0) {
         $summary.message = 'Bot not provisioned (run any live tick once to create the Duke actor).'
         & $writeProgress @{ phase = 'error'; message = $summary.message } $false
         return $summary
     }
 
-    # Read both bundled categories and saved observations without an SSH round-trip.
-    $maskCache = Read-DuneBotMaskCache -World $World
+    # File-only mask cache read — NO SSH round-trip up front. On first run
+    # this auto-seeds from the bundled gameplay-bot-mask-seed.json (~1378
+    # templates) so a brand-new BG has immediate coverage.
+    $maskCache = Read-DuneBotMaskCache
     $summary.masks_known = $maskCache.Count
     & $writeProgress @{ phase = 'reading-listings'; masks_known = $summary.masks_known } $true
 
     # Need to know what's already there to compute per-template "need".
     # For a fresh seed this is one fast SSH read.
-    $cl = Get-DuneBotCurrentListings -World $World -Ip $ctx.ip -OwnerId $ident.ownerId -ExchangeId $ident.exchangeId
+    $cl = Get-DuneBotCurrentListings -Ip $ctx.ip -OwnerId $ident.ownerId -ExchangeId $ident.exchangeId
     if (-not $cl.ok) {
         $summary.ok = $false; $summary.message = "current listings: $($cl.error)"
         & $writeProgress @{ phase = 'error'; message = $summary.message } $false
@@ -2493,7 +2268,7 @@ function Invoke-DuneBotSeedMarket {
     # follow the median of competing sell orders. Empty map when mode is OFF.
     $medianMap = @{}
     if ([bool]$cfg.market_follow_enabled) {
-        $ms = Get-DuneBotMarketMedianSnapshot -World $World -Ip $ctx.ip -ExchangeId $ident.exchangeId -ExcludeOwnerId $ident.ownerId
+        $ms = Get-DuneBotMarketMedianSnapshot -Ip $ctx.ip -ExchangeId $ident.exchangeId -ExcludeOwnerId $ident.ownerId
         if (-not $ms.ok) {
             $summary.ok = $false; $summary.message = "market median snapshot: $($ms.error)"
             & $writeProgress @{ phase = 'error'; message = $summary.message } $false
@@ -2508,7 +2283,7 @@ function Invoke-DuneBotSeedMarket {
     $summary.considered = @($candidates).Count
 
     $perGrade    = [int]$cfg.listings_per_grade
-    $orderExpiry = if ($DryRun) { 999999999L } else { Get-DuneBotOrderExpiry -World $World -Ip $ctx.ip }
+    $orderExpiry = if ($DryRun) { 999999999L } else { Get-DuneBotOrderExpiry -Ip $ctx.ip }
 
     # item-data rules (is_gradeable / min_quality_level) for the grade fan-out.
     if (Get-Command Initialize-DuneGameplayItemData -ErrorAction SilentlyContinue) {
@@ -2570,28 +2345,22 @@ function Invoke-DuneBotSeedMarket {
     # ~minute seed into a multi-hour one. Two scalar reads here replace 3000+
     # in-chunk subqueries; we then bake literal position_index values into the
     # SQL emitted by New-DuneBotListingSqlChunk's fast path.
-    if ($World) {
-        # Resolve the inventory and its last item inside each locked chunk.
-        $invId = 'dst_exchange_inventory_id'
-        $nextPos = 0L
-    } else {
-        $invR = Get-DuneBotScalar -Ip $ctx.ip -Sql "SELECT dune.get_exchange_inventory_id($($ident.exchangeId))"
-        if (-not $invR.ok -or [int64]$invR.value -le 0) {
-            $summary.ok = $false
-            $summary.message = "resolve inventory id: $(if ($invR.error) { $invR.error } else { 'returned 0/null' })"
-            & $writeProgress @{ phase = 'error'; message = $summary.message } $false
-            return $summary
-        }
-        $invId = [int64]$invR.value
-        $maxR = Get-DuneBotScalar -Ip $ctx.ip -Sql "SELECT COALESCE(MAX(position_index), -1) FROM dune.items WHERE inventory_id = $invId"
-        if (-not $maxR.ok) {
-            $summary.ok = $false
-            $summary.message = "resolve max position: $($maxR.error)"
-            & $writeProgress @{ phase = 'error'; message = $summary.message } $false
-            return $summary
-        }
-        $nextPos = [int64]$maxR.value + 1
+    $invR = Get-DuneBotScalar -Ip $ctx.ip -Sql "SELECT dune.get_exchange_inventory_id($($ident.exchangeId))"
+    if (-not $invR.ok -or [int64]$invR.value -le 0) {
+        $summary.ok = $false
+        $summary.message = "resolve inventory id: $(if ($invR.error) { $invR.error } else { 'returned 0/null' })"
+        & $writeProgress @{ phase = 'error'; message = $summary.message } $false
+        return $summary
     }
+    $invId = [int64]$invR.value
+    $maxR = Get-DuneBotScalar -Ip $ctx.ip -Sql "SELECT COALESCE(MAX(position_index), -1) FROM dune.items WHERE inventory_id = $invId"
+    if (-not $maxR.ok) {
+        $summary.ok = $false
+        $summary.message = "resolve max position: $($maxR.error)"
+        & $writeProgress @{ phase = 'error'; message = $summary.message } $false
+        return $summary
+    }
+    $nextPos = [int64]$maxR.value + 1
 
     # Build one BEGIN/COMMIT per chunk of $ChunkSize templates. The chunk is
     # ONE bulk WITH-CTE statement covering every template in the chunk —
@@ -2604,20 +2373,13 @@ function Invoke-DuneBotSeedMarket {
     $ow = [int64]$ident.ownerId
     $i = 0
     while ($i -lt $work.Count) {
-        if ($World -and [IO.File]::Exists("$(Get-DuneBotStatePath -World $World).seed-cancel")) {
-            & $writeProgress @{phase='aborted';message='Aborted by user';finished=(Get-Date).ToUniversalTime().ToString('o')} $false
-            $summary.message = 'Aborted by user'
-            return $summary
-        }
         $chunkStartMs = [Environment]::TickCount
         $endIdx = [Math]::Min($i + $ChunkSize, $work.Count) - 1
         $sb = New-Object System.Text.StringBuilder
         [void]$sb.AppendLine('BEGIN;')
         [void]$sb.AppendLine('WITH params(idx, template_id, stack_size, n_items, quality_level, item_price, category_mask, category_depth) AS (VALUES')
         $first = $true
-        $chunkStartPos = if ($World) {
-            "(SELECT COALESCE(MAX(position_index), -1) + 1 FROM dune.items WHERE inventory_id=$invId)"
-        } else { $nextPos }
+        $chunkStartPos = $nextPos
         for ($j = $i; $j -le $endIdx; $j++) {
             $w = $work[$j]
             $tmplLit = ConvertTo-DuneSqlLiteral $w.cand.template_id
@@ -2663,7 +2425,7 @@ function Invoke-DuneBotSeedMarket {
         [void]$sb.AppendLine('SELECT o.order_id, j.stack_size, j.item_price')
         [void]$sb.AppendLine('FROM ins_orders o JOIN joined j ON j.item_id = o.item_id;')
         [void]$sb.AppendLine('COMMIT;')
-        $r = Invoke-DuneBotListingWrite -Ip $ctx.ip -World $World -Ident $ident -Sql ($sb.ToString())
+        $r = Invoke-DuneSqlQuery -Ip $ctx.ip -Sql ($sb.ToString()) -ReadOnly $false -MaxRows 5 -TimeoutSec 600 -Bulk
         $chunkMs = [Environment]::TickCount - $chunkStartMs
         $summary.chunks++
         if ($r.ok) {
@@ -2698,11 +2460,11 @@ function Invoke-DuneBotSeedMarket {
     }
 
     # Snapshot Duke's final state for the UI.
-    $cl2 = Get-DuneBotCurrentListings -World $World -Ip $ctx.ip -OwnerId $ident.ownerId -ExchangeId $ident.exchangeId
+    $cl2 = Get-DuneBotCurrentListings -Ip $ctx.ip -OwnerId $ident.ownerId -ExchangeId $ident.exchangeId
     if ($cl2.ok) { foreach ($k in $cl2.byTemplate.Keys) { $summary.listed_after += @($cl2.byTemplate[$k]).Count } }
 
     # Stamp the list-tick state so the UI's "Last list tick" reflects the seed.
-    $state = Read-DuneBotState -World $World
+    $state = Read-DuneBotState
     $state.last_list_tick   = (Get-Date).ToUniversalTime().ToString('o')
     $state.last_list_result = @{
         considered  = $summary.considered;  eligible = $summary.eligible
@@ -2713,7 +2475,7 @@ function Invoke-DuneBotSeedMarket {
     }
     if ($summary.errors -gt 0) { $state.error_count = ([int]$state.error_count + [int]$summary.errors) }
     if ($summary.message)      { $state.last_error  = [string]$summary.message }
-    Save-DuneBotState -World $World -State $state
+    Save-DuneBotState -State $state
 
     # Final progress mark — running=false, phase=done|error. UI uses this to
     # stop polling at the higher cadence and re-enable the Seed market button.
@@ -2728,7 +2490,7 @@ function Invoke-DuneBotSeedMarket {
         finished      = (Get-Date).ToUniversalTime().ToString('o')
     } $false
 
-    if (-not $World) { Invoke-DuneMarketItemsCacheBust }
+    Invoke-DuneMarketItemsCacheBust
     return $summary
 }
 
@@ -2740,36 +2502,14 @@ function Invoke-DuneBotSeedMarket {
 # the scheduler does, so all helpers (Read-DuneBotConfig, Invoke-DuneSqlQuery,
 # Get-DuneDbContext, Save-DuneBotState, etc.) are available exactly as in
 # the main runspace.
-function Invoke-DuneNextGenBotLaunchLock {
-    param([string]$World, [scriptblock]$Script)
-    $mutex = [Threading.Mutex]::new($false, "Local\DST.NextGenMarket.$World")
-    $held = $false
-    try {
-        try { $held = $mutex.WaitOne(5000) } catch [Threading.AbandonedMutexException] { $held = $true }
-        if (-not $held) { return @{ok=$false;running=$true;error='The Market Bot is busy.'} }
-        return & $Script
-    } finally {
-        if ($held) { $mutex.ReleaseMutex() }
-        $mutex.Dispose()
-    }
-}
-
 function Start-DuneBotSeedAsync {
-    param([string]$ServerDir, [string]$World, [switch]$LaunchLocked)
-    if ($World -and -not $LaunchLocked) {
-        return Invoke-DuneNextGenBotLaunchLock -World $World -Script {
-            Start-DuneBotSeedAsync -ServerDir $ServerDir -World $World -LaunchLocked
-        }
-    }
+    param([string]$ServerDir)
     # Fall back to the server dir captured at lib load time so callers don't
     # need to know about $script:DuneServerDir (which is per-runspace and not
     # populated in the API pool runspaces or the dev-server flow).
     if (-not $ServerDir) { $ServerDir = $script:DuneGameplayBotServerDir }
-    $st = Read-DuneBotState -World $World
-    if ($World -and ($st.seed_progress.running -or $st.list_tick_progress.running)) {
-            return @{ok=$false;running=$true;error='Market Bot listings are already being updated.'}
-        }
-        if ($st.seed_progress) {
+    $st = Read-DuneBotState
+    if ($st.seed_progress) {
         $running = $false
         if ($st.seed_progress -is [hashtable]) {
             $running = [bool]$st.seed_progress['running']
@@ -2789,10 +2529,6 @@ function Start-DuneBotSeedAsync {
         return @{ ok = $false; error = "Start-DuneBotSeedAsync: server dir not found ('$ServerDir')." }
     }
 
-    if ($World) {
-        $cancelPath = "$(Get-DuneBotStatePath -World $World).seed-cancel"
-        if ([IO.File]::Exists($cancelPath)) { [IO.File]::Delete($cancelPath) }
-    }
     # Stamp 'starting' synchronously so the very next /status call sees
     # running=true even if the runspace hasn't had its first wakeup yet.
     # Also CLEAR the last_error banner — a previous failure shouldn't keep
@@ -2812,7 +2548,7 @@ function Start-DuneBotSeedAsync {
     }
     $st.last_error  = ''
     $st.error_count = 0
-    Save-DuneBotState -World $World -State $st
+    Save-DuneBotState -State $st
 
     try {
         $rs = [runspacefactory]::CreateRunspace()
@@ -2831,7 +2567,7 @@ function Start-DuneBotSeedAsync {
             started = (Get-Date).ToUniversalTime()
         }
         [void]$ps.AddScript({
-            param($ServerDir, $World)
+            param($ServerDir)
             try {
                 $boot = Join-Path $ServerDir 'lib\Bootstrap.ps1'
                 if (Test-Path $boot) { . $boot }
@@ -2839,12 +2575,12 @@ function Start-DuneBotSeedAsync {
                     if ($_.Name -ieq 'Bootstrap.ps1') { return }
                     try { . $_.FullName } catch {}
                 }
-                [void](Invoke-DuneBotSeedMarket -World $World)
+                [void](Invoke-DuneBotSeedMarket)
             } catch {
                 # Anything that escapes the lib lands here — make sure we
                 # clear the running flag so the UI doesn't get stuck.
                 try {
-                    $st2 = Read-DuneBotState -World $World
+                    $st2 = Read-DuneBotState
                     $st2.seed_progress = @{
                         phase    = 'error'
                         running  = $false
@@ -2852,17 +2588,17 @@ function Start-DuneBotSeedAsync {
                         updated  = (Get-Date).ToUniversalTime().ToString('o')
                         finished = (Get-Date).ToUniversalTime().ToString('o')
                     }
-                    Save-DuneBotState -World $World -State $st2
+                    Save-DuneBotState -State $st2
                 } catch {}
             }
-        }).AddArgument($ServerDir).AddArgument($World)
+        }).AddArgument($ServerDir)
         $script:DuneBotSeedRunspace.handle = $ps.BeginInvoke()
         return @{ ok = $true; running = $true; message = 'Seed market started.' }
     } catch {
         # Bootstrap failed — clear the running flag so the UI doesn't hang
         # on a phantom "starting" state forever.
         try {
-            $st3 = Read-DuneBotState -World $World
+            $st3 = Read-DuneBotState
             $st3.seed_progress = @{
                 phase    = 'error'
                 running  = $false
@@ -2870,7 +2606,7 @@ function Start-DuneBotSeedAsync {
                 updated  = (Get-Date).ToUniversalTime().ToString('o')
                 finished = (Get-Date).ToUniversalTime().ToString('o')
             }
-            Save-DuneBotState -World $World -State $st3
+            Save-DuneBotState -State $st3
         } catch {}
         return @{ ok = $false; running = $false; error = "Failed to spawn seed runspace: $($_.Exception.Message)" }
     }
@@ -2882,17 +2618,6 @@ function Start-DuneBotSeedAsync {
 # (we don't pg_cancel_backend) but any chunks not yet sent are dropped and
 # the UI re-enables Seed Market immediately.
 function Stop-DuneBotSeedAsync {
-    param([string]$World)
-    if ($World) {
-        return Invoke-DuneNextGenBotLaunchLock -World $World -Script {
-            $st = Read-DuneBotState -World $World
-            if (-not $st.seed_progress.running) { return @{ok=$true;stopped=$false;message='No seed is running.'} }
-            # The worker finishes its current transaction, then stops before
-            # sending more chunks. This also works across API runspaces.
-            [IO.File]::WriteAllText("$(Get-DuneBotStatePath -World $World).seed-cancel", '')
-            return @{ok=$true;stopped=$false;message='The seed will stop after its current batch.'}
-        }
-    }
     $stopped = $false
     if ($script:DuneBotSeedRunspace) {
         try {
@@ -2939,17 +2664,9 @@ function Stop-DuneBotSeedAsync {
 # runspace and return 202 immediately. Dry runs still run inline because the
 # caller needs the plan in the response body.
 function Start-DuneBotListTickAsync {
-        param([string]$ServerDir, [string]$World, [switch]$LaunchLocked)
-        if ($World -and -not $LaunchLocked) {
-            return Invoke-DuneNextGenBotLaunchLock -World $World -Script {
-                Start-DuneBotListTickAsync -ServerDir $ServerDir -World $World -LaunchLocked
-            }
-        }
+        param([string]$ServerDir)
         if (-not $ServerDir) { $ServerDir = $script:DuneGameplayBotServerDir }
-        $st = Read-DuneBotState -World $World
-        if ($World -and ($st.seed_progress.running -or $st.list_tick_progress.running)) {
-            return @{ok=$false;running=$true;error='Market Bot listings are already being updated.'}
-        }
+        $st = Read-DuneBotState
         if ($st.list_tick_progress) {
             $running = $false
             if ($st.list_tick_progress -is [hashtable]) {
@@ -2975,7 +2692,7 @@ function Start-DuneBotListTickAsync {
             started  = (Get-Date).ToUniversalTime().ToString('o')
             updated  = (Get-Date).ToUniversalTime().ToString('o')
         }
-        Save-DuneBotState -World $World -State $st
+        Save-DuneBotState -State $st
 
         try {
             $rs = [runspacefactory]::CreateRunspace()
@@ -2985,7 +2702,7 @@ function Start-DuneBotListTickAsync {
             $ps = [powershell]::Create()
             $ps.Runspace = $rs
             [void]$ps.AddScript({
-                param($ServerDir, $World)
+                param($ServerDir)
                 try {
                     $boot = Join-Path $ServerDir 'lib\Bootstrap.ps1'
                     if (Test-Path $boot) { . $boot }
@@ -2993,21 +2710,20 @@ function Start-DuneBotListTickAsync {
                         if ($_.Name -ieq 'Bootstrap.ps1') { return }
                         try { . $_.FullName } catch {}
                     }
-                    $result = Invoke-DuneBotListTick -World $World
+                    [void](Invoke-DuneBotListTick)
                     try {
-                        $st2 = Read-DuneBotState -World $World
+                        $st2 = Read-DuneBotState
                         $st2.list_tick_progress = @{
-                            phase    = if ($World -and (-not $result.ok -or $result.errors -gt 0)) { 'error' } else { 'done' }
-                            message  = if ($World) { $result.message } else { '' }
+                            phase    = 'done'
                             running  = $false
                             updated  = (Get-Date).ToUniversalTime().ToString('o')
                             finished = (Get-Date).ToUniversalTime().ToString('o')
                         }
-                        Save-DuneBotState -World $World -State $st2
+                        Save-DuneBotState -State $st2
                     } catch {}
                 } catch {
                     try {
-                        $st2 = Read-DuneBotState -World $World
+                        $st2 = Read-DuneBotState
                         $st2.list_tick_progress = @{
                             phase    = 'error'
                             running  = $false
@@ -3015,15 +2731,15 @@ function Start-DuneBotListTickAsync {
                             updated  = (Get-Date).ToUniversalTime().ToString('o')
                             finished = (Get-Date).ToUniversalTime().ToString('o')
                         }
-                        Save-DuneBotState -World $World -State $st2
+                        Save-DuneBotState -State $st2
                     } catch {}
                 }
-            }).AddArgument($ServerDir).AddArgument($World)
+            }).AddArgument($ServerDir)
             [void]$ps.BeginInvoke()
             return @{ ok = $true; running = $true; message = 'List tick started.' }
         } catch {
             try {
-                $st3 = Read-DuneBotState -World $World
+                $st3 = Read-DuneBotState
                 $st3.list_tick_progress = @{
                     phase    = 'error'
                     running  = $false
@@ -3031,7 +2747,7 @@ function Start-DuneBotListTickAsync {
                     updated  = (Get-Date).ToUniversalTime().ToString('o')
                     finished = (Get-Date).ToUniversalTime().ToString('o')
                 }
-                Save-DuneBotState -World $World -State $st3
+                Save-DuneBotState -State $st3
             } catch {}
             return @{ ok = $false; running = $false; error = "Failed to spawn list-tick runspace: $($_.Exception.Message)" }
         }
@@ -3040,19 +2756,16 @@ function Start-DuneBotListTickAsync {
 # Reset the persistent last_error banner. Lets the UI clear a stale failure
 # message without having to wait for a fresh successful tick to overwrite it.
 function Clear-DuneBotError {
-    param([string]$World)
-    $st = Read-DuneBotState -World $World
+    $st = Read-DuneBotState
     $st.last_error  = ''
     $st.error_count = 0
-    Save-DuneBotState -World $World -State $st
+    Save-DuneBotState -State $st
     return @{ ok = $true }
 }
 
 # Wipe NPC orders owned by any actor whose class is not 'Duke'. Used to evict
 # leftover Revy orphans from the old external the reference implementation integration.
 function Clear-DuneBotLegacyListings {
-    param([string]$World)
-    if ($World) { return Remove-DuneNextGenBotListings -World $World -Legacy }
     $ctx = Get-DuneDbContext
     if (-not $ctx.ok) { return @{ ok = $false; error = $ctx.message } }
     $cntSql = @"
@@ -3091,9 +2804,8 @@ COMMIT;
 # Native bot status for the UI (replaces the external proxy status).
 # ----------------------------------------------------------------------------
 function Get-DuneNativeBotStatus {
-    param([string]$World)
-    $cfg = Read-DuneBotConfig -World $World
-    $state = Read-DuneBotState -World $World
+    $cfg = Read-DuneBotConfig
+    $state = Read-DuneBotState
     $out = [ordered]@{
         configured            = $true
         running               = [bool]$cfg.enabled
@@ -3114,26 +2826,23 @@ function Get-DuneNativeBotStatus {
         list_tick_progress    = $state.list_tick_progress
         source                = 'live'
     }
-    $ctx = if ($World) { @{ok=$true;ip=''} } else { Get-DuneDbContext }
+    $ctx = Get-DuneDbContext
     if (-not $ctx.ok) {
         $out.source = 'demo'
         $out.db_message = [string]$ctx.message
         return $out
     }
-    $ident = if ($World) {
-        $identity = Get-DuneBotScalar -World $World -Sql "SELECT id FROM dune.actors WHERE class='Duke' AND owner_account_id IS NULL ORDER BY id LIMIT 1;"
-        @{ ok=$identity.ok; ownerId=(ConvertTo-DuneInt $identity.value) }
-    } else { Get-DuneBotIdentity -Ip $ctx.ip }
+    $ident = Get-DuneBotIdentity -Ip $ctx.ip
     if ($ident.ok -and $ident.ownerId -gt 0) {
         $out.provisioned = $true
-        $bal = Get-DuneBotBalance -Ip $ctx.ip -World $World -OwnerId $ident.ownerId
+        $bal = Get-DuneBotBalance -Ip $ctx.ip -OwnerId $ident.ownerId
         if ($bal.ok) { $out.balance = $bal.balance }
-        $lc = Get-DuneBotScalar -Ip $ctx.ip -World $World -Sql "SELECT COUNT(*) FROM dune.dune_exchange_orders WHERE owner_id = $($ident.ownerId) AND is_npc_order = TRUE"
+        $lc = Get-DuneBotScalar -Ip $ctx.ip -Sql "SELECT COUNT(*) FROM dune.dune_exchange_orders WHERE owner_id = $($ident.ownerId) AND is_npc_order = TRUE"
         if ($lc.ok) { $out.listing_count = ConvertTo-DuneInt $lc.value }
     }
     # All-NPC-orders breakdown — runs regardless of whether Duke is provisioned
     # so the UI surfaces leftover Revy/etc. listings honestly.
-    $tot = Get-DuneBotScalar -Ip $ctx.ip -World $World -Sql 'SELECT COUNT(*) FROM dune.dune_exchange_orders WHERE is_npc_order = TRUE'
+    $tot = Get-DuneBotScalar -Ip $ctx.ip -Sql 'SELECT COUNT(*) FROM dune.dune_exchange_orders WHERE is_npc_order = TRUE'
     if ($tot.ok) { $out.listings_npc_total = ConvertTo-DuneInt $tot.value }
     $brkSql = @"
 SELECT COALESCE(a.class, '?') AS owner_class, COUNT(*) AS n
@@ -3143,7 +2852,7 @@ WHERE o.is_npc_order = TRUE
 GROUP BY a.class
 ORDER BY n DESC
 "@
-    $brk = Invoke-DuneWorldListQuery -Ip $ctx.ip -World $World -Sql $brkSql -MaxRows 100 -TimeoutSec 30
+    $brk = Invoke-DuneSqlQuery -Ip $ctx.ip -Sql $brkSql -ReadOnly $true -MaxRows 100 -TimeoutSec 30
     if ($brk.ok) {
         $rows = ConvertTo-DuneRowMaps -Result $brk
         $legacy = 0L
@@ -3174,9 +2883,8 @@ function Clear-DuneBotStaleRunFlags {
     # by definition orphaned. Clear it so the UI isn't stuck "in progress"
     # forever and the gates in Start-DuneBotSeedAsync / Start-DuneBotListTickAsync
     # don't reject fresh runs.
-    param([string]$World)
     try {
-        $st = Read-DuneBotState -World $World
+        $st = Read-DuneBotState
         $changed = $false
         foreach ($key in @('seed_progress','list_tick_progress')) {
             $p = $st.$key
@@ -3206,7 +2914,7 @@ function Clear-DuneBotStaleRunFlags {
             }
         }
         if ($changed) {
-            Save-DuneBotState -World $World -State $st
+            Save-DuneBotState -State $st
             Write-DuneLog "GameplayBot: cleared stale *_progress.running flags from prior process"
         }
     } catch {
@@ -3216,13 +2924,7 @@ function Clear-DuneBotStaleRunFlags {
 
 function Start-DuneGameplayBotScheduler {
     param([string]$ServerDir)
-    try {
-        Clear-DuneBotStaleRunFlags
-        if (Get-Command Get-DuneBackupLane -ErrorAction SilentlyContinue) {
-            $target = (Get-DuneBackupLane).target
-            if ($target -and $target -ne 'windows') { Clear-DuneBotStaleRunFlags -World $target }
-        }
-    } catch {}
+    try { Clear-DuneBotStaleRunFlags } catch {}
     try {
         $rs = [runspacefactory]::CreateRunspace()
         $rs.ApartmentState = 'MTA'
@@ -3245,12 +2947,9 @@ function Start-DuneGameplayBotScheduler {
 
             while ($true) {
                 try {
-                    $world = ''
-                    $selection = if (Get-Command Get-DuneBackupLane -ErrorAction SilentlyContinue) { Get-DuneBackupLane }
-                    if ($selection -and $selection.target -ne 'windows') { $world = $selection.target }
-                    $cfg = Read-DuneBotConfig -World $world
-                    if ($cfg.enabled -and -not $selection.pending) {
-                        $state = Read-DuneBotState -World $world
+                    $cfg = Read-DuneBotConfig
+                    if ($cfg.enabled) {
+                        $state = Read-DuneBotState
                         # Buy tick.
                         $dueBuy = $true
                         if ($state.last_buy_tick) {
@@ -3259,9 +2958,9 @@ function Start-DuneGameplayBotScheduler {
                                 $dueBuy = (([datetime]::UtcNow - $last).TotalSeconds -ge [int]$cfg.buy_tick_interval)
                             }
                         }
-                        if ($dueBuy) { [void](Invoke-DuneBotBuyTick -World $world) }
+                        if ($dueBuy) { [void](Invoke-DuneBotBuyTick) }
                         # List tick (independent cadence).
-                        $state2 = Read-DuneBotState -World $world
+                        $state2 = Read-DuneBotState
                         $dueList = $true
                         if ($state2.last_list_tick) {
                             $lastL = ConvertTo-DuneBotUtcInstant $state2.last_list_tick
@@ -3269,10 +2968,7 @@ function Start-DuneGameplayBotScheduler {
                                 $dueList = (([datetime]::UtcNow - $lastL).TotalSeconds -ge [int]$cfg.list_tick_interval)
                             }
                         }
-                        if ($dueList) {
-                            if ($world) { [void](Start-DuneBotListTickAsync -ServerDir $ServerDir -World $world) }
-                            else { [void](Invoke-DuneBotListTick) }
-                        }
+                        if ($dueList) { [void](Invoke-DuneBotListTick) }
                     }
                 } catch {}
                 Start-Sleep -Seconds 15

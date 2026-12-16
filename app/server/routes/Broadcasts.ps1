@@ -24,12 +24,7 @@ Register-DuneRoute -Method POST -Path '/api/broadcasts/generic' -Handler {
     }
     if ($null -eq $bodyText) { $bodyText = '' }
     try {
-        $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-        $r = if ($nextGen) {
-            Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action broadcast-generic -Payload @{
-                title=$title;body=$bodyText;durationSec=$durationSec
-            }
-        } else { Send-V6GenericBroadcast -Title $title -Body $bodyText -DurationSec $durationSec }
+        $r = Send-V6GenericBroadcast -Title $title -Body $bodyText -DurationSec $durationSec
         if (-not $r.ok -and $r.status) {
             Write-DuneError -Response $res -Status $r.status -Message $r.message
             return
@@ -65,14 +60,7 @@ Register-DuneRoute -Method POST -Path '/api/broadcasts/shutdown' -Handler {
         if ($body.PSObject.Properties['cancel'])       { $cancel       = [bool]$body.cancel }
     }
     try {
-        $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-        $r = if ($nextGen) {
-            Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action broadcast-shutdown -Payload @{
-                shutdownType=$shutdownType;delayMinutes=$delayMinutes;frequency=$frequency;duration=$duration;cancel=$cancel
-            }
-        } else {
-            Send-V6ShutdownBroadcast -ShutdownType $shutdownType -DelayMinutes $delayMinutes -Frequency $frequency -Duration $duration -Cancel $cancel
-        }
+        $r = Send-V6ShutdownBroadcast -ShutdownType $shutdownType -DelayMinutes $delayMinutes -Frequency $frequency -Duration $duration -Cancel $cancel
         if (-not $r.ok -and $r.status) {
             Write-DuneError -Response $res -Status $r.status -Message $r.message
             return

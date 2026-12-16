@@ -1,6 +1,6 @@
 import type { PodSummary } from './api/pods'
 import { getBackupOpPodInfo, backupOpKindLabel, isFailedPodStatus } from './podClassification'
-import { mapLabel, mapLabelFromPodSlug } from './util/mapLabel'
+import { mapLabelFromPodSlug } from './util/mapLabel'
 
 export type PodGroup = 'maps' | 'services' | 'history'
 export function podPresentation(pod: PodSummary) {
@@ -10,18 +10,12 @@ export function podPresentation(pod: PodSummary) {
   const terminal = /^(Succeeded)$/i.test(pod.phase) || /^(Completed|Succeeded)$/i.test(pod.status)
     || (!!op || /-bgd-/.test(pod.name)) && (/^Failed$/i.test(pod.phase) || /^(Failed|Evicted)$/i.test(pod.status))
   const map = pod.name.match(/-sg-(.+)-pod-(\d+)$/)
-  let group: PodGroup = terminal ? 'history' : map || pod.map ? 'maps' : 'services'
+  let group: PodGroup = terminal ? 'history' : map ? 'maps' : 'services'
   let label = pod.name
   let description = 'Unrecognized service · technical name shown'
   if (op) {
     label = `${backupOpKindLabel(op.kind)} · ${op.timestamp.toLocaleString()}`
     description = terminal ? 'Past operation · not a live service' : 'Operation in progress'
-  } else if (pod.map) {
-    label = mapLabel(pod.map)
-    description = `Game map · instance ${pod.partition}`
-  } else if (pod.displayName) {
-    label = pod.displayName
-    description = 'Battlegroup service'
   } else if (map) {
     label = mapLabelFromPodSlug(map[1]!) ?? `Game map: ${map[1]}`
     description = `Game map · instance ${map[2]}`

@@ -66,7 +66,7 @@ export function FlsTokenCard() {
       if (s.phase === 'done') {
         setRunning(false)
         setError(null)
-        setMessage(s.message || 'New token applied. Give the servers a few minutes to come back, then check the in-game server browser.')
+        setMessage('New token applied. Give the servers a few minutes to come back, then check the in-game server browser.')
         void loadWorld()
         return false
       }
@@ -112,21 +112,13 @@ export function FlsTokenCard() {
     setMessage(null)
     setSteps([])
     try {
+      await rotateFlsToken(token.trim())
       setRunning(true)
-      const result = await rotateFlsToken(token.trim())
+      setPhase('starting')
       setToken('')
       setAck(false)
-      if (result.running) {
-        setPhase('starting')
-        startPolling()
-      } else {
-        setPhase('done')
-        setMessage(result.message || 'Token applied.')
-        setRunning(false)
-        void loadWorld()
-      }
+      startPolling()
     } catch (e) {
-      setRunning(false)
       const msg = e instanceof ApiError ? e.message : 'Could not start the rotation.'
       setError(msg)
     }

@@ -7,41 +7,6 @@ $script:DuneBattlegroupSnapshotTtlSecs = 8
 $script:DuneBattlegroupSnapshotLock    = [object]::new()
 $script:DuneBattlegroupSnapshotCacheKey = '__cache:status-bg-snapshot'
 
-# Local progress from the interactive Reboot All command. No VM or SSH calls.
-function Get-DuneRebootProgress {
-    $path = Join-Path $env:APPDATA 'DuneServer/reboot-progress.json'
-    try {
-        $record = [IO.File]::ReadAllText($path) | ConvertFrom-Json -ErrorAction Stop
-        $phase = [string]$record.phase
-        if ($record.id -notmatch '^[0-9a-f]{32}$' -or $phase -notin @(
-            'confirming', 'stopping-battlegroup', 'restarting-vm', 'awaiting-ip',
-            'awaiting-ssh', 'waiting-kubernetes', 'waiting-database',
-            'starting-battlegroup', 'maps-starting', 'cancelled', 'interrupted'
-        )) { return $null }
-
-        $started = [datetimeoffset]$record.startedAt
-        $updated = [datetimeoffset]$record.updatedAt
-        $now = [datetimeoffset]::UtcNow
-        if ($started -gt $updated -or $updated -gt $now -or ($now - $started).TotalMinutes -gt 90) {
-            return $null
-        }
-        if ($phase -eq 'cancelled') { return $null }
-        if ($phase -eq 'maps-starting') {
-            if (($now - $updated).TotalMinutes -gt 20) { return $null }
-        } elseif ($phase -eq 'interrupted') {
-            if (($now - $updated).TotalMinutes -gt 2) { return $null }
-        } else {
-            $console = Get-Process -Id ([int]$record.consolePid) -ErrorAction SilentlyContinue
-            if (-not $console -or $console.StartTime.ToUniversalTime() -gt $started.UtcDateTime) {
-                if (($now - $updated).TotalMinutes -gt 2) { return $null }
-                $phase = 'interrupted'
-            }
-        }
-
-        return @{ id = [string]$record.id; phase = $phase; updatedAt = $updated.UtcDateTime.ToString('o') }
-    } catch { return $null }
-}
-
 # Detect whether an SSH private key file is passphrase-protected (encrypted).
 # Returns $true / $false, or $null when it can't be determined (file missing,
 # ssh-keygen unavailable). `ssh-keygen -y -P '""'` prints the public key for an
@@ -412,9 +377,6 @@ NS=$(sudo /usr/local/bin/kubectl get ns --no-headers -o custom-columns=N:.metada
 if [ -n "$NS" ]; then
     BG_JSON=$(sudo /usr/local/bin/kubectl get battlegroups -n "$NS" -o json 2>/dev/null)
     printf '__DST_BG_JSON_BEGIN__\n%s\n__DST_BG_JSON_END__\n' "$BG_JSON"
-    echo __DST_BG_SERVER_STATS_BEGIN__
-    sudo /usr/local/bin/kubectl -n "$NS" get serverstats -o 'jsonpath={range .items[*]}{.spec.area.map}{"\t"}{.status.identity.index}{"\n"}{end}' 2>/dev/null
-    echo __DST_BG_SERVER_STATS_END__
     if printf '%s\n' "$BG_JSON" | grep -Eq '"partitionMap":[[:space:]]*""'; then
         echo __DST_BG_PENDING_BEGIN__
         sudo /usr/local/bin/kubectl -n "$NS" get serversets -o 'jsonpath={range .items[*]}{"set\t"}{.metadata.name}{"\t"}{.spec.map}{"\n"}{end}' 2>/dev/null
@@ -470,7 +432,7 @@ fi
         if ($result.state -eq 'stopped' -and $text -match '(?im)No resources found in .* namespace') {
             $result.reason = 'Battlegroup not started (namespace is empty).'
         }
-        $parsed           = ConvertFrom-BgStatusText -Text $text -BgJson $split.JsonText -ServerStatsRows $split.ServerStatsRows
+        $parsed           = ConvertFrom-BgStatusText -Text $text
         $result.name        = $parsed.name
         $result.info        = $parsed.info
         $result.gameServers = @($parsed.gameServers) + @(Get-DuneUnnamedPendingGameServers -BgJson $split.JsonText -Rows $split.PendingRows)
@@ -497,16 +459,6 @@ fi
         # panel shows. Falls back to the parsed text when JSON is missing
         # (e.g. transient kubectl error or namespace lookup failure) so
         # display doesn't get worse than before.
-        if (-not $bgJsonInfo -and -not $parsed.info -and (Test-DuneKubernetesStatusError $text)) {
-            $result.reason = 'Kubernetes status is temporarily unavailable.'
-            if ($result.gameServers.Count -eq 0) {
-                $result.available = $false
-                $result.state = 'unknown'
-            } elseif ($result.state -eq 'stopped' -or $result.state -eq 'running') {
-                # A partial map listing does not establish battlegroup health.
-                $result.state = 'unknown'
-            }
-        }
         if ($bgJsonInfo) {
             $result.info = $bgJsonInfo.info
             $result.state = $bgJsonInfo.state
@@ -548,12 +500,11 @@ fi
 # Returns @{ StatusLines = string[]; JsonText = string }.
 function Split-DuneBgCompoundOutput {
     param([string[]]$Lines)
-    $out = @{ StatusLines = @(); JsonText = ''; InstalledBuild = ''; PendingRows = @(); ServerStatsRows = @() }
+    $out = @{ StatusLines = @(); JsonText = ''; InstalledBuild = ''; PendingRows = @() }
     if (-not $Lines) { return $out }
     $statusBuf = New-Object System.Collections.Generic.List[string]
     $jsonBuf   = New-Object System.Collections.Generic.List[string]
     $pendingBuf = New-Object System.Collections.Generic.List[string]
-    $statBuf = New-Object System.Collections.Generic.List[string]
     $mode = 'none'
     foreach ($line in $Lines) {
         switch -Regex ($line) {
@@ -565,13 +516,10 @@ function Split-DuneBgCompoundOutput {
             '^__DST_BG_JSON_END__\s*$'     { $mode = 'none';   continue }
             '^__DST_BG_PENDING_BEGIN__\s*$' { $mode = 'pending'; continue }
             '^__DST_BG_PENDING_END__\s*$'   { $mode = 'none';    continue }
-            '^__DST_BG_SERVER_STATS_BEGIN__\s*$' { $mode = 'serverstats'; continue }
-            '^__DST_BG_SERVER_STATS_END__\s*$' { $mode = 'none'; continue }
             default {
                 if ($mode -eq 'status') { $statusBuf.Add($line) | Out-Null }
                 elseif ($mode -eq 'json') { $jsonBuf.Add($line) | Out-Null }
                 elseif ($mode -eq 'pending') { $pendingBuf.Add($line) | Out-Null }
-                elseif ($mode -eq 'serverstats') { $statBuf.Add($line) | Out-Null }
             }
         }
     }
@@ -584,7 +532,6 @@ function Split-DuneBgCompoundOutput {
     $out.StatusLines = @($statusBuf.ToArray())
     $out.JsonText    = ($jsonBuf.ToArray() -join "`n").Trim()
     $out.PendingRows = @($pendingBuf.ToArray())
-    $out.ServerStatsRows = @($statBuf.ToArray())
     return $out
 }
 
@@ -712,20 +659,16 @@ function ConvertFrom-DuneBgJsonStatus {
         $item.metadata.annotations.PSObject.Properties['igw.funcom.com/battlegroup-title']) {
         $title = [string]$item.metadata.annotations.'igw.funcom.com/battlegroup-title'
     }
-    $startPending = $status.phase -eq 'Stopped' -and $item.spec -and
-        $item.spec.PSObject.Properties['stop'] -and $item.spec.stop -is [bool] -and -not $item.spec.stop
     return @{
-        state = if ($startPending) { 'starting' }
-                elseif ($item.spec.stop -and $status.phase -ne 'Stopped') { 'stopping' }
+        state = if ($item.spec.stop -and $status.phase -ne 'Stopped') { 'stopping' }
                 elseif ($status.phase -eq 'Stopped') { 'stopped' }
                 elseif ($status.phase -match 'Fail|Error') { 'unknown' }
                 else { 'running' }
-        reason = if ($startPending) { 'Start requested; waiting for Kubernetes to start the battlegroup.' }
-                 elseif ($item.spec.stop -and $status.phase -ne 'Stopped') { 'Stop requested; waiting for battlegroup shutdown to finish.' }
+        reason = if ($item.spec.stop -and $status.phase -ne 'Stopped') { 'Stop requested; waiting for battlegroup shutdown to finish.' }
                  elseif ($status.phase -eq 'Stopped') { 'Battlegroup stopped.' }
                  else { '' }
         info = @{
-            status   = if ($startPending) { 'Starting' } elseif ($status.phase) { [string]$status.phase } else { '' }
+            status   = if ($status.phase) { [string]$status.phase } else { '' }
             database = if ($dbPhase)  { [string]$dbPhase }  else { '' }
             gateway  = if ($gwPhase)  { [string]$gwPhase }  else { '' }
             director = if ($dirPhase) { [string]$dirPhase } else { '' }
@@ -776,13 +719,8 @@ function Format-DuneKubeAge {
 # by the `battlegroup status` Go CLI. Columns are whitespace-separated but the
 # values themselves can contain spaces (e.g. phase "Reconciling Ready"), so we
 # use the underline row to determine column widths and slice fixed offsets.
-function Test-DuneKubernetesStatusError {
-    param([string]$Text)
-    return $Text -match '(?im)^\s*(?:Error from server|Unable to connect to the server)(?:\s|:|$)'
-}
-
 function ConvertFrom-BgStatusText {
-    param([string]$Text, [string]$BgJson, [string[]]$ServerStatsRows)
+    param([string]$Text)
     $out = @{ name = $null; info = $null; gameServers = @() }
     if (-not $Text) { return $out }
     $lines = $Text -split "`r?`n"
@@ -796,12 +734,7 @@ function ConvertFrom-BgStatusText {
         # Section header followed by column header + dashes row.
         if ($line -match '^\s*Battlegroup Info\s*$' -and $i + 3 -lt $lines.Length) {
             $cols   = Get-BgColumnSpans -Header $lines[$i + 1] -Dashes $lines[$i + 2]
-            $rowLine = $lines[$i + 3]
-            if (-not $rowLine.Trim() -or (Test-DuneKubernetesStatusError $rowLine) -or $rowLine -match '^\s*No resources found\b') {
-                $i += 2
-                continue
-            }
-            $values = Get-BgRowValues -Line $rowLine -Cols $cols
+            $values = Get-BgRowValues   -Line   $lines[$i + 3] -Cols $cols
             if ($values.Count -ge 5) {
                 $out.info = @{
                     status   = $values[0]
@@ -816,22 +749,10 @@ function ConvertFrom-BgStatusText {
         }
         if ($line -match '^\s*Game Servers\s*$' -and $i + 2 -lt $lines.Length) {
             $servers = @()
-            $structuredServers = @{}
-            if ($BgJson) {
-                try {
-                    $bg = $BgJson | ConvertFrom-Json -ErrorAction Stop
-                    if ($bg.PSObject.Properties['items']) { $bg = $bg.items | Select-Object -First 1 }
-                    foreach ($server in @($bg.status.servers)) {
-                        if ($server.partitionMap -and $server.ordinalIndex -gt 0) {
-                            $structuredServers[[string]$server.ordinalIndex] = $server
-                        }
-                    }
-                } catch {}
-            }
             for ($j = $i + 3; $j -lt $lines.Length; $j++) {
                 $rowLine = $lines[$j]
-                if (-not $rowLine.Trim() -or (Test-DuneKubernetesStatusError $rowLine) -or $rowLine -match '^\s*No resources found\b') { continue }
-                $values = Get-BgGameServerValues -Line $rowLine -StructuredServers $structuredServers
+                if (-not $rowLine.Trim()) { continue }
+                $values = Get-BgGameServerValues -Line $rowLine
                 if ($values.Count -ge 5 -and $values[0]) {
                     $servers += ,@{
                         map     = $values[0]
@@ -842,81 +763,11 @@ function ConvertFrom-BgStatusText {
                     }
                 }
             }
-            $statPartitions = @{}
-            foreach ($statRow in $ServerStatsRows) {
-                $fields = $statRow -split '\t', 2
-                if ($fields.Count -ne 2 -or $fields[1] -notmatch '^[1-9]\d*$') { continue }
-                $server = $structuredServers[$fields[1]]
-                if (-not $server -or $server.partitionMap -cne $fields[0]) { continue }
-                $statPartitions[$fields[0]] += @($fields[1])
-            }
-            foreach ($group in @($servers | Group-Object { $_['map'] })) {
-                $ordinals = @($statPartitions[$group.Name] | Select-Object -Unique)
-                $partitions = @($structuredServers.Values | Where-Object partitionMap -CEQ $group.Name)
-                if ($partitions.Count -eq 1 -and $group.Count -eq 1) {
-                    $ordinals = @([string]$partitions[0].ordinalIndex)
-                }
-                if ($ordinals.Count -ne $group.Count -or $partitions.Count -ne $group.Count) { continue }
-                # Both serverstats queries use Kubernetes list order. A dedicated
-                # instance may have configured partition 0 and use its ordinal.
-                for ($row = 0; $row -lt $group.Count; $row++) {
-                    $partition = $structuredServers[$ordinals[$row]]
-                    $group.Group[$row].overviewPartition = if ($partition.partitionIndex -gt 0) {
-                        [int]$partition.partitionIndex
-                    } else { [int]$partition.ordinalIndex }
-                }
-            }
             $out.gameServers = $servers
             break
         }
     }
     return $out
-}
-
-function Add-DuneOverviewPlayerCounts {
-    param($Battlegroup, [string]$Ip, [string]$World)
-    if (-not $Battlegroup -or -not $Battlegroup.available -or -not $Battlegroup.gameServers) { return $Battlegroup }
-
-    # Keep this display overlay out of the cached snapshot used by lifecycle checks.
-    $copy = $Battlegroup.Clone()
-    $copy.gameServers = @($Battlegroup.gameServers | ForEach-Object {
-        $server = $_.Clone()
-        $server.overviewPlayers = 'Unknown'
-        $server
-    })
-
-    $sql = @'
-WITH online AS (
-    SELECT DISTINCT ON (ps.account_id)
-        COALESCE(NULLIF(pawn.partition_id, 0), NULLIF(controller.partition_id, 0)) AS partition_id
-    FROM dune.player_state ps
-    LEFT JOIN dune.actors pawn ON pawn.id = ps.player_pawn_id
-    LEFT JOIN dune.actors controller ON controller.id = ps.player_controller_id
-    WHERE ps.online_status::text = 'Online'
-    ORDER BY ps.account_id, ps.last_avatar_activity DESC NULLS LAST, ps.player_controller_id DESC
-)
-SELECT partition_id::text AS partition_id, count(*)::text AS players
-FROM online
-GROUP BY partition_id;
-'@
-    try {
-        $population = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $sql -MaxRows 1000 -TimeoutSec 5
-        if (-not $population.ok -or $population.truncated) { return $copy }
-        $counts = @{}
-        foreach ($row in (ConvertTo-DuneRowMaps -Result $population)) {
-            if ($row['partition_id'] -notmatch '^[1-9]\d*$' -or $row['players'] -notmatch '^\d+$') { return $copy }
-            $counts[[int]$row['partition_id']] = [string]$row['players']
-        }
-        foreach ($server in $copy.gameServers) {
-            $partition = [int]$server.overviewPartition
-            if ($partition -gt 0) {
-                $server.overviewPlayers = if ($counts.ContainsKey($partition)) { $counts[$partition] } else { '0' }
-            }
-        }
-    } catch {
-        # The snapshot remains usable if the roster cannot be read.
-    }
-    return $copy
 }
 
 # Derive (start, length) per column from the dashes row underneath the header.
@@ -1024,7 +875,7 @@ function Repair-DuneBgInfoRawOutput {
 # three, and treat everything between as the phase. Position-independent, so it
 # is immune to any column-alignment drift.
 function Get-BgGameServerValues {
-    param([string]$Line, [hashtable]$StructuredServers = @{})
+    param([string]$Line)
     if (-not $Line) { return @() }
     # Strip any residual ANSI just in case, then tokenize on runs of whitespace.
     $clean = ($Line -replace "$([char]27)\[[0-9;]*[A-Za-z]", '').Trim()
@@ -1036,16 +887,6 @@ function Get-BgGameServerValues {
     $n       = $tokens.Count
     $map     = $tokens[0]
     $age     = $tokens[$n - 1]
-    $agePattern = '^(?:\d+[dhmswMy])+$'
-    # Funcom can print age, count, ordinal and map while the pod is resetting.
-    # Recover only rows whose ordinal and map match the structured snapshot.
-    if ($map -cmatch $agePattern) {
-        if ($n -ne 4 -or $tokens[2] -notmatch '^\d+$') { return @() }
-        $server = $StructuredServers[$tokens[2]]
-        if (-not $server -or $server.partitionMap -cne $age) { return @() }
-        $ready = if ($server.ready -is [bool]) { $server.ready.ToString().ToLowerInvariant() } else { 'Unknown' }
-        return @([string]$server.partitionMap, [string]$server.phase, $ready, 'Unknown', $map)
-    }
     $players = $tokens[$n - 2]
     $ready   = $tokens[$n - 3]
     # Phase is whatever remains between the map and the trailing ready/players/age.

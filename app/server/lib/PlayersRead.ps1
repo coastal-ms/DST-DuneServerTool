@@ -255,7 +255,7 @@ function Add-DuneCosmeticCatalogOwnership {
 # on building_progression, and newly granted unlock items can remain in inventory
 # until the game consumes them. Returning their union prevents duplicate grants.
 function Get-DunePlayerOwnedCosmeticsLive {
-    param([string]$Ip, [long]$AccountId, [string]$World)
+    param([string]$Ip, [long]$AccountId)
     if ($AccountId -le 0) { return @{ ok = $false; error = 'account_id is required.' } }
 
     $sql = @"
@@ -281,13 +281,7 @@ LEFT JOIN dune.building_progression bp ON bp.character_id = ps.id
 WHERE ps.account_id = $AccountId::bigint
 LIMIT 1;
 "@
-    $r = if ($World) {
-        (Invoke-DuneNextGenRequest -ExpectedWorld $World -Action db-query -Payload @{
-            sql=$sql; readOnly=$true; maxRows=1; timeoutSec=20
-        }).query
-    } else {
-        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 20
-    }
+    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 20
     if (-not $r.ok) { return @{ ok = $false; error = "read cosmetic ownership: $($r.error)" } }
     $maps = ConvertTo-DuneRowMaps -Result $r
     if ($maps.Count -eq 0) {
@@ -484,9 +478,9 @@ ORDER BY ps.online_status DESC, ps.last_avatar_activity DESC;
 
 # ----- §1.2 GET /players/factions -----------------------------------------
 function Get-DunePlayerFactionsLive {
-    param([string]$Ip, [string]$World)
-    $scripId = if ($World) { 'HouseCredit' } else { Resolve-DuneScripCurrencyId -Ip $Ip }
-    $scripCurrencySql = if ($World) { "'HouseCredit'::dune.virtualwallettype" } else { Get-DuneScripCurrencySqlExpression -Ip $Ip }
+    param([string]$Ip)
+    $scripId = Resolve-DuneScripCurrencyId -Ip $Ip
+    $scripCurrencySql = Get-DuneScripCurrencySqlExpression -Ip $Ip
     if ($null -eq $scripCurrencySql) { return @{ ok = $false; error = 'Could not resolve the Scrip currency on this server.' } }
     $sql = @"
 SELECT pfr.actor_id::text AS aid,
@@ -501,11 +495,7 @@ LEFT JOIN dune.player_virtual_currency_balances vcb
    AND vcb.currency_id = $scripCurrencySql
 ORDER BY pfr.actor_id, pfr.faction_id;
 "@
-    $r = if ($World) {
-        Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 5000 -TimeoutSec 20
-    } else {
-        Invoke-DuneSqlQuery -Ip $Ip -ReadOnly $true -Sql $sql -MaxRows 5000 -TimeoutSec 20
-    }
+    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 5000 -TimeoutSec 20
     if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
     $rows = ConvertTo-DuneRowMaps -Result $r
     $list = @()
@@ -523,17 +513,13 @@ ORDER BY pfr.actor_id, pfr.faction_id;
 
 # ----- §1.3 GET /players/specs --------------------------------------------
 function Get-DunePlayerSpecsLive {
-    param([string]$Ip, [string]$World)
+    param([string]$Ip)
     $sql = @'
 SELECT player_id::text AS pid, track_type::text AS track, xp_amount AS xp, level AS lvl
 FROM dune.specialization_tracks
 ORDER BY player_id, track_type;
 '@
-    $r = if ($World) {
-        Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 20000 -TimeoutSec 30
-    } else {
-        Invoke-DuneSqlQuery -Ip $Ip -ReadOnly $true -Sql $sql -MaxRows 20000 -TimeoutSec 30
-    }
+    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 20000 -TimeoutSec 30
     if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
     $rows = ConvertTo-DuneRowMaps -Result $r
     $list = @()
@@ -552,7 +538,7 @@ ORDER BY player_id, track_type;
 
 # ----- §1.4 GET /players/{id}/journey -------------------------------------
 function Get-DunePlayerJourneyLive {
-    param([string]$Ip, [long]$AccountId, [string]$World)
+    param([string]$Ip, [long]$AccountId)
     if ($AccountId -le 0) { return @{ ok = $false; error = 'account_id is required.' } }
     # journey_story_node was rekeyed account_id -> character_id in Funcom 1.4.10.0
     # (character_id = dune.player_state.id). The write paths were updated in
@@ -566,11 +552,7 @@ FROM dune.journey_story_node
 WHERE character_id IN (SELECT id FROM dune.player_state WHERE account_id = $AccountId::bigint)
 ORDER BY story_node_id;
 "@
-    $r = if ($World) {
-        Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 5000 -TimeoutSec 30
-    } else {
-        Invoke-DuneSqlQuery -Ip $Ip -ReadOnly $true -Sql $sql -MaxRows 5000 -TimeoutSec 30
-    }
+    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 5000 -TimeoutSec 30
     if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
     $rows = ConvertTo-DuneRowMaps -Result $r
     $list = @()
@@ -587,21 +569,15 @@ ORDER BY story_node_id;
 
 # ----- §1.5 GET /players/{id}/export --------------------------------------
 function Get-DunePlayerExportLive {
-    param([string]$Ip, [long]$AccountId, [string]$World)
+    param([string]$Ip, [long]$AccountId)
     if ($AccountId -le 0) { return @{ ok = $false; error = 'account_id is required.' } }
-    if ($World) {
-        $r = (Invoke-DuneNextGenRequest -ExpectedWorld $World -Action player-export -Payload @{accountId=$AccountId}).query
-        if (-not $r) { return @{ok=$false;error='NextGen did not return a character export.'} }
-        if ($r.truncated) { return @{ok=$false;error='The character export exceeded the allowed response size.'} }
-    } else {
-        $resolve = Get-DuneRawFuncomId -Ip $Ip -AccountId $AccountId
-        if (-not $resolve.ok) { return @{ ok = $false; error = $resolve.error } }
-        $funcom = ConvertTo-DuneSqlString $resolve.funcom_id
-        # Funcom's exporter creates session-local scratch tables. Keep one stable
-        # snapshot and roll the entire transaction back after returning the JSON.
-        $sql = "BEGIN ISOLATION LEVEL REPEATABLE READ;`nSET LOCAL statement_timeout='50s';`nSET LOCAL lock_timeout='3s';`nSET LOCAL client_min_messages=warning;`nSELECT dune.character_transfer_export('$funcom')::text AS export_json;`nROLLBACK;"
-        $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 60
-    }
+    $resolve = Get-DuneRawFuncomId -Ip $Ip -AccountId $AccountId
+    if (-not $resolve.ok) { return @{ ok = $false; error = $resolve.error } }
+    $funcom = ConvertTo-DuneSqlString $resolve.funcom_id
+    # Funcom's exporter creates session-local scratch tables. Keep one stable
+    # snapshot and roll the entire transaction back after returning the JSON.
+    $sql = "BEGIN ISOLATION LEVEL REPEATABLE READ;`nSET LOCAL statement_timeout='50s';`nSET LOCAL lock_timeout='3s';`nSET LOCAL client_min_messages=warning;`nSELECT dune.character_transfer_export('$funcom')::text AS export_json;`nROLLBACK;"
+    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 60
     if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
     $rows = ConvertTo-DuneRowMaps -Result $r
     if ($rows.Count -eq 0) { return @{ ok = $false; error = "No export returned for account $AccountId." } }
@@ -611,20 +587,15 @@ function Get-DunePlayerExportLive {
     if (-not $export -or -not $export.PSObject.Properties['entries'] -or @($export.entries).Count -eq 0) {
         return @{ ok = $false; error = 'The server returned an empty character export.' }
     }
-    $funcomId = if ($World) { [string]$rows[0]['funcom_id'] } else { $resolve.funcom_id }
-    return @{ ok = $true; export_json = $exportJson; account_id = $AccountId; funcom_id = $funcomId }
+    return @{ ok = $true; export_json = $exportJson; account_id = $AccountId; funcom_id = $resolve.funcom_id }
 }
 
 # ----- §1.6 GET /players/{id}/keystones -----------------------------------
 function Get-DunePlayerKeystonesLive {
-    param([string]$Ip, [long]$PlayerId, [string]$World)
+    param([string]$Ip, [long]$PlayerId)
     if ($PlayerId -le 0) { return @{ ok = $false; error = 'player_id is required.' } }
     $sql = "SELECT keystone_id::int AS kid FROM dune.purchased_specialization_keystones WHERE player_id = $PlayerId::bigint ORDER BY keystone_id;"
-    $r = if ($World) {
-        Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 1000 -TimeoutSec 15
-    } else {
-        Invoke-DuneSqlQuery -Ip $Ip -ReadOnly $true -Sql $sql -MaxRows 1000 -TimeoutSec 15
-    }
+    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1000 -TimeoutSec 15
     if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
     $rows = ConvertTo-DuneRowMaps -Result $r
     $cat = Get-DuneKeystoneCatalog
@@ -643,22 +614,12 @@ function Get-DunePlayerKeystonesLive {
 
 # ----- §1.7 GET /players/{id}/vehicles ------------------------------------
 function Get-DunePlayerVehiclesLive {
-    param([string]$Ip, [long]$ControllerId, [string]$World)
+    param([string]$Ip, [long]$ControllerId)
     if ($ControllerId -le 0) { return @{ ok = $false; error = 'controller_id is required.' } }
     # Resolve both the account_id and the character_id (player_state.id). Funcom's
     # 1.4.10.0 rekey moved recovered_vehicles/backup_vehicles to character_id.
     $accSql = "SELECT account_id::text AS aid, id::text AS cid FROM dune.player_state WHERE player_controller_id = $ControllerId::bigint LIMIT 1;"
-    $query = {
-        param($sql,$maxRows,$timeoutSec)
-        if ($World) {
-            return (Invoke-DuneNextGenRequest -ExpectedWorld $World -Action db-query -Payload @{
-                sql=$sql; readOnly=$true; maxRows=$maxRows; timeoutSec=$timeoutSec
-            }).query
-        }
-        return Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows $maxRows -TimeoutSec $timeoutSec
-    }
-    $acc = & $query $accSql 1 10
-    if ($World -and -not $acc.ok) { return @{ok=$false; error="Vehicle owner lookup failed: $($acc.error)"} }
+    $acc = Invoke-DuneSqlQuery -Ip $Ip -Sql $accSql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
     $accountId = 0L
     $characterId = 0L
     if ($acc.ok) {
@@ -687,7 +648,7 @@ JOIN dune.actors a ON a.id = bv.vehicle_id
 WHERE bv.character_id = $characterId::bigint
 ORDER BY class;
 "@
-    $r = & $query $sql 1000 20
+    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1000 -TimeoutSec 20
     if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
     $rows = ConvertTo-DuneRowMaps -Result $r
     $list = @()
@@ -715,29 +676,20 @@ ORDER BY class;
 
 # ----- §1.8 GET /players/{id}/dungeons ------------------------------------
 function Get-DunePlayerDungeonsLive {
-    param([string]$Ip, [long]$PlayerId, [string]$World, [switch]$LatestReal)
+    param([string]$Ip, [long]$PlayerId)
     if ($PlayerId -le 0) { return @{ ok = $false; error = 'player_id is required.' } }
-    $distinct = if ($LatestReal) { 'DISTINCT ON (dc.dungeon_id) ' } else { '' }
-    $realOnly = if ($LatestReal) { 'AND NOT (dc.duration_ms = 2147483647 AND dc.players_num = 1)' } else { '' }
-    # Funcom writes a row when LogDungeonScaling reports a clear. DST unlocks use a sentinel duration.
-    # Completions have no timestamp. The completion ID gives the recorded order.
-    $order = if ($LatestReal) { 'dc.dungeon_id, dc.completion_id DESC' } else { 'dc.completion_id DESC' }
     $sql = @"
-SELECT ${distinct}dc.dungeon_id, dc.difficulty::text AS difficulty,
+SELECT dc.dungeon_id, dc.difficulty::text AS difficulty,
        dc.duration_ms::text AS duration_ms,
        dc.players_num::int AS players_num,
        dc.completion_id::text AS completion_id
 FROM dune.dungeon_completion_players dcp
 JOIN dune.dungeon_completion dc ON dc.completion_id = dcp.completion_id
-WHERE dcp.player_id = $PlayerId::bigint $realOnly
-ORDER BY $order
+WHERE dcp.player_id = $PlayerId::bigint
+ORDER BY dc.completion_id DESC
 LIMIT 100;
 "@
-    $r = if ($World) {
-        Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 100 -TimeoutSec 15
-    } else {
-        Invoke-DuneSqlQuery -Ip $Ip -ReadOnly $true -Sql $sql -MaxRows 100 -TimeoutSec 15
-    }
+    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 100 -TimeoutSec 15
     if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
     $rows = ConvertTo-DuneRowMaps -Result $r
     $list = @()
@@ -755,11 +707,10 @@ LIMIT 100;
 
 # ----- §1.9 GET /players/{id}/player-ids ----------------------------------
 function Get-DunePlayerIdsLive {
-    param([string]$Ip, [long]$ActorId, [string]$World)
+    param([string]$Ip, [long]$ActorId)
     if ($ActorId -le 0) { return @{ ok = $false; error = 'actor_id is required.' } }
-    $displayNameSql = if ($World) { "COALESCE(ac.funcom_id::text, '')" } else { "convert_from(e.encrypted_funcom_id, 'UTF8')" }
     $sql = @"
-SELECT $displayNameSql AS display_name,
+SELECT convert_from(e.encrypted_funcom_id, 'UTF8') AS display_name,
        COALESCE(ac."user", '') AS hex_id,
        e.id::text AS account_id,
        ps.character_name AS char_name,
@@ -773,11 +724,7 @@ LEFT JOIN dune.player_state ps ON ps.account_id = e.id
 WHERE a.id = $ActorId::bigint
 LIMIT 1;
 "@
-    $r = if ($World) {
-        Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 1 -TimeoutSec 15
-    } else {
-        Invoke-DuneSqlQuery -Ip $Ip -ReadOnly $true -Sql $sql -MaxRows 1 -TimeoutSec 15
-    }
+    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 15
     if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
     $rows = ConvertTo-DuneRowMaps -Result $r
     if ($rows.Count -eq 0) { return @{ ok = $false; error = "No player found for actor $ActorId." } }
@@ -892,7 +839,7 @@ function Get-DuneTrainerCatalog {
 # has - so the UI can show present values instead of a blind Unlock button.
 # Offline-safe (pure DB read); reports everything locked when no pawn exists.
 function Get-DunePlayerTrainerStatusLive {
-    param([string]$Ip, [long]$AccountId, [string]$World)
+    param([string]$Ip, [long]$AccountId)
     if ($AccountId -le 0) { return @{ ok = $false; error = 'account_id is required.' } }
     $tags = Get-DuneTagsData
 
@@ -921,7 +868,7 @@ function Get-DunePlayerTrainerStatusLive {
         return @{ ok = $true; account_id = $AccountId; has_pawn = $HasPawn; jobs = $jobs; total = $jobs.Count }
     }
 
-    $pawnID = Get-DunePlayerPawnFromAccount -Ip $Ip -World $World -AccountId $AccountId
+    $pawnID = Get-DunePlayerPawnFromAccount -Ip $Ip -AccountId $AccountId
     if ($pawnID -le 0) { return (& $build @{} '' $false) }
 
     # Fresh pawns contain zero-point ModuleData placeholders. Read the investment
@@ -947,11 +894,7 @@ FROM dune.fgl_entities fe
 JOIN dune.actor_fgl_entities afe ON afe.entity_id = fe.entity_id
 WHERE afe.actor_id = $pawnID::bigint AND afe.slot_name = 'DuneCharacter';
 "@
-    $r = if ($World) {
-        Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 5000 -TimeoutSec 30
-    } else {
-        Invoke-DuneSqlQuery -Ip $Ip -ReadOnly $true -Sql $sql -MaxRows 5000 -TimeoutSec 30
-    }
+    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 5000 -TimeoutSec 30
     if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
     $rows = ConvertTo-DuneRowMaps -Result $r
 

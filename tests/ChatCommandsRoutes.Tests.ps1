@@ -1,5 +1,4 @@
 BeforeAll {
-    function Get-DuneSelectedNextGenWorld { '' }
     . (Join-Path $PSScriptRoot '_TestHelpers.ps1')
     $script:RouteFile = Join-Path (Get-DstRepoRoot) 'app\server\routes\ChatCommands.ps1'
 }

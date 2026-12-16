@@ -422,7 +422,6 @@ Describe 'Map SpinUp partition-aware floors' {
             $script:routeConfig = @{}
             $script:routeValue = $null
             $script:routeStatus = 0
-            function Get-DuneSelectedNextGenWorld { param($Request) '' }
             function Read-DuneConfigRaw { return $script:routeConfig }
             function Save-DuneConfig {
                 param($Config)
@@ -443,29 +442,6 @@ Describe 'Map SpinUp partition-aware floors' {
             & $put.handler $null $null $null @{ enabled = $false }
             & $get.handler $null $null $null $null
             $script:routeValue | Should -BeFalse
-        }
-
-        It 'stores sequencing on the paired NextGen world without writing Windows config' {
-            $script:routeValue = $null
-            $script:nextGenSequence = $false
-            function Get-DuneSelectedNextGenWorld { param($Request) 'sh-1111111111111111-fixtur' }
-            function Read-DuneConfigRaw { throw 'Wrong backend' }
-            function Save-DuneConfig { throw 'Wrong backend' }
-            function Invoke-DuneNextGenRequest {
-                param($ExpectedWorld, $Action, $Payload)
-                $ExpectedWorld | Should -Be 'sh-1111111111111111-fixtur'
-                if ($Action -eq 'warm-sequence-save') { $script:nextGenSequence = $Payload.enabled }
-                else { $Action | Should -Be 'warm-sequence-read' }
-                @{ enabled = $script:nextGenSequence }
-            }
-            function Write-DuneJson { param($Response, $Body); $script:routeValue = $Body.enabled }
-            function Write-DuneError { param($Response, $Status, $Message); throw $Message }
-            $get, $put = $script:MapSpinUpRoutes | Where-Object path -eq '/api/map-spinup/startup-sequence'
-            & $get.handler $null $null $null $null
-            $script:routeValue | Should -BeFalse
-            & $put.handler $null $null $null @{ enabled = $true }
-            & $get.handler $null $null $null $null
-            $script:routeValue | Should -BeTrue
         }
 
         It 'applies the same strict JSON boolean validation to the sibling enabled route' {
@@ -500,11 +476,6 @@ Describe 'Map SpinUp partition-aware floors' {
             'CB_Arrakis_Story_Paranoid_PrayerRoom'   = 'Place of Contemplation'
             'CB_Arrakis_Story_Glutton_DiningRoom'    = "The Glutton's Dining Room"
             'CB_Arrakis_Generic_Sietch_Room'         = 'Sietch Talab'
-            'CB_Ecolab_Bronze_Green_024'          = 'Testing Station 24'
-            'CB_Ecolab_Bronze_Green_089'          = 'Testing Station 89'
-            'CB_Ecolab_Bronze_Green_136'          = 'Testing Station 136'
-            'CB_Ecolab_Bronze_Green_152'          = 'Testing Station 152'
-            'CB_Ecolab_Bronze_Green_195'          = 'Testing Station 195'
         }
         foreach ($map in $labels.Keys) {
             (_Get-DuneSpinUpLabel -Map $map) | Should -Be $labels[$map]

@@ -57,13 +57,6 @@ $script:DuneChatTeleportCaptureTtlSeconds = 120
 $script:DuneChatTeleportTraceReadbackDelaysMs = @(1000, 2000, 3000)
 
 function Get-DuneChatCommandsStatePath {
-    param([string]$World)
-    if ($World) {
-        if ($World -cnotmatch '^sh-[a-f0-9]+-[a-z]{6}$') { throw 'Invalid NextGen chat world.' }
-        $directory = Join-Path $env:APPDATA "DuneServer\nextgen\$World"
-        [void][IO.Directory]::CreateDirectory($directory)
-        return Join-Path $directory 'chat-commands.json'
-    }
     if ($script:DuneChatStateFile) { return $script:DuneChatStateFile }
     $dir = if ($env:APPDATA) { Join-Path $env:APPDATA 'DuneServer' } else { $env:TEMP }
     if ($dir -and -not (Test-Path -LiteralPath $dir)) {
@@ -73,13 +66,6 @@ function Get-DuneChatCommandsStatePath {
 }
 
 function Get-DuneChatTeleportsPath {
-    param([string]$World)
-    if ($World) {
-        if ($World -cnotmatch '^sh-[a-f0-9]+-[a-z]{6}$') { throw 'Invalid NextGen chat world.' }
-        $directory = Join-Path $env:APPDATA "DuneServer\nextgen\$World"
-        [void][IO.Directory]::CreateDirectory($directory)
-        return Join-Path $directory 'teleport-bookmarks.json'
-    }
     if ($script:DuneChatTeleportsFile) { return $script:DuneChatTeleportsFile }
     $dir = if ($env:APPDATA) { Join-Path $env:APPDATA 'DuneServer' } else { $env:TEMP }
     if ($dir -and -not (Test-Path -LiteralPath $dir)) {
@@ -89,9 +75,8 @@ function Get-DuneChatTeleportsPath {
 }
 
 function Get-DuneChatTeleportCapturePath {
-    param([string]$World)
-    if (-not $World -and $script:DuneChatTeleportCaptureFile) { return $script:DuneChatTeleportCaptureFile }
-    return (Join-Path (Split-Path -Parent (Get-DuneChatTeleportsPath -World $World)) 'teleport-capture.json')
+    if ($script:DuneChatTeleportCaptureFile) { return $script:DuneChatTeleportCaptureFile }
+    return (Join-Path (Split-Path -Parent (Get-DuneChatTeleportsPath)) 'teleport-capture.json')
 }
 
 function Invoke-DuneChatTeleportFileLock {
@@ -127,8 +112,7 @@ function Get-DuneChatTeleportKey {
 }
 
 function Read-DuneChatTeleports {
-    param([string]$World)
-    $path = Get-DuneChatTeleportsPath -World $World
+    $path = Get-DuneChatTeleportsPath
     if (-not (Test-Path -LiteralPath $path)) { return @() }
     try {
         $raw = Get-Content -LiteralPath $path -Raw -ErrorAction Stop
@@ -226,8 +210,8 @@ function Read-DuneChatTeleports {
 }
 
 function Save-DuneChatTeleports {
-    param([object[]]$Bookmarks, [string]$World)
-    $path = Get-DuneChatTeleportsPath -World $World
+    param([object[]]$Bookmarks)
+    $path = Get-DuneChatTeleportsPath
     $temp = "$path.$([guid]::NewGuid().ToString('N')).tmp"
     try {
         $json = ConvertTo-Json -InputObject @($Bookmarks) -Depth 6
@@ -242,8 +226,8 @@ function Save-DuneChatTeleports {
 }
 
 function Read-DuneChatTeleportCapture {
-    param([switch]$IncludeConsumed, [string]$World)
-    $path = Get-DuneChatTeleportCapturePath -World $World
+    param([switch]$IncludeConsumed)
+    $path = Get-DuneChatTeleportCapturePath
     if (-not (Test-Path -LiteralPath $path)) { return $null }
     try {
         $entry = Get-Content -LiteralPath $path -Raw -ErrorAction Stop |
@@ -277,8 +261,8 @@ function Read-DuneChatTeleportCapture {
 }
 
 function Save-DuneChatTeleportCapture {
-    param([System.Collections.IDictionary]$Capture, [string]$World)
-    $path = Get-DuneChatTeleportCapturePath -World $World
+    param([System.Collections.IDictionary]$Capture)
+    $path = Get-DuneChatTeleportCapturePath
     $temp = "$path.$([guid]::NewGuid().ToString('N')).tmp"
     try {
         $json = ConvertTo-Json -InputObject $Capture -Depth 4
@@ -292,8 +276,7 @@ function Save-DuneChatTeleportCapture {
 }
 
 function Remove-DuneChatTeleportCapture {
-    param([string]$World)
-    $path = Get-DuneChatTeleportCapturePath -World $World
+    $path = Get-DuneChatTeleportCapturePath
     if (-not (Test-Path -LiteralPath $path)) { return }
     Remove-Item -LiteralPath $path -Force -ErrorAction Stop
     if (Test-Path -LiteralPath $path) {
@@ -302,24 +285,24 @@ function Remove-DuneChatTeleportCapture {
 }
 
 function Cancel-DuneChatTeleportCapture {
-    param([string]$Token, [string]$World)
+    param([string]$Token)
     if ([string]::IsNullOrWhiteSpace($Token)) {
         return @{ ok = $false; status = 400; error = 'Capture token is required.' }
     }
-    $pending = Read-DuneChatTeleportCapture -World $World -IncludeConsumed
+    $pending = Read-DuneChatTeleportCapture -IncludeConsumed
     if (-not $pending) {
         return @{ ok = $false; status = 404; error = 'No pending teleport capture exists.' }
     }
     if ([string]$pending.token -ine $Token.Trim()) {
         return @{ ok = $false; status = 409; error = 'A newer teleport capture replaced the one shown. Refresh DST before cancelling.' }
     }
-    Remove-DuneChatTeleportCapture -World $World
+    Remove-DuneChatTeleportCapture
     return @{ ok = $true }
 }
 
 function Set-DuneChatTeleportBookmark {
-    param([hashtable]$Bookmark, [string]$World)
-    $current = @(Read-DuneChatTeleports -World $World)
+    param([hashtable]$Bookmark)
+    $current = @(Read-DuneChatTeleports)
     $next = @()
     $replaced = $false
     foreach ($item in $current) {
@@ -336,12 +319,12 @@ function Set-DuneChatTeleportBookmark {
         }
         $next += $Bookmark
     }
-    [void](Save-DuneChatTeleports -World $World -Bookmarks $next)
+    [void](Save-DuneChatTeleports -Bookmarks $next)
     return @{ ok = $true; bookmark = $Bookmark; replaced = $replaced; teleports = @($next) }
 }
 
 function Save-DuneChatTeleportFromPawn {
-    param([string]$Ip, [string]$Name, [long]$PawnId, [string]$World)
+    param([string]$Ip, [string]$Name, [long]$PawnId)
     $nameValue = ConvertTo-DuneChatTeleportName -Name $Name
     if (-not $nameValue) {
         return @{ ok = $false; status = 400; error = "Name must be 1-$($script:DuneChatTeleportNameMax) characters, use letters/numbers/spaces/_/-/', and cannot start with 'list' or 'save'." }
@@ -362,7 +345,7 @@ JOIN dune.actors a ON a.id = ps.player_pawn_id
 WHERE ps.player_pawn_id = $PawnId::bigint
 LIMIT 1;
 "@
-    $res = Invoke-DuneChatReadQuery -Ip $Ip -World $World -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
     if (-not $res.ok) { return @{ ok = $false; status = 500; error = "capture player location: $($res.error)" } }
     $rows = ConvertTo-DuneRowMaps -Result $res
     if ($rows.Count -eq 0) { return @{ ok = $false; status = 404; error = "Player pawn $PawnId was not found." } }
@@ -404,11 +387,11 @@ LIMIT 1;
         capturedFrom = [string]$row['player_name']
         capturedAt = ([datetime]::UtcNow).ToString('o')
     }
-    return Set-DuneChatTeleportBookmark -World $World -Bookmark $bookmark
+    return Set-DuneChatTeleportBookmark -Bookmark $bookmark
 }
 
 function Set-DuneChatTeleportCaptureForPawn {
-    param([string]$Ip, [string]$Name, [long]$PawnId, [string]$World)
+    param([string]$Ip, [string]$Name, [long]$PawnId)
     $nameValue = ConvertTo-DuneChatTeleportName -Name $Name
     if (-not $nameValue) {
         return @{ ok = $false; status = 400; error = "Name must be 1-$($script:DuneChatTeleportNameMax) characters, use letters/numbers/spaces/_/-/', and cannot start with 'list' or 'save'." }
@@ -428,7 +411,7 @@ JOIN dune.accounts account ON account.id = ps.account_id
 WHERE ps.player_pawn_id = $PawnId::bigint
 LIMIT 1;
 "@
-    $res = Invoke-DuneChatReadQuery -Ip $Ip -World $World -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
     if (-not $res.ok) { return @{ ok = $false; status = 500; error = "capture player location: $($res.error)" } }
     $rows = ConvertTo-DuneRowMaps -Result $res
     if ($rows.Count -eq 0) { return @{ ok = $false; status = 404; error = "Player pawn $PawnId was not found." } }
@@ -463,13 +446,13 @@ LIMIT 1;
         armedAt = $now.ToString('o')
         expiresAt = $now.AddSeconds($script:DuneChatTeleportCaptureTtlSeconds).ToString('o')
     }
-    Save-DuneChatTeleportCapture -World $World -Capture $capture
+    Save-DuneChatTeleportCapture -Capture $capture
     return @{ ok = $true; pending = $capture }
 }
 
 function Complete-DuneChatTeleportCapture {
-    param([string]$Ip, [string]$FuncomId, [string]$Token, [hashtable]$Location, [string]$World)
-    $pending = Read-DuneChatTeleportCapture -World $World -IncludeConsumed
+    param([string]$Ip, [string]$FuncomId, [string]$Token, [hashtable]$Location)
+    $pending = Read-DuneChatTeleportCapture -IncludeConsumed
     if (-not $pending) {
         return @{ ok = $false; status = 404; error = 'No admin-armed teleport capture is waiting. Arm one in DST first.' }
     }
@@ -477,11 +460,9 @@ function Complete-DuneChatTeleportCapture {
         return @{ ok = $false; status = 409; error = 'That capture code was already consumed. Arm a new capture in DST.' }
     }
     if ([string]$pending.funcomId -ine [string]$FuncomId) {
-        if ($World) { return @{ok=$false;status=403;error='This capture is assigned to a different character.'} }
         return @{ ok = $false; status = 403; error = "The pending capture is waiting for $($pending.playerName), not this player." }
     }
     if (-not $Token -or [string]$pending.token -ine $Token.Trim()) {
-        if ($World) { return @{ok=$false;status=403;error='Use the exact capture command from DST.'} }
         return @{ ok = $false; status = 403; error = "Use the exact capture command shown in DST: !tp save $($pending.token)" }
     }
     if (-not $Location) {
@@ -504,7 +485,7 @@ function Complete-DuneChatTeleportCapture {
         [double]::IsNaN($z) -or [double]::IsInfinity($z)) {
         return @{ ok = $false; status = 409; error = 'The game chat message contained non-finite live coordinates.' }
     }
-    $current = Get-DuneChatPlayerLocation -World $World -Ip $Ip -FuncomId $FuncomId
+    $current = Get-DuneChatPlayerLocation -Ip $Ip -FuncomId $FuncomId
     if (-not $current.ok -or [string]$current.status -match '^(?i:offline)$') {
         return @{ ok = $false; status = 409; error = 'Could not resolve the player current map for capture.' }
     }
@@ -530,25 +511,25 @@ function Complete-DuneChatTeleportCapture {
         capturedAt = ([datetime]::UtcNow).ToString('o')
     }
     $pending.consumedAt = ([datetime]::UtcNow).ToString('o')
-    Save-DuneChatTeleportCapture -World $World -Capture $pending
-    $result = Set-DuneChatTeleportBookmark -World $World -Bookmark $bookmark
+    Save-DuneChatTeleportCapture -Capture $pending
+    $result = Set-DuneChatTeleportBookmark -Bookmark $bookmark
     if ($result.ok) {
-        try { Remove-DuneChatTeleportCapture -World $World }
+        try { Remove-DuneChatTeleportCapture }
         catch { $result['cleanupWarning'] = $_.Exception.Message }
     }
     return $result
 }
 
 function Remove-DuneChatTeleport {
-    param([string]$Name, [string]$World)
+    param([string]$Name)
     $key = Get-DuneChatTeleportKey -Name $Name
     if (-not $key) { return @{ ok = $false; status = 400; error = 'A valid bookmark name is required.' } }
-    $current = @(Read-DuneChatTeleports -World $World)
+    $current = @(Read-DuneChatTeleports)
     $next = @($current | Where-Object { [string]$_.key -ne $key })
     if ($next.Count -eq $current.Count) {
         return @{ ok = $false; status = 404; error = "Teleport bookmark '$Name' was not found." }
     }
-    [void](Save-DuneChatTeleports -World $World -Bookmarks $next)
+    [void](Save-DuneChatTeleports -Bookmarks $next)
     return @{ ok = $true; removed = $Name; teleports = @($next) }
 }
 
@@ -606,14 +587,12 @@ function Test-DuneChatCommandsReady {
 }
 
 function Read-DuneChatCommandsState {
-    param([string]$World)
-    $path = Get-DuneChatCommandsStatePath -World $World
+    $path = Get-DuneChatCommandsStatePath
     $def = New-DuneChatCommandsDefault
     if (-not (Test-Path -LiteralPath $path)) { return $def }
     try {
         $obj = (Get-Content -LiteralPath $path -Raw -ErrorAction Stop) | ConvertFrom-Json -ErrorAction Stop
         $out = $def
-        if ($World -and $obj.replyTitle) { $out.replyTitle = [string]$obj.replyTitle }
         if ($null -ne $obj.enabled) { $out.enabled = [bool]$obj.enabled }
         if ($obj.channels)   { $out.channels = @($obj.channels) }
         if ($obj.lastError)  { $out.lastError = [string]$obj.lastError }
@@ -657,10 +636,10 @@ $script:DuneChatPollDefault = 3
 # trusted from the state file, because this value directly sets a permanent load
 # on someone's game server.
 function Get-DuneChatCommandPollSeconds {
-    param([hashtable]$State, [string]$World)
+    param([hashtable]$State)
     $n = $script:DuneChatPollDefault
     try {
-        if (-not $State) { $State = Read-DuneChatCommandsState -World $World }
+        if (-not $State) { $State = Read-DuneChatCommandsState }
         if ($State -and $State.pollSeconds) { $n = [int]$State.pollSeconds }
     } catch { $n = $script:DuneChatPollDefault }
     if ($n -lt 1)  { $n = 1 }
@@ -668,9 +647,8 @@ function Get-DuneChatCommandPollSeconds {
     return $n
 }
 
-function Save-DuneChatCommandsState {
-    param([hashtable]$State, [string]$World)
-    $path = Get-DuneChatCommandsStatePath -World $World
+function Save-DuneChatCommandsState {    param([hashtable]$State)
+    $path = Get-DuneChatCommandsStatePath
     try {
         ($State | ConvertTo-Json -Depth 8) | Set-Content -LiteralPath $path -Encoding UTF8
         return $true
@@ -858,10 +836,7 @@ function Resolve-DuneChatCommandAction {
 # until it pressured the broker - which would be DST degrading someone's server.
 # x-max-length with drop-head plus a TTL makes that impossible.
 function Initialize-DuneChatCommandQueue {
-    param([string]$Ip, [string]$World)
-    if ($World) {
-        return Invoke-DuneNextGenRequest -ExpectedWorld $World -Action 'chat-queue' -Payload @{action='enable'}
-    }
+    param([string]$Ip)
     if (-not (Get-Command Find-V6MqGamePod -ErrorAction SilentlyContinue)) {
         return @{ ok = $false; message = 'Broadcast helpers unavailable (Broadcast.ps1 not loaded).' }
     }
@@ -884,10 +859,7 @@ rabbit_binding:add({binding, XName, <<"#">>, QName, []}, <<"dst">>).
 # Remove the queue and its binding. Used when the feature is switched off, so a
 # disabled DST is not quietly accumulating a copy of every message players type.
 function Remove-DuneChatCommandQueue {
-    param([string]$Ip, [string]$World)
-    if ($World) {
-        return Invoke-DuneNextGenRequest -ExpectedWorld $World -Action 'chat-queue' -Payload @{action='disable'}
-    }
+    param([string]$Ip)
     try { $pod = Find-V6MqGamePod -Ip $Ip } catch {
         return @{ ok = $false; message = $_.Exception.Message }
     }
@@ -909,10 +881,7 @@ end.
 # failed to act on should NOT be redelivered forever - at-most-once is the right
 # semantic for a chat command.
 function Get-DuneChatCommandMessages {
-    param([string]$Ip, [int]$Max = 0, [string]$World)
-    if ($World) {
-        return Invoke-DuneNextGenRequest -ExpectedWorld $World -Action 'chat-queue' -Payload @{action='poll'}
-    }
+    param([string]$Ip, [int]$Max = 0)
     if ($Max -le 0) { $Max = $script:DuneChatDrainMax }
     try { $pod = Find-V6MqGamePod -Ip $Ip } catch {
         return @{ ok = $false; message = $_.Exception.Message; messages = @() }
@@ -957,19 +926,13 @@ end.
 # ("Coastal#45066"), but chat.whispers routes on the FLS hex id
 # ("F9230538A63A2B3D"). dune.accounts carries both, so this is the bridge that
 # makes replying possible at all.
-function Invoke-DuneChatReadQuery {
-    param([string]$Ip, [string]$World, [string]$Sql, [bool]$ReadOnly, [int]$MaxRows, [int]$TimeoutSec)
-    if ($World) { return Invoke-DuneWorldListQuery -World $World -Sql $Sql -MaxRows $MaxRows -TimeoutSec $TimeoutSec }
-    return Invoke-DuneSqlQuery -Ip $Ip -Sql $Sql -ReadOnly $true -MaxRows $MaxRows -TimeoutSec $TimeoutSec
-}
-
 function Resolve-DuneChatFlsId {
-    param([string]$Ip, [string]$FuncomId, [string]$World)
+    param([string]$Ip, [string]$FuncomId)
     if ([string]::IsNullOrWhiteSpace($FuncomId)) { return @{ ok = $false; message = 'no funcom id' } }
     $safe = $FuncomId -replace "'", "''"
     $sql = "SELECT ""user"" AS fls FROM dune.accounts WHERE funcom_id = '$safe' LIMIT 1;"
     try {
-        $res = Invoke-DuneChatReadQuery -Ip $Ip -World $World -Sql $sql -ReadOnly $true -MaxRows 2 -TimeoutSec 20
+        $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 2 -TimeoutSec 20
         if (-not $res.ok) { return @{ ok = $false; message = [string]$res.error } }
         $rows = @($res.rows)
         if ($rows.Count -lt 1 -or -not $rows[0]) { return @{ ok = $false; message = "no account for $FuncomId" } }
@@ -982,7 +945,7 @@ function Resolve-DuneChatFlsId {
 }
 
 function Resolve-DuneChatCharacterName {
-    param([string]$Ip, [string]$FuncomId, [string]$World)
+    param([string]$Ip, [string]$FuncomId)
     if ([string]::IsNullOrWhiteSpace($FuncomId)) { return @{ ok = $false; message = 'no funcom id' } }
     $safe = $FuncomId -replace "'", "''"
     $sql = @"
@@ -994,7 +957,7 @@ ORDER BY ps.last_avatar_activity DESC NULLS LAST
 LIMIT 1;
 "@
     try {
-        $res = Invoke-DuneChatReadQuery -Ip $Ip -World $World -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+        $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
         if (-not $res.ok) { return @{ ok = $false; message = [string]$res.error } }
         $rows = ConvertTo-DuneRowMaps -Result $res
         if ($rows.Count -eq 0) { return @{ ok = $false; message = "no active character for $FuncomId" } }
@@ -1007,7 +970,7 @@ LIMIT 1;
 }
 
 function Get-DuneChatPlayerLocation {
-    param([string]$Ip, [string]$FuncomId, [string]$World)
+    param([string]$Ip, [string]$FuncomId)
     if ([string]::IsNullOrWhiteSpace($FuncomId)) {
         return @{ ok = $false; message = 'no funcom id' }
     }
@@ -1027,7 +990,7 @@ WHERE account.funcom_id = '$safe'
 ORDER BY ps.last_avatar_activity DESC NULLS LAST
 LIMIT 1;
 "@
-    $res = Invoke-DuneChatReadQuery -Ip $Ip -World $World -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
     if (-not $res.ok) { return @{ ok = $false; message = [string]$res.error } }
     $rows = ConvertTo-DuneRowMaps -Result $res
     if ($rows.Count -eq 0) { return @{ ok = $false; message = "no active character for $FuncomId" } }
@@ -1065,27 +1028,20 @@ function Send-DuneChatReply {
         [hashtable]$State,
         [string]$ToFuncomId,
         [string]$Message,
-        [int]$DurationSec = 12,
-        [string]$World
+        [int]$DurationSec = 12
     )
-    if (-not $World -and -not (Get-Command Send-V6GenericBroadcast -ErrorAction SilentlyContinue)) {
+    if (-not (Get-Command Send-V6GenericBroadcast -ErrorAction SilentlyContinue)) {
         return @{ ok = $false; message = 'Broadcast helper unavailable (Broadcast.ps1 not loaded).' }
     }
     # Name the character so broadcasts match the identity players see in-game.
     # Fall back to the Funcom display id only when the active character cannot
     # be resolved; a reply is still better than silently dropping the result.
-    $identity = Resolve-DuneChatCharacterName -World $World -Ip $Ip -FuncomId $ToFuncomId
+    $identity = Resolve-DuneChatCharacterName -Ip $Ip -FuncomId $ToFuncomId
     $who = if ($identity.ok) { [string]$identity.characterName } else { ($ToFuncomId -split '#')[0] }
     $body = if ($who) { "$who - $Message" } else { $Message }
     $title = if ($State -and $State.replyTitle) { [string]$State.replyTitle } else { 'Server' }
     try {
-        $r = if ($World) {
-            Invoke-DuneNextGenRequest -Action 'broadcast-generic' -ExpectedWorld $World -Payload @{
-                title=$title; body=$body; durationSec=$DurationSec
-            }
-        } else {
-            Send-V6GenericBroadcast -Title $title -Body $body -DurationSec $DurationSec
-        }
+        $r = Send-V6GenericBroadcast -Title $title -Body $body -DurationSec $DurationSec
         return @{ ok = [bool]$r.ok; raw = $r.raw; message = [string]$r.message }
     } catch {
         return @{ ok = $false; message = $_.Exception.Message }
@@ -1100,18 +1056,8 @@ function Send-DuneChatReply {
 #
 # With no name we ASK rather than guess. A server can have several kits and
 # silently picking one (or the first) would hand players the wrong thing.
-function Invoke-DuneChatItemGrant {
-    param([string]$World, [string]$FuncomId, [string]$FlsId, [string]$ItemName, [int]$Quantity)
-    if ($World) {
-        return Invoke-DuneNextGenRequest -Action 'chat-player-command' -ExpectedWorld $World -Payload @{
-            action='give'; funcom=$FuncomId; template=$ItemName; quantity=$Quantity
-        }
-    }
-    return Invoke-DuneRmqAddItemToInventory -FlsId $FlsId -ItemName $ItemName -Quantity $Quantity
-}
-
 function Invoke-DuneChatCommandKit {
-    param([string]$Ip, [hashtable]$State, [string]$FuncomId, [string[]]$CommandArgs, [string]$World)
+    param([string]$Ip, [hashtable]$State, [string]$FuncomId, [string[]]$CommandArgs)
     $packages = @(Read-DuneItemPackages)
     if ($packages.Count -eq 0) {
         return @{ ok = $false; reply = 'No kits are configured on this server yet.' }
@@ -1128,14 +1074,14 @@ function Invoke-DuneChatCommandKit {
         return @{ ok = $false; reply = "No kit called '$wanted'. Available: $names" }
     }
 
-    $fls = Resolve-DuneChatFlsId -World $World -Ip $Ip -FuncomId $FuncomId
+    $fls = Resolve-DuneChatFlsId -Ip $Ip -FuncomId $FuncomId
     if (-not $fls.ok) { return @{ ok = $false; reply = 'Could not identify your account.' } }
 
     $given = 0; $failed = 0
     foreach ($item in @($pkg.items)) {
         if (-not $item -or -not $item.template) { continue }
         try {
-            $r = Invoke-DuneChatItemGrant -World $World -FuncomId $FuncomId -FlsId $fls.flsId -ItemName ([string]$item.template) `
+            $r = Invoke-DuneRmqAddItemToInventory -FlsId $fls.flsId -ItemName ([string]$item.template) `
                     -Quantity ([int]$item.qty)
             if ($r.ok) { $given++ } else { $failed++ }
         } catch { $failed++ }
@@ -1171,15 +1117,11 @@ function Invoke-DuneChatCommandSpiceField {
 # direct SQL write is ignored and overwritten on their next save. Same reasoning
 # as the give-item path in PlayersWrites.ps1.
 function Invoke-DuneChatCommandWater {
-    param([string]$Ip, [string]$FuncomId, [string]$World)
-    $fls = Resolve-DuneChatFlsId -World $World -Ip $Ip -FuncomId $FuncomId
+    param([string]$Ip, [string]$FuncomId)
+    $fls = Resolve-DuneChatFlsId -Ip $Ip -FuncomId $FuncomId
     if (-not $fls.ok) { return @{ ok = $false; reply = 'Could not identify your account.' } }
     try {
-        $r = if ($World) {
-            Invoke-DuneNextGenRequest -ExpectedWorld $World -Action 'chat-player-command' -Payload @{action='water';funcom=$FuncomId}
-        } else {
-            Invoke-DuneRmqUpdateAllWaterFillables -FlsId $fls.flsId -WaterAmount 1000000
-        }
+        $r = Invoke-DuneRmqUpdateAllWaterFillables -FlsId $fls.flsId -WaterAmount 1000000
         if (-not $r.ok) {
             return @{ ok = $false; reply = 'Could not refill your water.' }
         }
@@ -1199,7 +1141,7 @@ function Invoke-DuneChatCommandWater {
 # Vehicles with no part kit (Tank, Container Vehicle) are filtered out for the
 # same reason the UI filters them: there is nothing to give.
 function Invoke-DuneChatCommandVehicle {
-    param([string]$Ip, [string]$FuncomId, [string[]]$CommandArgs, [string]$World)
+    param([string]$Ip, [string]$FuncomId, [string[]]$CommandArgs)
     $catalog = Get-DuneVehicleKitCatalog
     $vehicles = @(@($catalog.vehicles) | Where-Object { @($_.kit).Count -gt 0 })
     if ($vehicles.Count -eq 0) {
@@ -1223,7 +1165,7 @@ function Invoke-DuneChatCommandVehicle {
         return @{ ok = $false; reply = "No vehicle called '$wanted'. Available: $names" }
     }
 
-    $fls = Resolve-DuneChatFlsId -World $World -Ip $Ip -FuncomId $FuncomId
+    $fls = Resolve-DuneChatFlsId -Ip $Ip -FuncomId $FuncomId
     if (-not $fls.ok) { return @{ ok = $false; reply = 'Could not identify your account.' } }
 
     $parts = @()
@@ -1239,7 +1181,7 @@ function Invoke-DuneChatCommandVehicle {
         if ($veh.qty -and $veh.qty.Contains("$tpl")) { $qty = [int]$veh.qty["$tpl"] }
         if ($qty -lt 1) { $qty = 1 }
         try {
-            $r = Invoke-DuneChatItemGrant -World $World -FuncomId $FuncomId -FlsId $fls.flsId -ItemName ([string]$tpl) -Quantity $qty
+            $r = Invoke-DuneRmqAddItemToInventory -FlsId $fls.flsId -ItemName ([string]$tpl) -Quantity $qty
             if ($r.ok) { $given++ } else { $failed++ }
         } catch { $failed++ }
     }
@@ -1264,7 +1206,7 @@ function Invoke-DuneChatCommandVehicle {
 # candidates back rather than picking one, because silently delivering the wrong
 # item is worse than asking again.
 function Invoke-DuneChatCommandItem {
-    param([string]$Ip, [hashtable]$State, [string]$FuncomId, [string[]]$CommandArgs, [string]$World)
+    param([string]$Ip, [hashtable]$State, [string]$FuncomId, [string[]]$CommandArgs)
     $argv = @(@($CommandArgs) | Where-Object { "$_".Trim() })
     if ($argv.Count -eq 0) {
         return @{ ok = $false; reply = 'Which item? "!item <name> [amount]"' }
@@ -1314,11 +1256,11 @@ function Invoke-DuneChatCommandItem {
         return @{ ok = $false; reply = "No item called '$wanted'." }
     }
 
-    $fls = Resolve-DuneChatFlsId -World $World -Ip $Ip -FuncomId $FuncomId
+    $fls = Resolve-DuneChatFlsId -Ip $Ip -FuncomId $FuncomId
     if (-not $fls.ok) { return @{ ok = $false; reply = 'Could not identify your account.' } }
 
     try {
-        $r = Invoke-DuneChatItemGrant -World $World -FuncomId $FuncomId -FlsId $fls.flsId -ItemName ([string]$hit.templateId) -Quantity $qty
+        $r = Invoke-DuneRmqAddItemToInventory -FlsId $fls.flsId -ItemName ([string]$hit.templateId) -Quantity $qty
         if (-not $r.ok) {
             return @{ ok = $false; reply = "Could not deliver $($hit.name)." }
         }
@@ -1355,15 +1297,14 @@ function Write-DuneChatTeleportReadbackTrace {
     param(
         [string]$Ip,
         [string]$FuncomId,
-        [string]$TraceId,
-        [string]$World
+        [string]$TraceId
     )
     $sample = 0
     foreach ($delayMs in @($script:DuneChatTeleportTraceReadbackDelaysMs)) {
         $sample++
         if ([int]$delayMs -gt 0) { Start-Sleep -Milliseconds ([int]$delayMs) }
         try {
-            $location = Get-DuneChatPlayerLocation -World $World -Ip $Ip -FuncomId $FuncomId
+            $location = Get-DuneChatPlayerLocation -Ip $Ip -FuncomId $FuncomId
             $fields = @{
                 sample = $sample
                 ok = [bool]$location.ok
@@ -1385,35 +1326,25 @@ function Write-DuneChatTeleportReadbackTrace {
     }
 }
 
-function Invoke-DuneNextGenChatTeleport {
-    param([string]$World, [string]$FuncomId, $Bookmark)
-    return Invoke-DuneNextGenRequest -ExpectedWorld $World -Action 'chat-player-command' -Payload @{
-        action='teleport'; funcom=$FuncomId; map=[string]$Bookmark.map
-        partition=[long]$Bookmark.partition; dimension=[int]$Bookmark.dimension
-        x=[double]$Bookmark.x; y=[double]$Bookmark.y; z=[double]$Bookmark.z
-    }
-}
-
 function Invoke-DuneChatCommandTeleport {
     param(
         [string]$Ip,
         [string]$FuncomId,
         [string[]]$CommandArgs,
         [hashtable]$Message,
-        [string]$TraceId,
-        [string]$World
+        [string]$TraceId
     )
     $wanted = (@($CommandArgs) -join ' ').Trim()
     $argv = @($CommandArgs)
     if ($argv.Count -gt 0 -and [string]$argv[0] -ieq 'save') {
         $token = if ($argv.Count -gt 1) { (@($argv[1..($argv.Count - 1)]) -join ' ').Trim() } else { '' }
         if ($token -cmatch '^P-[a-f0-9]{32}$') {
-            try { return Complete-DunePlayerTeleportCapture -World $World -Ip $Ip -FuncomId $FuncomId -Token $token -Location $Message.location }
+            try { return Complete-DunePlayerTeleportCapture -Ip $Ip -FuncomId $FuncomId -Token $token -Location $Message.location }
             catch { return @{ok=$false;applyCooldown=$false;reply='Private location was not saved. Refresh Teleport Locations in the Player Portal and create a new capture code.'} }
         }
         try {
             $result = Invoke-DuneChatTeleportFileLock -Script {
-                Complete-DuneChatTeleportCapture -World $World -Ip $Ip -FuncomId $FuncomId -Token $token -Location $Message.location
+                Complete-DuneChatTeleportCapture -Ip $Ip -FuncomId $FuncomId -Token $token -Location $Message.location
             }
         } catch {
             return @{ ok = $false; applyCooldown = $false; reply = 'Could not save the armed teleport destination - check DST.' }
@@ -1424,7 +1355,7 @@ function Invoke-DuneChatCommandTeleport {
         return @{ ok = $true; applyCooldown = $false; reply = "Saved $($result.bookmark.name) at your live location." }
     }
     $bookmarks = @()
-    try { $bookmarks = @(Read-DuneChatTeleports -World $World) } catch {
+    try { $bookmarks = @(Read-DuneChatTeleports) } catch {
         return @{ ok = $false; reply = 'Teleport destinations are unavailable - check DST.' }
     }
     if (-not $wanted) {
@@ -1450,7 +1381,7 @@ function Invoke-DuneChatCommandTeleport {
     if (-not $bookmark) {
         if (Get-Command Find-DunePlayerTeleportChatDestination -ErrorAction SilentlyContinue) {
             try {
-                $personal = Find-DunePlayerTeleportChatDestination -World $World -Ip $Ip -FuncomId $FuncomId -Name $wanted
+                $personal = Find-DunePlayerTeleportChatDestination -Ip $Ip -FuncomId $FuncomId -Name $wanted
                 if ($personal) {
                     [void](Invoke-DunePlayerTeleport -Ip $Ip -Target $personal.target -Id $personal.bookmark.id -Scope private)
                     return @{ ok=$true; reply='Teleported to your private location.' }
@@ -1483,7 +1414,7 @@ function Invoke-DuneChatCommandTeleport {
         return @{ ok = $false; reply = "Unknown teleport destination '$wanted'. Available: $($available -join ', ')." }
     }
 
-    $current = Get-DuneChatPlayerLocation -World $World -Ip $Ip -FuncomId $FuncomId
+    $current = Get-DuneChatPlayerLocation -Ip $Ip -FuncomId $FuncomId
     if (-not $current.ok) {
         return @{ ok = $false; reply = 'Could not resolve your current map for teleport.' }
     }
@@ -1496,7 +1427,7 @@ function Invoke-DuneChatCommandTeleport {
         return @{ ok = $false; reply = "'$($bookmark.name)' is on $($bookmark.map). Travel to that map first." }
     }
 
-    $fls = Resolve-DuneChatFlsId -World $World -Ip $Ip -FuncomId $FuncomId
+    $fls = Resolve-DuneChatFlsId -Ip $Ip -FuncomId $FuncomId
     if (-not $fls.ok) { return @{ ok = $false; reply = 'Could not resolve your player id for teleport.' } }
     Write-DuneChatTeleportTrace -TraceId $TraceId -Stage 'dispatch' -Fields @{
         destination = [string]$bookmark.name
@@ -1519,17 +1450,13 @@ function Invoke-DuneChatCommandTeleport {
     # broker call to absorb an intermittent game-side command miss.
     if (Get-Command Enter-DunePlayerTeleportCooldown -ErrorAction SilentlyContinue) {
         try {
-            $tpState=Read-DuneChatCommandsState -World $World
-            Enter-DunePlayerTeleportCooldown -World $World -Ip $Ip -FuncomId $FuncomId -Seconds ([int]$tpState.commands.tp.cooldownSeconds)
+            $tpState=Read-DuneChatCommandsState
+            Enter-DunePlayerTeleportCooldown -Ip $Ip -FuncomId $FuncomId -Seconds ([int]$tpState.commands.tp.cooldownSeconds)
         } catch { return @{ok=$false;applyCooldown=$false;reply='Teleport is unavailable or on cooldown. Please wait and try again.'} }
     }
-    $res = if ($World) {
-        Invoke-DuneNextGenChatTeleport -World $World -FuncomId $FuncomId -Bookmark $bookmark
-    } else {
-        Invoke-DuneRmqTeleportTo -FlsId $fls.flsId `
+    $res = Invoke-DuneRmqTeleportTo -FlsId $fls.flsId `
         -X ([double]$bookmark.x) -Y ([double]$bookmark.y) -Z ([double]$bookmark.z) `
         -RepeatForReliability -TraceId $TraceId
-    }
     Write-DuneChatTeleportTrace -TraceId $TraceId -Stage 'published' -Fields @{
         ok = [bool]$res.ok
         action = [string]$res.action
@@ -1537,7 +1464,7 @@ function Invoke-DuneChatCommandTeleport {
         message = [string]$res.message
     } -Level $(if ($res.ok) { 'INFO' } else { 'WARN' })
     if (-not $res.ok) { return @{ ok = $false; reply = "Teleport to '$($bookmark.name)' failed." } }
-    Write-DuneChatTeleportReadbackTrace -World $World -Ip $Ip -FuncomId $FuncomId -TraceId $TraceId
+    Write-DuneChatTeleportReadbackTrace -Ip $Ip -FuncomId $FuncomId -TraceId $TraceId
     return @{ ok = $true; reply = "Teleported to $($bookmark.name)." }
 }
 
@@ -1549,15 +1476,14 @@ function Invoke-DuneChatCommandExecutor {
         [string]$FuncomId,
         [string[]]$CommandArgs,
         [hashtable]$Message,
-        [string]$TraceId,
-        [string]$World
+        [string]$TraceId
     )
     switch ("$Verb".ToLowerInvariant()) {
-        'kit'     { return Invoke-DuneChatCommandKit -World $World -Ip $Ip -State $State -FuncomId $FuncomId -CommandArgs @($CommandArgs) }
-        'item'    { return Invoke-DuneChatCommandItem -World $World -Ip $Ip -State $State -FuncomId $FuncomId -CommandArgs @($CommandArgs) }
-        'water'   { return Invoke-DuneChatCommandWater -World $World -Ip $Ip -FuncomId $FuncomId }
-        'tp'      { return Invoke-DuneChatCommandTeleport -World $World -Ip $Ip -FuncomId $FuncomId -CommandArgs @($CommandArgs) -Message $Message -TraceId $TraceId }
-        'vehicle' { return Invoke-DuneChatCommandVehicle -World $World -Ip $Ip -FuncomId $FuncomId -CommandArgs @($CommandArgs) }
+        'kit'     { return Invoke-DuneChatCommandKit -Ip $Ip -State $State -FuncomId $FuncomId -CommandArgs @($CommandArgs) }
+        'item'    { return Invoke-DuneChatCommandItem -Ip $Ip -State $State -FuncomId $FuncomId -CommandArgs @($CommandArgs) }
+        'water'   { return Invoke-DuneChatCommandWater -Ip $Ip -FuncomId $FuncomId }
+        'tp'      { return Invoke-DuneChatCommandTeleport -Ip $Ip -FuncomId $FuncomId -CommandArgs @($CommandArgs) -Message $Message -TraceId $TraceId }
+        'vehicle' { return Invoke-DuneChatCommandVehicle -Ip $Ip -FuncomId $FuncomId -CommandArgs @($CommandArgs) }
         'small'   { return Invoke-DuneChatCommandSpiceField -Ip $Ip -Size 'Small' }
         'medium'  { return Invoke-DuneChatCommandSpiceField -Ip $Ip -Size 'Medium' }
         'large'   { return Invoke-DuneChatCommandSpiceField -Ip $Ip -Size 'Large' }
@@ -1576,29 +1502,24 @@ function Invoke-DuneChatCommandExecutor {
 # poor for chat; a dedicated faster loop is the obvious follow-up. Do not
 # describe the current behaviour as instant.
 function Invoke-DuneChatCommandTick {
-    param([string]$World)
     try {
-        $state = Read-DuneChatCommandsState -World $World
+        $state = Read-DuneChatCommandsState
         if (-not $state.enabled) { return @{ ok = $true; acted = $false; enabled = $false } }
         $ready = Test-DuneChatCommandsReady -State $state
         if (-not $ready.ready) { return @{ ok = $false; acted = $false; message = $ready.message } }
 
-        if ($World) {
-            $ip = ''
-        } else {
-            if (-not (Get-Command Get-DuneDbContext -ErrorAction SilentlyContinue)) {
-                return @{ ok = $false; acted = $false; message = 'db context helper unavailable' }
-            }
-            $ctx = Get-DuneDbContext
-            if (-not $ctx.ok) { return @{ ok = $false; acted = $false; message = $ctx.message } }
-            $ip = $ctx.ip
+        if (-not (Get-Command Get-DuneDbContext -ErrorAction SilentlyContinue)) {
+            return @{ ok = $false; acted = $false; message = 'db context helper unavailable' }
         }
+        $ctx = Get-DuneDbContext
+        if (-not $ctx.ok) { return @{ ok = $false; acted = $false; message = $ctx.message } }
+        $ip = $ctx.ip
 
         # Cheap when it already exists, and self-heals if the broker was
         # restarted and lost a transient queue.
-        if (-not $World) { [void](Initialize-DuneChatCommandQueue -Ip $ip) }
+        [void](Initialize-DuneChatCommandQueue -Ip $ip)
 
-        $drain = Get-DuneChatCommandMessages -World $World -Ip $ip
+        $drain = Get-DuneChatCommandMessages -Ip $ip
         if (-not $drain.ok) { return @{ ok = $false; acted = $false; message = $drain.message } }
 
         $handled = 0
@@ -1609,7 +1530,7 @@ function Invoke-DuneChatCommandTick {
             $act = Resolve-DuneChatCommandAction -Message $msg -State $state
             switch ($act.action) {
                 'cooldown' {
-                    [void](Send-DuneChatReply -World $World -Ip $ip -State $state -ToFuncomId $msg.fromId -Message $act.reply)
+                    [void](Send-DuneChatReply -Ip $ip -State $state -ToFuncomId $msg.fromId -Message $act.reply)
                     $handled++
                 }
                 'run' {
@@ -1620,16 +1541,16 @@ function Invoke-DuneChatCommandTick {
                         Write-DuneChatTeleportTrace -TraceId $traceId -Stage 'dequeued' -Fields @{
                             command_timestamp = [string]$msg.timestamp
                             channel = [string]$msg.channel
-                            destination = if ($World -and $act.args[0] -ieq 'save') { 'capture' } else { @($act.args) -join ' ' }
+                            destination = (@($act.args) -join ' ')
                             chat_origin_x = [string]$msg.location.x
                             chat_origin_y = [string]$msg.location.y
                             chat_origin_z = [string]$msg.location.z
                         }
                     }
-                    $res = Invoke-DuneChatCommandExecutor -World $World -Ip $ip -State $state -Verb $act.verb `
+                    $res = Invoke-DuneChatCommandExecutor -Ip $ip -State $state -Verb $act.verb `
                               -FuncomId $msg.fromId -CommandArgs @($act.args) -Message $msg -TraceId $traceId
                     if ($res.reply) {
-                        [void](Send-DuneChatReply -World $World -Ip $ip -State $state -ToFuncomId $msg.fromId -Message $res.reply)
+                        [void](Send-DuneChatReply -Ip $ip -State $state -ToFuncomId $msg.fromId -Message $res.reply)
                     }
                     # Only start the cooldown when the command actually ran. A
                     # failed grant must not burn a player's weekly kit.
@@ -1650,18 +1571,7 @@ function Invoke-DuneChatCommandTick {
         }
 
         if ($handled -gt 0) { $state.lastSeenAt = ([datetime]::UtcNow).ToString('o'); $dirty = $true }
-        if ($dirty -and $World) {
-            Invoke-DuneChatTeleportFileLock -Script {
-                $fresh = Read-DuneChatCommandsState -World $World
-                foreach ($key in $state.cooldowns.Keys) {
-                    if (-not $fresh.cooldowns[$key] -or [string]$fresh.cooldowns[$key] -clt [string]$state.cooldowns[$key]) {
-                        $fresh.cooldowns[$key] = $state.cooldowns[$key]
-                    }
-                }
-                $fresh.lastSeenAt = $state.lastSeenAt
-                [void](Save-DuneChatCommandsState -World $World -State $fresh)
-            }
-        } elseif ($dirty) { [void](Save-DuneChatCommandsState -State $state) }
+        if ($dirty) { [void](Save-DuneChatCommandsState -State $state) }
         return @{ ok = $true; acted = ($handled -gt 0); handled = $handled; scanned = @($drain.messages).Count }
     } catch {
         if (Get-Command Write-DuneLog -ErrorAction SilentlyContinue) {

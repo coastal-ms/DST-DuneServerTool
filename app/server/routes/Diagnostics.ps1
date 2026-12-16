@@ -393,13 +393,11 @@ function Get-DstBackendLogFiles {
 # /api/diagnostics/bundle handler echoes back to the React client.
 function New-DstDiagnosticBundle {
     [CmdletBinding()]
-    param([string]$NextGenWorld)
+    param()
 
     $warnings = New-Object System.Collections.Generic.List[string]
     $included = New-Object System.Collections.Generic.List[hashtable]
     $soloOnly = (Get-Command Test-DuneSoloInstallation -ErrorAction SilentlyContinue) -and (Test-DuneSoloInstallation)
-
-    $probeLegacy = -not $soloOnly -and -not $NextGenWorld
 
     # 1) Pick the on-disk destination ----------------------------------------
     $destInfo = Get-DstDesktopPath
@@ -432,7 +430,6 @@ function New-DstDiagnosticBundle {
     # 3) env.txt -------------------------------------------------------------
     $envInfo = [System.Collections.Generic.List[string]]::new()
     $envInfo.Add("Tool version       : v$script:DuneToolVersion")
-    if ($NextGenWorld) { $envInfo.Add("Selected backend   : NextGen") }
     $envInfo.Add("Solo-only install  : $([bool]$soloOnly)")
     $envInfo.Add("PowerShell         : $($PSVersionTable.PSVersion) ($($PSVersionTable.PSEdition))")
     $envInfo.Add("OS                 : Windows $([System.Environment]::OSVersion.Version)")
@@ -560,7 +557,7 @@ function New-DstDiagnosticBundle {
     # only be diagnosed from the ACTUAL on-disk UserGame.ini / UserEngine.ini,
     # so pull a redacted copy when the VM is reachable. Never fatal — an absent
     # or unreachable VM is a warning and the rest of the bundle still builds.
-    if ($probeLegacy -and (Get-Command Get-DuneGameConfigContext -ErrorAction SilentlyContinue) -and
+    if (-not $soloOnly -and (Get-Command Get-DuneGameConfigContext -ErrorAction SilentlyContinue) -and
         (Get-Command Get-DuneGameConfig -ErrorAction SilentlyContinue)) {
         try {
             $ctx = Get-DuneGameConfigContext
@@ -592,7 +589,7 @@ function New-DstDiagnosticBundle {
             $warnings.Add("Game config INI snapshot failed: $($_.Exception.Message)")
         }
     } else {
-        if ($probeLegacy) { $warnings.Add('Game config helpers not loaded — INI snapshot skipped.') }
+        if (-not $soloOnly) { $warnings.Add('Game config helpers not loaded — INI snapshot skipped.') }
     }
 
     # 6b2) Local player-client INI snapshot ----------------------------------
@@ -760,37 +757,6 @@ function New-DstDiagnosticBundle {
         $warnings.Add("FLS token-rotation state read failed: $($_.Exception.Message)")
     }
 
-    if ($NextGenWorld) {
-        $sources = @(
-            @{ action = 'services-list'; name = 'nextgen-services.json' },
-            @{ action = 'map-memory-read'; name = 'nextgen-memory.json' },
-            @{ action = 'logs-export'; name = 'game-server-logs.txt' }
-        )
-        foreach ($source in $sources) {
-            try {
-                $data = Invoke-DuneNextGenRequest -ExpectedWorld $NextGenWorld -Action $source.action
-                $raw = switch ($source.action) {
-                    'logs-export' { [string]$data.logs }
-                    'services-list' {
-                        $rows = @($data.pods | Select-Object name, displayName, map, ready, status, phase, restarts)
-                        ConvertTo-Json -InputObject $rows -Depth 3
-                    }
-                    'map-memory-read' {
-                        $data | Select-Object totalBytes, availableBytes, reserveBytes, maps | ConvertTo-Json -Depth 4
-                    }
-                }
-                if ([string]::IsNullOrWhiteSpace($raw)) { throw 'The guest returned no output.' }
-                $raw = $raw.Replace($NextGenWorld, '<battlegroup>')
-                $out = Join-Path $stageDir $source.name
-                Set-Content -LiteralPath $out -Value (Invoke-DstRedaction -Text $raw @redactArgs) -Encoding UTF8
-                $included.Add(@{ name = $source.name; bytes = (Get-Item -LiteralPath $out).Length })
-            } catch {
-                $message = Invoke-DstRedaction -Text $_.Exception.Message.Replace($NextGenWorld, '<battlegroup>') @redactArgs
-                $warnings.Add("NextGen $($source.name): $message")
-            }
-        }
-    }
-
     # 6c-3) Game-server pod status + logs (P34 / "can't connect" diagnosis) ---
     # The most common P34 reports - server visible in the in-game browser, no
     # 403002, but players get "Connection Request Timed Out" - are decided at
@@ -808,7 +774,7 @@ function New-DstDiagnosticBundle {
     # swap and retained build images, and collects db-layer pod logs. Log
     # capture still skips the transient dump/backup pods.
     # Best-effort over SSH; never fatal.
-    if ($probeLegacy -and (Get-Command Invoke-V6Ssh -ErrorAction SilentlyContinue)) {
+    if (-not $soloOnly -and (Get-Command Invoke-V6Ssh -ErrorAction SilentlyContinue)) {
         $podCtxIp = $null
         foreach ($getter in 'Get-DuneGameConfigContext', 'Get-DuneDbContext') {
             if (Get-Command $getter -ErrorAction SilentlyContinue) {
@@ -900,7 +866,7 @@ done
             $warnings.Add('Game-server pod logs skipped: VM not reachable.')
         }
     } else {
-        if ($probeLegacy) { $warnings.Add('Game-server pod logs skipped: SSH helper not loaded.') }
+        if (-not $soloOnly) { $warnings.Add('Game-server pod logs skipped: SSH helper not loaded.') }
     }
 
     # 6c-4) VM memory-pressure probe (OOMKilled operators / DB, free -h) -----
@@ -913,7 +879,7 @@ done
     # `free -h`) so a future log export leads with the memory finding instead
     # of burying it. Best-effort over SSH; never fatal.
     $memFinding = $null
-    if ($probeLegacy -and (Get-Command Get-DuneVmMemoryPressure -ErrorAction SilentlyContinue)) {
+    if (-not $soloOnly -and (Get-Command Get-DuneVmMemoryPressure -ErrorAction SilentlyContinue)) {
         try {
             $memFinding = Get-DuneVmMemoryPressure -Force
             $memLines = [System.Collections.Generic.List[string]]::new()
@@ -1034,13 +1000,13 @@ done
             $warnings.Add("VM memory-pressure probe failed: $($_.Exception.Message)")
         }
     } else {
-        if ($probeLegacy) { $warnings.Add('VM memory-pressure helper not loaded - probe skipped.') }
+        if (-not $soloOnly) { $warnings.Add('VM memory-pressure helper not loaded - probe skipped.') }
     }
 
     # 6d) Maps cache health --------------------------------------------------
     # Cache integrity, schema fingerprints, and source timing are sufficient
     # for support. Cached rows and coordinates never enter the public bundle.
-    if ($probeLegacy -and (Get-Command Get-DunePlatformSnapshot -ErrorAction SilentlyContinue) -and
+    if (-not $soloOnly -and (Get-Command Get-DunePlatformSnapshot -ErrorAction SilentlyContinue) -and
         (Get-Command Get-DuneMapsCacheHealth -ErrorAction SilentlyContinue) -and
         (Get-Command Invoke-DunePlatformHelper -ErrorAction SilentlyContinue)) {
         try {
@@ -1054,7 +1020,7 @@ done
             $warnings.Add("Maps platform health snapshot failed: $($_.Exception.Message)")
         }
     } else {
-        if ($probeLegacy) { $warnings.Add('Maps platform helpers not loaded - cache health snapshot skipped.') }
+        if (-not $soloOnly) { $warnings.Add('Maps platform helpers not loaded - cache health snapshot skipped.') }
     }
 
     # 6e) Gameplay Admin read-path probe ------------------------------------
@@ -1065,7 +1031,7 @@ done
     # uses and record COUNTS ONLY (never player names, account ids, or any
     # other PII) so triage can tell "no rows" from "rows but no detail" at a
     # glance. Best-effort: an unreachable DB is a warning, not fatal.
-    if ($probeLegacy -and (Get-Command Get-DuneDbContext -ErrorAction SilentlyContinue) -and
+    if (-not $soloOnly -and (Get-Command Get-DuneDbContext -ErrorAction SilentlyContinue) -and
         (Get-Command Get-DunePlayersLive -ErrorAction SilentlyContinue) -and
         (Get-Command Get-DuneBasesLive -ErrorAction SilentlyContinue)) {
         try {
@@ -1128,14 +1094,14 @@ done
             $warnings.Add("Gameplay read-path probe failed: $($_.Exception.Message)")
         }
     } else {
-        if ($probeLegacy) { $warnings.Add('Gameplay read helpers not loaded - read-path probe skipped.') }
+        if (-not $soloOnly) { $warnings.Add('Gameplay read helpers not loaded - read-path probe skipped.') }
     }
 
     # 6f) Shared Inventory Explorer read-path probe --------------------------
     # Handled inventory database failures are returned to the UI and are not
     # written to dune-server.log. Exercise the same read-only projection with a
     # one-row bound per supported source, recording no rows or identifiers.
-    if ($probeLegacy -and (Get-Command Get-DuneDbContext -ErrorAction SilentlyContinue) -and
+    if (-not $soloOnly -and (Get-Command Get-DuneDbContext -ErrorAction SilentlyContinue) -and
         (Get-Command Invoke-DuneInventorySearchLive -ErrorAction SilentlyContinue)) {
         try {
             $inventoryProbe = [System.Collections.Generic.List[string]]::new()
@@ -1171,7 +1137,7 @@ done
             $warnings.Add("Inventory Explorer read-path probe failed: $($_.Exception.Message)")
         }
     } else {
-        if ($probeLegacy) { $warnings.Add('Inventory Explorer helpers not loaded - read-path probe skipped.') }
+        if (-not $soloOnly) { $warnings.Add('Inventory Explorer helpers not loaded - read-path probe skipped.') }
     }
 
     # 7) Manifest ------------------------------------------------------------
@@ -1216,44 +1182,38 @@ done
     $manLines.Add('  - JSON password / loginPassword fields      -> <redacted>')
     $manLines.Add('  - INI key=value redaction for the keys above as a safety net')
     $manLines.Add('')
-    if ($NextGenWorld) {
-        $manLines.Add('The NextGen guest entries contain service states, memory limits and recent sanitized container logs.')
-        $manLines.Add('')
-    } else {
-        $manLines.Add('Game config snapshots (UserGame.ini / UserEngine.ini) are pulled live from')
-        $manLines.Add('the VM when reachable, sanitized, and headlined with a duplicate-section check.')
-        $manLines.Add('Local client Game.ini / Engine.ini snapshots are also included when present so')
-        $manLines.Add('client-required settings can be compared with the server values.')
-        $manLines.Add('')
-        $manLines.Add('maps-platform.txt records only derived-cache integrity, structural fingerprints,')
-        $manLines.Add('source timing/backoff, and layer counts. It never includes cached rows, field')
-        $manLines.Add('or player identifiers, payloads, paths, or map coordinates.')
-        $manLines.Add('')
-        $manLines.Add('gameplay-read-probe.txt re-runs the Players/Bases list queries and records')
-        $manLines.Add('COUNTS ONLY (no player names or ids) so "rows but blank detail" bugs are')
-        $manLines.Add('triageable; absent when the DB is unreachable (see Warnings).')
-        $manLines.Add('')
-        $manLines.Add('inventory-explorer.txt exercises the same read-only player and storage inventory')
-        $manLines.Add('projections used by Shared Inventory Explorer, bounded to one row per source. It')
-        $manLines.Add('records only source success/failure and whether a sample row exists; no item,')
-        $manLines.Add('owner, container, inventory, actor, account, or database identifiers are included.')
-        $manLines.Add('')
-        $manLines.Add('vm-memory-pressure.txt probes the VM for the OOMKilled-operators / low-memory')
-        $manLines.Add('signature (Funcom controller-manager restart counts + lastState, Postgres pod')
-        $manLines.Add('state, and free -h / MemAvailable vs Swap). It is the root cause of the')
-        $manLines.Add('"battlegroup restarted outside its schedule" and "ping surges under load"')
-        $manLines.Add('reports; when detected it is also called out at the top of this manifest.')
-        $manLines.Add('')
-        $manLines.Add('game-pods.txt + game-server-logs.txt are pulled live over SSH: a pod/serverset')
-        $manLines.Add('snapshot plus the recent logs of the connection-path pods (game servers, server')
-        $manLines.Add('gateway, battlegroup director, text router, game message queue). These capture')
-        $manLines.Add('the actual join-rejection reason for "P34 / can''t connect" reports where the')
-        $manLines.Add('server is visible but players time out. Dump/backup pods are included so failed')
-        $manLines.Add('database operations remain diagnosable. All IPs')
-        $manLines.Add('are sanitized; absent when the VM is unreachable (see Warnings).')
-        $manLines.Add('')
-    }
-
+    $manLines.Add('Game config snapshots (UserGame.ini / UserEngine.ini) are pulled live from')
+    $manLines.Add('the VM when reachable, sanitized, and headlined with a duplicate-section check.')
+    $manLines.Add('Local client Game.ini / Engine.ini snapshots are also included when present so')
+    $manLines.Add('client-required settings can be compared with the server values.')
+    $manLines.Add('')
+    $manLines.Add('maps-platform.txt records only derived-cache integrity, structural fingerprints,')
+    $manLines.Add('source timing/backoff, and layer counts. It never includes cached rows, field')
+    $manLines.Add('or player identifiers, payloads, paths, or map coordinates.')
+    $manLines.Add('')
+    $manLines.Add('gameplay-read-probe.txt re-runs the Players/Bases list queries and records')
+    $manLines.Add('COUNTS ONLY (no player names or ids) so "rows but blank detail" bugs are')
+    $manLines.Add('triageable; absent when the DB is unreachable (see Warnings).')
+    $manLines.Add('')
+    $manLines.Add('inventory-explorer.txt exercises the same read-only player and storage inventory')
+    $manLines.Add('projections used by Shared Inventory Explorer, bounded to one row per source. It')
+    $manLines.Add('records only source success/failure and whether a sample row exists; no item,')
+    $manLines.Add('owner, container, inventory, actor, account, or database identifiers are included.')
+    $manLines.Add('')
+    $manLines.Add('vm-memory-pressure.txt probes the VM for the OOMKilled-operators / low-memory')
+    $manLines.Add('signature (Funcom controller-manager restart counts + lastState, Postgres pod')
+    $manLines.Add('state, and free -h / MemAvailable vs Swap). It is the root cause of the')
+    $manLines.Add('"battlegroup restarted outside its schedule" and "ping surges under load"')
+    $manLines.Add('reports; when detected it is also called out at the top of this manifest.')
+    $manLines.Add('')
+    $manLines.Add('game-pods.txt + game-server-logs.txt are pulled live over SSH: a pod/serverset')
+    $manLines.Add('snapshot plus the recent logs of the connection-path pods (game servers, server')
+    $manLines.Add('gateway, battlegroup director, text router, game message queue). These capture')
+    $manLines.Add('the actual join-rejection reason for "P34 / can''t connect" reports where the')
+    $manLines.Add('server is visible but players time out. Dump/backup pods are included so failed')
+    $manLines.Add('database operations remain diagnosable. All IPs')
+    $manLines.Add('are sanitized; absent when the VM is unreachable (see Warnings).')
+    $manLines.Add('')
     $manLines.Add('updater-*.log/json captures recent in-app update launch, Inno setup, and exact')
     $manLines.Add('post-install tag/commit verification without including downloaded installers.')
     $manLines.Add('')
@@ -1308,7 +1268,7 @@ done
 Register-DuneRoute -Method POST -Path '/api/diagnostics/bundle' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $result = New-DstDiagnosticBundle -NextGenWorld (Get-DuneSelectedNextGenWorld -Request $req)
+        $result = New-DstDiagnosticBundle
         Write-DuneJson -Response $res -Body $result
     } catch {
         Write-DuneError -Response $res -Status 500 -Message $_.Exception.Message
@@ -1323,27 +1283,6 @@ Register-DuneRoute -Method POST -Path '/api/diagnostics/bundle' -Handler {
 Register-DuneRoute -Method GET -Path '/api/diagnostics/vm-memory' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $world = Get-DuneSelectedNextGenWorld -Request $req
-        if ($world) {
-            try { $memory = Invoke-DuneNextGenRequest -ExpectedWorld $world -Action map-memory-read }
-            catch {
-                Write-DuneJson -Response $res -Body @{ ok=$false; pressure=$false; severity='none'; warnings=@(); message=$_.Exception.Message }
-                return
-            }
-            $lowAvailable = $memory.availableBytes -lt $memory.reserveBytes
-            $finding = @{
-                ok=$true; pressure=$lowAvailable; warnings=@()
-                severity=if ($lowAvailable) { 'warn' } else { 'none' }
-                headline=if ($lowAvailable) { 'NextGen guest memory is below the map startup reserve.' } else { '' }
-                mem=@{
-                    availK=$memory.availableBytes / 1KB; totalK=$memory.totalBytes / 1KB
-                    availPct=[math]::Round(100.0 * $memory.availableBytes / $memory.totalBytes, 1)
-                    lowAvailable=$lowAvailable
-                }
-            }
-            Write-DuneJson -Response $res -Body $finding
-            return
-        }
         if (-not (Get-Command Get-DuneVmMemoryPressure -ErrorAction SilentlyContinue)) {
             Write-DuneJson -Response $res -Body @{ ok=$false; pressure=$false; message='memory-pressure helper not loaded' }
             return
@@ -1389,35 +1328,6 @@ Register-DuneRoute -Method GET -Path '/api/diagnostics/vm-memory' -Handler {
 Register-DuneRoute -Method GET -Path '/api/diagnostics/vm-health' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $world = Get-DuneSelectedNextGenWorld -Request $req
-        if ($world) {
-            try { $memory = Invoke-DuneNextGenRequest -ExpectedWorld $world -Action map-memory-read }
-            catch {
-                Write-DuneJson -Response $res -Body @{ ok=$false; faults=@(); message=$_.Exception.Message }
-                return
-            }
-            $limits = @($memory.maps | ForEach-Object {
-                $definition = Get-DuneNextGenMapDefinition -Name $_.map
-                $label = if ($definition) { $definition.label } else { _Get-DuneSpinUpLabel -Map $_.map }
-                $limit = if ($_.running -and $_.activeMiB) { $_.activeMiB } elseif ($_.limitMiB) { $_.limitMiB } else { $_.stockMiB }
-                $gib = ([double]$limit / 1024).ToString('0.##')
-                $reference = ([double]$_.stockMiB / 1024).ToString('0.##')
-                @{ map=$label; limit="$gib GiB"; reference="$reference GiB" }
-            } | Sort-Object {
-                if ($_.map -match '^Testing Station ([0-9]+)$') { 'Testing Station {0:D3}' -f [int]$Matches[1] }
-                else { $_.map }
-            })
-            $health = Invoke-DuneNextGenRequest -ExpectedWorld $world -Action vm-health
-            $bound = Get-DuneNextGenBoundVm -World $world
-            $resources = if ($bound) {
-                @{ramGB=[math]::Round($bound.MemoryAssigned / 1GB, 1);ramSource='assigned';cpuCount=$bound.ProcessorCount}
-            } else { $null }
-            Write-DuneJson -Response $res -Body @{
-                ok=$true; faults=@(); mapLimits=@{known=$true;entries=$limits}
-                disk=$health.disk; swap=$health.swap; images=$health.images; hyperV=$resources
-            }
-            return
-        }
         if (-not (Get-Command Get-DuneVmMemoryPressure -ErrorAction SilentlyContinue)) {
             Write-DuneJson -Response $res -Body @{ ok=$false; faults=@(); message='VM health helper not loaded' }
             return
@@ -1481,12 +1391,6 @@ Register-DuneRoute -Method GET -Path '/api/diagnostics/vm-health' -Handler {
 Register-DuneRoute -Method POST -Path '/api/diagnostics/cleanup-old-images' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $world = Get-DuneSelectedNextGenWorld -Request $req
-        if ($world) {
-            $result = Invoke-DuneNextGenRequest -ExpectedWorld $world -Action images-clean
-            Write-DuneJson -Response $res -Body $result
-            return
-        }
         if (-not (Get-Command Remove-DuneOldFuncomImages -ErrorAction SilentlyContinue)) {
             Write-DuneError -Response $res -Status 503 -Message 'Image cleanup helper not loaded.'
             return

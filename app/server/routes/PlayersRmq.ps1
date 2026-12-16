@@ -21,14 +21,6 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/kick' -Handler {
     try {
         $fls = _DuneRmqFlsId $body; $aid = _DuneRmqActor $body
         if (-not (_DuneRmqRequireTarget -Response $res -FlsId $fls -ActorId $aid)) { return }
-        $world = Get-DuneSelectedNextGenWorld $req
-        if ($world) {
-            try {
-                $result = Invoke-DuneNextGenRequest -ExpectedWorld $world -Action player-kick -Payload @{actor=$aid; fls=$fls.Trim()}
-                Write-DuneJson -Response $res -Body @{ok=$true; message=$result.message; result=@{ok=$true; message=$result.message}}
-            } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
-            return
-        }
         Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerKickLive -Ip $ip -FlsId $fls -ActorId $aid }
     } catch { Write-DuneError -Response $res -Status 500 -Message "Kick failed: $($_.Exception.Message)" }
 }
@@ -45,11 +37,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/set-skill-points' -
         if (-not (_DuneRmqRequireTarget -Response $res -FlsId $fls -ActorId $aid)) { return }
         $sp = Get-DuneBodyInt -Body $body -Name 'skill_points'
         if ($null -eq $sp) { Write-DuneError -Response $res -Status 400 -Message 'skill_points must be an integer.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action {
-            param($ip,$world)
-            if ($world) { return Invoke-DuneNextGenOnlinePlayerAction -World $world -Action 'set-skill-points' -PawnId $aid -FlsId $fls -Arguments @{points=$sp} }
-            Invoke-DunePlayerSetSkillPointsLive -Ip $ip -FlsId $fls -ActorId $aid -SkillPoints ([int]$sp)
-        }
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerSetSkillPointsLive -Ip $ip -FlsId $fls -ActorId $aid -SkillPoints ([int]$sp) }
     } catch { Write-DuneError -Response $res -Status 500 -Message "Set skill points failed: $($_.Exception.Message)" }
 }
 
@@ -59,11 +47,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/clean-inventory' -H
     try {
         $fls = _DuneRmqFlsId $body; $aid = _DuneRmqActor $body
         if (-not (_DuneRmqRequireTarget -Response $res -FlsId $fls -ActorId $aid)) { return }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action {
-            param($ip,$world)
-            if ($world) { return Invoke-DuneNextGenOnlinePlayerAction -World $world -Action 'clean-inventory' -PawnId $aid -FlsId $fls }
-            Invoke-DunePlayerCleanInventoryLive -Ip $ip -FlsId $fls -ActorId $aid
-        }
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerCleanInventoryLive -Ip $ip -FlsId $fls -ActorId $aid }
     } catch { Write-DuneError -Response $res -Status 500 -Message "Clean inventory failed: $($_.Exception.Message)" }
 }
 
@@ -73,11 +57,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/reset-progression' 
     try {
         $fls = _DuneRmqFlsId $body; $aid = _DuneRmqActor $body
         if (-not (_DuneRmqRequireTarget -Response $res -FlsId $fls -ActorId $aid)) { return }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action {
-            param($ip,$world)
-            if ($world) { return Invoke-DuneNextGenOnlinePlayerAction -World $world -Action 'reset-progression' -PawnId $aid -FlsId $fls }
-            Invoke-DunePlayerResetProgressionLive -Ip $ip -FlsId $fls -ActorId $aid
-        }
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerResetProgressionLive -Ip $ip -FlsId $fls -ActorId $aid }
     } catch { Write-DuneError -Response $res -Status 500 -Message "Reset progression failed: $($_.Exception.Message)" }
 }
 
@@ -90,11 +70,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/set-skill-module' -
         $mod = [string](Get-DuneBodyValue -Body $body -Name 'module')
         if ([string]::IsNullOrWhiteSpace($mod)) { Write-DuneError -Response $res -Status 400 -Message 'module is required.'; return }
         $lvl = Get-DuneBodyInt -Body $body -Name 'level'; if ($null -eq $lvl) { $lvl = 1 }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action {
-            param($ip,$world)
-            if ($world) { return Invoke-DuneNextGenOnlinePlayerAction -World $world -Action 'set-skill-module' -PawnId $aid -FlsId $fls -Arguments @{module=$mod;level=$lvl} }
-            Invoke-DunePlayerSetSkillModuleLive -Ip $ip -FlsId $fls -ActorId $aid -Module $mod -Level ([int]$lvl)
-        }
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerSetSkillModuleLive -Ip $ip -FlsId $fls -ActorId $aid -Module $mod -Level ([int]$lvl) }
     } catch { Write-DuneError -Response $res -Status 500 -Message "Set skill module failed: $($_.Exception.Message)" }
 }
 
@@ -127,11 +103,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/cheat-script' -Hand
         if (-not (_DuneRmqRequireTarget -Response $res -FlsId $fls -ActorId $aid)) { return }
         $name = [string](Get-DuneBodyValue -Body $body -Name 'script_name')
         if ([string]::IsNullOrWhiteSpace($name)) { Write-DuneError -Response $res -Status 400 -Message 'script_name is required.'; return }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action {
-            param($ip,$world)
-            if ($world) { return Invoke-DuneNextGenOnlinePlayerAction -World $world -Action 'cheat-script' -PawnId $aid -FlsId $fls -Arguments @{script=$name} }
-            Invoke-DunePlayerCheatScriptLive -Ip $ip -FlsId $fls -ActorId $aid -ScriptName $name
-        }
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DunePlayerCheatScriptLive -Ip $ip -FlsId $fls -ActorId $aid -ScriptName $name }
     } catch { Write-DuneError -Response $res -Status 500 -Message "Cheat script failed: $($_.Exception.Message)" }
 }
 
@@ -159,15 +131,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/vehicles/spawn' -Handler {
         $persRaw = Get-DuneBodyValue -Body $body -Name 'persistent'
         $pers = $false; if ($null -ne $persRaw) { $pers = [bool]$persRaw }
         $fac = [string](Get-DuneBodyValue -Body $body -Name 'faction')
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action {
-            param($ip,$world)
-            $arguments = @{Ip=$ip;World=$world;FlsId=$fls;ActorId=$aid;VehicleId=$vehicleId;ActorClass=$actorClass
-                X=$x;Y=$y;Z=$z;Rotation=$rot;TemplateName=$tname;Persistent=$pers;Faction=$fac}
-            if ($world) {
-                return Invoke-WithDuneLock -Name "nextgen-vehicle-spawn-$world" -Script { Invoke-DuneVehicleSpawnLive @arguments }
-            }
-            Invoke-DuneVehicleSpawnLive @arguments
-        }
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DuneVehicleSpawnLive -Ip $ip -FlsId $fls -ActorId $aid -VehicleId $vehicleId -ActorClass $actorClass -X $x -Y $y -Z $z -Rotation $rot -TemplateName $tname -Persistent $pers -Faction $fac }
     } catch { Write-DuneError -Response $res -Status 500 -Message "Spawn vehicle failed: $($_.Exception.Message)" }
 }
 
@@ -183,14 +147,6 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/chat/whisper' -Handler {
         $sender = [string](Get-DuneBodyValue -Body $body -Name 'sender_name')
         $imp    = [string](Get-DuneBodyValue -Body $body -Name 'impersonated_fls_id')
         if ([string]::IsNullOrWhiteSpace($sender)) { $sender = 'GM' }
-        Invoke-DunePlayerWriteRoute -Response $res -World (Get-DuneSelectedNextGenWorld $req) -Action {
-            param($ip,$world)
-            if ($world) {
-                return Invoke-DuneNextGenOnlinePlayerAction -World $world -Action 'whisper' -FlsId $target -Arguments @{
-                    body=$msg;sender=$sender;impersonatedFls=$imp
-                }
-            }
-            Invoke-DuneChatWhisperLive -Ip $ip -TargetFlsId $target -TargetName $tname -SenderName $sender -Message $msg -ImpersonatedFlsId $imp
-        }
+        Invoke-DunePlayerWriteRoute -Response $res -Action { param($ip) Invoke-DuneChatWhisperLive -Ip $ip -TargetFlsId $target -TargetName $tname -SenderName $sender -Message $msg -ImpersonatedFlsId $imp }
     } catch { Write-DuneError -Response $res -Status 500 -Message "Whisper failed: $($_.Exception.Message)" }
 }

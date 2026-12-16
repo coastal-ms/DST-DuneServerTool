@@ -15,13 +15,7 @@ Register-DuneRoute -Method GET -Path '/api/gameconfig/schema' -Handler {
 # retained until a backed-up migration completes; it can also be read as a draft.
 Register-DuneRoute -Method GET -Path '/api/gameconfig/retail-startup-sync' -Handler {
     param($req,$res,$routeParams,$body)
-    try {
-        $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-        if ($nextGen) {
-            $state = Invoke-DuneNextGenRequest -Action ini-read -ExpectedWorld $nextGen
-            Write-DuneJson -Response $res -Body @{enabled=[bool]$state.enabled;injectionsApplied=$false;scope='Self-hosted battlegroup'}
-        } else { Write-DuneJson -Response $res -Body (Get-DuneRetailStartupSyncPreference) }
-    }
+    try {Write-DuneJson -Response $res -Body (Get-DuneRetailStartupSyncPreference)}
     catch {Write-DuneError -Response $res -Status 400 -Message $_.Exception.Message}
 }
 
@@ -32,12 +26,6 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig/retail-startup-sync' -Loca
         return
     }
     try {
-        $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-        if ($nextGen) {
-            $state = Invoke-DuneNextGenRequest -Action ini-preference -ExpectedWorld $nextGen -Payload @{enabled=$body.enabled}
-            Write-DuneJson -Response $res -Body @{enabled=[bool]$state.enabled;injectionsApplied=$false;scope='Self-hosted battlegroup'}
-            return
-        }
         $result=Invoke-WithDuneLock -Name 'retail-startup-sync' -Script {
             $pending = $false
             $cleanupError = ''
@@ -63,14 +51,6 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig/retail-startup-sync' -Loca
 
 Register-DuneRoute -Method GET -Path '/api/gameconfig/retail-server-settings' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if ($nextGen) {
-        try {
-            $snapshot = Invoke-DuneNextGenRequest -Action ini-read -ExpectedWorld $nextGen
-            Write-DuneJson -Response $res -Body (Get-DuneNextGenRetailConfig -Snapshot $snapshot)
-        } catch { Write-DuneError -Response $res -Status 503 -Message $_.Exception.Message }
-        return
-    }
     $ctx = Get-DuneGameConfigContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
@@ -86,31 +66,6 @@ Register-DuneRoute -Method GET -Path '/api/gameconfig/retail-server-settings' -H
 
 Register-DuneRoute -Method PUT -Path '/api/gameconfig/retail-server-settings' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if ($nextGen) {
-        if (-not $body.revision -or $body.updates -isnot [hashtable] -or $body.importOperatorRevision) {
-            Write-DuneError -Response $res -Status 400 -Message 'A reviewed revision and settings updates are required.'
-            return
-        }
-        try {
-            $snapshot = Invoke-DuneNextGenRequest -Action ini-read -ExpectedWorld $nextGen
-            $raw = [string]$snapshot.files.server
-            if ((Get-DuneRetailServerSettingsTextSha256 -Value $raw) -cne [string]$body.revision) {
-                throw 'Settings changed since they were loaded. Refresh before saving.'
-            }
-            $updated = ConvertTo-DuneRetailServerSettingsUpdatedRaw -Raw $raw -Updates $body.updates
-            $saved = Invoke-DuneNextGenRequest -Action ini-write -ExpectedWorld $nextGen -Payload @{
-                revision=$snapshot.revision; files=@{server=$updated}
-            }
-            if ([string]$saved.files.server -cne $updated) { throw 'Could not verify the saved server settings.' }
-            $snapshot.files = $saved.files
-            $out = Get-DuneNextGenRetailConfig -Snapshot $snapshot
-            Write-DuneJson -Response $res -Body @{ok=$true; applied=$body.updates.Count; revision=$out.revision
-                settings=$out.settings; target=$out.target; restartRequired=$true; backup=$saved.backup
-                message='Server settings saved.'}
-        } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
-        return
-    }
     $ctx = Get-DuneGameConfigContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
@@ -182,14 +137,6 @@ Register-DuneRoute -Method GET -Path '/api/gameconfig/experimental/search' -Hand
 
 Register-DuneRoute -Method GET -Path '/api/gameconfig/time-of-day' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if ($nextGen) {
-        try {
-            $snapshot = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action ini-read
-            Write-DuneJson -Response $res -Body (ConvertTo-DuneTwilightLockConfig -Raw ([string]$snapshot.files.game))
-        } catch { Write-DuneError -Response $res -Status 500 -Message "Time of Day load failed: $($_.Exception.Message)" }
-        return
-    }
     $ctx = Get-DuneGameConfigContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
@@ -204,12 +151,6 @@ Register-DuneRoute -Method GET -Path '/api/gameconfig/time-of-day' -Handler {
 
 Register-DuneRoute -Method POST -Path '/api/gameconfig/time-of-day/stage' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if ($nextGen) {
-        try { Write-DuneJson -Response $res -Body (Save-DuneNextGenTwilightLock -World $nextGen -Candidate $body.candidate) }
-        catch { Write-DuneError -Response $res -Status 400 -Message $_.Exception.Message }
-        return
-    }
     $ctx = Get-DuneGameConfigContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
@@ -226,12 +167,6 @@ Register-DuneRoute -Method POST -Path '/api/gameconfig/time-of-day/stage' -Handl
 
 Register-DuneRoute -Method POST -Path '/api/gameconfig/time-of-day/restore' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if ($nextGen) {
-        try { Write-DuneJson -Response $res -Body (Save-DuneNextGenTwilightLock -World $nextGen -Restore) }
-        catch { Write-DuneError -Response $res -Status 400 -Message $_.Exception.Message }
-        return
-    }
     $ctx = Get-DuneGameConfigContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
@@ -255,17 +190,6 @@ Register-DuneRoute -Method POST -Path '/api/gameconfig/time-of-day/restore' -Han
 # -----------------------------------------------------------------------------
 Register-DuneRoute -Method GET -Path '/api/gameconfig/defaults' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if ($nextGen) {
-        try {
-            $snapshot = Invoke-DuneNextGenRequest -Action ini-defaults -ExpectedWorld $nextGen
-            $defaults = @{game=$snapshot.defaults.game; engine=$snapshot.defaults.engine
-                source=@{ns=$nextGen;pod=$snapshot.source;fetchedAt=(Get-Date).ToString('o')}; cached=$false}
-            $catalog = ConvertTo-DuneGameConfigCatalog -Defaults $defaults -Live (ConvertTo-DuneNextGenGameConfig -Snapshot $snapshot)
-            Write-DuneJson -Response $res -Body @{available=$true;cached=$catalog.cached;source=$catalog.source;sections=$catalog.sections}
-        } catch { Write-DuneError -Response $res -Status 503 -Message $_.Exception.Message }
-        return
-    }
     $ctx = Get-DuneGameConfigContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
@@ -298,14 +222,6 @@ Register-DuneRoute -Method GET -Path '/api/gameconfig/defaults' -Handler {
 # -----------------------------------------------------------------------------
 Register-DuneRoute -Method GET -Path '/api/gameconfig' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if ($nextGen) {
-        try {
-            $snapshot = Invoke-DuneNextGenRequest -Action ini-read -ExpectedWorld $nextGen
-            Write-DuneJson -Response $res -Body (ConvertTo-DuneNextGenGameConfig -Snapshot $snapshot)
-        } catch { Write-DuneError -Response $res -Status 503 -Message $_.Exception.Message }
-        return
-    }
     $ctx = Get-DuneGameConfigContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
@@ -364,15 +280,12 @@ Register-DuneRoute -Method POST -Path '/api/gameconfig/initialize' -Handler {
 # -----------------------------------------------------------------------------
 Register-DuneRoute -Method PUT -Path '/api/gameconfig' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if (-not $nextGen) {
-        $ctx = Get-DuneGameConfigContext
-        if (-not $ctx.ok) {
-            Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
-            return
-        }
-        if (-not (Test-DunePlayerGuard -Req $req -Res $res -Ip $ctx.ip)) { return }
+    $ctx = Get-DuneGameConfigContext
+    if (-not $ctx.ok) {
+        Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
+        return
     }
+    if (-not (Test-DunePlayerGuard -Req $req -Res $res -Ip $ctx.ip)) { return }
 
     $updates = $null
     if ($body -is [hashtable] -and $body.ContainsKey('updates')) { $updates = $body.updates }
@@ -492,13 +405,6 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig' -Handler {
     }
 
     try {
-        if ($nextGen) {
-            try {
-                $saved = Save-DuneNextGenIniUpdates -World $nextGen -Updates $structured.ToArray() -Lab:($body.lab -eq $true)
-                Write-DuneJson -Response $res -Body $saved
-            } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
-            return
-        }
         if ($body.lab -eq $true) {
             $before = Get-DuneGameConfig -Ip $ctx.ip
             foreach ($file in @('game','engine')) {
@@ -567,18 +473,6 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig' -Handler {
 # -----------------------------------------------------------------------------
 Register-DuneRoute -Method POST -Path '/api/gameconfig/reload-pods' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if ($nextGen) {
-        if ($body.startStopped -isnot [bool] -or -not $body.startStopped) {
-            Write-DuneError -Response $res -Status 409 -Message 'Use Review & Apply in Server Settings to stop the battlegroup and verify the saved settings before starting.'
-            return
-        }
-        try {
-            $null = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action apply-settings
-            Write-DuneJson -Response $res -Body @{ok=$true;message='Battlegroup started with the saved server settings.'}
-        } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
-        return
-    }
     $ctx = Get-DuneGameConfigContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
@@ -607,18 +501,13 @@ Register-DuneRoute -Method POST -Path '/api/gameconfig/reload-pods' -Handler {
 # -----------------------------------------------------------------------------
 # Deep Desert per-partition PvP.
 # GET lists only currently running DeepDesert_1 partitions.
-# PUT stages UserGame.ini for the existing Apply server settings workflow.
-# NextGen also requires the revision returned by GET.
+# PUT { enabled:bool, partitionIds:int[] } writes UserGame.ini and restarts all
+# running Deep Desert pods so the startup-loaded setting takes effect.
 # -----------------------------------------------------------------------------
 Register-DuneRoute -Method GET -Path '/api/gameconfig/deep-desert-pvp' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $world = Get-DuneSelectedNextGenWorld -Request $req
-        $state = if ($world) {
-            ConvertTo-DuneNextGenDeepDesertPvp (Invoke-DuneNextGenRequest -ExpectedWorld $world -Action deep-desert-pvp-read)
-        } else {
-            Get-DuneDeepDesertPvp
-        }
+        $state = Get-DuneDeepDesertPvp
         if (-not $state.ok -and $state.status) {
             Write-DuneError -Response $res -Status $state.status -Message $state.message
             return
@@ -631,15 +520,12 @@ Register-DuneRoute -Method GET -Path '/api/gameconfig/deep-desert-pvp' -Handler 
 
 Register-DuneRoute -Method PUT -Path '/api/gameconfig/deep-desert-pvp' -Handler {
     param($req, $res, $routeParams, $body)
-    $world = Get-DuneSelectedNextGenWorld -Request $req
-    if (-not $world) {
-        $ctx = Get-DuneGameConfigContext
-        if (-not $ctx.ok) {
-            Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
-            return
-        }
-        if (-not (Test-DunePlayerGuard -Req $req -Res $res -Ip $ctx.ip)) { return }
+    $ctx = Get-DuneGameConfigContext
+    if (-not $ctx.ok) {
+        Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
+        return
     }
+    if (-not (Test-DunePlayerGuard -Req $req -Res $res -Ip $ctx.ip)) { return }
     if (-not ($body -is [hashtable]) -or -not $body.ContainsKey('enabled')) {
         Write-DuneError -Response $res -Status 400 -Message 'Body must include enabled and partitionIds.'
         return
@@ -664,22 +550,6 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig/deep-desert-pvp' -Handler 
             $ids.Add($id)
         }
     }
-    if ($world) {
-        if ($body.revision -isnot [string] -or $body.revision -cnotmatch '^[a-f0-9]{64}$') {
-            Write-DuneError -Response $res -Status 409 -Message 'Refresh Deep Desert PvP before saving.'
-            return
-        }
-        try {
-            $saved = Invoke-DuneNextGenRequest -ExpectedWorld $world -Action deep-desert-pvp-write -Payload @{
-                enabled=$enabledRaw; partitionIds=$ids.ToArray(); revision=$body.revision
-            }
-            $state = ConvertTo-DuneNextGenDeepDesertPvp $saved
-            $state.pendingApply = $true
-            $state.message = 'Saved Deep Desert PvP selection. Use Apply server settings to deploy it.'
-            Write-DuneJson -Response $res -Body $state
-        } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
-        return
-    }
     try {
         $state = Set-DuneDeepDesertPvp -Enabled ([bool]$enabledRaw) -PartitionIds $ids.ToArray()
         if (-not $state.ok -and $state.status) {
@@ -700,18 +570,6 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig/deep-desert-pvp' -Handler 
 # -----------------------------------------------------------------------------
 Register-DuneRoute -Method POST -Path '/api/gameconfig/backup' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if ($nextGen) {
-        try {
-            $snapshot = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action ini-read
-            $saved = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action ini-write -Payload @{
-                revision=$snapshot.revision; backupOnly=$true
-            }
-            if (-not $saved.backup.path -or $saved.revision -cne $snapshot.revision) { throw 'The NextGen INI backup could not be verified.' }
-            Write-DuneJson -Response $res -Body @{ok=$true; timestamp=[DateTimeOffset]::Now.ToString('s'); source='nextgen'; files=@()}
-        } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
-        return
-    }
     $ctx = Get-DuneGameConfigContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
@@ -738,17 +596,6 @@ Register-DuneRoute -Method POST -Path '/api/gameconfig/backup' -Handler {
 # -----------------------------------------------------------------------------
 Register-DuneRoute -Method GET -Path '/api/gameconfig/backups' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if ($nextGen) {
-        try {
-            $result = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action ini-backups
-            $backups = @(foreach ($entry in $result.backups) {
-                @{path="${nextGen}:$($entry.path):$($entry.sha256)";name=$entry.name;size=$entry.size;modified=$entry.modified;stamp='';file='game'}
-            })
-            Write-DuneJson -Response $res -Body @{available=$true;source='nextgen';backups=$backups}
-        } catch { Write-DuneError -Response $res -Status 503 -Message $_.Exception.Message }
-        return
-    }
     $ctx = Get-DuneGameConfigContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
@@ -771,13 +618,10 @@ Register-DuneRoute -Method GET -Path '/api/gameconfig/backups' -Handler {
 # server-side to the .dstbak pattern next to the live INI files. 503 w/o VM.
 Register-DuneRoute -Method POST -Path '/api/gameconfig/backups/delete' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    if (-not $nextGen) {
-        $ctx = Get-DuneGameConfigContext
-        if (-not $ctx.ok) {
-            Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
-            return
-        }
+    $ctx = Get-DuneGameConfigContext
+    if (-not $ctx.ok) {
+        Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
+        return
     }
     $paths = New-Object 'System.Collections.Generic.List[string]'
     if ($body -is [hashtable]) {
@@ -788,24 +632,6 @@ Register-DuneRoute -Method POST -Path '/api/gameconfig/backups/delete' -Handler 
     }
     if ($paths.Count -eq 0) {
         Write-DuneError -Response $res -Status 400 -Message 'No backup paths supplied.'
-        return
-    }
-    if ($nextGen) {
-        try {
-            $files = @(foreach ($path in $paths) {
-                if ($path -cnotmatch '^(?<world>sh-[a-f0-9]+-[a-z]{6}):(?<name>user-ini-(?:[a-f0-9]{64}\.backup\.json|map-[1-9][0-9]{0,8}-[a-f0-9]{64}\.backup\.ini)):(?<hash>[a-f0-9]{64})$' -or
-                    $Matches.world -cne $nextGen) {
-                    throw 'Select an INI backup from the current NextGen list.'
-                }
-                @{path=$Matches.name;sha256=$Matches.hash}
-            })
-            $result = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action ini-backup-delete -Payload @{files=$files}
-            $deleted = @($result.results | Where-Object ok | ForEach-Object path)
-            $details = @(for ($i=0; $i -lt $files.Count; $i++) {
-                @{path=$paths[$i];ok=($files[$i].path -cin $deleted)}
-            })
-            Write-DuneJson -Response $res -Body @{ok=($deleted.Count -eq $files.Count);deleted=$deleted.Count;results=$details}
-        } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
         return
     }
     try {
@@ -901,15 +727,9 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig/client/lab' -LocalOnly -Ha
         $defaultsRaw = ''
         if ((Test-DuneUpdatesHaveStructMember -Updates $updates) -or
             (Test-DuneUpdatesHaveSpicefieldMember -Updates $updates)) {
-            $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-            if ($nextGen) {
-                $snapshot = Invoke-DuneNextGenRequest -Action ini-defaults -ExpectedWorld $nextGen
-                $defaultsRaw = [string]$snapshot.defaults.game
-            } else {
-                $ctx = Get-DuneGameConfigContext
-                if (-not $ctx.ok) { throw 'The selected server is unavailable. No local Lab settings were saved.' }
-                $defaultsRaw = [string](Get-DuneGameConfigDefaults -Ip $ctx.ip).game
-            }
+            $ctx = Get-DuneGameConfigContext
+            if (-not $ctx.ok) { throw 'The selected server is unavailable. No local Lab settings were saved.' }
+            $defaultsRaw = [string](Get-DuneGameConfigDefaults -Ip $ctx.ip).game
         }
         $validateOnly = $body.validateOnly -eq $true
         $result = Save-DuneGameConfigClient -Updates $updates -ReviewedRaw -DefaultsRaw $defaultsRaw -ValidateOnly:$validateOnly
@@ -949,16 +769,10 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig/client/apply' -LocalOnly -
         $defaultsRaw = ''
         if ((Test-DuneUpdatesHaveStructMember -Updates $updates.ToArray()) -or
             (Test-DuneUpdatesHaveSpicefieldMember -Updates $updates.ToArray())) {
-            $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-            if ($nextGen) {
-                $snapshot = Invoke-DuneNextGenRequest -Action ini-defaults -ExpectedWorld $nextGen
-                $defaultsRaw = [string]$snapshot.defaults.game
-            } else {
-                try {
-                    $ctx = Get-DuneGameConfigContext
-                    if ($ctx.ok) { $defaultsRaw = "$((Get-DuneGameConfigDefaults -Ip $ctx.ip).game)" }
-                } catch { $defaultsRaw = '' }
-            }
+            try {
+                $ctx = Get-DuneGameConfigContext
+                if ($ctx.ok) { $defaultsRaw = "$((Get-DuneGameConfigDefaults -Ip $ctx.ip).game)" }
+            } catch { $defaultsRaw = '' }
         }
         $r = Save-DuneGameConfigClient -Updates $updates.ToArray() -Dir $dir -DefaultsRaw $defaultsRaw
         $client = Get-DuneGameConfigClient -Dir $dir
@@ -1018,14 +832,13 @@ Register-DuneRoute -Method POST -Path '/api/gameconfig/client/open' -LocalOnly -
 # -----------------------------------------------------------------------------
 Register-DuneRoute -Method GET -Path '/api/gameconfig/spicefields' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    $ctx = if ($nextGen) { @{ok=$true;ip=''} } else { Get-DuneGameConfigContext }
+    $ctx = Get-DuneGameConfigContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
         return
     }
     try {
-        $retail = Get-DuneRetailSpicefieldRows -Ip $ctx.ip -World $nextGen
+        $retail = Get-DuneRetailSpicefieldRows -Ip $ctx.ip
         $raw = @($retail.rows)
 
         $rows = @($raw | ForEach-Object {
@@ -1072,8 +885,7 @@ Register-DuneRoute -Method GET -Path '/api/gameconfig/spicefields' -Handler {
 # -----------------------------------------------------------------------------
 Register-DuneRoute -Method GET -Path '/api/gameconfig/spicefields/{id}/state' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    $ctx = if ($nextGen) { @{ok=$true;ip=''} } else { Get-DuneGameConfigContext }
+    $ctx = Get-DuneGameConfigContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
         return
@@ -1086,7 +898,7 @@ Register-DuneRoute -Method GET -Path '/api/gameconfig/spicefields/{id}/state' -H
     }
 
     try {
-        $typeRows = @((Get-DuneRetailSpicefieldRows -Ip $ctx.ip -World $nextGen).rows)
+        $typeRows = @((Get-DuneRetailSpicefieldRows -Ip $ctx.ip).rows)
         $typeRow = @($typeRows |
             Where-Object { [int]$_.spicefield_type_id -eq $typeId } |
             Select-Object -First 1)
@@ -1103,7 +915,6 @@ Register-DuneRoute -Method GET -Path '/api/gameconfig/spicefields/{id}/state' -H
 
         $state = Get-DuneSpicefieldStateLive `
             -Ip $ctx.ip `
-            -World $nextGen `
             -MapName $mapName `
             -DimensionIndex ([int]$typeRow[0].dimension_index) `
             -FieldType ([string]$typeRow[0].field_type)
@@ -1139,13 +950,12 @@ Register-DuneRoute -Method GET -Path '/api/gameconfig/spicefields/{id}/state' -H
 # -----------------------------------------------------------------------------
 Register-DuneRoute -Method PUT -Path '/api/gameconfig/spicefields/{id}' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    $ctx = if ($nextGen) { @{ok=$true;ip=''} } else { Get-DuneGameConfigContext }
+    $ctx = Get-DuneGameConfigContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
         return
     }
-    if (-not $nextGen -and -not (Test-DunePlayerGuard -Req $req -Res $res -Ip $ctx.ip)) { return }
+    if (-not (Test-DunePlayerGuard -Req $req -Res $res -Ip $ctx.ip)) { return }
     $typeId = 0
     if (-not [int]::TryParse("$($routeParams.id)", [ref]$typeId) -or $typeId -le 0) {
         Write-DuneError -Response $res -Status 400 -Message 'Invalid spicefield_type id.'
@@ -1160,7 +970,7 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig/spicefields/{id}' -Handler
         try { $maxA = [int]$body.maxActive } catch {}
         try { $maxP = [int]$body.maxPrimed } catch {}
         $isActive = [bool]$body.isSpawningActive
-        $row = @(Set-DuneRetailSpicefieldRow -Ip $ctx.ip -World $nextGen -TypeId $typeId `
+        $row = @(Set-DuneRetailSpicefieldRow -Ip $ctx.ip -TypeId $typeId `
             -MaxActive $maxA -MaxPrimed $maxP -SpawningActive $isActive | Select-Object -First 1)
         if ($row.Count -gt 0) { $row = $row[0] } else { $row = $null }
         if (-not $row) {
@@ -1207,13 +1017,12 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig/spicefields/{id}' -Handler
 # -----------------------------------------------------------------------------
 Register-DuneRoute -Method PUT -Path '/api/gameconfig/spicefields/{id}/spawning' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    $ctx = if ($nextGen) { @{ok=$true;ip=''} } else { Get-DuneGameConfigContext }
+    $ctx = Get-DuneGameConfigContext
     if (-not $ctx.ok) {
         Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
         return
     }
-    if (-not $nextGen -and -not (Test-DunePlayerGuard -Req $req -Res $res -Ip $ctx.ip)) { return }
+    if (-not (Test-DunePlayerGuard -Req $req -Res $res -Ip $ctx.ip)) { return }
 
     $typeId = 0
     if (-not [int]::TryParse("$($routeParams.id)", [ref]$typeId) -or $typeId -le 0) {
@@ -1247,24 +1056,16 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig/spicefields/{id}/spawning'
     }
 
     try {
-        $retailRows = @((Get-DuneRetailSpicefieldRows -Ip $ctx.ip -World $nextGen).rows)
+        $retailRows = @((Get-DuneRetailSpicefieldRows -Ip $ctx.ip).rows)
         $current = @($retailRows | Where-Object { [int]$_.spicefield_type_id -eq $typeId } | Select-Object -First 1)
         if ($current.Count -eq 0) {
             Write-DuneError -Response $res -Status 404 -Message "Spicefield type $typeId not found."
             return
         }
-        if ($nextGen) {
-            $null = Save-DuneNextGenIniUpdates -World $nextGen -Updates @(
-                @{file='game';section=$script:DuneGcSecSpice;key='m_bSpawningActive';value=$active.ToString();remove=$false}
-            )
-            $row = @((Get-DuneRetailSpicefieldRows -World $nextGen).rows |
-                Where-Object { [int]$_.spicefield_type_id -eq $typeId } | Select-Object -First 1)
-        } else {
-            $row = @(Set-DuneRetailSpicefieldRow -Ip $ctx.ip -TypeId $typeId `
-                -MaxActive ([int]$current[0].max_globally_active) `
-                -MaxPrimed ([int]$current[0].max_globally_primed) `
-                -SpawningActive $active | Select-Object -First 1)
-        }
+        $row = @(Set-DuneRetailSpicefieldRow -Ip $ctx.ip -TypeId $typeId `
+            -MaxActive ([int]$current[0].max_globally_active) `
+            -MaxPrimed ([int]$current[0].max_globally_primed) `
+            -SpawningActive $active | Select-Object -First 1)
         if ($row.Count -gt 0) { $row = $row[0] } else { $row = $null }
         if (-not $row) {
             Write-DuneError -Response $res -Status 404 -Message "Spicefield type $typeId not found after update."
@@ -1310,11 +1111,6 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig/spicefields/{id}/spawning'
 Register-DuneRoute -Method GET -Path '/api/gameconfig/landclaim-timer' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-        if ($nextGen) {
-            Write-DuneJson -Response $res -Body (Get-DuneLandclaimTimer -World $nextGen)
-            return
-        }
         $ctx = Get-DuneGameConfigContext
         if ($ctx.ok) {
             Write-DuneJson -Response $res -Body (Get-DuneLandclaimTimer -Ip $ctx.ip)
@@ -1335,17 +1131,12 @@ Register-DuneRoute -Method GET -Path '/api/gameconfig/landclaim-timer' -Handler 
 
 Register-DuneRoute -Method PUT -Path '/api/gameconfig/landclaim-timer' -Handler {
     param($req, $res, $routeParams, $body)
-    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
-    $ip = ''
-    if (-not $nextGen) {
-        $ctx = Get-DuneGameConfigContext
-        if (-not $ctx.ok) {
-            Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
-            return
-        }
-        $ip = $ctx.ip
-        if (-not (Test-DunePlayerGuard -Req $req -Res $res -Ip $ip)) { return }
+    $ctx = Get-DuneGameConfigContext
+    if (-not $ctx.ok) {
+        Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
+        return
     }
+    if (-not (Test-DunePlayerGuard -Req $req -Res $res -Ip $ctx.ip)) { return }
     if (-not $body -or -not ($body -is [hashtable])) {
         Write-DuneError -Response $res -Status 400 -Message 'Missing JSON body.'
         return
@@ -1367,8 +1158,8 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig/landclaim-timer' -Handler 
     }
 
     try {
-        $r      = Set-DuneLandclaimTimer -Ip $ip -World $nextGen -Enabled $enabled -Seconds $seconds
-        $state  = Get-DuneLandclaimTimer -Ip $ip -World $nextGen -ServerState $r.server
+        $r      = Set-DuneLandclaimTimer -Ip $ctx.ip -Enabled $enabled -Seconds $seconds
+        $state  = Get-DuneLandclaimTimer -Ip $ctx.ip -ServerState $r.server
         Write-DuneJson -Response $res -Body @{
             ok          = $true
             enabled     = $enabled

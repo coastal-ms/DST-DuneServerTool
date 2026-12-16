@@ -4,10 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 const html = readFileSync(resolve(process.cwd(), '../app/tools/DuneAtlas/index.html'), 'utf8')
 const source = html.split('// Map interaction geometry:')[1].split('// End map interaction geometry.')[0]
-const geometry = new Function(`// Map interaction geometry:${source}; return {mapCompactBounds,mapDockedBounds,mapZoomPan,mapClampedPan,mapViewportContains,hitMapMarker}`)()
-const markerSource = html.slice(html.indexOf('const playerMarkers='), html.indexOf('const paint=(p,large=false)'))
-const groupMarkers = new Function('pending', 'vp', 'zoom', 'mapViewportContains',
-  `let groups; ${markerSource}; return { groups, playerMarkers }`)
+const geometry = new Function(`// Map interaction geometry:${source}; return {mapCompactBounds,mapDockedBounds,mapZoomPan,mapClampedPan}`)()
 
 describe('Live Map viewport and navigation', () => {
   it('uses the measured toolbar instead of reserving a fixed 150 pixels on a tablet', () => {
@@ -48,28 +45,5 @@ describe('Live Map viewport and navigation', () => {
     const y = viewport.top + (viewport.height - size) / 2 + pan.y
     expect(Math.min(x + size, viewport.left + viewport.width) - Math.max(x, viewport.left)).toBeGreaterThanOrEqual(96)
     expect(Math.min(y + size, viewport.top + viewport.height) - Math.max(y, viewport.top)).toBeGreaterThanOrEqual(96)
-  })
-
-  it('keeps a Polar Sink base in the render list as it moves through the old edge cutoff', () => {
-    const viewport = { left: 100, top: 40, width: 600, height: 600 }
-    for (const zoom of [1, 1.25]) {
-      for (const x of [128, 121, 101, 100]) {
-        const marker = { type: 'bases', x, y: 250 }
-        const { groups } = groupMarkers([marker], viewport, zoom, geometry.mapViewportContains)
-        expect(groups[0].items).toEqual([marker])
-      }
-    }
-    const { groups } = groupMarkers([
-      { type: 'bases', x: 99, y: 250 },
-      { type: 'bases', x: 101, y: 250 },
-    ], viewport, 1.25, geometry.mapViewportContains)
-    expect(groups[0].items).toEqual([{ type: 'bases', x: 101, y: 250 }])
-  })
-
-  it('hits the visible part of a clipped marker and ignores input past the viewport', () => {
-    const viewport = { left: 100, top: 40, width: 600, height: 600 }
-    const marker = { x: 101, y: 250, hitRadius: 20 }
-    expect(geometry.hitMapMarker([marker], viewport, 104, 250)).toBe(marker)
-    expect(geometry.hitMapMarker([marker], viewport, 99, 250)).toBeUndefined()
   })
 })

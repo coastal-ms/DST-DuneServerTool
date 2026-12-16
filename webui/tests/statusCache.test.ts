@@ -37,15 +37,6 @@ describe('Server Health status cache', () => {
     expect(readCachedStatus(storage, 2_000)).toEqual(snapshot)
   })
 
-  it('does not restore NextGen update progress from the browser cache', () => {
-    const storage = makeStorage()
-    const duringUpdate: StatusSnapshot = { ...snapshot, nextGenUpdate: { phase: 'downloading', running: true } }
-    writeCachedStatus(duringUpdate, storage, 1_000)
-    expect(storage.getItem(STATUS_CACHE_KEY)).not.toContain('nextGenUpdate')
-    storage.setItem(STATUS_CACHE_KEY, JSON.stringify({ savedAt: 1_000, status: duringUpdate }))
-    expect(readCachedStatus(storage, 2_000)).toEqual(snapshot)
-  })
-
   it('rejects expired, future, and malformed snapshots', () => {
     const storage = makeStorage()
     writeCachedStatus(snapshot, storage, 1_000)

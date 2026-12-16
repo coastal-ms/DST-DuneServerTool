@@ -9,9 +9,6 @@ export interface SpinUpMap {
   enabled: boolean
   startupQueued?: boolean
   gameReady?: boolean | null
-  runtimeState?: string
-  demandPhase?: 'Queued' | 'Starting' | 'Stopping' | 'Failed'
-  startupError?: string
   availablePartitions?: number
   supportsPartySharing?: boolean
   sharedParties?: boolean
@@ -36,8 +33,6 @@ export interface SpinUpNotStartedSection {
 }
 
 export interface SpinUpMapsResult {
-  backend?: 'nextgen'
-  warmQueue?: string
   ok: boolean
   ns?: string
   name?: string

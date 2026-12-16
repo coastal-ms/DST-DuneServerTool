@@ -2,134 +2,18 @@ BeforeAll {
     . (Join-Path $PSScriptRoot '_TestHelpers.ps1')
     Import-DstLib 'Config.ps1'
     Import-DstLib 'GameConfig.ps1'
-    Import-DstLib 'NextGenGameConfig.ps1'
     $script:ReadActualGameConfig = (Get-Command Get-DuneGameConfig).ScriptBlock
     function Invoke-V6Ssh { param($Ip,$Cmd,$StdinData,$TimeoutSec) throw 'Unmocked SSH' }
     function Register-DuneRoute {
         param($Method, $Path, $Handler, [switch]$LocalOnly)
         if ($Method -eq 'PUT' -and $Path -eq '/api/gameconfig') { $script:ClearRouteHandler = $Handler }
         if ($Method -eq 'PUT' -and $Path -eq '/api/gameconfig/client/lab') { $script:LabLocalHandler = $Handler; $script:LabLocalOnly = $LocalOnly }
-        if ($Method -eq 'PUT' -and $Path -eq '/api/gameconfig/client/apply') { $script:ClientApplyHandler = $Handler; $script:ClientApplyLocalOnly = $LocalOnly }
-        if ($Method -eq 'GET' -and $Path -eq '/api/gameconfig/time-of-day') { $script:TwilightReadHandler = $Handler }
-        if ($Method -eq 'POST' -and $Path -eq '/api/gameconfig/time-of-day/stage') { $script:TwilightStageHandler = $Handler }
-        if ($Method -eq 'POST' -and $Path -eq '/api/gameconfig/time-of-day/restore') { $script:TwilightRestoreHandler = $Handler }
     }
-    function Get-DuneSelectedNextGenWorld { param($Request) '' }
-    function Invoke-DuneNextGenRequest { param($Action, $ExpectedWorld, $Payload) throw 'Unmocked NextGen request' }
     function Get-DuneGameConfigContext { @{ ok=$true; ip='192.0.2.1' } }
     function Test-DunePlayerGuard { param($Req,$Res,$Ip) $true }
     function Write-DuneJson { param($Response,$Body) }
     function Write-DuneError { param($Response,$Status,$Message) throw $Message }
     . (Join-Path (Get-DstRepoRoot) 'app/server/routes/GameConfig.ps1')
-}
-
-Describe 'Client INIs on the selected NextGen target' {
-    It 'loads structured defaults from NextGen and saves only to the local client' {
-        $script:ClientApplyLocalOnly | Should -BeTrue
-        Mock Get-DuneSelectedNextGenWorld { 'sh-f9230538a63a2b3d-gkoayg' }
-        Mock Invoke-DuneNextGenRequest { @{defaults=@{game='selected world defaults'}} }
-        Mock Get-DuneGameConfigContext { throw 'Legacy VM lookup would target the wrong server' }
-        Mock Save-DuneGameConfigClient { @{applied=1} }
-        Mock Get-DuneGameConfigClient { @{} }
-        & $script:ClientApplyHandler $null $null @{} @{dir='fixture';updates=@(
-            @{key='DST.SpiceStartup.DeepDesert.Large.Max';value='2'}
-        )}
-        Should -Invoke Invoke-DuneNextGenRequest -Times 1 -Exactly -ParameterFilter {
-            $Action -eq 'ini-defaults' -and $ExpectedWorld -eq 'sh-f9230538a63a2b3d-gkoayg'
-        }
-        Should -Invoke Get-DuneGameConfigContext -Times 0 -Exactly
-        Should -Invoke Save-DuneGameConfigClient -Times 1 -Exactly -ParameterFilter {
-            $Dir -eq 'fixture' -and $DefaultsRaw -eq 'selected world defaults'
-        }
-    }
-}
-
-Describe 'Twilight on the selected NextGen target' {
-    It 'reads, stages, and restores the saved cycle using only the selected world INIs' {
-        $script:twilightFixture = @{revision='fixture'; files=@{game="[Unrelated]`nKeep=7`n";engine=''}}
-        Mock Get-DuneSelectedNextGenWorld { 'sh-f9230538a63a2b3d-gkoayg' }
-        Mock Get-DuneGameConfigContext { throw 'Unexpected legacy server lookup' }
-        Mock Write-DuneJson { $script:twilightResponse = $Body }
-        Mock Invoke-DuneNextGenRequest {
-            if ($Action -eq 'ini-write') {
-                $Payload.revision | Should -Be 'fixture'
-                @($Payload.files.Keys) | Should -Be @('game')
-                $script:twilightFixture.files.game = $Payload.files.game
-                return $script:twilightFixture + @{backup='fixture-ini-backup'}
-            }
-            $Action | Should -Be 'ini-read'
-            $script:twilightFixture
-        }
-        & $script:TwilightStageHandler $null $null @{} @{candidate='18.0'}
-        $script:twilightResponse.restartRequired | Should -BeTrue
-        $script:twilightResponse.backup | Should -Be 'fixture-ini-backup'
-        & $script:TwilightReadHandler $null $null @{} $null
-        $script:twilightResponse.current.candidate | Should -Be '18.0'
-        & $script:TwilightRestoreHandler $null $null @{} $null
-        $script:twilightResponse.restored | Should -BeTrue
-        & $script:TwilightReadHandler $null $null @{} $null
-        $script:twilightResponse.current.startTime | Should -BeNullOrEmpty
-        (Get-DuneIniEffective -Raw $script:twilightFixture.files.game)['Unrelated||Keep'] | Should -Be '7'
-        Should -Invoke Invoke-DuneNextGenRequest -Times 6 -Exactly -ParameterFilter {$ExpectedWorld -eq 'sh-f9230538a63a2b3d-gkoayg'}
-        Should -Invoke Get-DuneGameConfigContext -Times 0 -Exactly
-        { & $script:TwilightStageHandler $null $null @{} @{candidate='2.4'} } | Should -Throw '*Candidate must be one of*'
-    }
-}
-
-Describe 'Land-claim timer on the selected NextGen target' {
-    It 'stages and removes the same timer block without a legacy VM lookup' {
-        $script:timerFixture = @{revision='fixture';files=@{game="[Unrelated]`nKeep=7`n";engine=''}}
-        Mock Resolve-DuneGameConfigPaths { throw 'Unexpected legacy server lookup' }
-        Mock Resolve-DuneGameConfigClientDir { 'TestDrive:/no-local-game' }
-        Mock Get-DuneGameConfigClient { @{raw='';exists=$false;dirExists=$false} }
-        Mock Invoke-DuneNextGenRequest {
-            if ($Action -eq 'ini-write') {
-                $script:timerFixture.files.game = $Payload.files.game
-                return $script:timerFixture + @{backup='fixture-ini-backup'}
-            }
-            $Action | Should -Be 'ini-read'
-            $script:timerFixture
-        }
-        $world = 'sh-f9230538a63a2b3d-gkoayg'
-        $saved = Set-DuneLandclaimTimer -World $world -Enabled $true -Seconds '90'
-        $saved.server.formattedOk | Should -BeTrue
-        $saved.server.restartRequired | Should -BeTrue
-        $saved.client.applied | Should -BeFalse
-        $read = Get-DuneLandclaimTimer -World $world
-        $read.server.seconds | Should -Be '90'
-        $cleared = Set-DuneLandclaimTimer -World $world -Enabled $false -Seconds ''
-        $cleared.server.hasOverrides | Should -BeFalse
-        (Get-DuneIniEffective -Raw $script:timerFixture.files.game)['Unrelated||Keep'] | Should -Be '7'
-        Should -Invoke Invoke-DuneNextGenRequest -Times 5 -Exactly -ParameterFilter {$ExpectedWorld -eq $world}
-        Should -Invoke Resolve-DuneGameConfigPaths -Times 0 -Exactly
-    }
-}
-
-Describe 'Spice field settings on the selected NextGen target' {
-    It 'shows the map defaults and applies a single change against the revision it read' {
-        $script:spiceFixture = @{revision='read-revision';files=@{game="[Unrelated]`nKeep=7`n";engine=''}}
-        $script:spiceDefaults = "[$script:DuneGcSecSpice]`n" +
-            'm_PerMapSystemSettings=(("DeepDesert_1", (m_SpiceFieldTypeSettings=(((Name="Large"), (MaxGloballyPrimed=1,MaxGloballyActive=2))))))'
-        Mock Get-DuneGameConfig { throw 'Unexpected legacy VM lookup' }
-        Mock Invoke-DuneNextGenRequest {
-            if ($Action -eq 'ini-defaults') { return @{defaults=@{game=$script:spiceDefaults}} }
-            if ($Action -eq 'ini-write') {
-                $Payload.revision | Should -Be 'read-revision'
-                $script:spiceFixture.files.game = $Payload.files.game
-                return $script:spiceFixture + @{backup='fixture-ini-backup'}
-            }
-            $Action | Should -Be 'ini-read'
-            $script:spiceFixture
-        }
-        $world = 'sh-f9230538a63a2b3d-gkoayg'
-        $before = Get-DuneRetailSpicefieldRows -World $world
-        ($before.rows | Where-Object spicefield_type_id -eq 9203).max_globally_active | Should -Be 2
-        $saved = Set-DuneRetailSpicefieldRow -World $world -TypeId 9203 -MaxActive 3 -MaxPrimed 1
-        $saved.max_globally_active | Should -Be 3
-        $saved.max_globally_primed | Should -Be 1
-        (Get-DuneIniEffective -Raw $script:spiceFixture.files.game)['Unrelated||Keep'] | Should -Be '7'
-        Should -Invoke Get-DuneGameConfig -Times 0 -Exactly
-    }
 }
 
 Describe 'Lab local destination approval' {
