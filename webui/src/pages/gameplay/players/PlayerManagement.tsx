@@ -34,7 +34,7 @@ const searches: Record<string, string> = {
 const appearance = new Set(['grant-emotes', 'grant-cosmetic', 'grant-building-sets', 'grant-armor-skins', 'grant-weapon-skins', 'grant-vehicle-skins',
   'grant-all-dyes', 'grant-house-swatches', 'grant-buildable-swatches', 'observed-character-swatches', 'observed-gear-appearances'])
 
-export function PlayerManagement(props: SectionProps & { initialSection?: SectionId; focused?: boolean }) {
+export function PlayerManagement(props: SectionProps & { initialSection?: SectionId; focused?: boolean; onRefresh?: () => Promise<void> }) {
   const { isPlayer } = usePortalAccess()
   const initial = legacy[props.initialSection ?? 'stats']
   const [home, setHome] = useState<PlayerHome>(initial[0])
@@ -106,7 +106,7 @@ export function PlayerManagement(props: SectionProps & { initialSection?: Sectio
   else {
     const section: SectionId | undefined = ({ Specializations: 'specs', Journey: 'journey', Landsraad: 'landsraad', History: 'history', 'Character tags': 'tags' } as Record<string, SectionId>)[view]
     if (section) { const Component = SECTION_COMPONENTS[section]; body = <Component {...shared} /> }
-    else if (view === 'Blueprints') body = <BlueprintImport key={props.player.id} player={props.player} canWrite={props.canWrite} onChanged={props.onChanged} />
+    else if (view === 'Blueprints') body = <BlueprintImport key={props.player.id} player={props.player} canWrite={props.canWrite} onChanged={props.onChanged} onRefresh={props.onRefresh} />
     else if (view === 'Character Inventory') body = <InventorySection {...shared} key={props.player.id} embedded initialView="tools" />
     else {
       const list = tools.filter(item => {

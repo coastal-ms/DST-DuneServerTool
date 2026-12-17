@@ -98,12 +98,16 @@ export function SoloInventoryExplorer({
   onDelete,
   onDeleteGroup,
   onEdit,
+  onRefresh,
+  refreshing = false,
 }: {
   items: SoloInventoryItemGroup[]
   inventories: SoloInventoryDestination[]
   connected: boolean
   disabled: boolean
   busyItemId: number | null
+  onRefresh?: () => void
+  refreshing?: boolean
   onEdit?: (item: SoloInventoryItemOccurrence, field: 'stack' | 'water' | 'durability', values: Record<string, number>) => Promise<void>
   onDelete: (
     item: SoloInventoryItemOccurrence,
@@ -175,9 +179,14 @@ export function SoloInventoryExplorer({
       icon="PackageSearch"
       subtitle="Close Dune before editing. Unequip equipment before deleting it."
       headerRight={
-        <span className="pill border-info/40 bg-info/10 text-info">
-          {groups.length} item type{groups.length === 1 ? '' : 's'}
-        </span>
+        <>
+          <span className="pill border-info/40 bg-info/10 text-info">
+            {groups.length} item type{groups.length === 1 ? '' : 's'}
+          </span>
+          {onRefresh && <button type="button" className="btn-secondary" disabled={refreshing} onClick={onRefresh}>
+            <Icon name="RefreshCw" size={14} className={refreshing ? 'animate-spin' : ''} /> Refresh inventory
+          </button>}
+        </>
       }
       className="mb-0"
     >

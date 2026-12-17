@@ -161,7 +161,7 @@ export function PlayersTab() {
 
   const refresh = useCallback(() => {
     setRefresh(k => k + 1)
-    void loadList()
+    return loadList()
   }, [loadList])
 
   // Deferred-refresh model: grants/adds call onChanged (markChanged) which only
@@ -176,7 +176,7 @@ export function PlayersTab() {
   const flushRefresh = useCallback(() => {
     if (pendingRefresh.current) { pendingRefresh.current = false; refresh() }
   }, [refresh])
-  const forceRefresh = useCallback(() => { pendingRefresh.current = false; refresh() }, [refresh])
+  const forceRefresh = useCallback(() => { pendingRefresh.current = false; return refresh() }, [refresh])
 
 
   const rosterControls = <div className={contextual ? 'player-directory-controls' : 'card p-3 mb-4 flex flex-wrap items-center gap-2'}>
@@ -331,6 +331,7 @@ export function PlayersTab() {
                 flash={(msg, kind = 'ok') => setFlash({ msg, kind })}
                 onChanged={markChanged}
                 onFlush={flushRefresh}
+                onRefresh={forceRefresh}
               />
               </div>
             </div>
