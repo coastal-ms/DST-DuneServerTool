@@ -52,7 +52,7 @@ function Update-DuneNextGenPairedGuestRuntime {
     $installer = Join-Path $root 'UpdateGuestRuntime.py'
     $storage = Join-Path $script:AppDir 'tools/VmStorage/storage.py'
     $entries = @(Get-ChildItem -LiteralPath (Join-Path $root 'runtime') -File | Where-Object {
-        $_.Extension -in @('.sh','.py') -or $_.Name -in @('control-root','status-root','ssh-control')
+        $_.Extension -in @('.sh','.py') -or $_.Name -in @('control-root','status-root','ssh-control','regis-update-recipe.json')
     } | Sort-Object Name) + @(Get-Item -LiteralPath $storage -ErrorAction Stop)
     $sha = [Security.Cryptography.SHA256]::Create()
     try {

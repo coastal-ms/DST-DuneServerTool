@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate } from '../router'
+import { Link, useNavigate } from '../router'
 import { externalPortVerificationUrl, summarizeTcpPorts } from '../util/portStatusPresentation'
 import { PageHeader } from '../components/PageHeader'
 import { Icon } from '../components/Icon'
@@ -391,6 +391,14 @@ export function Dashboard() {
             <p className="text-sm font-semibold">Connecting to NextGen</p>
             <p className="text-xs text-text-muted">Waiting for the guest to respond. DST will retry automatically.</p>
           </div>
+        </div>
+      )}
+
+      {vm?.backend === 'nextgen' && status?.nextGenUpdate?.running && (
+        <div role="status" className="card mb-4 flex items-center gap-3 px-4 py-3 text-sm">
+          <Icon name="RefreshCw" size={16} className="animate-spin text-warning" />
+          <span>{status.nextGenUpdate.phase === 'rolling-back' ? 'Restoring the previous server build' : 'Server update in progress'}</span>
+          <Link to="/commands?task=updates" className="ml-auto text-accent hover:underline">View update progress</Link>
         </div>
       )}
 

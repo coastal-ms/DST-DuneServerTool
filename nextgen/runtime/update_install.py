@@ -37,12 +37,15 @@ def save(state, **changes):
     user_ini.atomic_write(world.PRIVATE / "game-update.json", json.dumps(state))
 
 
+SAFE_RETRY_PHASES = ("downloading", "validating", "preparing-tanks")
+
+
 def progress():
     state = journal()
-    if state.get("running") and state.get("phase") in ("downloading", "validating"):
+    if state.get("running") and state.get("phase") in SAFE_RETRY_PHASES:
         worker = state.get("worker")
         if type(worker) is not int or not Path(f"/proc/{worker}").exists():
-            state.update(phase="error", running=False, message="The download was interrupted. Run the update again.")
+            state.update(phase="error", running=False, message="Update preparation was interrupted. Run the update again.")
     result = {key: state[key] for key in ("phase", "running", "steps", "message", "previous", "current", "recoveryRequired")
               if key in state}
     stage = state.get("stage", "")
@@ -105,7 +108,7 @@ def installed_id(tag):
     return rows[0]["Id"].removeprefix("sha256:")
 
 
-def validate_assets(stage):
+def validate_assets(stage, prepare_tank_update):
     stock = world.inventory()
     candidate = world.inventory(stage)
     images = official_images(candidate)
@@ -132,9 +135,6 @@ def validate_assets(stage):
     if new_pg != pg_tag or archive_image(stage / "images" / pg_archive, new_pg) != archive_image(
             world.ASSETS / "images" / pg_installed, pg_tag):
         raise ValueError("This update requires a different PostgreSQL image. The active database was preserved.")
-    compatibility = regis_tanks.status(world.PRIVATE, build)
-    if compatibility["enabled"] and not compatibility["compatible"]:
-        raise ValueError("Regis Tank compatibility must be prepared for the new game build before updating.")
     for item in candidate["images"]:
         tag, = item["tags"]
         archive = stage / "images" / item["archive"]
@@ -146,6 +146,7 @@ def validate_assets(stage):
             world.podman("load", "--input", archive, capture=True, timeout=IMAGE_IMPORT_TIMEOUT_SECONDS)
             if installed_id(tag) != expected:
                 raise ValueError("The imported Funcom image failed verification.")
+    prepare_tank_update(server_tag)
     return utilities, template["partitions"], build
 
 
@@ -227,7 +228,7 @@ def saved_world_state(container, database):
 def apply(expected, container, network, stop, start, was_running, stage_download=download, check=None):
     previous = journal()
     if previous.get("recoveryRequired") or (previous.get("running") and
-            previous.get("phase") not in ("downloading", "validating")):
+            previous.get("phase") not in SAFE_RETRY_PHASES):
         raise ValueError("Recover the previous server update before retrying.")
     report = update_status.read(force=True) if check is None else check()
     if not report["updateAvailable"]:
@@ -249,7 +250,9 @@ def apply(expected, container, network, stop, start, was_running, stage_download
         build_id = update_status.version(stage)
         if int(build_id) < int(report["latestBuild"]) or int(build_id) <= int(report["installedBuild"]):
             raise ValueError("Steam could not verify a newer complete server installation.")
-        migration_image, partitions, build = validate_assets(stage)
+        migration_image, partitions, build = validate_assets(
+            stage, lambda image: regis_tanks.prepare_update(
+                world, image, lambda: save(state, phase="preparing-tanks")))
         partition_set = {(row["id"], row["map"]) for row in partitions}
         save(state, phase="stopping", running=True, current=build_id)
         stop()
@@ -288,7 +291,7 @@ def apply(expected, container, network, stop, start, was_running, stage_download
         database_changed = True
         asset_exchange(world.ASSETS, stage)
         assets_changed = True
-        save(state, phase="starting")
+        save(state, phase="starting" if was_running else "keeping-stopped")
         if was_running:
             start()
         else:
@@ -299,9 +302,16 @@ def apply(expected, container, network, stop, start, was_running, stage_download
                 "backup": archive["path"], "message": "The selected Funcom server update was applied."}
     except (ValueError, KeyError, TypeError, OSError, RuntimeError, tarfile.TarError, subprocess.SubprocessError) as error:
         message = str(error) if isinstance(error, ValueError) else "The selected server update could not complete."
+        rolled_back = False
         if stopped:
+            restoring_build = assets_changed or database_changed
             try:
-                if assets_changed or database_changed:
+                if restoring_build:
+                    try:
+                        save(state, phase="rolling-back", message=message)
+                    except OSError:
+                        # Recovery must proceed even if writing progress fails.
+                        pass
                     stop()
                     world.start(container)
                     world.ready("PostgreSQL", lambda: world.podman(
@@ -316,14 +326,16 @@ def apply(expected, container, network, stop, start, was_running, stage_download
                     start()
                 else:
                     world.podman("stop", "--time", "15", container, check=False)
+                rolled_back = restoring_build
             except (ValueError, OSError, RuntimeError, subprocess.SubprocessError):
                 message += " The recovery backup and staged server files were retained."
-        save(state, phase="error", running=False, recoveryRequired=assets_changed or database_changed,
+        save(state, phase="rolled-back" if rolled_back else "error", running=False,
+             recoveryRequired=assets_changed or database_changed,
              message=message)
         raise ValueError(message) from None
     finally:
         if not committed and not (assets_changed or database_changed):
-            if not database_changed:
+            if stopped:
                 world.podman("exec", container, "dropdb", "-U", "postgres", "--if-exists", candidate, check=False)
             if stage.is_dir() and not stage.is_symlink():
                 shutil.rmtree(stage)

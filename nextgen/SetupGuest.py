@@ -50,7 +50,7 @@ def read_key(path):
 
 def checked_files():
     files = sorted(item for item in SOURCE.iterdir()
-                   if item.suffix in (".py", ".sh") or item.name in ("control-root", "ssh-control", "status-root"))
+                   if item.suffix in (".py", ".sh") or item.name in ("control-root", "ssh-control", "status-root", "regis-update-recipe.json"))
     required = {"world.py", "control.py", "native-game.sh", "control-root", "ssh-control", "status-root"}
     if not required <= {item.name for item in files} or any(item.is_symlink() or not item.is_file() for item in files):
         raise ValueError("Extract the complete DST NextGen guest bundle before running SetupGuest.py.")

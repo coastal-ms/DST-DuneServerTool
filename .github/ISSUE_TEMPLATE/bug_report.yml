@@ -93,7 +93,7 @@ body:
     attributes:
       label: Tool version
       description: Shown in the sidebar and CLI menu header. For self-hosted issues, include your selection under Settings → Server backend.
-      placeholder: "v17.0.0-NextGen3"
+      placeholder: "v17.0.0-NextGen4"
     validations:
       required: true
 

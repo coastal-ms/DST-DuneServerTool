@@ -16,7 +16,7 @@
 ;                 -> NOT touched by install or uninstall (preserves user config)
 
 #define MyAppName        "Dune Server Tool"
-#define MyAppVersion "17.0.0-NextGen3"
+#define MyAppVersion "17.0.0-NextGen4"
 #ifndef MyAppNumericVersion
 #define MyAppCoreVersion Copy(MyAppVersion, 1, Pos("-", MyAppVersion + "-") - 1)
 #define MyAppNumericVersion MyAppCoreVersion + (Len(MyAppCoreVersion) - Len(StringChange(MyAppCoreVersion, ".", "")) == 2 ? ".0" : "")
@@ -89,6 +89,7 @@ Source: "..\..\nextgen\ConvertCloudImage.py"; DestDir: "{app}\resources\NextGen"
 Source: "..\..\nextgen\UpdateGuestRuntime.py"; DestDir: "{app}\resources\NextGen"; Flags: ignoreversion
 Source: "..\..\nextgen\GUEST-SETUP.md"; DestDir: "{app}\resources\NextGen"; Flags: ignoreversion
 Source: "..\..\nextgen\runtime\*"; DestDir: "{app}\resources\NextGen\runtime"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion
+Source: "..\resources\regis-tanks\2205802.json"; DestDir: "{app}\resources\NextGen\runtime"; DestName: "regis-update-recipe.json"; Flags: ignoreversion
 
 ; Bounded one-shot platform derived-cache helper. It owns typed SQLite operations
 ; and exits after every startup hydration, generation replace, or health task.

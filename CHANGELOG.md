@@ -13,6 +13,12 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.0-NextGen4] - 2026-12-16
+
+- Support the Blood and Ice game update, refresh the catalog, and restore Solo Live Map shipwreck markers.
+- Keep NextGen server update results available after leaving Server Updates. Show normal startup and rollback as separate stages.
+- Preserve enabled Regis Tank support when NextGen updates to official image 2205802.
+
 ## [17.0.0-NextGen3] - 2026-12-15
 
 ### Updates for existing DST users
