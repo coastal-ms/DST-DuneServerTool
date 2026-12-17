@@ -59,7 +59,7 @@ class ItemCoverageTests(unittest.TestCase):
         # This scan is deliberately NOT a green completeness assertion: known
         # product omissions must remain findings until their real workflows change.
         self.assertEqual(sum(result['workflows'].values()), result['gameItems'])
-        self.assertEqual(result['gameItems'], 4744)
+        self.assertEqual(result['gameItems'], 4748)
         self.assertEqual(result['positiveDurabilityCaps'], 1599)
         self.assertEqual(len(result['exclusions']), result['workflows']['not-grantable'])
 

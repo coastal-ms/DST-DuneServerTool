@@ -38,7 +38,7 @@ def unpack(entries):
     files = {}
     for entry in entries:
         name, expected = entry["name"], entry["sha256"]
-        if ((name not in SCRIPTS and not re.fullmatch(r"[a-z][a-z0-9_]*(?:-[a-z0-9_]+)*\.(py|sh)", name))
+        if ((name not in SCRIPTS and name != "regis-update-recipe.json" and not re.fullmatch(r"[a-z][a-z0-9_]*(?:-[a-z0-9_]+)*\.(py|sh)", name))
                 or name in files):
             raise ValueError("The installed DST management bundle contains an unexpected filename.")
         data = base64.b64decode(entry["data"], validate=True)

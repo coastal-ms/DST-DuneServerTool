@@ -173,29 +173,30 @@ describe('Contextual Commands workbench', () => {
         steam: { action: 'downloading', percent: 42.5 },
       },
     }
-    const { rerender } = render(<Commands />)
-    expect(screen.getByText('Build 10 → 12')).toBeInTheDocument()
+    const { unmount } = render(<Commands />)
+    expect(screen.getByText('Installed before update: 10 · Target build: 12')).toBeInTheDocument()
     expect(within(screen.getByRole('log')).getByText(/Downloading Funcom server files/)).toBeInTheDocument()
     expect(within(screen.getByRole('log')).getByText(/downloading 42.5%/)).toBeInTheDocument()
     expect(state.refresh).toHaveBeenCalled()
     expect(api).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
     expect(within(screen.getByRole('log')).getByText(/downloading 42.5%/)).toBeInTheDocument()
+    unmount()
     state.status.nextGenUpdate = {
       phase: 'done', running: false, steps: [
         { phase: 'downloading', time: '2026-12-10T20:00:00Z' },
+        { phase: 'starting', time: '2026-12-10T20:00:45Z' },
         { phase: 'done', time: '2026-12-10T20:01:00Z' },
       ],
     }
-    rerender(<Commands />)
+    render(<Commands />)
+    expect(within(screen.getByRole('log')).getByText(/Starting the battlegroup on the updated build/)).toBeInTheDocument()
     expect(within(screen.getByRole('log')).getByText(/Server update complete/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
-    expect(screen.queryByRole('log')).not.toBeInTheDocument()
-    rerender(<Commands />)
-    expect(screen.queryByRole('log')).not.toBeInTheDocument()
+    expect(within(screen.getByRole('log')).getByText(/Server update complete/)).toBeInTheDocument()
   })
 
-  it('hides a previous update log when opening the page and keeps recovery visible', () => {
+  it('shows the recorded update failure and recovery after navigation', () => {
     state.search = 'task=updates'
     state.status = {
       vm: { ...fixture().state.vm!, backend: 'nextgen' },
@@ -206,7 +207,7 @@ describe('Contextual Commands workbench', () => {
       },
     }
     render(<Commands />)
-    expect(screen.queryByRole('log')).not.toBeInTheDocument()
+    expect(within(screen.getByRole('log')).getByText(/Server update failed/)).toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent('Recovery is required before another update.')
   })
 

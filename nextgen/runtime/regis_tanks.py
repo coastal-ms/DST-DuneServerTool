@@ -17,6 +17,7 @@ import user_ini
 # a new pin before the guest will run the preparation tools.
 RECIPES = {
     "2196818": "e1bf75d6cee8f38071559ea8666df8d364f4ebd4963a1d7b5a4a3c67d66ef162",
+    "2205802": "71e874dccd72b6b59f119084546b5e26c64ad5183cd6941dfb36f99804a0a73e",
 }
 GAME = "/home/dune/server/DuneSandbox"
 BINARY = f"{GAME}/Binaries/Linux/DuneSandboxServer-Linux-Shipping"
@@ -38,6 +39,10 @@ PODMAN_PACKAGES = {
         "utoc": "a294ad047c41052326245a66522f87a8fa875f7b221cf96d4a14da66b30428be",
     },
 }
+# These two builds produced byte-identical generated assets and packages with
+# the pinned Linux retoc tool.
+GENERATED_HASHES["2205802"] = GENERATED_HASHES["2196818"]
+PODMAN_PACKAGES["2205802"] = PODMAN_PACKAGES["2196818"]
 TOOL_NAMES = {"retoc.tar.xz", "liboo2corelinux64.so.9"}
 RETOC_SHA = "aa649cd8751a212ee946fa9c27f883770a9d67ca8d5f0b0c76ad856f44cf5eab"
 PACKAGE_FILES = {f"{STEM}.{ext}" for ext in ("pak", "ucas", "utoc")}
@@ -55,13 +60,26 @@ def approved_recipe(value, build):
     return value
 
 
-def status(private, build):
+def read_state(private):
     path = private / "regis-tanks.json"
-    state = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
+def build_payload(state, build):
+    if not state.get("enabled"):
+        return None
+    if state.get("build") == build:
+        return state
+    return state.get("preparedBuilds", {}).get(build)
+
+
+def status(private, build):
+    state = read_state(private)
+    payload = build_payload(state, build)
     enabled = bool(state.get("enabled"))
     return {"enabled": enabled, "supported": build in RECIPES, "build": build,
-            "legacyPending": False, "compatible": enabled and state.get("build") == build,
-            "message": "Regis Tank compatibility is enabled." if enabled and state.get("build") == build
+            "legacyPending": False, "compatible": payload is not None,
+            "message": "Regis Tank compatibility is enabled." if payload is not None
                        else "Enable Regis Tank compatibility in Server Settings while the battlegroup is stopped."}
 
 
@@ -132,6 +150,72 @@ def verified_stock(world, recipe):
     return image
 
 
+def patch_executable(binary, recipe):
+    if digest(binary) != recipe["cleanExecutableSha256"]:
+        raise ValueError("The stock game executable checksum did not match the recipe.")
+    with binary.open("r+b") as file:
+        for offset, before, after in recipe["sites"]:
+            file.seek(offset)
+            expected = bytes.fromhex(before)
+            if file.read(len(expected)) != expected:
+                raise ValueError("The stock game executable did not match at a compatibility site.")
+            file.seek(offset)
+            file.write(bytes.fromhex(after))
+    if digest(binary) != recipe["patchedExecutableSha256"]:
+        raise ValueError("The generated game executable checksum did not match the recipe.")
+    binary.chmod(0o555)
+
+
+def package_hashes(build):
+    return {f"{STEM}.{ext}": value for ext, value in PODMAN_PACKAGES[build].items()}
+
+
+def prepare_update(world, image, progress):
+    """Prepare the new payload alongside the old one before stopping the world."""
+    state = read_state(world.PRIVATE)
+    if not state.get("enabled"):
+        return
+    current = game_build(stock_image(world))
+    target = game_build(image)
+    progress()
+    if not target or target not in RECIPES:
+        raise ValueError("The new Funcom build has no verified Regis Tank recipe. The running server was preserved.")
+    if build_payload(state, target) is not None:
+        mounts(world.PRIVATE, target, 1)
+        return
+    recipe_path = world.SCRIPTS / "regis-update-recipe.json"
+    if not recipe_path.is_file():
+        raise ValueError("Update the NextGen guest management software to prepare Regis Tank support.")
+    recipe = approved_recipe(json.loads(recipe_path.read_text(encoding="utf-8")), target)
+    if image != recipe["baseImage"]:
+        raise ValueError("The staged game image does not match the Regis Tank recipe.")
+    previous = mounts(world.PRIVATE, current, 1)
+    hashes = package_hashes(target)
+    if any(digest(previous[f"{GAME}/Content/Paks/{name}"]) != checksum for name, checksum in hashes.items()):
+        raise ValueError("The staged build requires a different Regis Tank overlay. The running server was preserved.")
+
+    directory = world.PRIVATE / "regis-verified"
+    job = uuid4().hex
+    with tempfile.TemporaryDirectory(prefix=".update-", dir=directory) as work:
+        stage = Path(work) / "payload"
+        stage.mkdir()
+        # The caller verified the imported image against the staged official archive.
+        utility(world, image, stage, ["/bin/cp", BINARY, "/work/server"])
+        patch_executable(stage / "server", recipe)
+        for name in hashes:
+            overlay = stage / name
+            shutil.copyfile(previous[f"{GAME}/Content/Paks/{name}"], overlay)
+            if digest(overlay) != hashes[name]:
+                raise ValueError("A staged Regis Tank overlay did not verify.")
+            overlay.chmod(0o444)
+        stage.rename(directory / job)
+    hashes["server"] = recipe["patchedExecutableSha256"]
+    state.setdefault("preparedBuilds", {})[target] = {"job": job, "hashes": hashes}
+    # Both payloads remain available. Mount selection follows the installed build
+    # even when the server files are exchanged back during recovery.
+    write_state(world.PRIVATE, state)
+
+
 def prepare(world, build, payload, source):
     parent = world.PRIVATE / "regis-work"
     parent.mkdir(mode=0o700, exist_ok=True)
@@ -159,20 +243,7 @@ def prepare(world, build, payload, source):
         extract_tool(path)
         image = verified_stock(world, recipe)
         utility(world, image, path, ["/bin/cp", BINARY, "/work/server"])
-        binary = path / "server"
-        if digest(binary) != recipe["cleanExecutableSha256"]:
-            raise ValueError("The stock game executable checksum did not match the recipe.")
-        with binary.open("r+b") as file:
-            for offset, before, after in recipe["sites"]:
-                file.seek(offset)
-                expected = bytes.fromhex(before)
-                if file.read(len(expected)) != expected:
-                    raise ValueError("The stock game executable did not match at a compatibility site.")
-                file.seek(offset)
-                file.write(bytes.fromhex(after))
-        if digest(binary) != recipe["patchedExecutableSha256"]:
-            raise ValueError("The generated game executable checksum did not match the recipe.")
-        binary.chmod(0o555)
+        patch_executable(path / "server", recipe)
         for asset in ("DT_Tank_Modules", "BP_Tank_CHOAM"):
             utility(world, image, path, ["/work/retoc", "to-legacy", f"{GAME}/Content/Paks", "/work/stock",
                                        "--filter", asset, "--no-shaders", "--no-parallel"])
@@ -204,7 +275,8 @@ def finish(world, build, request):
     generated = job / "generated"
     if generated.exists():
         shutil.rmtree(generated)
-    for name, value in assets.items():
+    # Create the files in a fixed order so retoc sees the same inputs on each run.
+    for name, value in sorted(assets.items()):
         if not isinstance(value, str) or len(value) > 1024 * 1024:
             raise ValueError("A generated Regis Tank asset has an invalid size.")
         path = generated / name
@@ -215,8 +287,7 @@ def finish(world, build, request):
     image = verified_stock(world, recipe)
     utility(world, image, job, ["/work/retoc", "to-zen", "/work/generated", f"/work/{STEM}.utoc",
                                "--version", "UE5_2", "--no-parallel"])
-    expected = {"server": recipe["patchedExecutableSha256"],
-                **{f"{STEM}.{ext}": value for ext, value in PODMAN_PACKAGES[build].items()}}
+    expected = {"server": recipe["patchedExecutableSha256"], **package_hashes(build)}
     for name, checksum in expected.items():
         if digest(job / name) != checksum:
             raise ValueError("The generated compatibility package did not match the pinned recipe.")
@@ -240,17 +311,17 @@ def finish(world, build, request):
 def mounts(private, build, partition):
     if partition != 1:
         return {}
-    path = private / "regis-tanks.json"
-    if not path.is_file():
-        return {}
-    state = json.loads(path.read_text(encoding="utf-8"))
+    state = read_state(private)
     if not state.get("enabled"):
         return {}
-    if build not in RECIPES or state.get("build") != build or not re.fullmatch(r"[a-f0-9]{32}", state.get("job", "")):
+    payload = build_payload(state, build)
+    if build not in RECIPES or not payload or not re.fullmatch(r"[a-f0-9]{32}", payload.get("job", "")):
         raise ValueError("The enabled Regis Tank files do not match the installed game build.")
-    directory = private / "regis-verified" / state["job"]
-    hashes = state.get("hashes", {})
-    if set(hashes) != PACKAGE_FILES | {"server"} or any(digest(directory / name) != value for name, value in hashes.items()):
+    directory = private / "regis-verified" / payload["job"]
+    hashes = payload.get("hashes", {})
+    if (set(hashes) != PACKAGE_FILES | {"server"} or directory.is_symlink()
+            or any((directory / name).is_symlink() or digest(directory / name) != value
+                   for name, value in hashes.items())):
         raise ValueError("The enabled Regis Tank files did not verify.")
     return {BINARY: directory / "server",
             **{f"{GAME}/Content/Paks/{name}": directory / name for name in PACKAGE_FILES}}

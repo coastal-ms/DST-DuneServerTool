@@ -59,14 +59,17 @@ type LaunchResult = {
 const UPDATE_PHASE_LABELS: Record<string, string> = {
   downloading: 'Downloading Funcom server files',
   validating: 'Verifying the downloaded files',
+  'preparing-tanks': 'Preparing Regis Tank support for the updated build',
   stopping: 'Stopping the battlegroup',
   'backing-up': 'Backing up the world',
   migrating: 'Migrating and verifying the world database',
   switching: 'Applying the new server build',
-  starting: 'Restoring the previous battlegroup state',
+  starting: 'Starting the battlegroup on the updated build',
+  'keeping-stopped': 'Leaving the battlegroup stopped',
+  'rolling-back': 'Update failed. Restoring the previous build and world…',
   done: 'Server update complete',
   error: 'Server update failed',
-  'rolled-back': 'Previous build restored',
+  'rolled-back': 'Update failed. The previous build was restored.',
 }
 const UPDATE_COMMANDS = ['update', 'update-with-tanks']
 
@@ -406,7 +409,7 @@ export function Commands() {
   const isNextGen = (liveCommands.data?.state.vm.backend ?? status?.vm.backend) === 'nextgen'
   const guestUpdate = isNextGen ? status?.nextGenUpdate : null
   const updateStartedAt = guestUpdate?.steps?.[0]?.time
-  const [observedUpdate, setObservedUpdate] = useState<string>()
+  const launchPreviousUpdate = useRef<string | undefined>(undefined)
   const [updateResult, setUpdateResult] = useState<{ ok: boolean; message: string } | null>(null)
 
   const [running, setRunning] = useState<Set<string>>(new Set())
@@ -430,12 +433,10 @@ export function Commands() {
   const [overSection, setOverSection] = useState<SectionIndex | null>(null)
   const launchingUpdate = isNextGen && UPDATE_COMMANDS.some(name => running.has(name))
   const watchingUpdate = launchingUpdate || guestUpdate?.running === true
-  const updateProgress = guestUpdate?.running || (updateStartedAt && observedUpdate === updateStartedAt)
-    ? guestUpdate : null
-
-  useEffect(() => {
-    if (guestUpdate?.running && updateStartedAt) setObservedUpdate(updateStartedAt)
-  }, [guestUpdate?.running, updateStartedAt])
+  const checkingUpdate = launchingUpdate && !guestUpdate?.running && updateStartedAt === launchPreviousUpdate.current
+  const updateProgress = checkingUpdate ? null : guestUpdate
+  const launchFeedback = !guestUpdate?.running && updateStartedAt === launchPreviousUpdate.current ? updateResult : null
+  const updateMessage = launchFeedback?.message ?? updateProgress?.message
 
   useEffect(() => {
     if (!watchingUpdate) return
@@ -475,7 +476,7 @@ export function Commands() {
     const guestWindow = opensGuestTool && !desktopTool ? window.open('about:blank', '_blank') : null
     if (guestWindow) guestWindow.opener = null
     if (nextGenUpdate) {
-      setObservedUpdate(undefined)
+      launchPreviousUpdate.current = updateStartedAt
       setUpdateResult(null)
     }
     pendingCommand.current = true
@@ -800,10 +801,7 @@ export function Commands() {
             <button
               className="btn-secondary"
               onClick={() => {
-                if (!watchingUpdate) {
-                  setObservedUpdate(undefined)
-                  setUpdateResult(null)
-                }
+                if (!watchingUpdate) setUpdateResult(null)
                 void cmdsState.refresh()
                 void forceRefresh()
               }}
@@ -843,14 +841,14 @@ export function Commands() {
         </div>
       )}
 
-      {updatesOnly && isNextGen && (watchingUpdate || updateProgress?.phase || updateResult) && (
+      {updatesOnly && isNextGen && (watchingUpdate || updateProgress?.phase || launchFeedback) && (
         <section className="card p-4 mb-4" aria-label="Server update console">
           <h2 className="text-sm font-semibold text-text mb-2">Server update console</h2>
           {(updateProgress?.previous && updateProgress.current) && (
-            <p className="text-xs text-text-muted mb-2">Build {updateProgress.previous} → {updateProgress.current}</p>
+            <p className="text-xs text-text-muted mb-2">Installed before update: {updateProgress.previous} · Target build: {updateProgress.current}</p>
           )}
           <div className="rounded bg-surface p-3 font-mono text-xs leading-relaxed" role="log">
-            {launchingUpdate && !updateProgress?.running ? (
+            {checkingUpdate ? (
               <p>Connecting to the server and checking for an update…</p>
             ) : (
               (updateProgress?.steps ?? []).map(step => (
@@ -863,9 +861,9 @@ export function Commands() {
             {updateProgress?.steam && (
               <p className="text-text-muted">Steam · {updateProgress.steam.action} {updateProgress.steam.percent.toFixed(1)}%</p>
             )}
-            {!launchingUpdate && (updateResult?.message ?? updateProgress?.message) && (
-              <p className={updateResult?.ok === false || updateProgress?.phase === 'error' ? 'text-danger' : undefined}>
-                {updateResult?.message ?? updateProgress?.message}
+            {!checkingUpdate && updateMessage && (
+              <p className={launchFeedback?.ok === false || ['error', 'rolled-back'].includes(updateProgress?.phase ?? '') ? 'text-danger' : undefined}>
+                {updateMessage}
               </p>
             )}
           </div>

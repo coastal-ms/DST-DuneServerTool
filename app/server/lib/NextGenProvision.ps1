@@ -90,7 +90,7 @@ function New-DuneNextGenCloudSeed {
     Add-GuestFile "$location/dst-nextgen.pub" $Key.publicPath
     Add-GuestFile "$location/runtime/storage.py" (Join-Path $AppRoot 'tools\VmStorage\storage.py')
     foreach ($entry in Get-ChildItem -LiteralPath (Join-Path $bundle 'runtime') -File) {
-        if ($entry.Extension -in @('.py','.sh') -or $entry.Name -in @('control-root','status-root','ssh-control')) {
+        if ($entry.Extension -in @('.py','.sh') -or $entry.Name -in @('control-root','status-root','ssh-control','regis-update-recipe.json')) {
             Add-GuestFile "$location/runtime/$($entry.Name)" $entry.FullName
         }
     }

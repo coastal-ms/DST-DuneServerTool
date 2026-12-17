@@ -1,7 +1,7 @@
 {
   "sourceTable": "DT_BaseItems_Emotes",
-  "gameBuild": "2194562-0-shipping",
-  "sourceSha256": "43602780b717447fca1953dcffd788d902510fc7edcbe0505ec68b19868cc7d2",
+  "gameBuild": "Steam 27415414",
+  "sourceSha256": "15d5aab50e11f0a8b57f0965a750c7651005c00f212b879198800c2db8216100",
   "entries": [
     {
       "template": "Emote_BetaReward",
@@ -145,7 +145,7 @@
     },
     {
       "template": "Emote_Crouch",
-      "name": "Fremen Crouch"
+      "name": "Stilgar Crouch"
     },
     {
       "template": "Emote_DualWieldShowoff",
@@ -158,6 +158,10 @@
     {
       "template": "Emote_SocialChat",
       "name": "Sly Raconteur"
+    },
+    {
+      "template": "Emote_GiftOfWater",
+      "name": "Stilgar’s Gift"
     }
   ]
 }

@@ -28,6 +28,8 @@ Register-DuneRoute -Method GET -Path '/api/setup/nextgen/guest-bundle' -LocalOnl
             }
             $storage = Join-Path $script:AppDir 'tools\VmStorage\storage.py'
             $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$storage,'runtime/storage.py')
+            $recipe = Join-Path $script:AppDir 'resources/regis-tanks/2205802.json'
+            $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$recipe,'runtime/regis-update-recipe.json')
             foreach ($file in $runtime) {
                 $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$file.FullName,("runtime/" + $file.Name))
             }
