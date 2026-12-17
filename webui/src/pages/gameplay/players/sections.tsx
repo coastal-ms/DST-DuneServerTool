@@ -3062,11 +3062,11 @@ export function PlayerItemToolsSection({ player, canWrite, demo, refreshKey, fla
   }
 
   if (loading && !detail) return <Loading label="Loading inventory…" />
-  if (err) return <ErrorBox msg={err} />
-
   const refreshButton = <button className="btn-secondary" disabled={loading || busy} onClick={() => { onFlush?.(); setTick(t => t + 1) }}>
     <Icon name="RefreshCw" size={13} className={loading ? 'animate-spin' : ''} /> Refresh inventory
   </button>
+
+  if (err) return <div className="space-y-4"><ErrorBox msg={err} />{refreshButton}</div>
 
   return (
     <div className="space-y-4">

@@ -19,3 +19,14 @@ it('blocks import online and enables it when the character becomes offline',asyn
  rerender(<BlueprintImport player={player} canWrite onChanged={vi.fn()}/>);await waitFor(()=>expect(screen.getByRole('button',{name:'Import Blueprint'})).toBeEnabled())
  expect(importBlueprint).not.toHaveBeenCalled()
 })
+
+it('refreshes the Self-Hosted target without submitting or dropping the selected blueprint', async () => {
+ const onRefresh=vi.fn().mockResolvedValue(undefined)
+ render(<BlueprintImport player={player} canWrite onChanged={vi.fn()} onRefresh={onRefresh}/>)
+ await upload()
+ fireEvent.click(screen.getByRole('button',{name:'Refresh',exact:true}))
+ await waitFor(()=>expect(onRefresh).toHaveBeenCalledOnce())
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Import Blueprint'})).toBeEnabled())
+ expect(screen.getByText(/Base: 1 pieces/)).toBeInTheDocument()
+ expect(importBlueprint).not.toHaveBeenCalled()
+})

@@ -12,7 +12,7 @@ const fixture = vi.hoisted(() => ({
 vi.mock('../src/hooks/useApi', () => ({ useApi: (path: string) => ({
   data: path === '/api/solo/status' ? fixture.status
     : path === '/api/solo/runtime' ? { gameRunning: fixture.running, processes: [] } : null,
-  loading: false, error: null, refresh: fixture.refresh,
+  loading: false, error: null, refresh: () => fixture.refresh(path),
 }) }))
 vi.mock('../src/api/client', () => ({ api: (...args: unknown[]) => fixture.request(...args) }))
 
@@ -96,4 +96,22 @@ it('keeps the import disabled if the game starts after selecting the map layout'
   fixture.running=true; view.rerender(<SoloMode />)
   expect(screen.getByRole('button', {name:'Import blueprint',exact:true})).toBeDisabled()
   expect(fixture.request.mock.calls.some(([path]) => path === '/api/solo/blueprints/import')).toBe(false)
+})
+
+it('refreshes the Solo blueprint list without submitting or clearing the selected file', async () => {
+  openInventory()
+  await upload(layout)
+  await screen.findByText('2 pieces · 1 placeables · 0 pentashields')
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh blueprints' }))
+  expect(fixture.refresh).toHaveBeenCalledWith('/api/solo/blueprints?expectedProfileToken=fixture-profile')
+  expect(screen.getByText('2 pieces · 1 placeables · 0 pentashields')).toBeInTheDocument()
+  expect(fixture.request.mock.calls.some(([path]) => path === '/api/solo/blueprints/import')).toBe(false)
+})
+
+it('refreshes the Solo inventory and runtime from the inventory screen', () => {
+  openInventory()
+  fireEvent.click(screen.getByRole('button', { name: 'Character Inventory', exact: true }))
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh inventory' }))
+  expect(fixture.refresh).toHaveBeenCalledWith('/api/solo/status')
+  expect(fixture.refresh).toHaveBeenCalledWith('/api/solo/runtime')
 })

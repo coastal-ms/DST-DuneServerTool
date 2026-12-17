@@ -13,6 +13,12 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [16.9.7] - 2026-12-16
+
+### Fixed
+- Open the Windows blueprint file picker from the desktop app in Solo and Self-Hosted.
+- Add refresh controls to the character inventory and blueprint screens.
+
 ## [16.9.6.3] - 2026-12-16
 
 ### Fixed

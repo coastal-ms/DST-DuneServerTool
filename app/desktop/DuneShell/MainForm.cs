@@ -36,6 +36,7 @@ internal sealed class MainForm : Form
     private bool _softwareRenderingActive;
     private bool _restartShellOnly;
     private bool _recoveringWebView;
+    private bool _blueprintDialogOpen;
     private const int MaxNavRetries = 20;
 
     // ----- Minimize-to-tray state --------------------------------------------
@@ -734,6 +735,15 @@ internal sealed class MainForm : Form
         string? requestId = GetStringProperty(message, "requestId");
         if (string.IsNullOrWhiteSpace(requestId)) return;
 
+        if (string.Equals(messageType, "blueprint.pick", StringComparison.Ordinal))
+        {
+            long maxBytes = message.TryGetProperty("maxBytes", out var limit) &&
+                limit.ValueKind == System.Text.Json.JsonValueKind.Number && limit.TryGetInt64(out var bytes)
+                ? bytes : 0;
+            BeginInvoke(() => ShowBlueprintDialog(requestId, maxBytes));
+            return;
+        }
+
         if (string.Equals(messageType, "preferences.get", StringComparison.Ordinal))
         {
             PostPreferencesResult(requestId, true);
@@ -941,6 +951,67 @@ internal sealed class MainForm : Form
         dlg.Filter = filter ?? "Database backups (*.backup)|*.backup|All files (*.*)|*.*";
         string? chosen = dlg.ShowDialog(this) == DialogResult.OK ? dlg.FileName : null;
         PostFilePickResult(id, chosen);
+    }
+
+    private void ShowBlueprintDialog(string requestId, long maxBytes)
+    {
+        const string result = "blueprint.pick.result";
+        var core = _web.CoreWebView2;
+        if (core is null || !IsTrustedPortalSource(core.Source)) return;
+        if (_blueprintDialogOpen)
+        {
+            PostShellResponse(requestId, result, false, "A blueprint file dialog is already open.");
+            return;
+        }
+
+        _blueprintDialogOpen = true;
+        try
+        {
+            PostShellResponse(requestId, "blueprint.pick.started", true);
+            using var dialog = new OpenFileDialog
+            {
+                Title = "Choose blueprint file",
+                Filter = "Blueprint JSON (*.json)|*.json",
+                RestoreDirectory = true,
+            };
+            var choice = dialog.ShowDialog(this);
+            if (!IsTrustedPortalSource(core.Source)) return;
+            if (choice != DialogResult.OK)
+            {
+                PostShellResponse(requestId, result, true);
+                return;
+            }
+
+            using var file = dialog.OpenFile();
+            long length = file.Length;
+            if (maxBytes > 0 && length > maxBytes)
+            {
+                PostShellResponse(requestId, result, false, "Blueprint files must be 20 MB or smaller.");
+                return;
+            }
+
+            using var buffer = core.Environment.CreateSharedBuffer((ulong)Math.Max(1L, length));
+            using (var stream = buffer.OpenStream()) file.CopyTo(stream);
+            var metadata = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                channel = "dune-shell",
+                type = result,
+                requestId,
+                name = Path.GetFileName(dialog.FileName),
+                length,
+            });
+            core.PostSharedBufferToScript(buffer, CoreWebView2SharedBufferAccess.ReadOnly, metadata);
+        }
+        catch (Exception ex)
+        {
+            AppendDiagnosticLine($"[blueprint-picker] {ex.GetType().Name} (0x{ex.HResult:X8})");
+            if (IsTrustedPortalSource(core.Source))
+                PostShellResponse(requestId, result, false, "The desktop app could not open or read the blueprint file.");
+        }
+        finally
+        {
+            _blueprintDialogOpen = false;
+        }
     }
 
     private void ShowFolderDialog(string? id, string? initialPath, string? description)
