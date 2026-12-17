@@ -67,7 +67,7 @@ export default function PlayerPortal() {
     const timer = window.setInterval(() => { void refresh() }, 10000)
     return () => { active = false; window.clearInterval(timer) }
   }, [view])
-  const refresh = () => { pendingRefresh.current = false; setRefreshKey(key => key + 1); void load() }
+  const refresh = () => { pendingRefresh.current = false; setRefreshKey(key => key + 1); return load() }
   const warm = async (key: string) => {
     setWarming(key); setMessage('')
     try { const result = await startMap(key); setMessage(result.message || 'Map warming requested.') }
@@ -98,7 +98,7 @@ export default function PlayerPortal() {
         {player && <>
           <PlayerManagement key={player.id} focused player={player} canWrite={true} demo={false} refreshKey={refreshKey}
             flash={text => setMessage(text)} onChanged={() => { pendingRefresh.current = true }}
-            onFlush={() => { if (pendingRefresh.current) refresh() }} />
+            onFlush={() => { if (pendingRefresh.current) void refresh() }} onRefresh={refresh} />
         </>}
       </> : <>
         <nav className="flex flex-wrap gap-2" aria-label="Map views">

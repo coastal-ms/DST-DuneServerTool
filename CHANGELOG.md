@@ -13,6 +13,11 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.0-NextGen5] - 2026-12-16
+
+- Open the Windows blueprint file picker from the desktop app in Solo and Self-Hosted.
+- Add refresh controls to the character inventory and blueprint screens.
+
 ## [17.0.0-NextGen4] - 2026-12-16
 
 - Support the Blood and Ice game update, refresh the catalog, and restore Solo Live Map shipwreck markers.

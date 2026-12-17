@@ -5,6 +5,7 @@ import './gameplay/players/playersDesk.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { RESPAWN_SETTING_GUIDANCE } from '../util/respawnSettingGuidance'
+import { BlueprintFileInput } from '../components/BlueprintFileInput'
 import { parseBlueprintFile } from '../util/blueprintFile'
 import { PageHeader } from '../components/PageHeader'
 import { CollapsibleCard } from '../components/CollapsibleCard'
@@ -1757,6 +1758,8 @@ export function SoloMode() {
 <SoloInventoryExplorer
             key={activeProfileToken ?? 'disconnected'}
             items={inspection?.inventoryItems ?? []}
+            onRefresh={() => { void Promise.all([statusState.refresh(), runtimeState.refresh()]) }}
+            refreshing={statusState.loading || busy !== null}
             inventories={inspection?.inventories ?? []}
             connected={connected}
             disabled={!canMutateActiveProfile || gameRunning || busy !== null}
@@ -2014,9 +2017,16 @@ export function SoloMode() {
 {itemView === "Blueprints" && <>
 <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
 <div className="card p-5 xl:col-span-2">
-              <h3 className="font-semibold mb-1 flex items-center gap-2">
-                <Icon name="Download" size={15} /> Export Base Blueprint
-              </h3>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="flex items-center gap-2 font-semibold">
+                  <Icon name="Download" size={15} /> Export Base Blueprint
+                </h3>
+                <button type="button" className="btn-secondary"
+                  disabled={!selectionMatchesActive || blueprintsState.loading || busy !== null}
+                  onClick={() => { void blueprintsState.refresh() }}>
+                  <Icon name="RefreshCw" size={14} className={blueprintsState.loading ? 'animate-spin' : ''} /> Refresh blueprints
+                </button>
+              </div>
               <p className="text-xs text-text-muted mb-4">
                 Download a saved Solo solido as portable DST JSON for backup or transfer.
               </p>
@@ -2064,17 +2074,14 @@ export function SoloMode() {
               <p className="text-xs text-text-muted mb-4">
                 Import a DST blueprint or downloaded Live Map base layout into the connected Retail Solo save. DST retains the current save and verifies the result.
               </p>
-              <label className="block text-[11px] uppercase tracking-wider text-text-dim mb-1">
+              <label htmlFor="solo-blueprint-file" className="block text-[11px] uppercase tracking-wider text-text-dim mb-1">
                 Blueprint file (.json)
               </label>
-              <input
-                key={blueprintInputKey}
-                type="file"
-                accept="application/json,.json"
-                disabled={!canMutateActiveProfile || gameRunning}
-                onChange={event => { void chooseBlueprintFile(event.target.files?.[0]) }}
-                className="w-full text-sm text-text-muted file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-surface-2 file:text-text file:text-sm mb-1 disabled:opacity-50"
-              />
+              <BlueprintFileInput key={blueprintInputKey} id="solo-blueprint-file"
+                disabled={!canMutateActiveProfile || gameRunning} maxBytes={20 * 1024 * 1024}
+                fileName={blueprintFileName} onFile={chooseBlueprintFile} onError={message => {
+                  setBlueprint(null); setBlueprintFileName(''); setBlueprintError(message)
+                }} />
               {blueprint && (
                 <div className="rounded border border-success/30 bg-success/5 p-3 mt-3 text-xs text-text-muted">
                   <div className="font-medium text-text">{blueprint.name || 'Unnamed blueprint'}</div>

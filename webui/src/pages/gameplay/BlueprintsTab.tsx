@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { BlueprintFileInput } from '../../components/BlueprintFileInput'
 import { parseBlueprintFile } from '../../util/blueprintFile'
 import { Icon } from '../../components/Icon'
 import {
@@ -156,6 +157,7 @@ function ImportModal({ demo, onClose, onDone }: { demo: boolean; onClose: () => 
   const [players, setPlayers] = useState<Player[]>([])
   const [playerId, setPlayerId] = useState<number | ''>('')
   const [bp, setBp] = useState<BlueprintFile | null>(null)
+  const fileId = useId()
   const [fileName, setFileName] = useState('')
   const [parseErr, setParseErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -211,10 +213,10 @@ function ImportModal({ demo, onClose, onDone }: { demo: boolean; onClose: () => 
           Recreate a blueprint from a JSON file into a player's backpack. The target player must be <span className="text-warning">offline</span>.
         </p>
 
-        <label className="block text-[11px] uppercase tracking-wider text-text-dim mb-1">Blueprint file (.json)</label>
-        <input type="file" accept="application/json,.json"
-          onChange={e => { void onFile(e.target.files?.[0]) }}
-          className="w-full text-sm text-text-muted file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-surface-2 file:text-text file:text-sm mb-1" />
+        <label htmlFor={fileId} className="block text-[11px] uppercase tracking-wider text-text-dim mb-1">Blueprint file (.json)</label>
+        <BlueprintFileInput id={fileId} onFile={onFile} onError={message => {
+          setBp(null); setFileName(''); setParseErr(message)
+        }} />
         {fileName && <div className="text-[11px] text-success mb-1">{fileName} — {counts}</div>}
         {parseErr && <div className="text-[11px] text-danger mb-1">{parseErr}</div>}
 
