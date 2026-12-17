@@ -177,6 +177,7 @@ describe('Contextual Commands workbench', () => {
     expect(screen.getByText('Installed before update: 10 · Target build: 12')).toBeInTheDocument()
     expect(within(screen.getByRole('log')).getByText(/Downloading Funcom server files/)).toBeInTheDocument()
     expect(within(screen.getByRole('log')).getByText(/downloading 42.5%/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument()
     expect(state.refresh).toHaveBeenCalled()
     expect(api).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
@@ -196,6 +197,37 @@ describe('Contextual Commands workbench', () => {
     expect(within(screen.getByRole('log')).getByText(/Server update complete/)).toBeInTheDocument()
   })
 
+  it('remembers a dismissed completed log and shows the next update automatically', () => {
+    state.search = 'task=updates'
+    const completed = {
+      phase: 'done', running: false,
+      steps: [{ phase: 'done', time: '2026-12-10T20:01:00Z' }],
+    }
+    state.status = {
+      vm: { ...fixture().state.vm!, backend: 'nextgen' },
+      bg: null, ports: null, ts: '2026-12-10T20:01:00Z',
+      nextGenUpdate: completed,
+    }
+
+    const { unmount } = render(<Commands />)
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByRole('log')).not.toBeInTheDocument()
+    unmount()
+
+    const { rerender } = render(<Commands />)
+    expect(screen.queryByRole('log')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show last update log' }))
+    expect(screen.getByRole('log')).toHaveTextContent('Server update complete')
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+
+    state.status.nextGenUpdate = { phase: 'done', running: false, steps: [
+      { phase: 'done', time: '2026-12-11T20:01:00Z' },
+    ] }
+    rerender(<Commands />)
+    expect(screen.getByRole('log')).toHaveTextContent('Server update complete')
+    expect(api).not.toHaveBeenCalled()
+  })
+
   it('shows the recorded update failure and recovery after navigation', () => {
     state.search = 'task=updates'
     state.status = {
@@ -209,6 +241,7 @@ describe('Contextual Commands workbench', () => {
     render(<Commands />)
     expect(within(screen.getByRole('log')).getByText(/Server update failed/)).toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent('Recovery is required before another update.')
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument()
   })
 
   it('opens the NextGen File Browser using the paired guest link', async () => {

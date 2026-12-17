@@ -13,6 +13,13 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.0-NextGen6] - 2026-12-17
+
+- Stop NextGen maps together during battlegroup shutdown, give their final saves more time to finish, and keep shared services running until the maps have stopped.
+- Show Stop All progress and confirm the VM is off before reporting success.
+- Keep command mode badges inside narrow cards.
+- Dismiss completed Funcom server update logs and reopen them from Server updates.
+
 ## [17.0.0-NextGen5] - 2026-12-16
 
 - Open the Windows blueprint file picker from the desktop app in Solo and Self-Hosted.

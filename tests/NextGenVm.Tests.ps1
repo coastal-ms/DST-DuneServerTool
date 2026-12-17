@@ -100,6 +100,18 @@ Describe 'A paired NextGen local Hyper-V guest' {
         Should -Invoke Invoke-DuneNextGenRequest -Times 0 -Exactly
     }
 
+    It 'reports that Stop All could not confirm power-off if Hyper-V still shows Running' {
+        Mock Stop-VM {}
+        { Invoke-DuneNextGenVmCommand -World $script:world -Command 'shutdown' } | Should -Throw '*still reports the paired VM as Running*'
+        Should -Invoke Stop-VM -Times 1 -Exactly
+    }
+
+    It 'reports a battlegroup stop failure before issuing a VM shutdown' {
+        Mock Invoke-DuneNextGenRequest { throw 'Maps did not stop cleanly.' }
+        { Invoke-DuneNextGenVmCommand -World $script:world -Command 'shutdown' } | Should -Throw '*Battlegroup shutdown failed before VM power-off: Maps did not stop cleanly*'
+        Should -Invoke Stop-VM -Times 0 -Exactly
+    }
+
     It 'recovers an older paired profile with confirmed SSH identity and gracefully shuts down that VM' {
         @{worldId=$script:world; endpoint='172.27.188.26'; control=$true; knownHostsFile='nextgen-known_hosts'} |
             ConvertTo-Json | Set-Content -LiteralPath $script:profilePath
