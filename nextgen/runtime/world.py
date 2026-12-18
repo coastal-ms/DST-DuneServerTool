@@ -28,7 +28,7 @@ import map_memory
 import map_demand
 import regis_tanks
 import sietches
-from world_template import fresh_partition_sql, preserve_partition_ids, read_template, validate_profile
+from world_template import fresh_partition_sql, preserve_partition_ids, read_template, remap_partitions, validate_profile
 from user_ini import configure_map
 
 ROOT = Path(os.environ.get('DST_NEXTGEN_WORLD_ROOT', str(Path(__file__).resolve().parents[1])))
@@ -38,15 +38,27 @@ SCRIPTS = Path(__file__).resolve().parent
 OWNER = 'dst-nextgen-lab'
 POSTGRES_PORT = 18935
 MAPS = ('Overmap', 'Survival_1')
+PARTITION_ASSIGNMENTS = '.dst-partition-assignments.json'
+
+
 def stock_template(assets=None):
     assets = ASSETS if assets is None else assets
     return read_template(assets / 'scripts/setup/templates/world-template.yaml')
 
 
 def world_template(assets=None):
+    assets = ASSETS if assets is None else assets
+    template = stock_template(assets)
+    mapping_path = assets / PARTITION_ASSIGNMENTS
+    if mapping_path.is_file():
+        mapping = json.loads(mapping_path.read_text(encoding='utf-8'))
+        if mapping["templateSha256"] != template["sha256"]:
+            raise ValueError("The saved partition assignments belong to a different server template.")
+        return remap_partitions(template, {int(key): value for key, value in mapping["ids"].items()})
+
     path = PRIVATE / 'imported-partition-ids.json'
     assignments = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
-    return preserve_partition_ids(stock_template(assets), assignments)
+    return preserve_partition_ids(template, assignments)
 
 
 def installed_template(assets=None):
