@@ -605,7 +605,7 @@ function Wait-DuneNextGenGuest {
 
 function Invoke-DuneNextGenVmCommand {
     param([string]$World, [ValidateSet('start-vm','stop-vm','startup','shutdown','reboot','update-runtime')][string]$Command,
-          [switch]$Automatic)
+          [switch]$Automatic, [switch]$Operator)
     if ($Command -eq 'update-runtime') {
         return Update-DuneNextGenPairedGuestRuntime -World $World -Automatic:$Automatic
     }
@@ -617,8 +617,9 @@ function Invoke-DuneNextGenVmCommand {
     }
     if ($Command -in @('stop-vm','shutdown','reboot')) {
         if ($active.State -eq 'Running') {
-            # NextGen verifies fresh map heartbeats and database occupancy before stopping.
-            try { $null = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action stop }
+            $request = @{ExpectedWorld=$World;Action='stop'}
+            if ($Operator) { $request.Payload = @{operator=$true} }
+            try { $null = Invoke-DuneNextGenRequest @request }
             catch { throw "Battlegroup shutdown failed before VM power-off: $($_.Exception.Message)" }
             $backupLock = Get-DuneLock -Name 'backup-backend'
             $ownsBackupLock = $backupLock.Wait(0)
@@ -852,7 +853,8 @@ function Get-DuneNextGenPreviewStatus {
         [ValidateSet('status','start','stop','restart')][string]$Action = 'status',
         [string]$ExpectedWorld,
         [ValidateRange(0,999999999)][int]$Partition = 0,
-        [string]$ProfilePath = (Get-DuneNextGenProfilePath)
+        [string]$ProfilePath = (Get-DuneNextGenProfilePath),
+        [hashtable]$Payload
     )
     $report = Invoke-DuneNextGenRequest @PSBoundParameters
     if (-not $report.configured) { return @{configured=$false} }

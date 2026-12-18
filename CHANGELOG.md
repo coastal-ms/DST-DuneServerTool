@@ -13,6 +13,11 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.0-NextGen7] - 2026-12-17
+
+- Recover the NextGen Director after an isolated exit while the battlegroup is running.
+- Let operators stop or restart a NextGen battlegroup when map heartbeat data is unavailable.
+
 ## [17.0.0-NextGen6] - 2026-12-17
 
 - Stop NextGen maps together during battlegroup shutdown, give their final saves more time to finish, and keep shared services running until the maps have stopped.

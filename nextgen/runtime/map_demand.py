@@ -30,6 +30,9 @@ IDLE_HEARTBEAT_MAX_AGE = 20
 IDLE_STOP_RECHECK = "Waiting for an empty map heartbeat after closing admission."
 IDLE_SHUTDOWN_GRACE = 60
 OPTIONAL_SCALE_INTERVAL = 5
+DIRECTOR_RECOVERY_INTERVAL = 15
+DIRECTOR_RECOVERY_ATTEMPTS = 3
+DIRECTOR_STABLE_SECONDS = 120
 INACTIVE = {"not-created", "created", "configured", "exited", "stopped"}
 
 
@@ -105,6 +108,47 @@ def stop_adapter(private):
     subprocess.run(["systemctl", "stop", UNIT], stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL, timeout=15, check=False)
     (private / "map-demand.json").unlink(missing_ok=True)
+
+
+def recover_director(world, prefix, attempts):
+    import fcntl
+
+    director = f"{prefix}-director"
+    # Share the lifecycle lock so a check cannot race shutdown or maintenance.
+    with (world.PRIVATE / "control.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return attempts
+        states = world.container_states()
+        state, started = states.get(director, ("not-created", 0))
+        if state == "running" and 0 < started <= time.time() - DIRECTOR_STABLE_SECONDS:
+            return 0
+        if (state not in ("exited", "stopped") or attempts >= DIRECTOR_RECOVERY_ATTEMPTS
+                or any(states.get(f"{prefix}-{role}", ("", 0))[0] != "running"
+                       for role in ("gateway", "postgres", "rmq-game", "rmq-admin"))):
+            return attempts
+
+        attempts += 1
+        try:
+            world.podman("start", director, timeout=10)
+            print(f"Started the exited NextGen Director (attempt {attempts}).", flush=True)
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            print(f"NextGen Director recovery attempt {attempts} failed.", file=sys.stderr, flush=True)
+        if attempts == DIRECTOR_RECOVERY_ATTEMPTS:
+            print("NextGen Director recovery reached its retry limit. Check Director status in DST.",
+                  file=sys.stderr, flush=True)
+        return attempts
+
+
+def monitor_director(world, prefix):
+    attempts = 0
+    while True:
+        time.sleep(DIRECTOR_RECOVERY_INTERVAL)
+        try:
+            attempts = recover_director(world, prefix, attempts)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            print("Could not read container state for NextGen Director recovery.", file=sys.stderr, flush=True)
 
 
 def prepare(world, project, bridge):
@@ -383,6 +427,7 @@ def main():
     with ThreadingHTTPServer((host, PORT), handler(demand, token)) as server:
         server.socket = context.wrap_socket(server.socket, server_side=True)
         threading.Thread(target=demand.worker, daemon=True).start()
+        threading.Thread(target=monitor_director, args=(world, f"dst-{project}"), daemon=True).start()
         server.serve_forever()
 
 
