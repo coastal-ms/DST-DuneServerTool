@@ -74,7 +74,7 @@ def install(runtime, state, request):
             if not path.exists() or path.read_bytes() != data:
                 changed.append(name)
         if changed:
-            reload_adapter = "map_demand.py" in changed and subprocess.run(
+            reload_adapter = any(name in changed for name in ("map_demand.py", "world_template.py")) and subprocess.run(
                 ["systemctl", "is-active", "--quiet", MAP_DEMAND_UNIT], check=False, timeout=5,
             ).returncode == 0
             stage = runtime.with_name(".dst-nextgen-ssh-update")

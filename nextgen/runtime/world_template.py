@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 from copy import deepcopy
 from collections import Counter
+from itertools import count
 import re
 
 REGIONS = ['Asia','Europe','North America','Oceania','South America']
@@ -87,10 +88,55 @@ def preserve_partition_ids(template, assignments):
            for name, identifier in assignments.items()):
         raise ValueError("The saved world partition assignments do not match this server build.")
     remap = {row["id"]: assignments[row["map"]] for row in rows if row["map"] in assignments}
+    return remap_partitions(template, remap)
+
+
+def reconcile_partitions(current, staged, reserved_ids):
+    """Match saved partitions across builds by map and dimension, using bounds for split maps."""
+    before = current["partitions"]
+    after = staged["partitions"]
+    prior_counts = Counter((row["map"], row["dimension"]) for row in before)
+    next_counts = Counter((row["map"], row["dimension"]) for row in after)
+
+    def identity(row):
+        key = (row["map"], row["dimension"])
+        if prior_counts[key] > 1 or next_counts[key] > 1:
+            return (*key, tuple(sorted(row["definition"]["box"].items())))
+        return key
+
+    saved = {identity(row): row["id"] for row in before}
+    proposed = {identity(row): row["id"] for row in after}
+    if len(saved) != len(before) or len(proposed) != len(after) or not saved.keys() <= proposed.keys():
+        raise ValueError("The new build removed or changed a saved map partition identity. Review the migration before updating.")
+
+    used = set(saved.values()) | set(reserved_ids)
+    remap = {proposed[key]: identifier for key, identifier in saved.items()}
+    new_ids = sorted(proposed[key] for key in proposed.keys() - saved.keys())
+    # Keep free stock IDs for newly introduced partitions before filling collisions.
+    occupied = used | set(new_ids)
+    available = (identifier for identifier in count(1) if identifier not in occupied)
+    for identifier in new_ids:
+        if identifier in used:
+            remap[identifier] = next(available)
+    return {identifier: assigned for identifier, assigned in remap.items() if identifier != assigned}
+
+
+def remap_partitions(template, remap):
+    if not remap:
+        return template
+    rows = template["partitions"]
+    if (not remap.keys() <= {row["id"] for row in rows}
+            or any(type(identifier) is not int or identifier <= 0 for identifier in remap.values())):
+        raise ValueError("The saved world partition assignments are invalid.")
     adjusted = [dict(row, id=remap.get(row["id"], row["id"])) for row in rows]
     if len({row["id"] for row in adjusted}) != len(rows):
         raise ValueError("The saved world partition assignments conflict with this server build.")
     spec = deepcopy(template["world"])
+    deployment = spec["spec"]["database"]["template"]["spec"]["deployment"]["spec"]
+    # The Director selects cold map partitions from this battlegroup blueprint.
+    for group in deployment["worldPartitions"]:
+        for partition in group["partitions"]:
+            partition["id"] = remap.get(partition["id"], partition["id"])
     for group in spec["spec"]["serverGroup"]["template"]["spec"]["sets"]:
         if group.get("partitions") is not None:
             group["partitions"] = [remap.get(identifier, identifier) for identifier in group["partitions"]]

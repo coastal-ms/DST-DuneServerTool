@@ -11,6 +11,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"nextgen/runtime"))
 import map_demand
 import map_memory
 import warm_maps
+from world_template import preserve_partition_ids
 
 
 class DirectorRecoveryTests(unittest.TestCase):
@@ -181,6 +182,35 @@ class MapDemandTests(unittest.TestCase):
         self.demand.run_pending()
         self.assertEqual(self.demand.read(self.resource)["spec"]["partitions"],[])
         self.assertEqual(map_demand.read_activity(self.private)[19]["error"],self.error)
+
+    def test_director_blueprint_can_start_the_restored_facility_partition(self):
+        facility = "CB_Dungeon_TheFacility"
+        shipwreck = "CB_Halloween_Event_Shipwreck_01"
+        world_partitions = [
+            {"map": facility, "partitions": [{"id": 36}]},
+            {"map": shipwreck, "partitions": [{"id": 37}]},
+        ]
+        deployment = {"address": "postgres:5432", "worldPartitions": world_partitions}
+        blueprint = {"metadata": {}, "spec": {
+            "database": {"template": {"spec": {"deployment": {"spec": deployment}}}},
+            "serverGroup": {"template": {"spec": {"sets": [{"partitions": [36]}, {"partitions": [37]}]}}},
+        }}
+        template = {"world": blueprint, "partitions": [
+            {"id": 36, "map": facility}, {"id": 37, "map": shipwreck},
+        ]}
+        restored = preserve_partition_ids(template, {facility: 37, shipwreck: 36})
+        available = {row["id"]: row["map"] for row in restored["partitions"]}
+        demand = map_demand.Demand(self.private, "world", restored["world"], available,
+                                  lambda: {"gatewayRunning": True, "postgresRunning": True, "maps": []},
+                                  lambda *_: {})
+        document = demand.read("battlegroups/world")
+        advertised = document["spec"]["database"]["template"]["spec"]["deployment"]["spec"]["worldPartitions"]
+        partitions = {group["map"]: group["partitions"][0]["id"] for group in advertised}
+        self.assertEqual(partitions, {facility: 37, shipwreck: 36})
+        resource = map_demand.SCALES + map_demand.resource_name("world", facility)
+        result = demand.update(resource, change([partitions[facility]]))
+        self.assertEqual(result["spec"]["partitions"], [37])
+        self.assertEqual(world_partitions[0]["partitions"][0]["id"], 36)
 
     def test_invalid_partition_and_offline_world_are_refused(self):
         with self.assertRaisesRegex(ValueError,"partitions"):

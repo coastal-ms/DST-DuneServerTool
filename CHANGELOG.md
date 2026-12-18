@@ -13,6 +13,11 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.0-NextGen9] - 2026-12-18
+
+- Fix on-demand map startup in migrated NextGen worlds, including The Facility and Halloween Shipwreck.
+- Keep existing map partition IDs when Funcom renumbers maps in a server update.
+
 ## [17.0.0-NextGen7] - 2026-12-17
 
 - Recover the NextGen Director after an isolated exit while the battlegroup is running.

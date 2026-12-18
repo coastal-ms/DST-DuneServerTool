@@ -15,13 +15,14 @@ from pathlib import Path
 from uuid import uuid4
 
 import regis_tanks
+import sietches
 import update_status
 import user_ini
 import world
 import world_backup
 import world_restart
 from game_plan import official_images
-from world_template import fresh_partition_sql
+from world_template import fresh_partition_sql, reconcile_partitions
 
 
 def journal():
@@ -108,16 +109,21 @@ def installed_id(tag):
     return rows[0]["Id"].removeprefix("sha256:")
 
 
+def stage_partitions(stage):
+    staged = world.stock_template(stage)
+    reserved = sietches.settings(world.PRIVATE)["ids"]
+    ids = reconcile_partitions(world.world_template(), staged, reserved)
+    # The mapping moves with the staged assets through activation and rollback.
+    user_ini.atomic_write(stage / world.PARTITION_ASSIGNMENTS,
+                          json.dumps({"templateSha256": staged["sha256"], "ids": ids}))
+    return world.installed_template(stage)
+
+
 def validate_assets(stage, prepare_tank_update):
     stock = world.inventory()
     candidate = world.inventory(stage)
     images = official_images(candidate)
-    template = world.installed_template(stage)
-    installed_template = world.installed_template()
-    current_partitions = {(row["id"], row["map"]) for row in installed_template["partitions"]}
-    proposed_partitions = {(row["id"], row["map"]) for row in template["partitions"]}
-    if not current_partitions <= proposed_partitions:
-        raise ValueError("The new build changed published partition identities. Review the migration before updating.")
+    template = stage_partitions(stage)
     for name in ("UserEngine.ini", "UserGame.ini", "UserServerCustomSettings.ini"):
         path = stage / "scripts/setup/config" / name
         if not path.is_file() or path.is_symlink():
@@ -225,6 +231,13 @@ def saved_world_state(container, database):
     """, db=database, user="postgres"))
 
 
+def database_partitions(container, database):
+    rows = world.psql(container, "SELECT partition_id::text || '|' || map || '|' || dimension_index "
+                                "FROM dune.world_partition;", db=database, user="postgres").splitlines()
+    return {(int(identifier), name, int(dimension))
+            for identifier, name, dimension in (row.split("|") for row in rows)}
+
+
 def apply(expected, container, network, stop, start, was_running, stage_download=download, check=None):
     previous = journal()
     if previous.get("recoveryRequired") or (previous.get("running") and
@@ -253,7 +266,7 @@ def apply(expected, container, network, stop, start, was_running, stage_download
         migration_image, partitions, build = validate_assets(
             stage, lambda image: regis_tanks.prepare_update(
                 world, image, lambda: save(state, phase="preparing-tanks")))
-        partition_set = {(row["id"], row["map"]) for row in partitions}
+        partition_set = {(row["id"], row["map"], row["dimension"]) for row in partitions}
         save(state, phase="stopping", running=True, current=build_id)
         stop()
         stopped = True
@@ -263,6 +276,9 @@ def apply(expected, container, network, stop, start, was_running, stage_download
         if world.psql(container, "SELECT NOT EXISTS (SELECT FROM dune.player_state WHERE online_status::text <> 'Offline');",
                       user="postgres") != "t":
             raise ValueError("Every player must be fully logged out before updating.")
+        saved_partitions = database_partitions(container, "dune")
+        if not saved_partitions or not saved_partitions <= partition_set:
+            raise ValueError("The saved database partition identities disagree with the staged server update.")
         save(state, phase="backing-up")
         archive = world_backup.create(container)
         save(state, phase="migrating", backup=archive["path"])
@@ -272,17 +288,14 @@ def apply(expected, container, network, stop, start, was_running, stage_download
                             "--single-transaction", "-U", "postgres", "-d", candidate],
                            stdin=handle, capture_output=True, check=True, timeout=180)
         world.migrate_database(container, network, migration_image, candidate)
-        rows = world.psql(container, "SELECT partition_id::text || '|' || map FROM dune.world_partition;",
-                          db=candidate, user="postgres").splitlines()
-        migrated = {(int(row.split("|", 1)[0]), row.split("|", 1)[1]) for row in rows}
-        if not migrated or not migrated <= partition_set or saved_world_state(
+        migrated = database_partitions(container, candidate)
+        if not saved_partitions <= migrated <= partition_set or saved_world_state(
                 container, candidate) != saved_world_state(container, "dune"):
             raise ValueError("The migrated database did not preserve the selected world records.")
-        new_partitions = [row for row in partitions if (row["id"], row["map"]) not in migrated]
+        new_partitions = [row for row in partitions if (row["id"], row["map"], row["dimension"]) not in migrated]
         if new_partitions:
             world.psql(container, fresh_partition_sql(new_partitions, allow_existing=True), db=candidate)
-            verified = world.psql(container, "SELECT count(*) FROM dune.world_partition;", db=candidate, user="postgres")
-            if int(verified) != len(partitions):
+            if database_partitions(container, candidate) != partition_set:
                 raise ValueError("The new server partitions could not be verified.")
         cluster, (original_id, migrated_id) = world_restart.database_identity(container, ("dune", candidate))
         save(state, phase="switching", rollbackDatabase=displaced,
