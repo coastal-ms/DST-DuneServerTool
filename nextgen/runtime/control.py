@@ -1118,7 +1118,9 @@ def invoke(action, expected, partition, address, payload=None):
             if manual_map and running and type(running[0].get("players")) is int and running[0]["players"] > 0 and not force_map_stop:
                 return {**identity, "ok": False, "playersOnline": running[0]["players"],
                         "requiresConfirmation": True, "message": "Players are connected to the map."}
-            if (not force_map_stop and any(not map_demand.map_is_empty(row, time.time()) for row in running)):
+            operator_stop = partition is None and payload == {"operator": True}
+            if not operator_stop and not force_map_stop and any(
+                    not map_demand.map_is_empty(row, time.time()) for row in running):
                 raise ValueError("Stop requires a fresh zero-player report and an empty roster for each affected map.")
             if force_map_stop and any(type(row.get("players")) is not int for row in running):
                 raise ValueError("The number of players could not be verified.")
@@ -1247,6 +1249,14 @@ def main():
                 payload = json.loads(base64.b64decode(encoded.strip(), validate=True))
             except (binascii.Error, UnicodeError, json.JSONDecodeError):
                 raise ValueError("Invalid NextGen INI request.") from None
+        if action in ("stop", "restart"):
+            encoded = sys.stdin.buffer.readline(1025)
+            if encoded:
+                if not encoded.endswith(b"\n") or len(encoded) > 1024:
+                    raise ValueError("Invalid battlegroup stop confirmation.")
+                payload = json.loads(base64.b64decode(encoded.strip(), validate=True))
+                if not isinstance(payload, dict) or payload.keys() != {"operator"} or payload["operator"] is not True or partition:
+                    raise ValueError("Invalid battlegroup stop confirmation.")
         result = invoke(action, expected, int(partition) if partition else None, address, payload)
     except ValueError as exc:
         result = {"error": str(exc)}

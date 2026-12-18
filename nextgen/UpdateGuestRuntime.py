@@ -10,12 +10,14 @@ import re
 import shutil
 import socket
 import stat
+import subprocess
 import sys
 
 
 SCRIPTS = {"control-root", "status-root", "ssh-control"}
 REQUIRED = SCRIPTS | {"control.py", "world.py", "native-game.sh", "storage.py"}
 MAX_PACKAGE = 16 * 1024 * 1024
+MAP_DEMAND_UNIT = "dst-nextgen-map-demand.service"
 
 
 def exchange(first, second):
@@ -72,6 +74,9 @@ def install(runtime, state, request):
             if not path.exists() or path.read_bytes() != data:
                 changed.append(name)
         if changed:
+            reload_adapter = "map_demand.py" in changed and subprocess.run(
+                ["systemctl", "is-active", "--quiet", MAP_DEMAND_UNIT], check=False, timeout=5,
+            ).returncode == 0
             stage = runtime.with_name(".dst-nextgen-ssh-update")
             if stage.is_symlink() or (stage.exists() and
                     (not stage.is_dir() or stage.stat().st_uid != os.geteuid())):
@@ -100,9 +105,13 @@ def install(runtime, state, request):
                     sync_directory(runtime.parent)
                     if any((runtime / name).read_bytes() != data for name, data in files.items()):
                         raise OSError("The installed guest management files did not pass readback.")
+                    if reload_adapter:
+                        subprocess.run(["systemctl", "restart", MAP_DEMAND_UNIT], check=True, timeout=25)
                 except Exception:
                     exchange(runtime, stage)
                     sync_directory(runtime.parent)
+                    if reload_adapter:
+                        subprocess.run(["systemctl", "start", MAP_DEMAND_UNIT], check=False, timeout=15)
                     raise
             finally:
                 if stage.is_dir():
@@ -120,7 +129,7 @@ def main():
             raise ValueError("The DST management bundle exceeds the update limit.")
         result = install(Path("/opt/dst-nextgen-preview"), Path("/home/dstlab/nextgen-world/state"),
                          json.loads(base64.b64decode(payload, validate=True)))
-    except (OSError, ValueError, KeyError, TypeError, SyntaxError) as error:
+    except (OSError, ValueError, KeyError, TypeError, SyntaxError, subprocess.SubprocessError) as error:
         raise SystemExit(str(error))
     print(json.dumps(result, separators=(",", ":")))
 

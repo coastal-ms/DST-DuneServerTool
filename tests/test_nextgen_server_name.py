@@ -80,6 +80,26 @@ class NextGenServerNameTests(unittest.TestCase):
             owned.assert_not_called()
         self.assertEqual(json.loads(self.profile_file.read_text()), self.profile)
 
+    def test_operator_restart_can_stop_maps_during_a_director_outage(self):
+        prefix = "dst-" + "0" * 32
+        game = f"{prefix}-game-1"
+        states = {f"{prefix}-{role}": ("running", 5) for role in ("gateway", "postgres")}
+        states[game] = ("running", 5)
+        with patch.object(control.world, "lifecycle_partitions", return_value={1: "Survival_1"}), \
+                patch.object(control.world, "container_states", return_value=states), \
+                patch.object(control.world, "psql", return_value="[]"), \
+                patch.object(control, "stop_battlegroup_containers") as stop, \
+                patch.object(control.map_demand, "stop_adapter"), \
+                patch.object(control.warm_maps, "reset_queue"), \
+                patch.object(control.restart_schedule, "notify"):
+            with self.assertRaisesRegex(ValueError, "fresh zero-player report"):
+                control.invoke("restart", self.world_id, None, "172.27.188.26")
+            stop.assert_not_called()
+            self.run.return_value = SimpleNamespace(returncode=0, stderr="")
+            control.invoke("restart", self.world_id, None, "172.27.188.26", {"operator": True})
+        self.assertEqual(stop.call_args.args[1], [game])
+        self.assertIn("start", self.run.call_args.args[0])
+
     def test_failed_restart_restores_original_profile_and_restarts(self):
         prefix = "dst-" + "0" * 32
         running = SimpleNamespace(stdout=f"{prefix}-gateway|running|5\n{prefix}-postgres|running|5\n")

@@ -288,7 +288,7 @@ Register-DuneRoute -Method POST -Path '/api/commands/run/{name}' -Handler {
         if ($name -in @('start-vm','stop-vm','startup','shutdown','reboot','update-runtime')) {
             try {
                 $result = Invoke-WithDuneLock -Name "nextgen-vm-$nextGen" -Script {
-                    Invoke-DuneNextGenVmCommand -World $nextGen -Command $nextGenCommand -Automatic:($null -ne $body -and $body.automatic -eq $true)
+                    Invoke-DuneNextGenVmCommand -World $nextGen -Command $nextGenCommand -Operator -Automatic:($null -ne $body -and $body.automatic -eq $true)
                 }
                 Write-DuneJson -Response $res -Body $result
             } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
@@ -380,7 +380,9 @@ Register-DuneRoute -Method POST -Path '/api/commands/run/{name}' -Handler {
         if ($logRestart) { Write-DuneLog 'NextGen Restart BG requested.' }
         try {
             $target = Invoke-WithDuneLock -Name "nextgen-vm-$nextGen" -Script {
-                Get-DuneNextGenPreviewStatus -ExpectedWorld $nextGen -Action $nextGenCommand
+                $request = @{ExpectedWorld=$nextGen;Action=$nextGenCommand}
+                if ($nextGenCommand -in @('stop','restart')) { $request.Payload = @{operator=$true} }
+                Get-DuneNextGenPreviewStatus @request
             }
             $message = switch ($name) {
                 start {'NextGen battlegroup started. Maps are loading.'}

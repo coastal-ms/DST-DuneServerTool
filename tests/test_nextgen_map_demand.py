@@ -3,13 +3,59 @@ from pathlib import Path
 import sys
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"nextgen/runtime"))
 import map_demand
 import map_memory
 import warm_maps
+
+
+class DirectorRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.prefix = "dst-test-world"
+        self.director = f"{self.prefix}-director"
+        self.states = {f"{self.prefix}-{role}": ("running", 1)
+                       for role in ("gateway", "postgres", "rmq-game", "rmq-admin", "game-1")}
+        self.states[self.director] = ("exited", 1)
+        self.world = SimpleNamespace(
+            PRIVATE=Path(self.enterContext(tempfile.TemporaryDirectory())),
+            container_states=Mock(return_value=self.states),
+            podman=Mock(),
+        )
+        self.lock = Mock()
+        self.enterContext(patch.dict(sys.modules, {"fcntl": SimpleNamespace(
+            flock=self.lock, LOCK_EX=2, LOCK_NB=4,
+        )}))
+
+    def recover(self, attempts=0):
+        return map_demand.recover_director(self.world, self.prefix, attempts)
+
+    def test_starts_only_the_exited_director_while_the_battlegroup_is_running(self):
+        self.assertEqual(self.recover(), 1)
+        self.world.podman.assert_called_once_with("start", self.director, timeout=10)
+
+    def test_skips_a_locked_lifecycle_operation_and_a_stopped_gateway(self):
+        self.lock.side_effect = BlockingIOError
+        self.assertEqual(self.recover(), 0)
+        self.world.container_states.assert_not_called()
+        self.lock.side_effect = None
+        self.states[f"{self.prefix}-gateway"] = ("exited", 1)
+        self.assertEqual(self.recover(), 0)
+        self.world.podman.assert_not_called()
+
+    def test_caps_failed_attempts_and_resets_after_stable_running_time(self):
+        self.world.podman.side_effect = RuntimeError("start failed")
+        limit = map_demand.DIRECTOR_RECOVERY_ATTEMPTS
+        self.assertEqual(self.recover(limit - 1), limit)
+        self.assertEqual(self.recover(limit), limit)
+        self.world.podman.assert_called_once()
+        self.states[self.director] = ("running", int(time.time()))
+        self.assertEqual(self.recover(limit), limit)
+        self.states[self.director] = ("running", 1)
+        self.assertEqual(self.recover(limit), 0)
 
 
 class KeepWarmAttemptTests(unittest.TestCase):
