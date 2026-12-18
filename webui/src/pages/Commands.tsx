@@ -72,6 +72,7 @@ const UPDATE_PHASE_LABELS: Record<string, string> = {
   'rolled-back': 'Update failed. The previous build was restored.',
 }
 const UPDATE_COMMANDS = ['update', 'update-with-tanks']
+const DISMISSED_UPDATE_LOG_KEY = 'dune.nextgen.dismissed-update-log'
 
 type SectionIndex = 0 | 1 | 2
 type CommandTask = {
@@ -122,7 +123,7 @@ function CommandButtonInner({
   const presentation = (
     <>
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex flex-1 items-center gap-2 min-w-0">
           <kbd className="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded
                           bg-surface-3 border border-border text-[10px] font-mono text-text-dim
                           group-hover:text-text-muted group-hover:border-border-bright">
@@ -130,7 +131,7 @@ function CommandButtonInner({
           </kbd>
           {contextual
             ? <h4 className="min-w-0 font-medium text-base text-text break-words">{cmd.label || cmd.name}</h4>
-            : <span className="font-medium text-sm truncate text-text">{cmd.label || cmd.name}</span>}
+            : <span className="min-w-0 break-words font-medium text-sm text-text">{cmd.label || cmd.name}</span>}
         </div>
         <span className={cmd.mode === 'Console' ? 'pill-info shrink-0' : 'pill-muted shrink-0'}>
           <Icon name={cmd.mode === 'Console' ? 'SquareTerminal' : 'Zap'} size={10} />
@@ -186,7 +187,7 @@ function CommandButtonInner({
         disabled={disabled}
         onClick={onLaunch}
         title={cmd.available ? cmd.desc : (cmd.reason || cmd.desc)}
-        className="flex-1 text-left disabled:cursor-not-allowed"
+        className="min-w-0 flex-1 text-left disabled:cursor-not-allowed"
       >
         {presentation}
       </button>
@@ -225,10 +226,10 @@ function CommandPageLinkButton({
         type="button"
         onClick={onOpen}
         title={link.description}
-        className="flex-1 text-left"
+        className="min-w-0 flex-1 text-left"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="font-medium text-sm text-text">{link.label}</span>
+          <span className="min-w-0 break-words font-medium text-sm text-text">{link.label}</span>
           <span className="pill-info shrink-0">
             <Icon name="Monitor" size={10} />
             Local
@@ -411,10 +412,13 @@ export function Commands() {
   const updateStartedAt = guestUpdate?.steps?.[0]?.time
   const launchPreviousUpdate = useRef<string | undefined>(undefined)
   const [updateResult, setUpdateResult] = useState<{ ok: boolean; message: string } | null>(null)
+  const [dismissedUpdateLog, setDismissedUpdateLog] = useState<string | null>(() => {
+    try { return localStorage.getItem(DISMISSED_UPDATE_LOG_KEY) } catch { return null }
+  })
 
   const [running, setRunning] = useState<Set<string>>(new Set())
   const pendingCommand = useRef(false)
-  const [restartFeedback, setRestartFeedback] = useState<{ kind: 'pending' | 'ok' | 'err'; message: string } | null>(null)
+  const [lifecycleFeedback, setLifecycleFeedback] = useState<{ kind: 'pending' | 'ok' | 'err'; message: string } | null>(null)
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; msg: string } | null>(null)
 
   // Local optimistic copy of the layout. When non-null, this overrides the
@@ -437,6 +441,18 @@ export function Commands() {
   const updateProgress = checkingUpdate ? null : guestUpdate
   const launchFeedback = !guestUpdate?.running && updateStartedAt === launchPreviousUpdate.current ? updateResult : null
   const updateMessage = launchFeedback?.message ?? updateProgress?.message
+  const completedUpdateLog = !watchingUpdate && !launchFeedback && updateProgress?.phase === 'done'
+    && !updateProgress.recoveryRequired && updateStartedAt ? updateStartedAt : null
+  const updateLogHidden = completedUpdateLog !== null && completedUpdateLog === dismissedUpdateLog
+
+  function toggleCompletedUpdateLog() {
+    const dismissed = updateLogHidden ? null : completedUpdateLog
+    setDismissedUpdateLog(dismissed)
+    try {
+      if (dismissed) localStorage.setItem(DISMISSED_UPDATE_LOG_KEY, dismissed)
+      else localStorage.removeItem(DISMISSED_UPDATE_LOG_KEY)
+    } catch { /* The toggle still works while this page is open. */ }
+  }
 
   useEffect(() => {
     if (!watchingUpdate) return
@@ -470,6 +486,7 @@ export function Commands() {
   async function runCommand(c: Command) {
     if (!c.available || pendingCommand.current) return
     const nextGenRestart = isNextGen && c.name === 'restart'
+    const nextGenStopAll = isNextGen && c.name === 'shutdown'
     const nextGenUpdate = isNextGen && UPDATE_COMMANDS.includes(c.name)
     const opensGuestTool = isNextGen && ['open-file-browser', 'open-director'].includes(c.name)
     const desktopTool = opensGuestTool && isShellHost()
@@ -480,7 +497,8 @@ export function Commands() {
       setUpdateResult(null)
     }
     pendingCommand.current = true
-    if (nextGenRestart) setRestartFeedback({ kind: 'pending', message: 'Restart BG requested. Waiting for the server to respond…' })
+    if (nextGenRestart) setLifecycleFeedback({ kind: 'pending', message: 'Restart BG requested. Waiting for the server to respond…' })
+    if (nextGenStopAll) setLifecycleFeedback({ kind: 'pending', message: 'Stop All requested. Waiting for the battlegroup to stop and Hyper-V to confirm the VM is off…' })
     setRunning(s => new Set(s).add(c.name))
     try {
       if (opensGuestTool && !desktopTool && !guestWindow) throw new Error('Allow pop-ups for DST, then try again.')
@@ -515,7 +533,9 @@ export function Commands() {
         return
       }
       if (nextGenRestart) {
-        setRestartFeedback({ kind: 'ok', message: r.message ?? 'Battlegroup restart accepted. Check Server Overview for map readiness.' })
+        setLifecycleFeedback({ kind: 'ok', message: r.message ?? 'Battlegroup restart accepted. Check Server Overview for map readiness.' })
+      } else if (nextGenStopAll) {
+        setLifecycleFeedback({ kind: 'ok', message: r.message ?? 'The battlegroup stopped and the VM shut down.' })
       } else if (nextGenUpdate) {
         setUpdateResult({ ok: true, message: r.message ?? 'Server update complete.' })
         void refreshStatus()
@@ -544,12 +564,12 @@ export function Commands() {
     } catch (e) {
       guestWindow?.close()
       if (e instanceof PlayerGuardCancelledError) {
-        if (nextGenRestart) setRestartFeedback(null)
+        if (nextGenRestart || nextGenStopAll) setLifecycleFeedback(null)
         return
       }
       const msg = e instanceof Error ? e.message : String(e)
-      if (nextGenRestart) {
-        setRestartFeedback({ kind: 'err', message: `Restart BG failed: ${msg}` })
+      if (nextGenRestart || nextGenStopAll) {
+        setLifecycleFeedback({ kind: 'err', message: `${nextGenStopAll ? 'Stop All' : 'Restart BG'} failed: ${msg}` })
         void cmdsState.refresh()
       } else if (nextGenUpdate) {
         setUpdateResult({ ok: false, message: msg })
@@ -813,10 +833,10 @@ export function Commands() {
         }
       />
 
-      {restartFeedback && (
-        <div role={restartFeedback.kind === 'err' ? 'alert' : 'status'} className="card p-3 mb-4 text-sm flex items-center gap-2">
-          {restartFeedback.kind === 'pending' && <Icon name="RefreshCw" size={14} className="animate-spin" />}
-          {restartFeedback.message}
+      {lifecycleFeedback && (
+        <div role={lifecycleFeedback.kind === 'err' ? 'alert' : 'status'} className="card p-3 mb-4 text-sm flex items-center gap-2">
+          {lifecycleFeedback.kind === 'pending' && <Icon name="RefreshCw" size={14} className="animate-spin" />}
+          {lifecycleFeedback.message}
         </div>
       )}
 
@@ -843,29 +863,38 @@ export function Commands() {
 
       {updatesOnly && isNextGen && (watchingUpdate || updateProgress?.phase || launchFeedback) && (
         <section className="card p-4 mb-4" aria-label="Server update console">
-          <h2 className="text-sm font-semibold text-text mb-2">Server update console</h2>
-          {(updateProgress?.previous && updateProgress.current) && (
-            <p className="text-xs text-text-muted mb-2">Installed before update: {updateProgress.previous} · Target build: {updateProgress.current}</p>
-          )}
-          <div className="rounded bg-surface p-3 font-mono text-xs leading-relaxed" role="log">
-            {checkingUpdate ? (
-              <p>Connecting to the server and checking for an update…</p>
-            ) : (
-              (updateProgress?.steps ?? []).map(step => (
-                <p key={`${step.time}-${step.phase}`}>
-                  <time dateTime={step.time}>{new Date(step.time).toLocaleTimeString()}</time>{' '}
-                  {UPDATE_PHASE_LABELS[step.phase] ?? step.phase}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-text">Server update console</h2>
+            {completedUpdateLog && (
+              <button type="button" className="btn-secondary" aria-expanded={!updateLogHidden} aria-controls="server-update-log" onClick={toggleCompletedUpdateLog}>
+                {updateLogHidden ? 'Show last update log' : 'Dismiss'}
+              </button>
+            )}
+          </div>
+          <div id="server-update-log" className="mt-2" hidden={updateLogHidden}>
+            {(updateProgress?.previous && updateProgress.current) && (
+              <p className="text-xs text-text-muted mb-2">Installed before update: {updateProgress.previous} · Target build: {updateProgress.current}</p>
+            )}
+            <div className="rounded bg-surface p-3 font-mono text-xs leading-relaxed" role="log">
+              {checkingUpdate ? (
+                <p>Connecting to the server and checking for an update…</p>
+              ) : (
+                (updateProgress?.steps ?? []).map(step => (
+                  <p key={`${step.time}-${step.phase}`}>
+                    <time dateTime={step.time}>{new Date(step.time).toLocaleTimeString()}</time>{' '}
+                    {UPDATE_PHASE_LABELS[step.phase] ?? step.phase}
+                  </p>
+                ))
+              )}
+              {updateProgress?.steam && (
+                <p className="text-text-muted">Steam · {updateProgress.steam.action} {updateProgress.steam.percent.toFixed(1)}%</p>
+              )}
+              {!checkingUpdate && updateMessage && (
+                <p className={launchFeedback?.ok === false || ['error', 'rolled-back'].includes(updateProgress?.phase ?? '') ? 'text-danger' : undefined}>
+                  {updateMessage}
                 </p>
-              ))
-            )}
-            {updateProgress?.steam && (
-              <p className="text-text-muted">Steam · {updateProgress.steam.action} {updateProgress.steam.percent.toFixed(1)}%</p>
-            )}
-            {!checkingUpdate && updateMessage && (
-              <p className={launchFeedback?.ok === false || ['error', 'rolled-back'].includes(updateProgress?.phase ?? '') ? 'text-danger' : undefined}>
-                {updateMessage}
-              </p>
-            )}
+              )}
+            </div>
           </div>
         </section>
       )}

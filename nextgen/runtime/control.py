@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import world
@@ -42,6 +43,44 @@ import world_restart
 from world_template import validate_profile
 
 INACTIVE_STATES = {"not-created", "created", "configured", "exited", "stopped"}
+
+
+def stop_running_container(name):
+    container = world.owned("container", name)
+    if container and container["State"]["Running"]:
+        world.podman("stop", "--time", "15", name)
+
+
+def stop_map_for_shutdown(name):
+    container = world.owned("container", name)
+    if container and container["State"]["Running"]:
+        # Match the existing final-save window used for idle map shutdown.
+        grace = map_demand.IDLE_SHUTDOWN_GRACE
+        world.podman("stop", "--time", str(grace), name, timeout=grace + 15)
+    container = world.owned("container", name)
+    state = container["State"] if container else {}
+    return (state.get("Status") in ("exited", "stopped") and not state.get("Running")
+            and not state.get("OOMKilled") and state.get("ExitCode") in (0, 143))
+
+
+def stop_battlegroup_containers(services, maps):
+    stop_running_container(services[0])
+    failed = []
+    if maps:
+        with ThreadPoolExecutor(max_workers=len(maps)) as executor:
+            jobs = {name: executor.submit(stop_map_for_shutdown, name) for name in maps}
+            for name, job in jobs.items():
+                try:
+                    if job.result():
+                        continue
+                except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+                    pass
+                failed.append(name.rsplit("-", 1)[-1])
+    if failed:
+        raise ValueError(f"Maps did not stop cleanly (partitions: {', '.join(failed)}). Shared services were left running.")
+
+    for name in services[1:]:
+        stop_running_container(name)
 
 
 def export_logs(names):
@@ -196,17 +235,13 @@ def invoke(action, expected, partition, address, payload=None):
                 "configuredPartitionIds": sorted(definitions), "instances": instances}
 
     def stop_targets(running):
-        # Close the entry point before stopping game containers.
-        targets = [services[0]] if partition is None else []
-        targets += [f"{prefix}-game-{row['partition']}" for row in reversed(running)]
+        targets = [f"{prefix}-game-{row['partition']}" for row in running]
         if partition is None:
-            targets += services[1:]
-        for name in targets:
-            container = world.owned("container", name)
-            if container and container["State"]["Running"]:
-                world.podman("stop", "--time", "15", name)
-        if partition is None:
+            stop_battlegroup_containers(services, targets)
             map_demand.stop_adapter(world.PRIVATE)
+        else:
+            for name in targets:
+                stop_running_container(name)
 
     def start_targets():
         args = [sys.executable, str(Path(world.__file__)), "start", "--address", address]

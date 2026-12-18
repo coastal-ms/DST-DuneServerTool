@@ -618,7 +618,8 @@ function Invoke-DuneNextGenVmCommand {
     if ($Command -in @('stop-vm','shutdown','reboot')) {
         if ($active.State -eq 'Running') {
             # NextGen verifies fresh map heartbeats and database occupancy before stopping.
-            $null = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action stop
+            try { $null = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action stop }
+            catch { throw "Battlegroup shutdown failed before VM power-off: $($_.Exception.Message)" }
             $backupLock = Get-DuneLock -Name 'backup-backend'
             $ownsBackupLock = $backupLock.Wait(0)
             try {
@@ -631,6 +632,13 @@ function Invoke-DuneNextGenVmCommand {
                 if ($bound.lanHost) {
                     $null = Invoke-DuneNextGenLanHost -HostName $bound.lanHost -VmId $bound.Id -Mac $bound.mac -Operation Stop
                 } else { Stop-VM -VM $bound -ErrorAction Stop }
+                $stopped = Get-DuneNextGenBoundVm -World $World -AllowStaleEndpoint
+                if (-not $stopped -or $stopped.Id -ne $bound.Id -or $stopped.lanHost -cne $bound.lanHost) {
+                    throw 'The battlegroup stopped, but DST could not verify the paired VM after requesting shutdown.'
+                }
+                if ($stopped.State -ne 'Off') {
+                    throw "The battlegroup stopped, but Hyper-V still reports the paired VM as $($stopped.State)."
+                }
             } finally {
                 if ($ownsBackupLock) { [void]$backupLock.Release() }
             }
