@@ -306,10 +306,23 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/give-item' -Handler
         if (-not $tmpl) { Write-DuneError -Response $res -Status 400 -Message 'template is required.'; return }
         if ($null -eq $qty -or $qty -le 0) { Write-DuneError -Response $res -Status 400 -Message 'qty must be a positive integer.'; return }
 
+        $world = Get-DuneSelectedNextGenWorld $req
+        if ($world -and $routeParams -and $routeParams['portalAccountRole'] -eq 'owner' -and $req.PSObject.Properties['DunePortalWorld']) {
+            # The Appearance picker shares this route with the unrestricted desktop item tool.
+            if ($qty -ne 1 -or $qual -ne 0 -or $augments.Count -gt 0 -or $fls) {
+                Write-DuneError -Response $res -Status 403 -Message 'The NextGen portal can grant one unmodified appearance token at a time.'
+                return
+            }
+            $cosmetics = Get-DuneCosmeticsCatalog -NextGen
+            $token = $cosmetics.templates | Where-Object { $_['template'] -ceq $tmpl -and $_['grant_method'] -ne 'character' } | Select-Object -First 1
+            if (-not $token) {
+                Write-DuneError -Response $res -Status 403 -Message 'Choose an appearance token from the NextGen cosmetics catalog.'
+                return
+            }
+        }
         $tv = Test-DuneValidGiveTemplate -TemplateId $tmpl
         if (-not $tv.ok) { Write-DuneError -Response $res -Status 400 -Message $tv.error; return }
 
-        $world = Get-DuneSelectedNextGenWorld $req
         if ($world) {
             if (Test-DuneNextGenProtectedBuildable -Template $tmpl) {
                 Write-DuneError -Response $res -Status 400 -Message 'This template is reserved for in-game progression or has no supported building token.'

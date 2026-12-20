@@ -1601,7 +1601,8 @@ function Invoke-DuneContext {
         $portalGameplay = -not $isLocalRequest -and $portalSessionAuth.ok -and
             $portalSessionAuth.account.role -in @('owner','admin') -and
             ($rawPath.StartsWith('/api/gameplay/', [StringComparison]::OrdinalIgnoreCase) -or
-             $rawPath.StartsWith('/api/v1/inventory/', [StringComparison]::OrdinalIgnoreCase))
+             $rawPath.StartsWith('/api/v1/inventory/', [StringComparison]::OrdinalIgnoreCase) -or
+             ($method -ceq 'GET' -and $rawPath -eq '/api/catalog/cosmetics'))
         if ($portalGameplay -and (Get-Command Get-DuneBackupLane -ErrorAction SilentlyContinue)) {
             $target = [string](Get-DuneBackupLane).target
             $portalWorld = if ($target -cne 'windows') { $target } else { '' }
@@ -1619,7 +1620,14 @@ function Invoke-DuneContext {
             $portalGameplayRead = $portalGameplay -and $method -ceq 'GET'
             $portalFillWater = $portalGameplay -and $method -ceq 'POST' -and
                 $rawPath -eq '/api/gameplay/players/fill-water'
+            $portalAppearanceGrant = $portalGameplay -and $portalSessionAuth.account.role -eq 'owner' -and
+                $method -ceq 'POST' -and $rawPath -in @(
+                    '/api/gameplay/players/give-item','/api/gameplay/players/reviewed-customization',
+                    '/api/gameplay/players/grant-building-sets','/api/gameplay/players/grant-skins',
+                    '/api/gameplay/players/grant-house-swatches'
+                )
             if (-not $remoteRead -and -not $portalGameplayRead -and -not $portalFillWater -and
+                -not $portalAppearanceGrant -and
                 (-not $isLocalRequest -or -not (Test-DuneLaunchToken -Request $req))) {
                 Write-DuneError -Response $res -Status 403 -Message 'NextGen is available to the local DST desktop.'
                 return
