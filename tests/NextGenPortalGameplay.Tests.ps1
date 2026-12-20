@@ -10,6 +10,11 @@ BeforeAll {
     . "$PSScriptRoot/../app/server/lib/PlayersRmq.ps1"
     . "$PSScriptRoot/../app/server/lib/WorldRestart.ps1"
 
+    . "$PSScriptRoot/../app/server/lib/Gameplay.ps1"
+    . "$PSScriptRoot/../app/server/lib/PlayersWrites.ps1"
+    . "$PSScriptRoot/../app/server/lib/AugmentCatalog.ps1"
+    . "$PSScriptRoot/../app/server/lib/SoloCosmetics.ps1"
+
     function Invoke-DuneNextGenRequest { param($ExpectedWorld, $Action, $Payload) throw 'Unexpected guest request' }
     function Get-DuneNextGenProgressionTarget { param($World, $PawnId) throw 'Unexpected character lookup' }
     function Get-DuneShortClass { param($Class) $Class }
@@ -134,6 +139,129 @@ Describe 'Remote NextGen gameplay routing' {
             throw 'Host-only handler should never run'
         }
         (Invoke-TestPortalRequest -Path '/api/gameplay/players/fresh-start/snapshots-path').status | Should -Be 403
+    }
+
+    Context 'Owner Appearance actions' {
+        BeforeEach {
+            . "$PSScriptRoot/../app/server/routes/Catalog.ps1"
+            . "$PSScriptRoot/../app/server/routes/PlayersWrites.ps1"
+            Mock Get-DuneCosmeticsCatalog { @{ok=$true; templates=@(@{template='Fixture_Armor_Variant'}, @{template='appearance:Fixture'; grant_method='character'})} }
+            Mock Test-DuneValidGiveTemplate { @{ok=$true} }
+            Mock Test-DuneNextGenProtectedBuildable { $false }
+            Mock Get-DuneNextGenGrantVolumes { @() }
+            Mock New-DuneNextGenGrantEntry { @{template=$Template; qty=$Quantity} }
+            Mock Invoke-DuneNextGenRequest { @{ok=$true; message='Fixture submitted.'} } -ParameterFilter { $Action -eq 'player-give-item' }
+            Mock Invoke-DunePlayerGrantBuildingSets { @{ok=$true;message='Fixture submitted.'} }
+            Mock Invoke-DunePlayerGrantSkins { @{ok=$true;message='Fixture submitted.'} }
+            Mock Invoke-DunePlayerGrantHouseSwatches { @{ok=$true;message='Fixture submitted.'} }
+            Mock Get-DuneReviewedCustomization { @{id=$CustomizationId} }
+            Mock Invoke-DunePlayerReviewedCustomization { @{ok=$true;message='Fixture submitted.'} }
+            Mock Get-DuneReviewedGrantStatusSql { 'fixture' }
+            Mock Invoke-DuneReviewedGrantQuery { @{ok=$true; columns=@('total','owned','entries_json'); rows=,@('1','0','[]')} }
+        }
+
+        It 'loads the selected NextGen cosmetics catalog for an Owner' {
+            $reply = Invoke-TestPortalRequest -Path '/api/catalog/cosmetics' -ExpectedTarget $script:world
+            $reply.status | Should -Be 200
+            Should -Invoke Get-DuneCosmeticsCatalog -Exactly -Times 1 -ParameterFilter { $NextGen }
+        }
+
+        It 'grants a single catalog token to the selected NextGen character' {
+            $reply = Invoke-TestPortalRequest -Method POST -Path '/api/gameplay/players/give-item' -ExpectedTarget $script:world -Body @{
+                pawn_id=42; template='Fixture_Armor_Variant'; qty=1; quality=0
+            }
+            $reply.status | Should -Be 200
+            Should -Invoke Invoke-DuneNextGenRequest -Exactly -Times 1 -ParameterFilter {
+                $ExpectedWorld -ceq $script:world -and $Action -eq 'player-give-item' -and
+                $Payload.pawn -eq 42 -and $Payload.template -ceq 'Fixture_Armor_Variant' -and $Payload.qty -eq 1
+            }
+        }
+
+        It 'rejects tiered, multiple, or non-appearance item grants (<Template>, <Qty>, <Quality>)' -TestCases @(
+            @{Template='Generic_Item'; Qty=1; Quality=0}
+            @{Template='appearance:Fixture'; Qty=1; Quality=0}
+            @{Template='Fixture_Armor_Variant'; Qty=2; Quality=0}
+            @{Template='Fixture_Armor_Variant'; Qty=1; Quality=1}
+        ) {
+            param($Template,$Qty,$Quality)
+            $reply = Invoke-TestPortalRequest -Method POST -Path '/api/gameplay/players/give-item' -Body @{
+                pawn_id=42; template=$Template; qty=$Qty; quality=$Quality
+            }
+            $reply.status | Should -Be 403
+            Should -Invoke Invoke-DuneNextGenRequest -Exactly -Times 0
+        }
+
+        It 'routes the <Action> bulk grant for <Kind> to the selected NextGen character' -TestCases @(
+            @{Action='grant-building-sets'; Kind=''; Handler='Invoke-DunePlayerGrantBuildingSets'}
+            @{Action='grant-skins'; Kind='armor'; Handler='Invoke-DunePlayerGrantSkins'}
+            @{Action='grant-skins'; Kind='weapon'; Handler='Invoke-DunePlayerGrantSkins'}
+            @{Action='grant-skins'; Kind='vehicle'; Handler='Invoke-DunePlayerGrantSkins'}
+            @{Action='grant-skins'; Kind='dyes'; Handler='Invoke-DunePlayerGrantSkins'}
+            @{Action='grant-house-swatches'; Kind='all'; Handler='Invoke-DunePlayerGrantHouseSwatches'}
+            @{Action='grant-house-swatches'; Kind='placeables'; Handler='Invoke-DunePlayerGrantHouseSwatches'}
+        ) {
+            param($Action,$Kind,$Handler)
+            $reply = Invoke-TestPortalRequest -Method POST -Path "/api/gameplay/players/$Action" -ExpectedTarget $script:world -Body @{
+                pawn_id=42; account_id=52; kind=$Kind
+            }
+            $reply.status | Should -Be 200
+            Should -Invoke $Handler -Exactly -Times 1 -ParameterFilter {
+                $World -ceq $script:world -and $PawnId -eq 42 -and $AccountId -eq 52
+            }
+        }
+
+        It 'allows reviewed appearance <Selection> and preserves the saved world' -TestCases @(
+            @{Selection='appearance:Fixture'}
+            @{Selection='ObservedGearAppearances'}
+            @{Selection='ObservedCharacterSwatches'}
+        ) {
+            param($Selection)
+            $reply = Invoke-TestPortalRequest -Method POST -Path '/api/gameplay/players/reviewed-customization' -ExpectedTarget $script:world -Body @{
+                pawn_id=42; account_id=52; controller_id=62; customizationId=$Selection; confirm='GRANT REVIEWED CUSTOMIZATION'
+            }
+            $reply.status | Should -Be 200
+            Should -Invoke Invoke-DunePlayerReviewedCustomization -Exactly -Times 1 -ParameterFilter {
+                $World -ceq $script:world -and $PawnId -eq 42 -and $AccountId -eq 52 -and $ControllerId -eq 62
+            }
+        }
+
+        It 'allows previewing reviewed appearance counts without invoking a grant' {
+            $reply = Invoke-TestPortalRequest -Method POST -Path '/api/gameplay/players/reviewed-customization' -ExpectedTarget $script:world -Body @{
+                pawn_id=42; account_id=52; controller_id=62; customizationId='ObservedGearAppearances'; checkOnly=$true
+            }
+            $reply.status | Should -Be 200
+            Should -Invoke Invoke-DuneReviewedGrantQuery -Exactly -Times 1 -ParameterFilter { $World -ceq $script:world -and $ReadOnly }
+            Should -Invoke Invoke-DunePlayerReviewedCustomization -Exactly -Times 0
+        }
+
+        It 'blocks a reviewed grant outside Appearance' {
+            $reply = Invoke-TestPortalRequest -Method POST -Path '/api/gameplay/players/reviewed-customization' -Body @{
+                pawn_id=42; account_id=52; controller_id=62; customizationId='ObservedSchematicRecipes'; confirm='GRANT REVIEWED CUSTOMIZATION'
+            }
+            $reply.status | Should -Be 403
+            Should -Invoke Get-DuneReviewedCustomization -Exactly -Times 0
+        }
+
+        It 'blocks appearance writes for remote <Role> accounts' -TestCases @(
+            @{Role='admin'}, @{Role='player'}
+        ) {
+            param($Role)
+            $script:role = $Role
+            $reply = Invoke-TestPortalRequest -Method POST -Path '/api/gameplay/players/grant-skins' -Body @{
+                pawn_id=42; account_id=52; kind='armor'
+            }
+            $reply.status | Should -Be 403
+            Should -Invoke Invoke-DunePlayerGrantSkins -Exactly -Times 0
+        }
+
+        It 'blocks Owner Appearance writes with a stale target or untrusted origin' {
+            $path = '/api/gameplay/players/grant-skins'
+            $body = @{pawn_id=42; account_id=52; kind='armor'}
+            (Invoke-TestPortalRequest -Method POST -Path $path -ExpectedTarget 'windows' -Body $body).status | Should -Be 409
+            Mock Test-DunePortalRequestOrigin { $false }
+            (Invoke-TestPortalRequest -Method POST -Path $path -ExpectedTarget $script:world -Body $body).status | Should -Be 403
+            Should -Invoke Invoke-DunePlayerGrantSkins -Exactly -Times 0
+        }
     }
 
     It 'keeps the Windows route when Windows is the saved target' {

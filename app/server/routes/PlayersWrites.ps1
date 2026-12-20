@@ -866,6 +866,12 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/reviewed-customizat
         $account = Get-DuneBodyInt -Body $body -Name 'account_id'
         $id = [string](Get-DuneBodyValue -Body $body -Name 'customizationId')
         $world = Get-DuneSelectedNextGenWorld $req
+        if ($world -and $routeParams -and $routeParams['portalAccountRole'] -eq 'owner' -and $req.PSObject.Properties['DunePortalWorld'] -and
+            -not $id.StartsWith('appearance:', [StringComparison]::Ordinal) -and
+            $id -cnotin @('ObservedCharacterSwatches','ObservedGearAppearances')) {
+            Write-DuneError -Response $res -Status 403 -Message 'Choose a character appearance or swatch in the NextGen portal.'
+            return
+        }
         if ((Get-DuneBodyValue -Body $body -Name 'checkOnly') -eq $true) {
             $statusSql = Get-DuneReviewedGrantStatusSql $pawn $controller $account $id
             Invoke-DunePlayerWriteRoute -Response $res -World $world -Action {
