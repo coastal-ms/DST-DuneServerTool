@@ -77,7 +77,9 @@ export function DeepDesertPvpCard({ vmRunning }: Props) {
     }
     setSaving(true); setErr(null); setOk(null)
     try {
-      const next = await saveDeepDesertPvp(enabled, [...selected])
+      const next = state?.revision
+        ? await saveDeepDesertPvp(enabled, [...selected], state.revision)
+        : await saveDeepDesertPvp(enabled, [...selected])
       seed(next)
       setOk(next.message ?? 'Deep Desert PvP selection saved. Use Apply server settings to deploy it.')
     } catch (e) {

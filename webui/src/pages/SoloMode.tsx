@@ -1,3 +1,4 @@
+import { SpecializationLevelRow } from '../components/SpecializationLevelRow'
 import { CosmeticMultiSelect, type CosmeticGrantSummary } from '../components/CosmeticMultiSelect'
 import './gameplay/players/playerManagement.css'
 import './gameplay/players/playersDesk.css'
@@ -606,6 +607,8 @@ export function SoloMode() {
   const [intelDraft, setIntelDraft] = useState(0)
   const [trainerJob, setTrainerJob] = useState('Swordmaster')
   const [testingStation, setTestingStation] = useState('all')
+  const [soloChallengeLevel, setSoloChallengeLevel] = useState(100)
+  const validSoloChallengeLevel = Number.isInteger(soloChallengeLevel) && soloChallengeLevel >= 1 && soloChallengeLevel <= 999
   const initializedFromStatus = useRef(false)
 
   useEffect(() => {
@@ -2161,7 +2164,7 @@ export function SoloMode() {
   <button type="button" className="btn-secondary" aria-label="Reset to Post-NPE (keep skills & points)" disabled={!canMutateActiveProfile || gameRunning || !!busy} onClick={() => void runProgressionAction('reset-post-npe', 'Reset to post-NPE', resetSoloPostNpe)}>{busy === 'progression:reset-post-npe' ? 'Resetting…' : 'Reset to Post-NPE'}</button>
 </div>
 {progressionView === "Specializations" && <>
-<div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+<div className="space-y-4">
 <SoloCharacterXp disabled={!canMutateActiveProfile || gameRunning || !!busy}
             currentXp={inspection?.progression.characterXp}
             onRun={(action, amount) => void runProgressionAction('character-xp', 'Solo character XP change', token => setSoloCharacterXp(action, amount, token))} />
@@ -2177,7 +2180,7 @@ export function SoloMode() {
               icon="Medal"
               title="Max specializations"
               description="Set all five specialization tracks to level 100 and grant their rewards and skill points."
-              status={`${countMaxSoloSpecializations(inspection?.progression.specializations ?? [], status?.legacyAdapter ?? false)}/5 tracks at 100 · ${inspection?.progression.purchasedRewards ?? 0}/205 unlocked rewards`}
+              status={`${countMaxSoloSpecializations(inspection?.progression.specializations ?? [], status?.legacyAdapter ?? false)}/5 tracks at 100 · ${inspection?.progression.purchasedRewards ?? 0}${inspection?.progression.availableRewards == null ? '' : `/${inspection.progression.availableRewards}`} unlocked rewards`}
               busy={busy === 'progression:specializations'}
               disabled={!canMutateActiveProfile || gameRunning}
               onRun={() => void runProgressionAction(
@@ -2221,7 +2224,7 @@ export function SoloMode() {
 </>}
 {tool.id === 'faction' && <div>
 <SoloFactionProgression disabled={!canMutateActiveProfile || gameRunning || !!busy}
-            onComplete={faction => void runProgressionAction('faction', 'Complete faction journeys', token => unlockSoloMainQuest(`faction_${faction}_complete`, token))}
+            onComplete={(faction, includeContracts) => void runProgressionAction('faction', 'Complete faction journeys', token => unlockSoloMainQuest(`faction_${faction}_complete`, token, includeContracts))}
             onRun={(faction, action, amount) => void runProgressionAction('faction', 'Solo faction change', token => setSoloFactionProgression(faction, action, amount, token))} />
 </div>}
 {tool.id === 'stations' && <div>
@@ -2230,15 +2233,18 @@ export function SoloMode() {
               <p className="text-sm text-text-muted mt-1 mb-3">Unlock selectable difficulties by recording completion progress. Choose your difficulty in-game; faction requirements still apply. Existing higher progress is preserved. Close Dune before applying.</p>
               <label htmlFor="solo-testing-station" className="text-sm">Station</label>
               <select id="solo-testing-station" className={`${SOLO_INPUT_CLASS} mt-1 mb-3`} value={testingStation} onChange={event => setTestingStation(event.target.value)} disabled={!canMutateActiveProfile || gameRunning || !!busy}>
-                <option value="all">All six stations</option>
+                <option value="all">All seven dungeons</option>
                 <option value="DA_Dgn_024_Darkness">Station 24 — Darkness</option>
                 <option value="DA_Dgn_089_Radiation">Station 89 — Radiation</option>
                 <option value="DA_Dgn_136_Fire">Station 136 — Fire</option>
                 <option value="DA_Dgn_152_Electric">Station 152 — Electric</option>
                 <option value="DA_Dgn_195_Poison">Station 195 — Poison</option>
                 <option value="DA_Dgn_Pit">The Quarry</option>
+                <option value="DA_Dgn_Facility">The Facility</option>
               </select>
-              <button className={`btn-primary ${SOLO_DISABLED_PRIMARY_CLASS}`} disabled={!canMutateActiveProfile || gameRunning || !!busy} onClick={() => void runProgressionAction('testing-stations', 'Unlock Solo Testing Stations', token => unlockSoloTestingStations(testingStation, token))}>
+              <label htmlFor="solo-challenge-level" className="text-sm">Challenge level</label>
+              <input id="solo-challenge-level" className={`${SOLO_INPUT_CLASS} mt-1 mb-3`} type="number" min={1} max={999} step={1} value={soloChallengeLevel || ''} onChange={event => setSoloChallengeLevel(Number(event.target.value))} disabled={!canMutateActiveProfile || gameRunning || !!busy} />
+              <button className={`btn-primary ${SOLO_DISABLED_PRIMARY_CLASS}`} disabled={!canMutateActiveProfile || gameRunning || !!busy || !validSoloChallengeLevel} onClick={() => void runProgressionAction('testing-stations', 'Unlock Solo Testing Stations', token => unlockSoloTestingStations(testingStation, token, soloChallengeLevel))}>
                 {busy === 'progression:testing-stations' ? 'Applying...' : 'Unlock difficulties'}
               </button>
             </div>
@@ -2795,29 +2801,26 @@ export function countMaxSoloSpecializations(tracks: Array<{ trackType: number; l
 }
 
 export function SoloSpecializationEditor({ tracks, legacyAdapter = false, disabled, onSet, onResetRewards }: {
-  tracks: Array<{ trackType: number; level: number }>
+  tracks: Array<{ trackType: number; level: number; xp?: number }>
   legacyAdapter?: boolean
   disabled: boolean
   onSet: (track: string, level: number) => void
   onResetRewards?: (track: string) => void
 }) {
-  const [levels, setLevels] = useState<Record<string, string>>({})
   const tracksByName = soloSpecializationTracks(legacyAdapter)
-  return <div className="card p-5">
-    <h3 className="font-semibold mb-2">Specialization levels</h3>
-    <p className="text-sm text-text-muted mb-3">Set an individual track from 0 to 100, including lowering a maxed track. Existing rewards and skill points are preserved. This does not replay journey objectives or grant missing cosmetic unlocks.</p>
-    <p className="text-sm text-text-muted mb-3">To unlock a reward again for a journey, use Reset rewards for that track, set its level high enough using Set level, then buy the required reward in-game. Reset rewards keeps level and XP, clears reward claims, and removes their unspent skill-point bonus. Respec skills first if those points are spent. Max specializations grants the rewards again, so use Set level during recovery.</p>
-    <div className="space-y-3">{tracksByName.map(({ name, id }) => {
-      const current = tracks.find(track => track.trackType === id)?.level ?? 0
-      const value = levels[name] ?? String(Math.floor(current))
-      const valid = /^\d+$/.test(value) && Number(value) >= 0 && Number(value) <= 100
-      return <div key={name} className="flex flex-wrap items-center gap-3">
-        <label className="w-28" htmlFor={`solo-level-${name}`}>{name} <span className="text-xs text-text-muted">({current})</span></label>
-        <input id={`solo-level-${name}`} className="input w-24" type="number" min={0} max={100} step={1} value={value} disabled={disabled} onChange={event => setLevels(prev => ({ ...prev, [name]: event.target.value }))} />
-        <button className="btn btn-secondary" disabled={disabled || !valid} onClick={() => onSet(name, Number(value))}>Set level</button>
-        <button className="btn btn-secondary" disabled={disabled} onClick={() => onSet(name, 0)}>Set to 0</button>
-        {onResetRewards && <button className="btn btn-secondary" disabled={disabled} onClick={() => onResetRewards(name)}>Reset rewards</button>}
-      </div>
-    })}</div>
-  </div>
+  return <section className="space-y-3">
+    <h3 className="font-semibold">Specialization levels</h3>
+    <p className="text-sm text-text-muted">Set a track from 0 to 100. Existing rewards and skill points are preserved.</p>
+    <details className="text-sm text-text-muted">
+      <summary className="cursor-pointer">Recover a journey reward</summary>
+      <p className="mt-2">Reset rewards clears the track's reward claims and removes their unspent skill-point bonus. Respec first if those points were spent. Then set the level high enough to buy the required reward in-game. Max specializations grants the rewards again, so use Set during recovery.</p>
+    </details>
+    {tracksByName.map(({ name, id }) => (
+      <SpecializationLevelRow key={name} name={name} track={tracks.find(track => track.trackType === id)}
+        canWrite busy={disabled} onSetLevel={level => onSet(name, level)}
+        onGrantMax={() => onSet(name, 100)} onReset={() => onSet(name, 0)}
+        maxTitle="Set this track to level 100 and preserve its rewards" resetTitle="Set to 0"
+        onResetRewards={onResetRewards ? () => onResetRewards(name) : undefined} />
+    ))}
+  </section>
 }

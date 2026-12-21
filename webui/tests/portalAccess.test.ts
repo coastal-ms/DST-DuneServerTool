@@ -14,11 +14,11 @@ describe('Browser Portal role access', () => {
     })
   })
 
-  it('limits remote Admins to delegated operational surfaces', () => {
+  it('gives remote Admins player administration without server controls', () => {
     expect(resolvePortalAccess(false, true, 'admin')).toEqual({
       isPlayer: false,
       canAccessOwnerSurfaces: false,
-      canAccessServerUpdates: true,
+      canAccessServerUpdates: false,
       canAccessSetup: false,
     })
   })
@@ -58,14 +58,17 @@ describe('Browser Portal role access', () => {
     expect(getVisibleGroupLabel('workspaces')).toBe('Gameplay Administration')
   })
 
-  it('adds Funcom server Update only for authenticated remote Owners and Admins', () => {
+  it('adds Funcom server Update only for authenticated remote Owners', () => {
     expect(canAccessCommand('update', false, 'owner')).toBe(true)
-    expect(canAccessCommand('update', false, 'admin')).toBe(true)
+    expect(canAccessCommand('update', false, 'admin')).toBe(false)
     expect(canAccessCommand('update', false, null)).toBe(false)
     expect(canAccessCommand('update-with-tanks', false, 'owner')).toBe(true)
-    expect(canAccessCommand('update-with-tanks', false, 'admin')).toBe(true)
+    expect(canAccessCommand('update-with-tanks', false, 'admin')).toBe(false)
     expect(canAccessCommand('update-with-tanks', false, null)).toBe(false)
-    expect(canAccessCommand('restart', false, 'admin')).toBe(true)
+    expect(canAccessCommand('restart', false, 'admin')).toBe(false)
+    expect(canAccessCommand('stop', false, 'owner')).toBe(true)
+    expect(canAccessCommand('stop', false, 'admin')).toBe(false)
+    expect(canAccessCommand('shell-vm', false, 'owner')).toBe(false)
   })
 })
 
@@ -74,7 +77,7 @@ describe('Server updates navigation access', () => {
  it.each(['owner', 'admin', 'player', null] as const)('filters every shared navigation surface for remote role %s', role => {
   const access = resolvePortalAccess(false, true, role)
   const visible = getVisibleNavItems({ local: false, windows: false, ...access })
-  expect(visible.some(item => item.to === '/commands?task=updates')).toBe(role === 'owner' || role === 'admin')
+  expect(visible.some(item => item.to === '/commands?task=updates')).toBe(role === 'owner')
   if (role === 'admin') expect(visible.some(item => item.to === '/server-settings')).toBe(false)
  })
  it('retains host access and excludes remote sessions without an account', () => {

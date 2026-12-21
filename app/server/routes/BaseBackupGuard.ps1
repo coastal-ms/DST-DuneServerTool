@@ -11,6 +11,12 @@
 
 Register-DuneRoute -Method GET -Path '/api/gameconfig/base-backup-guard' -Handler {
     param($req, $res, $routeParams, $body)
+    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
+    if ($nextGen) {
+        try { Write-DuneJson -Response $res -Body (Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action base-backup-guard-read) }
+        catch { Write-DuneError -Response $res -Status 503 -Message $_.Exception.Message }
+        return
+    }
     try {
         $ctx = Get-DuneDbContext
         if (-not $ctx.ok) {
@@ -56,6 +62,13 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig/base-backup-guard' -Handle
         return
     }
     $enabled = [bool]$enabledRaw
+    $nextGen = Get-DuneSelectedNextGenWorld -Request $req
+    if ($nextGen) {
+        try {
+            Write-DuneJson -Response $res -Body (Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action base-backup-guard-save -Payload @{enabled=$enabled})
+        } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
+        return
+    }
 
     $ctx = Get-DuneDbContext
     if (-not $ctx.ok) {

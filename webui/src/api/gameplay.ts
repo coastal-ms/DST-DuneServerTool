@@ -2237,10 +2237,16 @@ export function processVehicleDeletions(confirm: string, queueRevision: string) 
   )
 }
 
-export interface DungeonRunRow { dungeon_id: string; cleared: boolean; best_time_seconds?: number }
-export function getPlayerDungeons(id: number, demo?: boolean) {
-  return api<{ ok: boolean; runs: DungeonRunRow[]; source: DataSource }>(
-    `/api/gameplay/players/dungeons${qs({ player_id: id, demo: demo ? 1 : undefined })}`)
+export interface DungeonRunRow {
+  dungeon_id: string
+  difficulty: string
+  duration_ms: number
+  players_num: number
+  completion_id: number
+}
+export function getPlayerDungeons(controllerId: number, demo?: boolean, latestReal = false) {
+  return api<{ dungeons: DungeonRunRow[]; source: DataSource; liveError?: string }>(
+    `/api/gameplay/players/dungeons${qs({ player_id: controllerId, demo: demo ? 1 : undefined, latest_real: latestReal ? 1 : undefined })}`)
 }
 
 export interface PlayerIdsResponse {
@@ -2405,7 +2411,7 @@ export function setRespawn(accountId: number, destination: string) {
 
 // Progression Unlock — completes the DA_FQ_ClimbTheRanks journey nodes for the
 // chosen faction and writes the faction tier tags + reputation. preset picks how
-// far: 'ch3_start' (tier 5) or 'rank19_eligible' (tier 19, +Landsraad nodes).
+// far: 'ch3_start' (tier 5), 'rank19_eligible' (tier 19 and Landsraad onboarding), or 'rank20' (reputation).
 export function progressionUnlock(actorId: number, faction: string, preset: string) {
   return api<WriteResult>('/api/gameplay/players/progression-unlock', {
     method: 'POST', body: JSON.stringify({ actor_id: actorId, faction, preset }),
@@ -2418,9 +2424,9 @@ export function progressionReverse(actorId: number, faction: string, preset: str
   })
 }
 
-export function applyProgressionPreset(accountId: number, presetId: string) {
+export function applyProgressionPreset(accountId: number, presetId: string, includeContracts?: boolean) {
   return api<WriteResult>('/api/gameplay/players/progression/apply-preset', {
-    method: 'POST', body: JSON.stringify({ account_id: accountId, preset_id: presetId }),
+    method: 'POST', body: JSON.stringify({ account_id: accountId, preset_id: presetId, include_contracts: includeContracts }),
   })
 }
 
@@ -2556,9 +2562,9 @@ export function unlockTrainer(accountId: number, job: string) {
     method: 'POST', body: JSON.stringify({ account_id: accountId, job }),
   })
 }
-export function unlockTestingStations(pawnId: number, controllerId: number, accountId: number, station: string) {
+export function unlockTestingStations(pawnId: number, controllerId: number, accountId: number, station: string, challengeLevel = 999) {
   return api<WriteResult>('/api/gameplay/players/unlock-testing-stations', {
-    method: 'POST', body: JSON.stringify({ pawn_id: pawnId, controller_id: controllerId, account_id: accountId, station, confirm: 'UNLOCK TESTING STATIONS' }),
+    method: 'POST', body: JSON.stringify({ pawn_id: pawnId, controller_id: controllerId, account_id: accountId, station, challenge_level: challengeLevel, confirm: 'UNLOCK TESTING STATIONS' }),
   })
 }
 export function resetTrainerSkills(accountId: number, job: string) {

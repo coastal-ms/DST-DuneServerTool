@@ -33,12 +33,54 @@
 # worker's finally block in HttpServer.ps1 — handlers should NOT call
 # Write-DuneRemoteAudit directly (would double-log).
 
+function Get-DuneRemoteNextGenTarget {
+    $lane = Get-DuneBackupLane
+    if ($lane.pending) { throw 'The host is switching server backends. Try again when the switch finishes.' }
+    if ($lane.target -cne 'windows') { return [string]$lane.target }
+    return ''
+}
+
+function Get-DuneRemoteNextGenMapPartition {
+    param([string]$Key)
+    $names = @{deepdesert='DeepDesert_1';arakeen='SH_Arrakeen';harkovillage='SH_HarkoVillage'}
+    if ($names.ContainsKey($Key)) {
+        return (Get-DuneNextGenMapDefinition -Name $names[$Key]).partition
+    }
+}
+
+function Invoke-DuneRemoteNextGenMap {
+    param([string]$World, [string]$Key, [ValidateSet('start','stop')][string]$Operation)
+    $partition = Get-DuneRemoteNextGenMapPartition -Key $Key
+    if (-not $partition) { return @{ok=$false; status=404; message='Unknown on-demand map.'} }
+    $started = Invoke-WithDuneLock -Name "nextgen-vm-$World" -Script {
+        if ((Get-DuneRemoteNextGenTarget) -cne $World) {
+            return @{ok=$false; status=409; message='The selected server changed. Refresh the remote portal.'}
+        }
+        Invoke-DuneNextGenRequest -ExpectedWorld $World -Action map-control -Partition $partition -Payload @{
+            operation=$Operation;force=$false
+        }
+    }
+    if ($started.requiresConfirmation) {
+        return @{ok=$false;status=409;playersOnline=$started.playersOnline;message=$started.message}
+    }
+    return $started
+}
+
 # ---------- GET /api/remote/status -------------------------------------------
 # Compact dashboard snapshot: VM up/down, battlegroup health, public IP,
 # port-forward summary.
 Register-DuneRoute -Method GET -Path '/api/remote/status' -Handler {
     param($req, $res, $routeParams, $body)
     try {
+        $world = Get-DuneRemoteNextGenTarget
+        if ($world) {
+            $target = Get-DuneNextGenStatusSnapshot -World $world
+            Write-DuneJson -Response $res -Body @{
+                vm=$target.vm; bg=$target.bg; ports=$target.ports; publicIp=$target.publicIp
+                ts=(Get-Date).ToString('o'); role=$routeParams.remoteRole; email=$routeParams.remoteEmail
+            }
+            return
+        }
         $vm = Get-DuneVmStatus
         $bg = $null
         if ($vm -and $vm.running) {
@@ -70,6 +112,8 @@ Register-DuneRoute -Method GET -Path '/api/remote/status' -Handler {
 Register-DuneRoute -Method GET -Path '/api/remote/maps' -Handler {
     param($req, $res, $routeParams, $body)
     try {
+        $world = Get-DuneRemoteNextGenTarget
+        $target = if ($world) { Get-DuneNextGenPreviewStatus -ExpectedWorld $world } else { $null }
         $maps = @()
         foreach ($def in $script:DuneOnDemandMaps) {
             $entry = @{
@@ -86,7 +130,12 @@ Register-DuneRoute -Method GET -Path '/api/remote/maps' -Handler {
                 error                   = $null
             }
             try {
-                $state = Get-DuneOnDemandMapState -Key $def.Key
+                $state = if ($world) {
+                    $partition = Get-DuneRemoteNextGenMapPartition -Key $def.Key
+                    $map = $target.maps | Where-Object partition -eq $partition | Select-Object -First 1
+                    $running = $map.state -eq 'running'
+                    @{ok=$true;running=$running;present=($null -ne $map);totalReplicas=[int]$running;playersOnline=$map.players}
+                } else { Get-DuneOnDemandMapState -Key $def.Key }
                 if ($state.ok) {
                     $entry.ok                      = $true
                     $entry.running                 = [bool]$state.running
@@ -121,15 +170,20 @@ Register-DuneRoute -Method GET -Path '/api/remote/maps' -Handler {
 Register-DuneRoute -Method GET -Path '/api/remote/backups' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $ctx = Get-DuneBackupContext
-        if (-not $ctx.ok) {
-            Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
-            return
+        $world = Get-DuneRemoteNextGenTarget
+        $history = if ($world) {
+            Invoke-DuneNextGenRequest -ExpectedWorld $world -Action backup-list
+        } else {
+            $ctx = Get-DuneBackupContext
+            if (-not $ctx.ok) {
+                Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message
+                return
+            }
+            Get-DuneBackupHistory -Ip $ctx.ip -Recent 3 -LogLines 1
         }
-        $history = Get-DuneBackupHistory -Ip $ctx.ip -Recent 3 -LogLines 1
         $now = (Get-Date).ToUniversalTime()
         $entries = @()
-        foreach ($f in @($history.recent)) {
+        foreach ($f in @($history.recent | Select-Object -First 3)) {
             $age = $null
             try {
                 $dt = [datetimeoffset]::FromUnixTimeSeconds([long]$f.mtimeEpoch).UtcDateTime
@@ -161,7 +215,10 @@ Register-DuneRoute -Method GET -Path '/api/remote/backups' -Handler {
 Register-DuneRoute -Method POST -Path '/api/remote/maps/spin-up/{key}' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $result = Invoke-WithDuneLock -Name 'ondemand-maps' -Script { Start-DuneOnDemandMap -Key $routeParams.key }
+        $world = Get-DuneRemoteNextGenTarget
+        $result = if ($world) {
+            Invoke-DuneRemoteNextGenMap -World $world -Key $routeParams.key -Operation start
+        } else { Invoke-WithDuneLock -Name 'ondemand-maps' -Script { Start-DuneOnDemandMap -Key $routeParams.key } }
         if (-not $result.ok -and $result.status) {
             Write-DuneError -Response $res -Status $result.status -Message $result.message
             return
@@ -180,7 +237,10 @@ Register-DuneRoute -Method POST -Path '/api/remote/maps/spin-up/{key}' -Handler 
 Register-DuneRoute -Method POST -Path '/api/remote/maps/spin-down/{key}' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $result = Invoke-WithDuneLock -Name 'ondemand-maps' -Script { Stop-DuneOnDemandMap -Key $routeParams.key }
+        $world = Get-DuneRemoteNextGenTarget
+        $result = if ($world) {
+            Invoke-DuneRemoteNextGenMap -World $world -Key $routeParams.key -Operation stop
+        } else { Invoke-WithDuneLock -Name 'ondemand-maps' -Script { Stop-DuneOnDemandMap -Key $routeParams.key } }
         if (-not $result.ok -and $result.status) {
             if ($result.status -eq 409) {
                 # Surface the players-online payload so the SPA can render
@@ -206,6 +266,10 @@ Register-DuneRoute -Method POST -Path '/api/remote/maps/spin-down/{key}' -Handle
 Register-DuneRoute -Method POST -Path '/api/remote/maps/fix-partitions' -Handler {
     param($req, $res, $routeParams, $body)
     try {
+        if (Get-DuneRemoteNextGenTarget) {
+            Write-DuneError -Response $res -Status 409 -Message 'NextGen maps use on-demand startup. Use Spin up on the affected map to retry it.'
+            return
+        }
         $result = Invoke-WithDuneLock -Name 'ondemand-maps' -Script { Invoke-DuneFixOnDemandPartitions }
         if (-not $result.ok -and $result.status) {
             Write-DuneError -Response $res -Status $result.status -Message $result.message

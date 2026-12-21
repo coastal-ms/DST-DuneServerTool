@@ -35,7 +35,13 @@ def requested_regions(selections):
 def viewer_preferences(preferences, allowed):
     if preferences is None or allowed: return preferences
     if not isinstance(preferences,dict) or not isinstance(preferences.get('layers'),list):return preferences
-    return {**preferences, 'layers': [v for v in preferences.get('layers', []) if v != 'players']}
+    result = {**preferences, 'layers': [v for v in preferences['layers'] if v != 'players']}
+    if isinstance(preferences.get('layersByRegion'), dict):
+        result['layersByRegion'] = {
+            region: [v for v in layers if v != 'players']
+            for region, layers in preferences['layersByRegion'].items() if isinstance(layers, list)
+        }
+    return result
 
 
 def public_state(value, allowed):

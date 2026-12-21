@@ -8,12 +8,53 @@ BeforeAll {
     }
     function Read-DuneConfigRaw { @{} }
     function Read-DuneConfig { Read-DuneConfigRaw }
+    function Get-DuneSelectedNextGenWorld { param($Request) '' }
+    function Invoke-WithDuneLock { param($Name, $Script) & $Script }
+    function Save-DuneConfig { param($Config) $Config }
+    function Test-DuneConfigComplete { param($Config) $true }
     function Get-DuneVmHostMode { 'lan' }
     function Get-DuneVmStatus { @{running=$true;ip='192.0.2.20'} }
     function Write-DuneJson { param($Response,$Body) $script:consoleResult=$Body }
     function Write-DuneError { param($Response,$Status,$Message) $script:consoleError=$Message }
     $script:consoleRoutes=@{}
     . (Join-Path $PSScriptRoot '../app/server/routes/Config.ps1')
+}
+
+Describe 'Windows preferences when NextGen is selected' {
+    It 'allows a host preference and rejects a Windows VM setting before saving' {
+        Mock Get-DuneSelectedNextGenWorld { 'sh-f9230538a63a2b3d-gkoayg' }
+        Mock Save-DuneConfig { $Config }
+        & $script:consoleRoutes['PUT /api/config'] $null $null $null @{values=@{WindowsUser='fixture'}}
+        $script:consoleResult.values.WindowsUser | Should -Be 'fixture'
+        & $script:consoleRoutes['PUT /api/config'] $null $null $null @{values=@{DbPort='9999'}}
+        $script:consoleError | Should -Match 'Only Windows user, anonymous usage and update preferences'
+        Should -Invoke Save-DuneConfig -Times 1 -Exactly
+    }
+
+    It 'saves the Test and Stable channels and changes the selected prerelease while NextGen is selected' {
+        Mock Get-DuneSelectedNextGenWorld { 'sh-f9230538a63a2b3d-gkoayg' }
+        Mock Save-DuneConfig { $Config }
+        $route = $script:consoleRoutes['PUT /api/config']
+
+        & $route $null $null $null @{values=@{UpdateChannel='test';UpdatePreReleaseTag=''}}
+        $script:consoleResult.values.UpdateChannel | Should -Be 'test'
+        & $route $null $null $null @{values=@{UpdatePreReleaseTag='v17.0.0-NextGen1'}}
+        $script:consoleResult.values.UpdatePreReleaseTag | Should -Be 'v17.0.0-NextGen1'
+        & $route $null $null $null @{values=@{UpdateChannel='stable';UpdatePreReleaseTag=''}}
+        $script:consoleResult.values.UpdateChannel | Should -Be 'stable'
+        $script:consoleResult.values.UpdatePreReleaseTag | Should -BeExactly ''
+        Should -Invoke Save-DuneConfig -Times 3 -Exactly
+    }
+
+    It 'rejects the entire patch if an update preference is mixed with a VM setting' {
+        Mock Get-DuneSelectedNextGenWorld { 'sh-f9230538a63a2b3d-gkoayg' }
+        Mock Save-DuneConfig { $Config }
+        & $script:consoleRoutes['PUT /api/config'] $null $null $null @{
+            values=@{UpdateChannel='test';UpdatePreReleaseTag='';DbPort='9999'}
+        }
+        $script:consoleError | Should -Match 'Use NextGen settings for the selected VM'
+        Should -Invoke Save-DuneConfig -Times 0 -Exactly
+    }
 }
 
 Describe 'Funcom management on a LAN-hosted VM' {

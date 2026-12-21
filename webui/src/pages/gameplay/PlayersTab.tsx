@@ -11,6 +11,7 @@ import { fmtNum, SourceBadge, StatCard, DemoNotice } from './shared'
 import {
   SECTION_COMPONENTS, type SectionId,
 } from './players/sections'
+import { usePortalAccess } from '../../auth/portalAccess'
 import { CoriolisAdmin } from './players/coriolis'
 import { BaseWaterAdmin } from './players/base-water'
 import { PlayerManagement } from './players/PlayerManagement'
@@ -40,6 +41,7 @@ function setPlayerLocation(id: number | null) {
 }
 
 export function PlayersTab() {
+  const { canAccessOwnerSurfaces } = usePortalAccess()
   const workspace = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const frame = workspace.current
@@ -338,6 +340,7 @@ export function PlayersTab() {
           ) : (
             <>
               <ServerOverview buckets={players.length || (!loading && !error) ? buckets : null} />
+              {canAccessOwnerSurfaces && <>
               <CollapsibleCard id="players-coriolis-seeds" title="Coriolis Storm Seeds" icon="Wind"
                 defaultOpen={false} className="mt-3 mb-0" headerClassName="px-4 py-4" bodyClassName="px-4 pb-4">
                 <CoriolisAdmin flash={(msg, kind = 'ok') => setFlash({ msg, kind })} />
@@ -350,6 +353,7 @@ export function PlayersTab() {
                   flash={(msg, kind = 'ok') => setFlash({ msg, kind })}
                 />
               </CollapsibleCard>
+              </>}
             </>
           )}
         </section>

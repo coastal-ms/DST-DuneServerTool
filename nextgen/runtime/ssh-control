@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+case "${SSH_ORIGINAL_COMMAND:-}" in
+  status)
+    exec sudo -n /opt/dst-nextgen-preview/status-root
+    ;;
+  status\ *|start\ *|ini-read\ *|ini-backups\ *|ini-defaults\ *|deep-desert-pvp-read\ *|base-backup-guard-read\ *|map-ini-read\ *|apply-settings\ *|db-info\ *|players-list\ *|players-online\ *|backup-list\ *|backup-create\ *|backup-schedule\ *|update-status\ *|update-check\ *|map-memory-read\ *|warm-sequence-read\ *|restart-schedule-read\ *|restart-discord-test\ *|services-list\ *|logs-export\ *|atlas-status\ *|atlas-remove\ *|world-restart-status\ *|world-research-snapshot\ *|regis-status\ *|regis-support\ *|sietches-read\ *|fls-status\ *|storage-inspect\ *|storage-status\ *|vm-health\ *|public-address\ *|images-clean\ *|director-settings-read\ *|operator-access\ *)
+    printf '%s\n' "$SSH_ORIGINAL_COMMAND" | sudo -n /opt/dst-nextgen-preview/control-root
+    ;;
+  stop\ *|restart\ *|db-query\ *|player-detail\ *|player-export\ *|player-rename\ *|player-solari\ *|player-scrip\ *|player-stats\ *|player-specs\ *|player-set-spec\ *|repair-info\ *|repair-items\ *|player-delete-item\ *|player-give-item\ *|player-give-items\ *|player-kick\ *|player-admin-action\ *|player-award-xp\ *|player-teleport\ *|chat-queue\ *|chat-player-command\ *|ini-write\ *|deep-desert-pvp-write\ *|base-backup-guard-save\ *|ini-preference\ *|ini-backup-download\ *|ini-backup-delete\ *|map-ini-write\ *|backup-restore\ *|backup-restore-names\ *|backup-download\ *|backup-upload\ *|backup-delete\ *|backup-schedule-save\ *|backup-lane\ *|map-memory-save\ *|map-warm\ *|map-control\ *|warm-sequence-save\ *|broadcast-generic\ *|broadcast-shutdown\ *|restart-schedule-save\ *|local-loopback\ *|player-access-save\ *|boot-recovery-save\ *|server-rename\ *|service-details\ *|web-link\ *|director-settings-save\ *|atlas-install\ *|atlas-resource\ *|vehicle-delete\ *|base-water\ *|destroy-claim\ *|world-restart\ *|world-rollback\ *|world-research-recover\ *|world-research-rollback\ *|regis-prepare\ *|regis-finish\ *|regis-disable\ *|update-apply\ *|sietches-save\ *|fls-rotate\ *|storage-prepare\ *|storage-metadata\ *|storage-apply\ *)
+    { printf '%s\n' "$SSH_ORIGINAL_COMMAND"; cat; } | sudo -n /opt/dst-nextgen-preview/control-root
+    ;;
+  *) exit 2 ;;
+esac

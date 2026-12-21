@@ -33,7 +33,7 @@ it('keeps the actual backend failure visible and stops the selected grant sequen
   expect(giveItem).toHaveBeenCalledTimes(1)
 })
 
-it('exposes the card to self-hosted admins only', () => {
+it('exposes the card to staff and linked Players', () => {
   expect(getPlayerActionTools(false).some(tool => tool.id === 'grant-emotes')).toBe(true)
-  expect(getPlayerActionTools(true).some(tool => tool.id === 'grant-emotes')).toBe(false)
+  expect(getPlayerActionTools(true).some(tool => tool.id === 'grant-emotes')).toBe(true)
 })

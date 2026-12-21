@@ -150,7 +150,9 @@ Describe 'Vehicle deletion SQL' {
     It 'serializes rename and deletion routes under one lifecycle lock' {
         $source = Get-Content (Join-Path $PSScriptRoot '..\app\server\routes\VehicleDeletion.ps1') -Raw
 
-        @([regex]::Matches($source, "Invoke-WithDuneLock -Name 'vehicle-lifecycle'")).Count | Should -Be 5
+        @([regex]::Matches($source, 'Invoke-WithDuneLock -Name \(Get-DuneVehicleLifecycleLockName -World \$world\)')).Count | Should -Be 5
+        Get-DuneVehicleLifecycleLockName | Should -Be 'vehicle-lifecycle'
+        Get-DuneVehicleLifecycleLockName -World 'sh-0123456789abcdef-abcdef' | Should -Be 'vehicle-lifecycle-sh-0123456789abcdef-abcdef'
         $source | Should -Not -Match "Invoke-WithDuneLock -Name 'vehicle-(rename|deletion)'"
     }
 

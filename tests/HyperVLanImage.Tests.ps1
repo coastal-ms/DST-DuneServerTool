@@ -6,7 +6,7 @@ BeforeAll {
     Import-DstLib 'HyperVLanGuest.ps1'
     # Isolate the transport boundary without opening a live PSSession. The real
     # remote verification script still runs against fixture files below.
-    function global:Invoke-Command { param($Session, $ArgumentList, $ScriptBlock, $ComputerName, $Credential, $ErrorAction) }
+    function Invoke-Command { [CmdletBinding()] param($Session, $ArgumentList, $ScriptBlock, $ComputerName, $Credential) }
     $script:token = 'e30.' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{"HostId":"test-host"}')).TrimEnd('=').Replace('+','-').Replace('/','_') + '.signature'
     function New-TestImage($library, $state = 4) {
         $root = Join-Path $library 'steamapps\common\Self Hosted Server'
@@ -17,10 +17,6 @@ BeforeAll {
         Set-Content "$root\battlegroup-management\bootstrap\setup" 'setup'
         return $root
     }
-}
-
-AfterAll {
-    Remove-Item function:global:Invoke-Command -ErrorAction SilentlyContinue
 }
 
 Describe 'Local Steam image selection' {

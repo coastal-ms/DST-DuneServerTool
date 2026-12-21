@@ -9,6 +9,11 @@
 Register-DuneRoute -Method GET -Path '/api/pods' -Handler {
     param($req, $res, $routeParams, $body)
     try {
+        $target = Get-DuneSelectedNextGenWorld -Request $req
+        if ($target) {
+            Write-DuneJson -Response $res -Body (Invoke-DuneNextGenRequest -ExpectedWorld $target -Action services-list)
+            return
+        }
         $r = Get-DunePodsList
         if (-not $r.ok) {
             Write-DuneError -Response $res -Status ([int]$r.status) -Message $r.message
@@ -52,6 +57,11 @@ Register-DuneRoute -Method GET -Path '/api/pods/events' -Handler {
         return
     }
     try {
+        $target = Get-DuneSelectedNextGenWorld -Request $req
+        if ($target) {
+            Write-DuneJson -Response $res -Body (Invoke-DuneNextGenRequest -ExpectedWorld $target -Action service-details -Payload @{namespace=$ns;name=$name})
+            return
+        }
         $r = Get-DunePodEvents -Namespace $ns -Name $name
         if (-not $r.ok) {
             Write-DuneError -Response $res -Status ([int]$r.status) -Message $r.message

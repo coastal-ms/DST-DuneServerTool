@@ -78,7 +78,6 @@ internal static partial class Program
         AssertProgressionAdapter(input, adapter);
         var match = adapter.Tracks.FirstOrDefault(pair => pair.Key.Equals(track, StringComparison.OrdinalIgnoreCase));
         if (match.Key is null) throw new ArgumentException("Choose a valid specialization.");
-        var catalog = ReadKeystones(keystonePath);
         return RunProgressionMutation(input, safetyBackup, "reset-specialization-rewards", sqlitePath => {
             using var connection = OpenWritable(sqlitePath);
             var identity = ReadIdentity(connection);
@@ -87,6 +86,7 @@ internal static partial class Program
             BeginImmediate(connection);
             try
             {
+                var catalog = ReadKeystones(connection, keystonePath);
                 var rewardIds = new List<long>();
                 var removedBonus = 0;
                 using (var command = connection.CreateCommand())

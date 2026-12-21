@@ -12,8 +12,12 @@ import { AppearanceCard } from './settings/AppearanceCard'
 import { UsageCountCard } from './settings/UsageCountCard'
 import { DashboardAlertsCard } from './settings/DashboardAlertsCard'
 import { PublicIpCard } from './settings/PublicIpCard'
+import { LocalGameRouteCard } from './settings/LocalGameRouteCard'
 import { ServerBrowserPingCard } from './settings/ServerBrowserPingCard'
 import { HyperVLanCard } from './settings/HyperVLanCard'
+import { NextGenStatusCard } from './settings/NextGenStatusCard'
+import { NextGenVmRecoveryCard } from './settings/NextGenVmRecoveryCard'
+import { desktopServerTarget, isLocalViewer } from '../util/viewer'
 import { HyperVLifecycleCard } from './settings/HyperVLifecycleCard'
 import { BrowserAccessCard } from './settings/BrowserAccessCard'
 import { VmMapHelperCard } from './settings/VmMapHelperCard'
@@ -66,6 +70,7 @@ const FIELDS: {
 
 export function Settings() {
   const soloOnly = useSoloInstallation()
+  const nextGen = desktopServerTarget()?.startsWith('sh-') === true
   const [cfg, setCfg] = useState<ConfigResponse | null>(null)
   const [values, setValues] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
@@ -401,7 +406,7 @@ export function Settings() {
     const newDbPort = (values['DbPort'] ?? '').trim()
     const oldDbPortRaw = (cfg?.values?.DbPort ?? '').trim()
     const oldDbPort = oldDbPortRaw || '15432 (default)'
-    if (newDbPort !== oldDbPortRaw) {
+    if (!nextGen && newDbPort !== oldDbPortRaw) {
       const target = newDbPort || '15432 (default)'
       const ok = window.confirm(
         `Change the database port?\n\n`
@@ -418,9 +423,11 @@ export function Settings() {
     setError(null)
     setSaved(null)
     try {
+      const configPatch = nextGen ? { WindowsUser: values.WindowsUser ?? '' }
+        : Object.fromEntries(Object.entries(values).filter(([key]) => key !== 'AnonymousUsageEnabled'))
       const out = await api<{ ok: boolean; complete: boolean; values: Record<string, string> }>(
         '/api/config',
-        { method: 'PUT', body: JSON.stringify({ values: Object.fromEntries(Object.entries(values).filter(([key]) => key !== 'AnonymousUsageEnabled')) }) },
+        { method: 'PUT', body: JSON.stringify({ values: configPatch }) },
       )
       setValues(out.values)
       setCfg(c => c ? { ...c, complete: out.complete, values: out.values, exists: true } : c)
@@ -692,13 +699,17 @@ export function Settings() {
       {!soloOnly && <><SectionErrorBoundary name="Dashboard warnings"><DashboardAlertsCard /></SectionErrorBoundary>
 
 
-      <SectionErrorBoundary name="Hyper-V over LAN"><HyperVLanCard /></SectionErrorBoundary>
+      {!nextGen && <SectionErrorBoundary name="Hyper-V over LAN"><HyperVLanCard /></SectionErrorBoundary>}
+      {isLocalViewer() && <SectionErrorBoundary name="NextGen"><NextGenStatusCard /></SectionErrorBoundary>}
 
-      <SectionErrorBoundary name="Hyper-V VM lifecycle"><HyperVLifecycleCard /></SectionErrorBoundary>
+      <SectionErrorBoundary name="Hyper-V VM lifecycle">
+        {nextGen ? <NextGenVmRecoveryCard /> : <HyperVLifecycleCard />}
+      </SectionErrorBoundary>
 
-      <SectionErrorBoundary name="Public IP"><PublicIpCard /></SectionErrorBoundary>
+      {isLocalViewer() && <SectionErrorBoundary name="Local game route"><LocalGameRouteCard /></SectionErrorBoundary>}
+      {!nextGen && <SectionErrorBoundary name="Public IP"><PublicIpCard /></SectionErrorBoundary>}
 
-      <SectionErrorBoundary name="Server Browser Ping"><ServerBrowserPingCard /></SectionErrorBoundary>
+      <SectionErrorBoundary name="Server Browser Ping"><ServerBrowserPingCard nextGen={nextGen} /></SectionErrorBoundary>
 
       <SectionErrorBoundary name="Server Authorization Token"><FlsTokenCard /></SectionErrorBoundary>
 
@@ -715,7 +726,9 @@ export function Settings() {
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-sm text-text-dim">Start the VM, then select Test connection to check the configured database port.</p>
+            <p className="text-sm text-text-dim">{nextGen
+              ? 'Select Test connection to check PostgreSQL on the paired NextGen VM.'
+              : 'Start the VM, then select Test connection to check the configured database port.'}</p>
             {dbTestMsg && (
               <p className={`mt-2 text-xs flex items-center gap-1.5 ${dbTestOk === false ? 'text-danger' : dbTestOk === true ? 'text-success' : 'text-text-dim'}`}>
                 <Icon name={dbTestOk === false ? 'AlertCircle' : dbTestOk === true ? 'CheckCircle2' : 'Info'} size={13} />
@@ -757,7 +770,7 @@ export function Settings() {
         onSubmit={onSubmit}
         className="space-y-5"
       >
-        {FIELDS.filter(f => !f.showWhen || f.showWhen(values)).map(f => (
+        {FIELDS.filter(f => (!nextGen || f.key === 'WindowsUser') && (!f.showWhen || f.showWhen(values))).map(f => (
           <div key={f.key} className="settings-config-field" data-field-key={f.key}>
             <label htmlFor={`tool-config-${f.key}`} className="block text-sm font-medium mb-1.5">
               {f.label}

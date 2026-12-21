@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+[ "$#" -eq 0 ] || exit 2
+world="$(cat /home/dstlab/nextgen-world/state/world-id)"
+printf 'status %s\n' "$world" | /opt/dst-nextgen-preview/control-root

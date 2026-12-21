@@ -1,4 +1,4 @@
-﻿BeforeAll {
+BeforeAll {
     . "$PSScriptRoot\_TestHelpers.ps1"
     . (Join-Path (Get-DstRepoRoot) 'app\server\HttpServer.ps1')
     Import-DstLib 'ApiContract.ps1'
@@ -60,6 +60,28 @@
             Headers = @{}
             OutputStream = [IO.MemoryStream]::new()
         }
+    }
+}
+
+Describe 'Selected NextGen local libraries' {
+    It 'allows the bundled catalogs and the saved item package library' {
+        foreach ($path in '/api/catalog/items','/api/catalog/cosmetics','/api/catalog/vehicle-kits','/api/catalog/character-defs') {
+            Test-DuneNextGenRoute -Path $path -Method GET | Should -BeTrue
+            Test-DuneNextGenRoute -Path $path -Method PUT | Should -BeFalse
+        }
+        foreach ($method in 'GET','PUT','DELETE') {
+            Test-DuneNextGenRoute -Path '/api/gameplay/item-packages' -Method $method | Should -BeTrue
+        }
+        Test-DuneNextGenRoute -Path '/api/gameplay/item-packages/unknown' -Method DELETE | Should -BeFalse
+        foreach ($path in @('/api/browse-path','/api/gameconfig/client/open','/api/autostart','/api/service-mode',
+            '/api/portal/reattach','/api/portal/open-in-browser','/api/shutdown')) {
+            Test-DuneNextGenRoute -Path $path -Method POST | Should -BeTrue
+        }
+        foreach ($path in @('/api/gameconfig/client/dir','/api/gameconfig/client/engine','/api/gameconfig/client/apply')) {
+            Test-DuneNextGenRoute -Path $path -Method PUT | Should -BeTrue
+            Test-DuneNextGenRoute -Path $path -Method POST | Should -BeFalse
+        }
+        Test-DuneNextGenRoute -Path '/api/portal/checkin-status' -Method GET | Should -BeTrue
     }
 }
 
@@ -172,7 +194,7 @@ Describe 'Complete route classification' {
     It 'classifies the exact registered HTTP and WebSocket inventory' {
         $records = @(Get-PlatformRouteRecords)
         $manifest = Get-DuneRoutePolicyManifest
-        $records.Count | Should -Be 463
+        $records.Count | Should -Be 490
         $sources = @($records.SourceFile | Sort-Object -Unique)
         @($manifest.groups.source | Sort-Object) | Should -Be $sources
 
@@ -219,7 +241,14 @@ Describe 'Complete route classification' {
         $haggaLifecycle = $script:DuneRoutes | Where-Object Path -eq '/api/map-spinup/hagga/lifecycle'
         $haggaLifecycle.Classification.capabilityId | Should -Be 'map.lifecycle'
         $haggaLifecycle.Classification.lifecycle | Should -Be 'reversible-write'
-        $haggaLifecycle.Classification.currentAccess | Should -Be 'owner-admin'
+        $haggaLifecycle.Classification.currentAccess | Should -Be 'owner'
+        $hostBackupRoutes = @($script:DuneRoutes | Where-Object {
+            $_.Path -in @('/api/db/backup-download','/api/db/backup-upload') -or $_.Path -like '/api/db/backup-mirror*'
+        })
+        $hostBackupRoutes.Count | Should -Be 6
+        foreach ($route in $hostBackupRoutes) {
+            $route.Classification.currentAccess | Should -Be 'local-only'
+        }
         $bundleRoutes = @($script:DuneRoutes | Where-Object Path -like '/api/db/backup-bundle/*')
         @($bundleRoutes.Path | Sort-Object) | Should -Be @(
             '/api/db/backup-bundle/download'
@@ -389,7 +418,7 @@ $result = @{
         $LASTEXITCODE | Should -Be 0 -Because ($output -join [Environment]::NewLine)
         $resultLine = @($output | Where-Object { [string]$_ -like 'ROUTE_RESULT:*' })[-1]
         $result = ([string]$resultLine).Substring('ROUTE_RESULT:'.Length) | ConvertFrom-Json
-        $result.total | Should -Be 463
+        $result.total | Should -Be 490
         $result.unclassified | Should -Be 0
         $result.incompatible | Should -Be 0
         $result.podsCleanup | Should -Be 1

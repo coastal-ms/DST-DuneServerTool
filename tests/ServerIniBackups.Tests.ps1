@@ -13,6 +13,7 @@ Describe 'Server INI backup routes' {
     It 'keeps download and delete separate and passes the selection under a lock' {
         $result = & {
             function Register-DuneRoute { param($Method,$Path,$Handler); [pscustomobject]@{path=$Path;handler=$Handler} }
+            function Get-DuneSelectedNextGenWorld { param($Request) }
             function Get-DuneGameConfigContext { @{ok=$true;ip='test'} }
             function Invoke-WithDuneLock { param($Name,$Script); & $Script }
             function Export-DuneServerIniBackups { param($Ip,$Files); @{kind='download';ip=$Ip;count=$Files.Count} }

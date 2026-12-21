@@ -16,10 +16,10 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); localStor
 function show(status='Offline') {
   render(<ActionsSection player={{ ...player, online_status: status }} canWrite demo={false} refreshKey={0} flash={vi.fn()} onChanged={vi.fn()} actionIds={['unlock-testing-stations']} initialAction="unlock-testing-stations" />)
 }
-describe('Self-hosted Testing Station backup recommendation', () => {
+describe('Dungeon Unlock Overrides backup recommendation', () => {
   it('offers a backup recommendation and lets the user continue directly', async () => {
     show()
-    fireEvent.click(screen.getByRole('button', { name: 'Testing Stations' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Dungeon Unlock Overrides' }))
     await waitFor(() => expect(unlockTestingStations).toHaveBeenCalledWith(42, 100, 99, 'all'))
     expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('A database backup is recommended'))
     expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('or continue now'))
@@ -27,7 +27,7 @@ describe('Self-hosted Testing Station backup recommendation', () => {
   it('does not unlock when the user cancels the recommendation popup', () => {
     vi.mocked(window.confirm).mockReturnValue(false)
     show()
-    fireEvent.click(screen.getByRole('button', { name: 'Testing Stations' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Dungeon Unlock Overrides' }))
     expect(unlockTestingStations).not.toHaveBeenCalled()
   })
 })

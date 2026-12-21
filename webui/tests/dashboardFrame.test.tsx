@@ -9,7 +9,7 @@ const controls = vi.hoisted(() => ({ owner: true, dashboard: vi.fn(), classic: v
 vi.mock('../src/hooks/useStatus', () => ({ useStatus: () => ({ status: null, loading: false, error: null }) }))
 vi.mock('../src/hooks/useUpdateCheck', () => ({ useUpdateCheck: () => ({ data: { currentVersion: '15.0.0-finalphase-1.2' } }) }))
 vi.mock('../src/auth/portalAccess', () => ({ usePortalAccess: () => ({ canAccessOwnerSurfaces: controls.owner }) }))
-vi.mock('../src/util/viewer', () => ({ isLocalViewer: () => true, isWindowsViewer: () => true }))
+vi.mock('../src/util/viewer', () => ({ isLocalViewer: () => true, isWindowsViewer: () => true, desktopServerTarget: () => undefined }))
 vi.mock('../src/hooks/useCommandDeck', () => ({ setCommandDeck: controls.classic }))
 
 const geometry = { rootTop: 32, rootHeight: 868, width: 1440, frameInset: 0, borderTop: 0 }

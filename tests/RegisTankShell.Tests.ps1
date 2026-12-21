@@ -27,6 +27,7 @@ Describe 'Tank image package checksums' {
         @{ Build = '2196818' }
         @{ Build = '2201293' }
         @{ Build = '2205802' }
+        @{ Build = '2207598' }
     ) {
         $recipe = Get-DuneRegisTankRecipe -Build $Build
         $work = '/home/dune/.dst-regis-tanks/build-1234567890abcdef1234567890abcdef'

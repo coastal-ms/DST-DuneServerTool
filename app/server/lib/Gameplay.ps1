@@ -115,6 +115,7 @@ function Get-DuneGameplayItemName {
 $script:DuneBuildingSetIds = $null
 $script:DuneBuildingSetLabels = $null
 $script:DuneBuildingSetNoItemIds = $null
+$script:DuneNextGenProtectedBuildables = $null
 function Get-DuneBuildingSetsPath {
     foreach ($candidate in @(
         (Join-Path $PSScriptRoot '..\..\data\building-sets.json'),
@@ -129,12 +130,16 @@ function Initialize-DuneBuildingSets {
     $set = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     $labels = @{}
     $noItems = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $protected = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     $path = Get-DuneBuildingSetsPath
     if ($path) {
         try {
             $json = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
             foreach ($id in @($json.ids)) { if ($id) { [void]$set.Add([string]$id) } }
             foreach ($id in @($json._meta.flagged_no_item_form)) { if ($id) { [void]$noItems.Add([string]$id) } }
+            foreach ($id in @($json._meta.nextgen_research_templates) + @($json._meta.nextgen_deprecated_templates)) {
+                if ($id) { [void]$protected.Add([string]$id) }
+            }
             foreach ($property in $json.labels.PSObject.Properties) {
                 if ($property.Name -and $property.Value) { $labels[[string]$property.Name] = [string]$property.Value }
             }
@@ -143,6 +148,15 @@ function Initialize-DuneBuildingSets {
     $script:DuneBuildingSetIds = $set
     $script:DuneBuildingSetLabels = $labels
     $script:DuneBuildingSetNoItemIds = $noItems
+    $script:DuneNextGenProtectedBuildables = $protected
+}
+
+function Test-DuneNextGenProtectedBuildable {
+    param([string]$Template)
+    Initialize-DuneBuildingSets
+    if ($script:DuneNextGenProtectedBuildables.Contains($Template) -or $script:DuneBuildingSetNoItemIds.Contains($Template)) { return $true }
+    $tech = Get-DuneTechCatalog
+    return ($tech -contains "BLD_$Template" -or ($Template -like 'BLD_*' -and $tech -contains $Template))
 }
 
 # Readable group label for a grantable building set / building recipe (Observer Twitch
@@ -200,6 +214,7 @@ function Get-DuneCharacterAppearanceCatalog {
 }
 
 function Get-DuneCosmeticsCatalog {
+    param([switch]$NextGen)
     Initialize-DuneGameplayItemData
     Initialize-DuneBuildingSets
     # Exact cosmetic tokens whose game IDs lack the historical naming suffixes.
@@ -246,6 +261,9 @@ function Get-DuneCosmeticsCatalog {
         $out += @{ template = [string]$id; name = [string]$script:DuneBuildingSetLabels[$id]; group = Get-DuneBuildingSetGroup -Id $id }
     }
     $out = @($out | Where-Object { $_.group -notlike 'Building Sets - *' -or $_.template -eq 'Developer_Storage_Container_Patent' -or $script:DuneBuildingSetIds.Contains([string]$_.template) })
+    if ($NextGen) {
+        $out = @($out | Where-Object { $_.group -notlike 'Building Sets - *' -or -not (Test-DuneNextGenProtectedBuildable -Template $_.template) })
+    }
     $out += @(Get-DuneCharacterAppearanceCatalog)
     foreach ($entry in $out) {
         $entry.bulk_exclusion = if ($entry.template -eq 'Developer_Storage_Container_Patent') {
@@ -261,7 +279,8 @@ function Get-DuneCosmeticsCatalog {
 }
 
 function Get-DuneBuildingSetGrantCatalog {
-    $catalog = Get-DuneCosmeticsCatalog
+    param([switch]$NextGen)
+    $catalog = Get-DuneCosmeticsCatalog -NextGen:$NextGen
     return @($catalog.templates | Where-Object { $_.bulk_building_set })
 }
 
@@ -520,8 +539,12 @@ LEFT JOIN dune.items i ON i.id = o.item_id
 '@
 
 function Get-DuneMarketItemsLive {
-    param([string]$Ip)
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $script:DuneMarketItemsSql -ReadOnly $true -MaxRows 5000 -TimeoutSec 30
+    param([string]$Ip, [string]$World)
+    $res = if ($World) {
+        Invoke-DuneWorldListQuery -World $World -Sql $script:DuneMarketItemsSql -MaxRows 5000 -TimeoutSec 30
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $script:DuneMarketItemsSql -ReadOnly $true -MaxRows 5000 -TimeoutSec 30
+    }
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
     $items = @()
     foreach ($r in (ConvertTo-DuneRowMaps -Result $res)) {
@@ -584,14 +607,18 @@ function Get-DuneMarketItemsCached {
 function Clear-DuneMarketItemsCache { $script:DuneMarketItemsCache = $null }
 
 function Get-DuneMarketListingsLive {
-    param([string]$Ip, [string]$TemplateId)
+    param([string]$Ip, [string]$TemplateId, [string]$World)
     $where = ''
     if ($TemplateId) {
         $safe = $TemplateId -replace "'", "''"
         $where = "WHERE o.template_id = '$safe'"
     }
     $sql = [string]::Format($script:DuneMarketListingsSql, $where)
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 5000 -TimeoutSec 30
+    $res = if ($World) {
+        Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 5000 -TimeoutSec 30
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 5000 -TimeoutSec 30
+    }
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
     $listings = @()
     foreach ($r in (ConvertTo-DuneRowMaps -Result $res)) {
@@ -612,8 +639,12 @@ function Get-DuneMarketListingsLive {
 }
 
 function Get-DuneMarketSalesLive {
-    param([string]$Ip)
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $script:DuneMarketSalesSql -ReadOnly $true -MaxRows 500 -TimeoutSec 30
+    param([string]$Ip, [string]$World)
+    $res = if ($World) {
+        Invoke-DuneWorldListQuery -World $World -Sql $script:DuneMarketSalesSql -MaxRows 500 -TimeoutSec 30
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $script:DuneMarketSalesSql -ReadOnly $true -MaxRows 500 -TimeoutSec 30
+    }
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
     $sales = @()
     foreach ($r in (ConvertTo-DuneRowMaps -Result $res)) {
@@ -631,11 +662,18 @@ function Get-DuneMarketSalesLive {
 }
 
 function Get-DuneMarketStatsLive {
-    param([string]$Ip)
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $script:DuneMarketStatsSql -ReadOnly $true -MaxRows 1 -TimeoutSec 30
+    param([string]$Ip, [string]$World)
+    $res = if ($World) {
+        Invoke-DuneWorldListQuery -World $World -Sql $script:DuneMarketStatsSql -MaxRows 1 -TimeoutSec 30
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $script:DuneMarketStatsSql -ReadOnly $true -MaxRows 1 -TimeoutSec 30
+    }
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
     $maps = ConvertTo-DuneRowMaps -Result $res
-    if ($maps.Count -lt 1) { return @{ ok = $true; stats = (Get-DuneMarketDemoStats) } }
+    if ($maps.Count -lt 1) {
+        if ($World) { return @{ ok = $false; error = 'The selected market returned no totals.' } }
+        return @{ ok = $true; stats = (Get-DuneMarketDemoStats) }
+    }
     $r = $maps[0]
     return @{ ok = $true; stats = [ordered]@{
         total_listings  = (ConvertTo-DuneInt $r['total_listings'])
@@ -862,6 +900,18 @@ function Get-DuneMarketBotDemoConfig {
 # Top-level status: is the live game DB reachable, is the bot reachable.
 # ----------------------------------------------------------------------------
 function Get-DuneGameplayStatus {
+    param([string]$World)
+    if ($World) {
+        $available = $false
+        $message = 'PostgreSQL is unavailable in the selected NextGen guest.'
+        try {
+            $probe = Invoke-DuneWorldListQuery -World $World -Sql 'SELECT 1;' -MaxRows 1 -TimeoutSec 5
+            $available = [bool]($probe.ok -and $probe.rowCount -eq 1)
+            if ($available) { $message = 'Connected to the selected NextGen game database.' }
+        } catch {}
+        $enabled = [bool](Read-DuneBotConfig -World $World).enabled
+        return @{db_available=$available;db_message=$message;bot_configured=$true;bot_reachable=($available -and $enabled);source='live'}
+    }
     $ctx = Get-DuneDbContext
     $botEnabled = $false
     try { if (Get-Command Read-DuneBotConfig -ErrorAction SilentlyContinue) { $botEnabled = [bool](Read-DuneBotConfig).enabled } } catch {}

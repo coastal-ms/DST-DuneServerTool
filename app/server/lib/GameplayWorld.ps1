@@ -38,9 +38,22 @@ LEFT JOIN (
 ORDER BY b.id
 '@
 
+function Invoke-DuneWorldListQuery {
+    param([string]$Ip, [string]$World, [string]$Sql, [int]$MaxRows, [int]$TimeoutSec, [bool]$ReadOnly=$true, [switch]$Bulk)
+    if (-not $World) {
+        return Invoke-DuneSqlQuery -Ip $Ip -Sql $Sql -ReadOnly $ReadOnly -MaxRows $MaxRows -TimeoutSec $TimeoutSec -Bulk:$Bulk
+    }
+    $result = (Invoke-DuneNextGenRequest -ExpectedWorld $World -Action db-query -Payload @{
+        sql=$Sql; readOnly=$ReadOnly; maxRows=$MaxRows; timeoutSec=$TimeoutSec
+    }).query
+    if (-not $result) { return @{ok=$false;error='NextGen did not return the requested list.'} }
+    if ($result.truncated) { return @{ok=$false;error='The list exceeded the NextGen response limit.'} }
+    return $result
+}
+
 function Get-DuneBasesLive {
-    param([string]$Ip)
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $script:DuneBasesListSql -ReadOnly $true -MaxRows 5000 -TimeoutSec 45
+    param([string]$Ip, [string]$World)
+    $res = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $script:DuneBasesListSql -MaxRows 5000 -TimeoutSec 45
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
     $bases = @()
     foreach ($r in (ConvertTo-DuneRowMaps -Result $res)) {
@@ -114,8 +127,8 @@ function Get-DuneStorageDisplayClass {
 }
 
 function Get-DuneStorageLive {
-    param([string]$Ip)
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $script:DuneStorageListSql -ReadOnly $true -MaxRows 5000 -TimeoutSec 45
+    param([string]$Ip, [string]$World)
+    $res = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $script:DuneStorageListSql -MaxRows 5000 -TimeoutSec 45
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
     $containers = @()
     foreach ($r in (ConvertTo-DuneRowMaps -Result $res)) {
@@ -140,9 +153,9 @@ function Get-DuneStorageLive {
 }
 
 function Get-DuneStorageItemsLive {
-    param([string]$Ip, [long]$ContainerId)
+    param([string]$Ip, [long]$ContainerId, [string]$World)
     $sql = [string]::Format($script:DuneStorageItemsSql, $ContainerId)
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 5000 -TimeoutSec 30
+    $res = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $sql -MaxRows 5000 -TimeoutSec 30
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
     $items = @()
     foreach ($r in (ConvertTo-DuneRowMaps -Result $res)) {
@@ -180,7 +193,7 @@ function Get-DuneStorageItemsDemo {
 }
 
 function Invoke-DuneStorageRepairAll {
-    param([string]$Ip, [long]$ContainerId)
+    param([string]$Ip, [long]$ContainerId, [string]$World)
     if ($ContainerId -le 0) { return @{ok=$false;error='container_id is required.'} }
     $scope = @"
 SELECT p.id FROM dune.placeables p
@@ -199,7 +212,7 @@ FROM target
 JOIN dune.inventories inv ON inv.actor_id = target.id AND inv.inventory_type = 4
 LEFT JOIN dune.items i ON i.inventory_id = inv.id AND i.stats ? 'FItemStackAndDurabilityStats';
 "@
-    $read = Invoke-DuneSqlQuery -Ip $Ip -Sql $lookup -ReadOnly $true -MaxRows 10001 -TimeoutSec 60
+    $read = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $lookup -ReadOnly $true -MaxRows 10001 -TimeoutSec 60
     if (-not $read.ok) { return @{ok=$false;error=$read.error} }
     $rows = ConvertTo-DuneRowMaps -Result $read
     if (-not $rows.Count) { return @{ok=$false;error='Storage container not found. Refresh and try again.'} }
@@ -234,13 +247,13 @@ BEGIN
     END IF;
 END `$repair`$;
 "@
-    $write = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 60 -Bulk
+    $write = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 60 -Bulk
     if (-not $write.ok) { return @{ok=$false;error=$write.error} }
     return @{ok=$true;repaired=$values.Count;message="Repaired $($values.Count) item(s) in this storage box. To reload repairs in-game, open DD Atlas > Lifecycle and restart the map containing this box (Restart Hagga or Restart Deep Desert). Players on that map will be disconnected."}
 }
 
 function Invoke-DuneStorageRename {
-    param([string]$Ip, [long]$ContainerId, [string]$Name)
+    param([string]$Ip, [long]$ContainerId, [string]$Name, [string]$World)
     $trimmedName = $Name.Trim()
     if ($ContainerId -le 0) { return @{ ok = $false; error = 'container_id is required.' } }
     if (-not $trimmedName) { return @{ ok = $false; error = 'name is required.' } }
@@ -274,7 +287,7 @@ updated AS (
 )
 SELECT COUNT(*)::text AS updated_count FROM updated;
 "@
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    $res = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
     $rows = ConvertTo-DuneRowMaps -Result $res
     $updated = if ($rows.Count -gt 0) { ConvertTo-DuneInt $rows[0]['updated_count'] } else { 0 }
@@ -337,8 +350,8 @@ ORDER BY bb.id
 '@
 
 function Get-DuneBlueprintsLive {
-    param([string]$Ip)
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $script:DuneBlueprintsListSql -ReadOnly $true -MaxRows 5000 -TimeoutSec 45
+    param([string]$Ip, [string]$World)
+    $res = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $script:DuneBlueprintsListSql -MaxRows 5000 -TimeoutSec 45
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
     $blueprints = @()
     foreach ($r in (ConvertTo-DuneRowMaps -Result $res)) {
@@ -544,7 +557,7 @@ function ConvertTo-DunePortableBlueprintPlaceable {
 }
 
 function Get-DuneBlueprintExportLive {
-    param([string]$Ip, [long]$BlueprintId)
+    param([string]$Ip, [long]$BlueprintId, [string]$World)
 
     $nameSql = @"
 SELECT COALESCE(i.stats->'FBuildingBlueprintItemStats'->1->>'BuildingBlueprintName', '') AS name
@@ -552,10 +565,15 @@ FROM dune.building_blueprints bb
 JOIN dune.items i ON i.id = bb.item_id
 WHERE bb.id = $BlueprintId::bigint
 "@
-    $nres = Invoke-DuneSqlQuery -Ip $Ip -Sql $nameSql -ReadOnly $true -MaxRows 1 -TimeoutSec 30
+    $nres = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $nameSql -ReadOnly $true -MaxRows 1 -TimeoutSec 30
     if (-not $nres.ok) { return @{ ok = $false; error = $nres.error } }
     $nmaps = ConvertTo-DuneRowMaps -Result $nres
+    if ($World -and $nmaps.Count -ne 1) {
+        return @{ ok=$false; error='Blueprint was not found in the selected world.' }
+    }
     $name = if ($nmaps.Count -ge 1) { [string]$nmaps[0]['name'] } else { '' }
+
+    $exportLimit = if ($World) { 100000 } else { 200000 }
 
     $instSql = @"
 SELECT instance_id, building_type,
@@ -565,7 +583,7 @@ FROM dune.building_blueprint_instances
 WHERE building_blueprint_id = $BlueprintId::bigint
 ORDER BY instance_id
 "@
-    $ires = Invoke-DuneSqlQuery -Ip $Ip -Sql $instSql -ReadOnly $true -MaxRows 200000 -TimeoutSec 90
+    $ires = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $instSql -ReadOnly $true -MaxRows $exportLimit -TimeoutSec 90
     if (-not $ires.ok) { return @{ ok = $false; error = $ires.error } }
     $instances = @()
     foreach ($r in (ConvertTo-DuneRowMaps -Result $ires)) {
@@ -589,7 +607,7 @@ FROM dune.building_blueprint_placeables
 WHERE building_blueprint_id = $BlueprintId::bigint
 ORDER BY placeable_id
 "@
-    $pres = Invoke-DuneSqlQuery -Ip $Ip -Sql $placSql -ReadOnly $true -MaxRows 200000 -TimeoutSec 90
+    $pres = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $placSql -ReadOnly $true -MaxRows $exportLimit -TimeoutSec 90
     if (-not $pres.ok) { return @{ ok = $false; error = $pres.error } }
     $placeables = @()
     foreach ($r in (ConvertTo-DuneRowMaps -Result $pres)) {
@@ -603,7 +621,7 @@ FROM dune.building_blueprint_pentashields
 WHERE building_blueprint_id = $BlueprintId::bigint
 ORDER BY placeable_id
 "@
-    $ptres = Invoke-DuneSqlQuery -Ip $Ip -Sql $pentSql -ReadOnly $true -MaxRows 200000 -TimeoutSec 60
+    $ptres = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $pentSql -ReadOnly $true -MaxRows $exportLimit -TimeoutSec 60
     if (-not $ptres.ok) { return @{ ok = $false; error = $ptres.error } }
     $pentashields = @()
     foreach ($r in (ConvertTo-DuneRowMaps -Result $ptres)) {
@@ -641,7 +659,7 @@ function Get-DuneBlueprintExportDemo {
 }
 
 function Import-DuneBlueprintLive {
-    param([string]$Ip, [long]$PlayerPawnId, $Blueprint)
+    param([string]$Ip, [long]$PlayerPawnId, $Blueprint, [string]$World)
 
     $instancesRaw    = @(Get-DuneBpField $Blueprint 'instances')
     $placeablesRaw   = @(Get-DuneBpField $Blueprint 'placeables')
@@ -659,15 +677,24 @@ function Import-DuneBlueprintLive {
         return @{ ok = $false; error = $_.Exception.Message }
     }
 
-    # Player must be offline (no player_state row also counts as offline).
-    $offSql = "SELECT online_status::text AS s FROM dune.player_state WHERE player_pawn_id = $PlayerPawnId::bigint"
-    $ores = Invoke-DuneSqlQuery -Ip $Ip -Sql $offSql -ReadOnly $true -MaxRows 1 -TimeoutSec 30
-    if (-not $ores.ok) { return @{ ok = $false; error = $ores.error } }
-    $omaps = ConvertTo-DuneRowMaps -Result $ores
-    if ($omaps.Count -ge 1) {
-        $st = [string]$omaps[0]['s']
-        if ($st -and $st -ne 'Offline') {
-            return @{ ok = $false; error = "Player is currently $st — log out first, then import." }
+    $characterId = 0L
+    if ($World) {
+        $check = Invoke-DuneWorldListQuery -World $World -Sql "SELECT id::text AS id FROM dune.player_state WHERE player_pawn_id=$PlayerPawnId::bigint;" -MaxRows 2 -TimeoutSec 15
+        $owners = ConvertTo-DuneRowMaps -Result $check
+        if (-not $check.ok -or $owners.Count -ne 1 -or -not [long]::TryParse([string]$owners[0]['id'],[ref]$characterId) -or $characterId -le 0) {
+            return @{ ok=$false; error='The matching character must be offline and uniquely identified before importing a blueprint.' }
+        }
+    } else {
+        # Player must be offline (no player_state row also counts as offline).
+        $offSql = "SELECT online_status::text AS s FROM dune.player_state WHERE player_pawn_id = $PlayerPawnId::bigint"
+        $ores = Invoke-DuneSqlQuery -Ip $Ip -Sql $offSql -ReadOnly $true -MaxRows 1 -TimeoutSec 30
+        if (-not $ores.ok) { return @{ ok = $false; error = $ores.error } }
+        $omaps = ConvertTo-DuneRowMaps -Result $ores
+        if ($omaps.Count -ge 1) {
+            $st = [string]$omaps[0]['s']
+            if ($st -and $st -ne 'Offline') {
+                return @{ ok = $false; error = "Player is currently $st — log out first, then import." }
+            }
         }
     }
 
@@ -736,8 +763,20 @@ function Import-DuneBlueprintLive {
     $nameLit = ConvertTo-DuneSqlString $name
     $placeholder = '{"FCustomizationStats":[[], {}],"FBuildingBlueprintItemStats":[[], {"PlayerBlueprintId":"!!bbp#0"}],"FItemStackAndDurabilityStats":[[], {"DecayedMaxDurability":0.0}]}'
 
+    $delimiter = '$DST$'
+    $receipt = "RAISE NOTICE 'DST_BP_RESULT bp=% item=%', v_bp, v_item;"
+    $inventoryLock = ''
+    if ($World) {
+        $delimiter = '$dst_' + [guid]::NewGuid().ToString('N') + '$'
+        foreach ($value in @($nameLit,$instSql,$placSql,$pentSql)) {
+            if ([string]$value -clike "*$delimiter*") { return @{ ok=$false; error='The blueprint must be imported again.' } }
+        }
+        $inventoryLock = ' FOR UPDATE'
+        $receipt = "PERFORM set_config('dst.blueprint_import_receipt', v_bp::text || ':' || v_item::text, true);"
+    }
+
     $do = @"
-DO `$DST`$
+DO $delimiter
 DECLARE
     v_inv      bigint;
     v_pos      bigint;
@@ -748,7 +787,7 @@ DECLARE
 BEGIN
     SELECT id INTO v_inv FROM dune.inventories
     WHERE actor_id = $PlayerPawnId::bigint AND inventory_type = 0
-    ORDER BY id LIMIT 1;
+    ORDER BY id LIMIT 1$inventoryLock;
     IF v_inv IS NULL THEN
         RAISE EXCEPTION 'No backpack inventory found for that player.';
     END IF;
@@ -772,22 +811,38 @@ BEGIN
     )::jsonb WHERE id = v_item;
 
 $instSql$placSql$pentSql
-    RAISE NOTICE 'DST_BP_RESULT bp=% item=%', v_bp, v_item;
+    $receipt
 END
-`$DST`$;
+$delimiter;
 "@
 
-    # Stream the DO block through ssh stdin instead of the command line: a large
-    # blueprint (many instances/placeables) builds a multi-KB SQL payload that
-    # overflows the Windows ~32 KB command-line limit, surfacing as
-    # 'The filename or extension is too long' when the ssh process is started.
-    $raw = Invoke-DuneSqlRawStdin -Ip $Ip -Sql $do -TimeoutSec 180
-    if (Test-DunePsqlError -Output $raw) {
-        return @{ ok = $false; error = (Get-DunePsqlErrorMessage -Output $raw) }
+    if ($World) {
+        if ([Text.Encoding]::UTF8.GetByteCount($do) -gt 2MB) {
+            return @{ ok=$false; error='This blueprint exceeds the NextGen import size limit.' }
+        }
+        $result = (Invoke-DuneNextGenRequest -ExpectedWorld $World -Action db-query -Payload @{
+            sql=$do; readOnly=$false; maxRows=1; timeoutSec=180; offlineCharacter=$characterId; blueprintReceipt=$true
+        }).query
+        if (-not $result.ok) { return @{ ok=$false; error=$result.error } }
+        $rows = ConvertTo-DuneRowMaps -Result $result
+        $bpId = 0L; $itemId = 0L
+        if ($rows.Count -ne 1 -or -not [long]::TryParse([string]$rows[0]['blueprint_id'],[ref]$bpId) -or $bpId -le 0 -or
+            -not [long]::TryParse([string]$rows[0]['item_id'],[ref]$itemId) -or $itemId -le 0) {
+            return @{ ok=$false; error='A blueprint import receipt could not be confirmed. Refresh the inventory before retrying.' }
+        }
+    } else {
+        # Stream the DO block through ssh stdin instead of the command line: a large
+        # blueprint (many instances/placeables) builds a multi-KB SQL payload that
+        # overflows the Windows ~32 KB command-line limit, surfacing as
+        # 'The filename or extension is too long' when the ssh process is started.
+        $raw = Invoke-DuneSqlRawStdin -Ip $Ip -Sql $do -TimeoutSec 180
+        if (Test-DunePsqlError -Output $raw) {
+            return @{ ok = $false; error = (Get-DunePsqlErrorMessage -Output $raw) }
+        }
+        $bpId = 0L; $itemId = 0L
+        $m = [regex]::Match($raw, 'DST_BP_RESULT bp=(\d+) item=(\d+)')
+        if ($m.Success) { $bpId = [long]$m.Groups[1].Value; $itemId = [long]$m.Groups[2].Value }
     }
-    $bpId = 0L; $itemId = 0L
-    $m = [regex]::Match($raw, 'DST_BP_RESULT bp=(\d+) item=(\d+)')
-    if ($m.Success) { $bpId = [long]$m.Groups[1].Value; $itemId = [long]$m.Groups[2].Value }
     $msg = "Imported $($instancesRaw.Count) pieces + $($placeablesRaw.Count) placeables + $($pentashieldsRaw.Count) pentashields -> blueprint #$bpId (item $itemId) in player inventory"
     return @{ ok = $true; message = $msg; blueprint_id = $bpId; item_id = $itemId }
 }
@@ -818,16 +873,27 @@ function Join-DuneBlueprintInserts {
 # stats; the capacity check + insert run as one atomic CTE here.
 # ----------------------------------------------------------------------------
 function Invoke-DuneStorageGiveItem {
-    param([string]$Ip, [long]$ContainerId, [string]$Template, [long]$Qty, [long]$Quality)
+    param([string]$Ip, [long]$ContainerId, [string]$Template, [long]$Qty, [long]$Quality, [string]$World)
     $tv = Test-DuneValidGiveTemplate -TemplateId $Template
     if (-not $tv.ok) { return @{ ok = $false; error = $tv.error } }
     if ($Qty -le 0) { $Qty = 1 }
     # acquisition_time must be the current epoch: the game treats acquisition_time=0
     # (1970) items as fully decayed and drops them from the container on zone load,
     # so they show in DST but never appear in-game even after a restart.
-    $stackMax=Resolve-DuneStackMax -Ip $Ip -Template $Template -Quality $Quality
-    $sql=Get-DuneStackedItemGrantSql -InventoryQuery "SELECT id,COALESCE(max_item_count,0) AS maxc FROM dune.inventories WHERE actor_id=$ContainerId::bigint ORDER BY id LIMIT 1 FOR UPDATE" -Template $Template -Qty $Qty -Quality $Quality -StatsJson (Get-DuneGiveItemStatsJson -TemplateId $Template) -StackMax $stackMax
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    $stackMax=Resolve-DuneStackMax -Ip $Ip -World $World -Template $Template -Quality $Quality
+    $inventory = if ($World) {
+        @"
+SELECT inv.id, COALESCE(inv.max_item_count,0) AS maxc
+FROM dune.inventories inv JOIN dune.placeables p ON p.id=inv.actor_id
+WHERE p.id=$ContainerId::bigint AND inv.inventory_type=4 AND NOT p.is_hologram
+  AND p.owner_entity_id IS NOT NULL AND p.owner_entity_id<>0
+ORDER BY inv.id LIMIT 1 FOR UPDATE OF inv
+"@
+    } else {
+        "SELECT id,COALESCE(max_item_count,0) AS maxc FROM dune.inventories WHERE actor_id=$ContainerId::bigint ORDER BY id LIMIT 1 FOR UPDATE"
+    }
+    $sql=Get-DuneStackedItemGrantSql -InventoryQuery $inventory -Template $Template -Qty $Qty -Quality $Quality -StatsJson (Get-DuneGiveItemStatsJson -TemplateId $Template) -StackMax $stackMax
+    $res = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
     $maps = ConvertTo-DuneRowMaps -Result $res
     $itemId = if ($maps.Count -ge 1) { [string]$maps[0]['item_id'] } else { '' }
@@ -846,7 +912,7 @@ function Invoke-DuneStorageGiveItem {
 # Batch add — loops Invoke-DuneStorageGiveItem, collecting given/skipped (mirrors
 # the reference implementation's give-items). Each item is a hashtable/PSObject { template, qty, quality }.
 function Invoke-DuneStorageGiveItems {
-    param([string]$Ip, [long]$ContainerId, $Items)
+    param([string]$Ip, [long]$ContainerId, $Items, [string]$World)
     $given = @(); $skipped = @()
     foreach ($it in @($Items)) {
         $tmpl = [string](Get-DuneBpField $it 'template')
@@ -854,7 +920,7 @@ function Invoke-DuneStorageGiveItems {
         $qual = [long](ConvertTo-DuneInt (Get-DuneBpField $it 'quality'))
         if (-not $tmpl) { $skipped += [ordered]@{ template = $tmpl; reason = 'missing template' }; continue }
         if ($qty -le 0) { $qty = 1 }
-        $r = Invoke-DuneStorageGiveItem -Ip $Ip -ContainerId $ContainerId -Template $tmpl -Qty $qty -Quality $qual
+        $r = Invoke-DuneStorageGiveItem -Ip $Ip -World $World -ContainerId $ContainerId -Template $tmpl -Qty $qty -Quality $qual
         if ($r.ok) { $given += $tmpl } else { $skipped += [ordered]@{ template = $tmpl; reason = $r.error } }
     }
     if ($given.Count -eq 0 -and $skipped.Count -gt 0) {
@@ -867,8 +933,17 @@ function Invoke-DuneStorageGiveItems {
 
 # Remove a single item from a container (dune.delete_item, same as player inventory).
 function Invoke-DuneStorageDeleteItem {
-    param([string]$Ip, [long]$ItemId, [Nullable[long]]$ExpectedStackSize)
+    param([string]$Ip, [long]$ItemId, [Nullable[long]]$ExpectedStackSize, [string]$World)
     $expectedClause = if ($null -ne $ExpectedStackSize) { " AND stack_size = $ExpectedStackSize::bigint" } else { '' }
+    if ($World) {
+        $expectedClause += @"
+ AND EXISTS (
+    SELECT 1 FROM dune.inventories inv JOIN dune.placeables p ON p.id=inv.actor_id
+    WHERE inv.id=items.inventory_id AND inv.inventory_type=4
+      AND NOT p.is_hologram AND p.owner_entity_id IS NOT NULL AND p.owner_entity_id<>0
+ )
+"@
+    }
     $sql = @"
 WITH matched AS (
     SELECT id
@@ -878,7 +953,7 @@ WITH matched AS (
 )
 SELECT id::text AS item_id, dune.delete_item(id) AS result FROM matched;
 "@
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    $res = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
     $rows = ConvertTo-DuneRowMaps -Result $res
     if ($rows.Count -eq 0) {
@@ -894,17 +969,26 @@ SELECT id::text AS item_id, dune.delete_item(id) AS result FROM matched;
 # quantity only becomes visible in-game after a server zone (battlegroup)
 # restart, because the map pod caches container contents in RAM.
 function Invoke-DuneStorageSetItemStack {
-    param([string]$Ip, [long]$ItemId, [long]$StackSize, [Nullable[long]]$ExpectedStackSize)
+    param([string]$Ip, [long]$ItemId, [long]$StackSize, [Nullable[long]]$ExpectedStackSize, [string]$World)
     if ($ItemId -le 0) { return @{ ok = $false; error = 'item_id is required.' } }
     if ($StackSize -lt 1) { return @{ ok = $false; error = 'stack_size must be at least 1.' } }
     $expectedClause = if ($null -ne $ExpectedStackSize) { " AND stack_size = $ExpectedStackSize::bigint" } else { '' }
+    if ($World) {
+        $expectedClause += @"
+ AND EXISTS (
+    SELECT 1 FROM dune.inventories inv JOIN dune.placeables p ON p.id=inv.actor_id
+    WHERE inv.id=items.inventory_id AND inv.inventory_type=4
+      AND NOT p.is_hologram AND p.owner_entity_id IS NOT NULL AND p.owner_entity_id<>0
+ )
+"@
+    }
     $sql = @"
 UPDATE dune.items
 SET stack_size = $StackSize::bigint
 WHERE id = $ItemId::bigint$expectedClause
 RETURNING id::text AS item_id;
 "@
-    $res = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    $res = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
     if (-not $res.ok) { return @{ ok = $false; error = $res.error } }
     $affected = (ConvertTo-DuneRowMaps -Result $res).Count
     if ($affected -eq 0) {
@@ -925,8 +1009,26 @@ RETURNING id::text AS item_id;
 # write, the map pod caches placed objects in RAM, so the claim only disappears
 # in-game after a battlegroup restart.
 function Invoke-DuneDestroyClaim {
-    param([string]$Ip, [long]$TotemId)
+    param([string]$Ip, [long]$TotemId, [string]$World)
     if ($TotemId -le 0) { return @{ ok = $false; error = 'totem_id is required.' } }
+    if ($World) {
+        $scopeSql = Get-DuneReserveNextGenScopeSql -World $World
+        $sql = "SELECT $scopeSql AS database_scope FROM dune.totems WHERE id=$TotemId::bigint;"
+        $probe = Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 1 -TimeoutSec 15
+        if (-not $probe.ok) { return @{ok=$false;error=$probe.error} }
+        $rows = ConvertTo-DuneRowMaps -Result $probe
+        if ($rows.Count -ne 1 -or [string]$rows[0]['database_scope'] -cnotmatch '^[a-f0-9]{64}$') {
+            return @{ok=$false;error='The selected claim was not found in the NextGen world.'}
+        }
+        Assert-DuneActiveBackupLane -World $World
+        $reply = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action destroy-claim -Payload @{
+            totemId=$TotemId; scope=[string]$rows[0]['database_scope']
+        }
+        $message = [string]$reply.message
+        if ($reply.backup) { $message += " Backup: $($reply.backup)." }
+        if (-not $reply.ok) { return @{ok=$false;error=$message;backup=$reply.backup} }
+        return @{ok=$true;message=$message;backup=$reply.backup;restarted=[bool]$reply.restarted}
+    }
     $sql = @"
 DELETE FROM dune.actors
 WHERE id = $TotemId::bigint
@@ -976,7 +1078,9 @@ function ConvertFrom-DuneVecText {
 }
 
 function Get-DuneBaseExportLive {
-    param([string]$Ip, [long]$BaseId)
+    param([string]$Ip, [long]$BaseId, [string]$World)
+
+    $exportLimit = if ($World) { 100000 } else { 200000 }
 
     $instSql = @"
 SELECT building_type,
@@ -985,7 +1089,7 @@ SELECT building_type,
 FROM dune.building_instances
 WHERE building_id = $BaseId::bigint
 "@
-    $ires = Invoke-DuneSqlQuery -Ip $Ip -Sql $instSql -ReadOnly $true -MaxRows 200000 -TimeoutSec 90
+    $ires = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $instSql -ReadOnly $true -MaxRows $exportLimit -TimeoutSec 90
     if (-not $ires.ok) { return @{ ok = $false; error = $ires.error } }
 
     $raws = @()
@@ -1031,7 +1135,7 @@ FROM dune.placeables p
 JOIN dune.actors a ON a.id = p.id
 WHERE p.owner_entity_id = $ownerEntityId::bigint
 "@
-        $pres = Invoke-DuneSqlQuery -Ip $Ip -Sql $placSql -ReadOnly $true -MaxRows 200000 -TimeoutSec 90
+        $pres = Invoke-DuneWorldListQuery -Ip $Ip -World $World -Sql $placSql -ReadOnly $true -MaxRows $exportLimit -TimeoutSec 90
         if (-not $pres.ok) { return @{ ok = $false; error = $pres.error } }
         foreach ($r in (ConvertTo-DuneRowMaps -Result $pres)) {
             $bt = [string]$r['building_type']

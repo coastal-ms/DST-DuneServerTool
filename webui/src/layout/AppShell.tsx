@@ -3,6 +3,7 @@ import { lazy, Suspense, useRef, type ReactNode } from 'react'
 import { useLocation, useSearch } from '../router'
 import { MenuBar } from './MenuBar'
 import { StatusBar } from './StatusBar'
+import { NextGenStartupBanner } from './NextGenStartupBanner'
 import { UpdateBanner } from '../components/UpdateBanner'
 import { DecoupleNoticeModal } from '../components/DecoupleNoticeModal'
 import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed'
@@ -65,6 +66,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="flex-1 flex flex-col min-w-0 min-h-0">
           {canAccessOwnerSurfaces && <UpdateBanner />}
           {!commandDeck && !soloOnly && <StatusBar />}
+          {!soloOnly && <NextGenStartupBanner />}
           <main ref={mainRef} data-app-scroll-container={commandDeck && !spatialHome ? undefined : ''}
             data-app-scroll-host={commandDeck && !spatialHome ? '' : undefined}
             className={`flex-1 min-h-0 min-w-0 max-w-full overflow-x-hidden ${commandDeck && !spatialHome ? 'overflow-y-hidden' : 'overflow-y-auto'} overscroll-y-contain`}>

@@ -18,7 +18,7 @@ describe('Contextual Operations desk', () => {
     render(<OperationsWorkspace />)
     expect(screen.getByRole('link', { name: /Service health/ })).toHaveAttribute('href', '/pods')
     expect(screen.queryByRole('link', { name: /^Backups/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /^Server updates/ })).toHaveAttribute('href', '/commands?task=updates')
+    expect(screen.queryByRole('link', { name: /^Server updates/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /^Database/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /^PowerShell/ })).not.toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Server status' })).toHaveTextContent('Running')

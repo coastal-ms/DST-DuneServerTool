@@ -120,6 +120,225 @@ function Test-DuneLocalOnlyRequest {
     return $true
 }
 
+function Get-DuneSelectedNextGenWorld {
+    param($Request)
+    if ($null -eq $Request -or $null -eq $Request.Url) { return '' }
+    # Set by the authenticated portal dispatcher before either handler path.
+    $portalWorld = $Request.PSObject.Properties['DunePortalWorld']
+    if ($portalWorld) { return [string]$portalWorld.Value }
+    if (Test-DuneNextGenRemoteRead -Path $Request.Url.AbsolutePath -Method $Request.HttpMethod) {
+        if (-not (Test-DuneLocalOnlyRequest -Request $Request) -and (Get-Command Get-DuneBackupLane -ErrorAction SilentlyContinue)) {
+            $lane = Get-DuneBackupLane
+            if ($lane.target -cne 'windows') { return [string]$lane.target }
+            return ''
+        }
+    }
+    if ($null -eq $Request.Cookies) { return '' }
+    $cookie = $Request.Cookies["DuneNextGen$($Request.Url.Port)"]
+    if ($cookie) { return [string]$cookie.Value }
+    return ''
+}
+
+function Test-DuneNextGenRemoteRead {
+    param([string]$Path,[string]$Method)
+    return (($Method -ceq 'GET' -and $Path -in @(
+        '/api/status','/api/widget/status','/api/map-spinup',
+        '/api/v1/maps/catalog','/api/v1/maps/deep-desert',
+        '/api/v1/maps/deep-desert/layers/active-spice','/api/v1/maps/deep-desert/layers/public-poi',
+        '/api/v1/maps/atlas/view','/api/v1/maps/atlas/resource'
+    )) -or ($Method -ceq 'POST' -and $Path -in @('/api/v1/maps/atlas/session','/api/v1/maps/atlas/resource')))
+}
+
+function Set-DuneDesktopBackupBackendCookie {
+    param($Request, $Response)
+    if (-not (Test-DuneLocalOnlyRequest -Request $Request)) { return }
+    try {
+        $selection = Get-DuneBackupLane
+        if (-not $selection.saved) { return }
+        $cookieName = "DuneNextGen$($Request.Url.Port)"
+        $world = if ($selection.target -ne 'windows' -and $selection.pending -ne 'windows') { $selection.target } else { '' }
+        if ((Get-DuneSelectedNextGenWorld $Request) -ceq $world) { return }
+        $maxAge = if ($world) { 31536000 } else { 0 }
+        $Response.Headers.Add('Set-Cookie', "$cookieName=$world; Path=/; Max-Age=$maxAge; SameSite=Strict")
+    } catch {
+        # API backup guards still reject a stale selection if the state cannot be read.
+    }
+}
+
+function Test-DuneNextGenRoute {
+    param([string]$Path, [string]$Method)
+
+    if ($Path.StartsWith('/api/solo/', [StringComparison]::Ordinal)) {
+        # Solo data lives on this PC and has its own profile and save guards.
+        foreach ($route in $script:DuneRoutes) {
+            if ($route.Method -ceq $Method -and $route.LocalOnly -and
+                $route.SourceFile -in @('SoloMode.ps1','SoloMods.ps1','SoloLiveMap.ps1') -and $route.Regex.IsMatch($Path)) { return $true }
+        }
+        return $false
+    }
+
+    # These Windows settings are independent of the selected battlegroup.
+    if ($Method -eq 'GET' -and $Path -in @(
+        '/api/system/install-location','/api/system/dependencies','/api/system/dependencies/install-status',
+        '/api/update/prereleases','/api/gameconfig/backup-folder',
+        '/api/portal/checkin-status',
+        '/api/remote-access/portal-accounts','/api/mobile/pairing','/api/mobile/bridge-status',
+        '/api/fls-token/world','/api/fls-token/status','/api/vm-storage','/api/vm-storage/status'
+    )) { return $true }
+    if ($Method -eq 'POST' -and (
+        $Path -in @('/api/system/install-location/open','/api/system/dependencies/install','/api/update/install','/api/gameconfig/backup-folder/open',
+            '/api/browse-path','/api/gameconfig/client/open',
+            '/api/autostart','/api/service-mode','/api/portal/open-in-browser','/api/portal/reattach','/api/shutdown',
+            '/api/remote-access/portal-accounts','/api/remote-access/portal-accounts/revoke-all-sessions',
+            '/api/remote-access/portal-accounts/verify-owner','/api/mobile/bridge-repair',
+            '/api/fls-token/rotate','/api/game/launch-preferences','/api/vm-storage/expand','/api/diagnostics/cleanup-old-images') -or
+        $Path -match '^/api/remote-access/portal-accounts/[^/]+/(reset-password|revoke-sessions)$'
+    )) { return $true }
+    if ($Method -eq 'PUT' -and $Path -eq '/api/remote-access/portal-account-mode') { return $true }
+    if ($Method -eq 'PUT' -and $Path -eq '/api/config') { return $true }
+    if ($Method -in @('GET','PUT') -and $Path -eq '/api/public-ip/local-route') { return $true }
+    if ($Method -in @('GET','POST') -and $Path -eq '/api/public-ip/datacenter-id') { return $true }
+    if ($Method -in @('GET','PUT') -and $Path -in @('/api/setup/nextgen/recovery','/api/setup/nextgen/director-settings')) { return $true }
+    if ($Method -eq 'PUT' -and $Path -eq '/api/setup/nextgen/player-access') { return $true }
+    if ($Method -eq 'POST' -and $Path -in @('/api/setup/nextgen/windows-prerequisites','/api/public-ip/resolve')) { return $true }
+    if ($Method -eq 'GET' -and $Path -in @('/api/setup/nextgen/public-address','/api/setup/nextgen/p34')) { return $true }
+    if ($Method -in @('PUT','DELETE') -and $Path -match '^/api/remote-access/portal-accounts/[^/]+$') { return $true }
+
+    if ($Path -in @('/api/setup/nextgen/status','/api/setup/nextgen/local-vm','/api/setup/nextgen/guest-bundle','/api/setup/nextgen/import-vm','/api/setup/nextgen/profile','/api/setup/nextgen/lifecycle','/api/setup/nextgen/backend',
+        '/api/setup/nextgen/lan-host','/api/setup/nextgen/provision','/api/setup/nextgen/connection','/api/setup/nextgen/reconnect','/api/setup/nextgen/pairing-key')) { return $true }
+    if ($Method -eq 'GET') {
+        return $Path -in @('/api/status','/api/status/reboot-progress','/api/commands','/api/map-spinup','/api/links','/api/config','/api/gameconfig/spicefields',
+            '/api/ping','/api/version','/api/v1/platform/status','/api/player-portal/status',
+            '/api/diagnostics/vm-memory','/api/diagnostics/vm-health','/api/widget/status',
+            '/api/installation','/api/portal-auth/status','/api/setup/hyperv-lan','/api/platform/capabilities','/api/v1/capabilities',
+            '/api/v1/inventory/players','/api/v1/inventory/items','/api/v1/inventory/items/occurrences',
+            '/api/v1/maps/vm-helper','/api/v1/maps/atlas/view','/api/v1/maps/atlas/resource',
+            '/api/v1/maps/catalog','/api/v1/maps/deep-desert','/api/v1/maps/deep-desert/layers/active-spice','/api/v1/maps/deep-desert/layers/public-poi',
+            '/api/gameconfig/client','/api/game/launch-preferences','/api/autostart','/api/service-mode','/api/console',
+            '/api/update/check','/api/update/migration-notice','/api/gameplay/players','/api/gameplay/players/online','/api/gameplay/players/detail',
+            '/api/gameplay/players/teleport-destinations','/api/gameplay/players/stats','/api/gameplay/players/specs','/api/gameplay/players/journey','/api/gameplay/players/tags','/api/gameplay/players/events','/api/gameplay/players/vehicles','/api/gameplay/players/cosmetics-owned','/api/gameplay/augments/catalog',
+            '/api/sietches','/api/db/world-restart/status','/api/db/world-restart/research-audit','/api/gameconfig/regis-tanks','/api/gameplay/vehicles/regis-tanks',
+            '/api/gameplay/status','/api/gameplay/players/summary','/api/gameplay/players/base-water-summary','/api/gameplay/coriolis/seeds',
+            '/api/gameplay/players/fresh-start/snapshots','/api/gameplay/players/fresh-start/snapshots-path',
+            '/api/gameplay/players/export','/api/gameplay/players/factions','/api/gameplay/players/codex','/api/gameplay/players/keystones','/api/gameplay/players/dungeons','/api/gameplay/players/char-xp',
+            '/api/gameplay/players/player-ids','/api/gameplay/players/trainer-status','/api/gameplay/players/trainers','/api/gameplay/players/partitions',
+            '/api/gameplay/tags/catalog','/api/gameplay/contracts',
+            '/api/catalog/items','/api/catalog/cosmetics','/api/catalog/vehicle-kits','/api/catalog/character-defs',
+            '/api/gameplay/bases','/api/gameplay/bases/export','/api/gameplay/storage','/api/gameplay/storage/items','/api/gameplay/blueprints','/api/gameplay/blueprints/export',
+            '/api/gameplay/landsraad/overview','/api/gameplay/landsraad/player-contributions','/api/gameplay/landsraad/rewards','/api/gameplay/landsraad/term-control',
+            '/api/gameplay/market/items','/api/gameplay/market/listings','/api/gameplay/market/sales','/api/gameplay/market/stats',
+            '/api/gameplay/market/categories','/api/gameplay/market/catalog',
+            '/api/gameplay/market-bot/status','/api/gameplay/market-bot/config','/api/gameplay/market-bot/balance','/api/gameplay/market-bot/vendor-snapshot',
+            '/api/gameplay/chat-commands','/api/gameplay/welcome-back','/api/player-portal/teleports',
+            '/api/gameplay/vehicles','/api/gameplay/vehicles/deletions',
+            '/api/gameplay/item-packages','/api/gameplay/progression/presets','/api/gameplay/players/main-quests','/api/gameplay/players/reserve-recovery',
+            '/api/gameconfig/experimental/categories','/api/gameconfig/experimental/category','/api/gameconfig/experimental/search',
+            '/api/gameconfig','/api/gameconfig/schema','/api/gameconfig/defaults','/api/gameconfig/retail-server-settings','/api/gameconfig/retail-startup-sync',
+            '/api/gameconfig/deep-desert-pvp','/api/gameconfig/base-backup-guard','/api/gameconfig/time-of-day','/api/gameconfig/landclaim-timer','/api/gameconfig/backups',
+            '/api/db/info','/api/db/backup-history','/api/db/backup-schedule','/api/db/backup-mirror','/api/restart-schedule','/api/map-settings','/api/gameconfig/ini-backups',
+            '/api/map-spinup/memory','/api/map-spinup/startup-sequence','/api/pods','/api/pods/events') -or
+            $Path -match '^/api/gameconfig/spicefields/[1-9][0-9]*/state$' -or
+            $Path -match '^/api/gameplay/vehicles/[1-9][0-9]*/integrity$' -or
+            $Path -match '^/api/v1/inventory/items/[^/]+/occurrences$' -or
+            $Path -match '^/api/maps/(deepdesert|survival|polarsink|arakeen|harkovillage)$'
+    }
+    if ($Method -eq 'POST') {
+        return $Path -in @('/api/v1/maps/vm-helper','/api/v1/maps/vm-helper/control','/api/v1/maps/atlas/session','/api/v1/maps/atlas/resource','/api/status/refresh','/api/diagnostics/bundle','/api/portal/checkin','/api/restart-schedule/check-update','/api/restart-schedule/test-discord','/api/db/backup-download',
+            '/api/portal-auth/login','/api/portal-auth/logout','/api/portal-auth/change-password','/api/server/name',
+            '/api/db/backup-upload','/api/db/backup-delete','/api/db/backup-bundle/download','/api/db/backup-bundle/upload','/api/db/backup-bundle/restore-names','/api/db/test-connection','/api/db/query',
+            '/api/db/backup-mirror','/api/db/backup-mirror/sync','/api/db/backup-mirror/open','/api/commands/layout/reset',
+            '/api/gameconfig/ini-backups/download','/api/gameconfig/ini-backups/delete','/api/gameconfig/reload-pods',
+            '/api/gameconfig/backup','/api/gameconfig/backups/delete',
+            '/api/gameconfig/time-of-day/stage','/api/gameconfig/time-of-day/restore',
+            '/api/broadcasts/generic','/api/broadcasts/shutdown','/api/console','/api/update/migration-notice/ack','/api/maps/restart-pods',
+            '/api/gameplay/market-bot/config/reset','/api/gameplay/market-bot/balance','/api/gameplay/market-bot/tick','/api/gameplay/market-bot/tick/list','/api/gameplay/market-bot/exec','/api/gameplay/market-bot/seed',
+            '/api/gameplay/market-bot/seed/abort','/api/gameplay/market-bot/clear-listings','/api/gameplay/market-bot/clear-legacy-listings',
+            '/api/gameplay/market-bot/clear-error','/api/gameplay/chat-commands/teleports',
+            '/api/gameplay/chat-commands/teleports/capture','/api/player-portal/teleports','/api/gameplay/blueprints/import','/api/gameplay/storage/repair-all','/api/gameplay/storage/rename','/api/gameplay/storage/give-item',
+            '/api/gameplay/storage/give-items','/api/gameplay/storage/delete-item','/api/gameplay/storage/set-item-stack',
+            '/api/gameplay/landsraad/set-contribution','/api/gameplay/landsraad/set-thresholds','/api/gameplay/landsraad/set-reward-tier',
+            '/api/gameplay/landsraad/set-term-control','/api/gameplay/landsraad/restart-bg',
+            '/api/gameplay/vehicles/names','/api/gameplay/vehicles/delete','/api/gameplay/vehicles/deletions',
+            '/api/gameplay/vehicles/deletions/process','/api/gameplay/players/rename','/api/gameplay/players/give-solari','/api/gameplay/players/give-scrip','/api/gameplay/players/set-spec-level',
+            '/api/gameplay/players/teleport-to-player','/api/gameplay/players/teleport-to-location','/api/gameplay/players/set-respawn',
+            '/api/gameplay/players/codex/grant','/api/gameplay/players/unlock-testing-stations',
+            '/api/gameplay/players/contracts/complete','/api/gameplay/players/contracts/reverse','/api/gameplay/players/unlock-trainer',
+            '/api/gameplay/players/grant-job-skills','/api/gameplay/players/reset-job-skills','/api/gameplay/players/set-starter-class',
+            '/api/gameplay/players/delete-tutorials','/api/gameplay/players/wipe-codex','/api/gameplay/players/grant-all-skills',
+            '/api/gameplay/players/grant-all-tech',
+            '/api/gameplay/players/fill-base-water','/api/gameplay/players/delete-account','/api/gameplay/bases/destroy-claim','/api/gameplay/chat/whisper','/api/gameplay/vehicles/spawn','/api/gameplay/vehicles/regis-tanks','/api/db/world-restart','/api/db/world-restart/rollback',
+            '/api/db/world-restart/research-recover','/api/db/world-restart/research-rollback','/api/sietches/config',
+            '/api/gameplay/players/fill-water','/api/gameplay/players/set-skill-points','/api/gameplay/players/clean-inventory','/api/gameplay/players/reset-progression',
+            '/api/gameplay/players/set-skill-module','/api/gameplay/players/cheat-script','/api/gameplay/players/grant-live',
+            '/api/gameplay/players/grant-house-swatches','/api/gameplay/players/repair-orphaned-building-pieces','/api/gameplay/players/max-augment-attributes',
+            '/api/gameplay/players/restore-destroyed','/api/gameplay/players/prepare-pattern-upgrading',
+            '/api/gameplay/players/award-char-xp','/api/gameplay/players/award-intel',
+            '/api/gameplay/players/progression-unlock','/api/gameplay/players/progression-reverse','/api/gameplay/players/give-faction-rep','/api/gameplay/players/set-faction-tier',
+            '/api/gameplay/players/fresh-start/snapshot','/api/gameplay/players/fresh-start/restore','/api/gameplay/players/fresh-start/restore-skip-npe',
+            '/api/gameplay/coriolis/set-farm-seed','/api/gameplay/coriolis/set-map-seed','/api/gameplay/coriolis/set-partition-seed',
+            '/api/gameplay/players/faction/reset','/api/gameplay/players/journey/reset','/api/gameplay/players/journey/reset-story','/api/gameplay/players/journey/wipe',
+            '/api/gameplay/players/journey/complete','/api/gameplay/players/contract/complete','/api/gameplay/players/tags','/api/gameplay/players/update-tags',
+            '/api/gameplay/players/reserve-recovery','/api/gameplay/players/reserve-recovery/rollback',
+            '/api/gameplay/players/apply-spec-level','/api/gameplay/players/grant-max-spec','/api/gameplay/players/reset-spec',
+            '/api/gameplay/players/reset-all-specs','/api/gameplay/players/grant-all-keystones','/api/gameplay/players/reset-all-keystones',
+            '/api/gameplay/players/grant-building-sets','/api/gameplay/players/grant-skins','/api/gameplay/players/progression/apply-preset','/api/gameplay/players/unlock-main-quest',
+            '/api/gameplay/players/reviewed-customization','/api/gameplay/players/refuel-vehicle','/api/gameplay/players/repair-vehicle','/api/gameplay/players/repair-item','/api/gameplay/players/repair-gear','/api/gameplay/players/set-item-durability','/api/gameplay/players/set-item-water',
+            '/api/gameplay/players/set-item-stack','/api/gameplay/players/set-weapon-ammo','/api/gameplay/players/delete-item','/api/gameplay/players/give-item','/api/gameplay/players/give-items','/api/gameplay/players/kick') -or
+            $Path -cmatch '^/api/links/nextgen/(fileBrowser|director)$' -or
+            $Path -match '^/api/commands/run/(start|stop|restart|start-vm|stop-vm|startup|shutdown|reboot|backup|import|logs-export|operator-logs-export|apply-inis|update|update-with-tanks|update-runtime)$' -or
+            $Path -match '^/api/commands/run/(initial-setup|rotate-ssh-key|ssh|nextgen-connection|shell-vm|shell-pod|open-file-browser|open-director|edit|edit-advanced|edit-transfer-rules|change-vm-ip|change-battlegroup-ip|fix-on-demand-maps|enable-experimental-swap|disable-experimental-swap|setup-guide)$' -or
+            $Path -match '^/api/maps/(deepdesert|survival|polarsink|arakeen|harkovillage)/(start|stop)$' -or
+            $Path -match '^/api/map-spinup/([A-Za-z0-9_]+|hagga/lifecycle)$'
+    }
+    if ($Method -eq 'PUT') {
+        return $Path -in @('/api/gameplay/chat-commands','/api/gameplay/welcome-back','/api/gameconfig','/api/gameconfig/retail-server-settings','/api/gameconfig/retail-startup-sync','/api/gameconfig/deep-desert-pvp',
+            '/api/gameconfig/client/lab','/api/gameconfig/client/dir','/api/gameconfig/client/engine','/api/gameconfig/client/apply',
+            '/api/gameconfig/regis-tanks','/api/gameconfig/base-backup-guard','/api/gameconfig/landclaim-timer','/api/gameplay/market-bot/config',
+            '/api/map-settings','/api/db/backup-schedule','/api/map-spinup/memory','/api/map-spinup/startup-sequence','/api/restart-schedule',
+            '/api/commands/layout','/api/gameplay/item-packages') -or
+            $Path -match '^/api/gameconfig/spicefields/[1-9][0-9]*(/spawning)?$'
+    }
+    if ($Method -eq 'DELETE') {
+        return $Path -in @('/api/v1/maps/vm-helper','/api/gameplay/item-packages','/api/gameplay/chat-commands/teleports',
+            '/api/gameplay/chat-commands/teleports/capture','/api/player-portal/teleports') -or
+            $Path -cmatch '^/api/gameplay/vehicles/deletions/[a-f0-9]{32}$'
+    }
+    return $false
+}
+
+# Staff can use the same character operations as a linked Player, with
+# cross-character selection and a small set of staff-only moderation tools.
+function Test-DunePortalPlayerAdminWrite {
+    param([string]$Path, [string]$Method)
+    if ($Method -in @('GET','HEAD')) { return $false }
+    if (Get-DunePlayerRoutePolicy -Method $Method -Path $Path) { return $true }
+    return $Method -eq 'POST' -and $Path -in @(
+        '/api/gameplay/players/teleport-to-player','/api/gameplay/chat/whisper',
+        '/api/gameplay/players/repair-vehicle','/api/gameplay/players/refuel-vehicle',
+        '/api/gameplay/players/fresh-start/snapshot','/api/gameplay/players/fresh-start/restore',
+        '/api/gameplay/players/fresh-start/restore-skip-npe'
+    )
+}
+
+function Test-DuneNextGenRemoteOwnerRoute {
+    param([string]$Path, [string]$Method)
+
+    if ($Path -match '^/api/(gameconfig|map-spinup|map-settings|restart-schedule|sietches|broadcasts|pods)(/|$)') {
+        return $true
+    }
+    if ($Path -in @(
+        '/api/commands','/api/server/name',
+        '/api/db/info','/api/db/test-connection','/api/db/backup-history','/api/db/backup-schedule',
+        '/api/db/backup-delete',
+        '/api/db/world-restart/status','/api/db/world-restart','/api/db/world-restart/rollback',
+        '/api/status/reboot-progress','/api/update/check','/api/update/migration-notice',
+        '/api/maps/restart-pods'
+    )) { return $true }
+    return (($Method -eq 'GET' -and $Path -match '^/api/maps/[^/]+$') -or
+        ($Method -eq 'POST' -and ($Path -match '^/api/maps/[^/]+/(start|stop)$' -or
+            $Path -match '^/api/commands/run/(start|stop|restart|start-vm|startup|reboot|backup|import|apply-inis|update|update-with-tanks)$')))
+}
+
 function Test-DunePortalOwnerOnlyPath {
     param([string]$Path, [string]$Method = 'GET')
 
@@ -152,6 +371,7 @@ function Test-DunePortalOwnerOnlyPath {
         '/api/server/name',
         '/api/maps/fix-partitions',
         '/api/map-spinup/startup-sequence',
+        '/api/map-spinup/hagga/lifecycle',
         '/api/diagnostics/bundle',
         '/api/diagnostics/cleanup-old-images',
         '/api/diagnostics/cleanup-failed-database-operations',
@@ -168,7 +388,6 @@ function Test-DunePortalOwnerOnlyPath {
 
 function Test-DunePortalOwnerOrAdminPath {
     param([string]$Path, [string]$Method = 'GET')
-    if ($Method -eq 'POST' -and $Path -eq '/api/map-spinup/hagga/lifecycle') { return $true }
     if ($Path.StartsWith('/api/v1/maps/atlas/')) { return $true }
     return (
         $Method -eq 'GET' -and
@@ -1129,6 +1348,11 @@ function Invoke-DuneContext {
     # WebSocket upgrades — dispatched onto a runspace pool so the main loop
     # can keep accepting HTTP requests while the WS session runs.
     if ($req.IsWebSocketRequest) {
+        if ((Get-DuneSelectedNextGenWorld -Request $req) -and $rawPath -cne '/ws/terminal') {
+            $res.StatusCode = 409
+            $res.OutputStream.Close()
+            return
+        }
         $wsAllowed = $false
         $accountMode = $false
         $sessionAuth = $null
@@ -1404,6 +1628,63 @@ function Invoke-DuneContext {
             Write-DuneError -Response $res -Status 403 -Message 'Owner or Admin access required.'
             return
         }
+        $playerSession = $portalSessionAuth.ok -and $portalSessionAuth.account.role -eq 'player'
+        $portalRole = if (-not $isLocalRequest -and $portalSessionAuth.ok) { [string]$portalSessionAuth.account.role }
+        $playerAdminWrite = $false
+        $portalGameplayRead = $false
+        $portalServiceRead = $false
+        $portalOwnerRoute = $false
+        $portalStatusRefresh = $false
+        $portalMapWarm = $false
+        $portalMapRead = $false
+        if ($portalRole -in @('owner','admin')) {
+            $playerAdminWrite = Test-DunePortalPlayerAdminWrite -Path $rawPath -Method $method
+            $portalStatusRefresh = $method -eq 'POST' -and $rawPath -eq '/api/status/refresh'
+            $portalMapRead = $method -eq 'GET' -and $rawPath -match '^/api/maps/[^/]+$'
+            $portalMapWarm = $method -eq 'POST' -and $rawPath -match '^/api/maps/[^/]+/start$'
+            if ($portalRole -eq 'admin' -and $method -notin @('GET','HEAD') -and -not $playerAdminWrite -and
+                -not $portalStatusRefresh -and -not $portalMapWarm -and -not $rawPath.StartsWith('/api/portal-auth/')) {
+                Write-DuneError -Response $res -Status 403 -Message 'Owner access required for server controls.'
+                return
+            }
+            $portalGameplayRead = $method -eq 'GET' -and $rawPath -match '^/api/(gameplay|v1/inventory|catalog)(/|$)'
+            $portalServiceRead = $method -eq 'GET' -and $rawPath -in @('/api/pods','/api/pods/events','/api/links')
+            $portalOwnerRoute = $portalRole -eq 'owner' -and (
+                (Test-DuneNextGenRemoteOwnerRoute -Path $rawPath -Method $method) -or
+                ($rawPath.StartsWith('/api/gameplay/') -and $rawPath -ne '/api/gameplay/players/cheat-script')
+            )
+
+            # The host's selected battlegroup is authoritative for browser sessions.
+            if (($playerAdminWrite -or $portalGameplayRead -or $portalOwnerRoute -or $portalServiceRead -or
+                    $portalStatusRefresh -or $portalMapWarm -or $portalMapRead -or $rawPath.StartsWith('/api/gameplay/') -or
+                    $rawPath.StartsWith('/api/commands/run/')) -and
+                (Get-Command Get-DuneBackupLane -ErrorAction SilentlyContinue)) {
+                $target = [string](Get-DuneBackupLane).target
+                $portalWorld = if ($target -cne 'windows') { $target } else { '' }
+                $req | Add-Member -NotePropertyName DunePortalWorld -NotePropertyValue $portalWorld -Force
+            }
+        }
+        $nextGenWorld = if (-not $playerSession) { Get-DuneSelectedNextGenWorld -Request $req }
+        $expectedTarget = [string]$req.Headers['X-Dune-Server-Target']
+        $selectedTarget = if ($nextGenWorld) { $nextGenWorld } else { 'windows' }
+        if (-not $playerSession -and $expectedTarget -and $expectedTarget -cne $selectedTarget) {
+            Write-DuneError -Response $res -Status 409 -Message 'The selected server changed. Reload DST before continuing.'
+            return
+        }
+        if ($nextGenWorld -and -not $isPortalAuthBody) {
+            $remoteRead = -not $isLocalRequest -and (Test-DuneNextGenRemoteRead -Path $rawPath -Method $method)
+            if (-not $remoteRead -and -not $portalGameplayRead -and -not $portalServiceRead -and -not $playerAdminWrite -and
+                -not $portalOwnerRoute -and -not $portalStatusRefresh -and -not $portalMapWarm -and -not $portalMapRead -and
+                (-not $isLocalRequest -or -not (Test-DuneLaunchToken -Request $req))) {
+                Write-DuneError -Response $res -Status 403 -Message 'NextGen is available to the local DST desktop.'
+                return
+            }
+            if ($nextGenWorld -cnotmatch '^sh-[a-f0-9]+-[a-z]{6}$' -or
+                -not (Test-DuneNextGenRoute -Path $rawPath -Method $method)) {
+                Write-DuneError -Response $res -Status 409 -Message 'This feature is unavailable for the selected NextGen target.'
+                return
+            }
+        }
         foreach ($r in $script:DuneRoutes) {
             if ($r.Method -ne $method) { continue }
             $m = $r.Regex.Match($rawPath)
@@ -1431,6 +1712,22 @@ function Invoke-DuneContext {
                 if (-not (Test-DuneDispatchPrincipalAccess -Route $r -Principal $principal)) {
                     Write-DuneError -Response $res -Status 403 -Message 'Capability access denied.'
                     return
+                }
+                if ($principal.type -eq 'linked-player' -and $rawPath -notlike '/api/portal-auth/*') {
+                    $selectedTarget = 'windows'
+                    if (Get-Command Get-DuneBackupLane -ErrorAction SilentlyContinue) {
+                        $selectedTarget = [string](Get-DuneBackupLane).target
+                    }
+                    if ($expectedTarget -and $expectedTarget -cne $selectedTarget) {
+                        Write-DuneError -Response $res -Status 409 -Message 'The selected server changed. Reload DST before continuing.'
+                        return
+                    }
+                    $playerWorld = if ($selectedTarget -ne 'windows') { $selectedTarget } else { '' }
+                    if ($playerWorld -and -not (Test-DuneNextGenRoute -Path $rawPath -Method $method)) {
+                        Write-DuneError -Response $res -Status 409 -Message 'This feature is unavailable for the selected NextGen target.'
+                        return
+                    }
+                    $req | Add-Member -NotePropertyName DunePortalWorld -NotePropertyValue $playerWorld -Force
                 }
                 $routeParams = @{}
                 foreach ($g in $r.Regex.GetGroupNames()) {
@@ -1557,6 +1854,7 @@ function Invoke-DuneContext {
     $filePath = Resolve-DuneStaticPath -UrlPath $rawPath
     if ($filePath -and (Test-Path -LiteralPath $filePath -PathType Leaf)) {
         $isIndex = ($filePath -match '\\index\.html$')
+        if ($isIndex) { Set-DuneDesktopBackupBackendCookie -Request $req -Response $res }
         Write-DuneFile -Response $res -Path $filePath -InjectRemoteToken:($injectForRemote -and $isIndex) -TokenOverride $injectTokenOverride
         return
     }
@@ -1564,6 +1862,7 @@ function Invoke-DuneContext {
     # SPA fallback — serve index.html for client-side routes
     $indexPath = Join-Path $script:DuneDistRoot 'index.html'
     if (Test-Path -LiteralPath $indexPath -PathType Leaf) {
+        Set-DuneDesktopBackupBackendCookie -Request $req -Response $res
         Write-DuneFile -Response $res -Path $indexPath -InjectRemoteToken:$injectForRemote -TokenOverride $injectTokenOverride
         return
     }

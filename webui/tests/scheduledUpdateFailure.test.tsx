@@ -53,6 +53,8 @@ it('refreshes a failure without replacing an unsaved schedule edit', async () =>
   render(<ScheduledRestarts />)
   await screen.findByRole('alert')
   fireEvent.click(screen.getByRole('button', { name: /Scheduled restarts/i }))
+  expect(screen.queryByRole('button', { name: 'Check for server update' })).not.toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: /Apply available Funcom server updates/i })).toBeChecked()
   fireEvent.change(screen.getByLabelText('Daily restart time'), { target: { value: '06:30' } })
   await act(async () => { poll!() })
   await waitFor(() => expect(api.get).toHaveBeenCalled())

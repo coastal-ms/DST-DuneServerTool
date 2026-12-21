@@ -43,6 +43,15 @@ Describe 'HTTP local-only request enforcement' {
         $route.LocalOnly | Should -BeTrue
     }
 
+    It 'allows NextGen Owners to take and restore guest backups from the portal' {
+        . (Join-Path (Get-DstRepoRoot) 'app/server/lib/PlayerAccess.ps1')
+        Test-DuneNextGenRemoteOwnerRoute -Method POST -Path '/api/commands/run/backup' | Should -BeTrue
+        Test-DuneNextGenRemoteOwnerRoute -Method POST -Path '/api/commands/run/import' | Should -BeTrue
+        Test-DunePortalPlayerAdminWrite -Method POST -Path '/api/commands/run/import' | Should -BeFalse
+        Test-DuneNextGenRemoteOwnerRoute -Method POST -Path '/api/db/backup-upload' | Should -BeFalse
+        Test-DuneNextGenRemoteOwnerRoute -Method POST -Path '/api/maps/fix-partitions' | Should -BeFalse
+    }
+
     It 'keeps ad-hoc database SQL host-local' {
         $routes = Get-Content (Join-Path (Get-DstRepoRoot) 'app\server\routes\Database.ps1') -Raw
         $routes | Should -Match "Register-DuneRoute -Method POST -Path '/api/db/query' -LocalOnly"
@@ -117,14 +126,14 @@ Describe 'HTTP local-only request enforcement' {
         $routes | Should -Match '\$isRemote = -not \(Test-DuneLocalOnlyRequest -Request \$req\)'
         $routes | Should -Not -Match '\$isTunneled'
         $ast = [Management.Automation.Language.Parser]::ParseInput($routes, [ref]$null, [ref]$null)
-        $updateRule = $ast.Find({ param($node)
-            $node -is [Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -eq '$authorizedUpdate'
+        $ownerRule = $ast.Find({ param($node)
+            $node -is [Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -eq '$authorizedOwnerCommand'
         }, $true)
-        $updateRule | Should -Not -BeNullOrEmpty
+        $ownerRule | Should -Not -BeNullOrEmpty
         foreach ($portalRole in @('owner','admin','player','')) {
-            foreach ($name in @('update','update-with-tanks','import','stop-vm')) {
-                $actual = Invoke-Expression $updateRule.Right.Extent.Text
-                $expected = $portalRole -in @('owner','admin') -and $name -in @('update','update-with-tanks')
+            foreach ($name in @('stop','update','update-with-tanks','import','stop-vm')) {
+                $actual = Invoke-Expression $ownerRule.Right.Extent.Text
+                $expected = $portalRole -eq 'owner' -and $name -in @('stop','update','update-with-tanks')
                 $actual | Should -Be $expected -Because "remote role '$portalRole' requested '$name'"
             }
         }

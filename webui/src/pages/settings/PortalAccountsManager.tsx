@@ -241,7 +241,7 @@ export function PortalAccountsManager() {
     <section className="border-t border-border pt-5 space-y-4" aria-labelledby="portal-accounts-title">
       <div>
         <h3 id="portal-accounts-title" className="font-semibold flex items-center gap-2"><Icon name="Users" size={16} /> Browser Portal accounts</h3>
-        <p className="text-xs text-text-dim mt-1">Owners have full remote access except host-only actions. Admins can operate the server and manage players; host configuration, files, credentials, Database, Sietches, Experimental and Settings remain restricted. Players can view status and maps, warm maps and manage only their linked character.</p>
+        <p className="text-xs text-text-dim mt-1">Owners manage the server and all characters. Admins manage any character. Players manage their own linked character. Windows host settings and local files are managed from DST on that PC.</p>
       </div>
       {error && <div role="alert" className="text-sm text-danger bg-danger/10 border border-danger/40 rounded-lg px-3 py-2">{error}</div>}
       {message && <div className="text-sm text-success bg-success/10 border border-success/30 rounded-lg px-3 py-2">{message}</div>}

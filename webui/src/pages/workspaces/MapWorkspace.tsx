@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react'
+import { usePortalAccess } from '../../auth/portalAccess'
 import { DataState, FreshnessBadge } from '../../components/platform/DataState'
 import { WorkspaceLayout, type WorkspaceTab } from '../../components/platform/WorkspaceLayout'
 import { usePlatformCapabilities } from '../../hooks/usePlatformCapabilities'
@@ -35,15 +36,21 @@ export default function MapWorkspace() {
   const { data, loading, error, refresh, hasCapability } = usePlatformCapabilities()
   const capabilityResponseReceived = data !== null
   const liveCacheAvailable = hasCapability('map.live-cache')
+  const { canAccessOwnerSurfaces } = usePortalAccess()
+  const atlasTabs = canAccessOwnerSurfaces ? STATIC_TABS : STATIC_TABS.slice(0, 1)
   const tabs = liveCacheAvailable
-    ? [STATIC_TABS[0], LIVE_TAB, STATIC_TABS[1]]
-    : STATIC_TABS
+    ? [atlasTabs[0], LIVE_TAB, ...atlasTabs.slice(1)]
+    : atlasTabs
+
+  if (requestedView === 'lifecycle' && !canAccessOwnerSurfaces) {
+    return <Navigate to="/map?view=atlas" replace preserveLocation />
+  }
 
   if (requestedView === 'live' && !capabilityResponseReceived && loading) {
     return (
       <WorkspaceLayout
         workspace={getWorkspace('map')}
-        tabs={STATIC_TABS}
+        tabs={atlasTabs}
         activeTab="atlas"
         compact
       >
@@ -58,7 +65,7 @@ export default function MapWorkspace() {
     return (
       <WorkspaceLayout
         workspace={getWorkspace('map')}
-        tabs={STATIC_TABS}
+        tabs={atlasTabs}
         activeTab="atlas"
         compact
       >

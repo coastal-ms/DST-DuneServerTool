@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from '../router'
 import { PageHeader } from '../components/PageHeader'
 import { Icon } from '../components/Icon'
+import { usePortalAccess } from '../auth/portalAccess'
 import { useStatus } from '../hooks/useStatus'
 import { getPods, getPodEvents, pruneTerminalDirectorPods, type PodSummary, type PodEventsResponse } from '../api/pods'
 import { isHistoricalDirectorPod } from '../podClassification'
@@ -13,6 +14,7 @@ const fmtTime = (value: string) => !value ? '—' : isNaN(Date.parse(value)) ? v
 
 export function Pods() {
   const { status } = useStatus()
+  const { canAccessOwnerSurfaces } = usePortalAccess()
   const vmRunning = !!status?.vm?.running
   const [pods, setPods] = useState<PodSummary[]>([])
   const [loading, setLoading] = useState(true)
@@ -81,7 +83,7 @@ export function Pods() {
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4 items-start">
         <section className="card p-4 min-w-0" aria-label="Service list">
           <div className="flex items-center gap-3 flex-wrap mb-4"><input className="flex-1 min-w-0 rounded-lg border border-border bg-surface-2 px-3 py-2 text-text" aria-label="Search services" placeholder="Search Hagga, database, status, or full pod name…" value={search} onChange={e => setSearch(e.target.value)} />{view !== 'history' && <label className="text-xs flex items-center gap-2 text-text-muted"><input type="checkbox" checked={attentionOnly} onChange={e => setAttentionOnly(e.target.checked)} /> Needs attention</label>}</div>
-          {view === 'history' && <div className="text-sm text-text-muted mb-4 space-y-2"><p>Completed and failed jobs are past attempts, not live server health.</p><p><Link to="/database" className="text-accent hover:underline">Manage backup and restore history in Database</Link>.</p>{historicalDirectorCount > 0 && <button type="button" className="btn-secondary" disabled={pruning} onClick={() => void pruneDirectorHistory()}>{pruning ? 'Cleaning…' : `Clean director history (${historicalDirectorCount})`}</button>}</div>}
+          {view === 'history' && <div className="text-sm text-text-muted mb-4 space-y-2"><p>Completed and failed jobs are past attempts, not live server health.</p><p><Link to="/database" className="text-accent hover:underline">Manage backup and restore history in Database</Link>.</p>{canAccessOwnerSurfaces && status?.vm?.backend !== 'nextgen' && historicalDirectorCount > 0 && <button type="button" className="btn-secondary" disabled={pruning} onClick={() => void pruneDirectorHistory()}>{pruning ? 'Cleaning…' : `Clean director history (${historicalDirectorCount})`}</button>}</div>}
           {error && <p role="alert" className="text-sm text-danger break-words mb-3">{error}</p>}
           {loading && pods.length === 0 ? <p className="text-text-dim text-sm">Loading services…</p> : visible.length === 0 ? <p className="text-text-dim text-sm">{pods.length === 0 ? 'No pods reported.' : 'No services match this view and search.'}</p> : <div className="overflow-x-auto"><table className="w-full text-sm leading-snug">
             <thead className="text-xs text-text-dim"><tr><th className="text-left pb-2 pr-3">Map / service</th><th className="text-left pb-2 pr-3">Health</th><th className="text-left pb-2">Containers</th></tr></thead>

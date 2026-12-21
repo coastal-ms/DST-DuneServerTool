@@ -227,8 +227,32 @@ function Assert-DuneWorldRestartCsvOutput {
     }
 }
 
+function Invoke-DuneWorldResearchRead {
+    param([string]$World, [string]$Ip, [string]$Sql, [string]$Header, [string]$Operation)
+    if ($World) {
+        $result = Invoke-DuneWorldListQuery -World $World -Sql $Sql -MaxRows 35000 -TimeoutSec 60
+        if (-not $result.ok) { throw "$Operation failed. $($result.error)" }
+        return @(ConvertTo-DuneRowMaps -Result $result)
+    }
+    $raw = Invoke-DuneSqlRaw -Ip $Ip -Sql $Sql -Csv -TimeoutSec 60
+    Assert-DuneWorldRestartCsvOutput -Output $raw -ExpectedHeader $Header -Operation $Operation
+    return @($raw | ConvertFrom-Csv)
+}
+
+function Invoke-DuneNextGenWorldRestart {
+    param([string]$World, [ValidateSet('world-restart','world-rollback')][string]$Action, [string]$Confirmation)
+    Assert-DuneActiveBackupLane -World $World
+    $payload = @{confirm=$Confirmation}
+    if ($Action -ceq 'world-restart') {
+        $payload.researchSql = Get-DuneWorldRestartResearchSnapshot -QueryOnly
+    }
+    Invoke-WithDuneLock -Name "nextgen-world-restart-$World" -TimeoutSec 5 -Script {
+        Invoke-DuneNextGenRequest -ExpectedWorld $World -Action $Action -Payload $payload
+    }
+}
+
 function Get-DuneWorldRestartResearchSnapshot {
-    param([Parameter(Mandatory)][string]$Ip)
+    param([string]$Ip, [switch]$QueryOnly)
     $sql = @'
 WITH characters AS (
     SELECT ps.character_name, ps.account_id, ac.funcom_id, ps.player_pawn_id, a.properties
@@ -263,11 +287,13 @@ WHERE EXISTS (
 )
 ORDER BY p.character_name, p.item_key;
 '@
-    $raw = Invoke-DuneSqlRaw -Ip $Ip -Sql $sql -Csv -TimeoutSec 60
-    Assert-DuneWorldRestartCsvOutput -Output $raw `
-        -ExpectedHeader 'character_name,account_id,funcom_id,item_key,base_recipe_id' `
-        -Operation 'Pre-restart research integrity snapshot'
-    $rows = @($raw | ConvertFrom-Csv)
+    if ($QueryOnly) { return $sql }
+    $rows = @(Invoke-DuneWorldResearchRead -Ip $Ip -Sql $sql -Header 'character_name,account_id,funcom_id,item_key,base_recipe_id' -Operation 'Pre-restart research integrity snapshot')
+    ConvertTo-DuneWorldResearchSnapshot -Rows $rows
+}
+
+function ConvertTo-DuneWorldResearchSnapshot {
+    param([object[]]$Rows)
     $characters = @()
     foreach ($group in @($rows | Group-Object { "$($_.funcom_id)`0$($_.character_name)" })) {
         $first = $group.Group | Select-Object -First 1
@@ -298,7 +324,13 @@ ORDER BY p.character_name, p.item_key;
 }
 
 function Get-DuneWorldRestartResearchAudit {
-    $state = Read-DuneWorldRestartState
+    param([string]$World)
+    $state = if ($World) {
+        $guest = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action world-research-snapshot
+        if ($guest.snapshot) {
+            [pscustomobject]@{world=$World;researchSnapshot=(ConvertTo-DuneWorldResearchSnapshot -Rows @(ConvertTo-DuneRowMaps -Result $guest.snapshot))}
+        }
+    } else { Read-DuneWorldRestartState }
     $snapshotProperty = $state.PSObject.Properties['researchSnapshot']
     if (-not $snapshotProperty -or -not $state.researchSnapshot) {
         return [pscustomobject]@{
@@ -311,7 +343,7 @@ function Get-DuneWorldRestartResearchAudit {
         }
     }
 
-    $ctx = Get-DuneWorldRestartContext
+    $ctx = if ($World) { @{ok=$true;world=$World} } else { Get-DuneWorldRestartContext }
     if (-not $ctx.ok) { throw $ctx.message }
     if ($state.world -and [string]$state.world -ne [string]$ctx.world) {
         throw 'Saved research integrity data belongs to a different battlegroup.'
@@ -354,11 +386,7 @@ CROSS JOIN LATERAL jsonb_array_elements(
 WHERE left(e->>'ItemKey', 4) = 'RCP_'
 ORDER BY character_name, item_key;
 '@
-    $raw = Invoke-DuneSqlRaw -Ip $ctx.ip -Sql $sql -Csv -TimeoutSec 60
-    Assert-DuneWorldRestartCsvOutput -Output $raw `
-        -ExpectedHeader 'character_name,account_id,funcom_id,item_key,unlocked_state,base_recipe_id,runtime_present' `
-        -Operation 'Post-restart research integrity audit'
-    $rows = @($raw | ConvertFrom-Csv)
+    $rows = @(Invoke-DuneWorldResearchRead -World $World -Ip $ctx.ip -Sql $sql -Header 'character_name,account_id,funcom_id,item_key,unlocked_state,base_recipe_id,runtime_present' -Operation 'Post-restart research integrity audit')
     $currentCharacters = @($rows | Where-Object { -not $_.item_key } | ForEach-Object {
         [pscustomobject]@{
             characterName = [string]$_.character_name
@@ -413,6 +441,28 @@ ORDER BY character_name, item_key;
         rehydratedCharacters = $rehydratedCount
         pendingCharacters = @($pending)
         mismatches = @($mismatches)
+    }
+}
+
+function Invoke-DuneNextGenWorldResearchRecovery {
+    param([string]$World, [string]$CharacterName, [string]$FuncomId, [string[]]$ItemKeys)
+    Assert-DuneActiveBackupLane -World $World
+    Invoke-WithDuneLock -Name "nextgen-world-restart-$World" -TimeoutSec 5 -Script {
+        $audit = Get-DuneWorldRestartResearchAudit -World $World
+        if (-not $audit.available) { throw $audit.message }
+        $keys = @($ItemKeys | Where-Object { $_ } | Select-Object -Unique)
+        $matches = @($audit.mismatches | Where-Object {
+            $_.funcomId -ceq $FuncomId -and $_.characterName -ceq $CharacterName -and $keys -ccontains $_.itemKey
+        })
+        $accounts = @($matches | Select-Object -ExpandProperty accountId -Unique)
+        if (-not $keys.Count -or $matches.Count -ne $keys.Count -or $accounts.Count -ne 1 -or $accounts[0] -le 0) {
+            throw 'The selected research entries changed. Refresh the research audit.'
+        }
+        $payload = @{
+            confirm='RESET RESEARCH';accountId=[long]$accounts[0];name=$CharacterName;funcomId=$FuncomId
+            recipes=$keys;groups=@($matches | Where-Object groupKey | Select-Object -ExpandProperty groupKey -Unique)
+        }
+        Invoke-DuneNextGenRequest -ExpectedWorld $World -Action world-research-recover -Payload $payload
     }
 }
 

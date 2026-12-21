@@ -17,12 +17,23 @@ BeforeAll {
     $script:lastSelectSql = $null
     $script:writeCount    = 0
     $script:playerOffline = $true
+    $script:unknownReward = $false
 
     function global:Invoke-DuneSqlQuery {
         param([string] $Ip, [string] $Sql, [bool] $ReadOnly, [int] $MaxRows, [int] $TimeoutSec)
         if ($ReadOnly) {
             $script:lastSelectSql = $Sql
-            return @{ ok = $true; maps = @() }
+            $rows = @(
+                @{id=1; name='Combat_CombatKeystone_SkillPoint1'}
+                @{id=2; name='Combat_CombatKeystone_SkillPoint63'}
+                @{id=3; name='Crafting_CraftingKeystone_CraftingJackpot20'}
+                @{id=4; name='Combat_CombatKeystone_SlowResistance50'}
+                @{id=209; name='Exploration_ExplorationKeystone_WormThreatReduction98'}
+                @{id=217; name='Crafting_CraftingKeystone_FragmentUpgrade52'}
+                @{id=175; name='Sabotage_SabotageKeystone_ExtraLootOnCorpses40'}
+            )
+            if ($script:unknownReward) { $rows += @{id=236; name='Combat_Unknown'} }
+            return @{ ok = $true; maps = $rows }
         }
         $script:lastWriteSql = $Sql
         $script:writeCount   = $script:writeCount + 1
@@ -40,12 +51,13 @@ BeforeAll {
     }
     function global:Get-DuneKeystoneCatalog {
         return @{
-            1 = @{ track = 'Combat'; level = 1; name = 'DA_CombatKeystone_SkillPoint_Major'; cost = 2 }
-            2 = @{ track = 'Combat'; level = 63; name = 'DA_CombatKeystone_SkillPoint'; cost = 20 }
-            3 = @{ track = 'Crafting'; level = 20; name = 'Crafting'; cost = 5 }
-            4 = @{ track = 'Combat'; level = 50; name = 'Combat fifty'; cost = 15 }
-            82 = @{ track = 'Crafting'; level = 52; name = 'Crafting_CraftingKeystone_FragmentUpgrade52'; cost = 20; recipes = @(@{ id = 'T6SchematicFragmentQL2_Recipe'; quality = 0; uses = 0 }) }
-            175 = @{ track = 'Sabotage'; level = 40; name = 'DA_SabotageKeystone_ExtraLootOnCorpses2_Major'; cost = 15; player_tags = @('Character.Keystone.Sabotage.BonusLootEnemies') }
+            'Combat_CombatKeystone_SkillPoint1' = @{ track = 'Combat'; level = 1; name = 'DA_CombatKeystone_SkillPoint_Major'; cost = 2 }
+            'Combat_CombatKeystone_SkillPoint63' = @{ track = 'Combat'; level = 63; name = 'DA_CombatKeystone_SkillPoint'; cost = 20 }
+            'Crafting_CraftingKeystone_CraftingJackpot20' = @{ track = 'Crafting'; level = 20; name = 'Crafting'; cost = 5 }
+            'Combat_CombatKeystone_SlowResistance50' = @{ track = 'Combat'; level = 50; name = 'Combat fifty'; cost = 15 }
+            'Exploration_ExplorationKeystone_WormThreatReduction98' = @{ track = 'Exploration'; level = 98; name = 'DA_ExplorationKeystone_WormThreatReduction' }
+            'Crafting_CraftingKeystone_FragmentUpgrade52' = @{ track = 'Crafting'; level = 52; name = 'DA_CraftingKeystone_FragmentUpgrade_Major'; cost = 20; recipes = @(@{ id = 'T6SchematicFragmentQL2_Recipe'; quality = 0; uses = 0 }) }
+            'Sabotage_SabotageKeystone_ExtraLootOnCorpses40' = @{ track = 'Sabotage'; level = 40; name = 'DA_SabotageKeystone_ExtraLootOnCorpses2_Major'; cost = 15; player_tags = @('Character.Keystone.Sabotage.BonusLootEnemies') }
         }
     }
     function global:Test-DunePlayerOfflineByController {
@@ -75,9 +87,9 @@ Describe 'Invoke-DunePlayerApplySpecLevel (apply specialization rewards)' -Tag '
 
     It 'loads all three verified loot effects from the shipped catalog' {
         $catalog = Get-Content (Join-Path $PSScriptRoot '../app/data/dune-keystones.json') -Raw | ConvertFrom-Json
-        @($catalog.'83'.player_tags) | Should -Contain 'Character.Keystone.Exploration.BonusShipLoot'
-        @($catalog.'91'.player_tags) | Should -Contain 'Character.Keystone.Exploration.BonusLoot'
-        @($catalog.'175'.player_tags) | Should -Contain 'Character.Keystone.Sabotage.BonusLootEnemies'
+        @($catalog.'Exploration_ExplorationKeystone_CrashedShipBonusLoot10'.player_tags) | Should -Contain 'Character.Keystone.Exploration.BonusShipLoot'
+        @($catalog.'Exploration_ExplorationKeystone_LootPoolAlterations40'.player_tags) | Should -Contain 'Character.Keystone.Exploration.BonusLoot'
+        @($catalog.'Sabotage_SabotageKeystone_ExtraLootOnCorpses40'.player_tags) | Should -Contain 'Character.Keystone.Sabotage.BonusLootEnemies'
     }
 
     It 'clears only catalogued specialization effects when all rewards are reset' {
@@ -89,6 +101,25 @@ Describe 'Invoke-DunePlayerApplySpecLevel (apply specialization rewards)' -Tag '
         $script:lastWriteSql | Should -Not -Match 'LIKE'
         $script:lastWriteSql | Should -Match '^BEGIN;'
         $script:lastWriteSql | Should -Match 'COMMIT;$'
+    }
+
+    It 'grants IDs from the target map, including Without Rhythm, and applies the right recipe' {
+        $r = Invoke-DunePlayerGrantAllKeystones -Ip '1.2.3.4' -ControllerId 555
+        $r.ok | Should -BeTrue
+        $script:lastWriteSql | Should -Match 'ARRAY\[1,2,3,4,175,209,217\]'
+        $script:lastWriteSql | Should -Match "\(217, '.*T6SchematicFragmentQL2_Recipe"
+        $script:lastWriteSql | Should -Not -Match 'generate_series'
+        $script:lastWriteSql | Should -Match 'ON CONFLICT DO NOTHING'
+    }
+
+    It 'rejects an unknown reward map entry before changing the character' {
+        $script:unknownReward = $true
+        try {
+            $r = Invoke-DunePlayerGrantAllKeystones -Ip '1.2.3.4' -ControllerId 555
+            $r.ok | Should -BeFalse
+            $r.error | Should -Match 'Combat_Unknown'
+            $script:writeCount | Should -Be 0
+        } finally { $script:unknownReward = $false }
     }
 
     It 'rejects granting all rewards while the player is online without writing character state' {
@@ -197,7 +228,7 @@ Describe 'Invoke-DunePlayerApplySpecLevel (apply specialization rewards)' -Tag '
         $r.ok | Should -BeTrue
         $r.rewards_applied | Should -Be 2
         $r.pattern_upgrading_manual_purchase | Should -BeFalse
-        $script:lastWriteSql | Should -Match 'ARRAY\[3,82\]::smallint\[\]'
+        $script:lastWriteSql | Should -Match 'ARRAY\[3,217\]::smallint\[\]'
         $script:lastWriteSql | Should -Match 'T6SchematicFragmentQL2_Recipe'
         $script:lastWriteSql | Should -Match 'WHERE NOT EXISTS'
         $script:lastWriteSql | Should -Match 'missing.recipes'
@@ -216,11 +247,11 @@ Describe 'Invoke-DunePlayerPreparePatternUpgrading' -Tag 'Players' {
         $r = Invoke-DunePlayerPreparePatternUpgrading -Ip '1.2.3.4' -ControllerId 555
 
         $r.ok | Should -BeTrue
-        $r.keystone_id | Should -Be 82
+        $r.keystone_id | Should -Be 217
         $r.message | Should -Match 'repurchase'
         $script:lastWriteSql | Should -Match 'DELETE FROM dune\.purchased_specialization_keystones'
         $script:lastWriteSql | Should -Match 'player_id = 555::bigint'
-        $script:lastWriteSql | Should -Match 'keystone_id = 82::smallint'
+        $script:lastWriteSql | Should -Match 'keystone_id = 217::smallint'
         $script:lastWriteSql | Should -Not -Match 'DELETE FROM dune\.specialization_tracks'
     }
 

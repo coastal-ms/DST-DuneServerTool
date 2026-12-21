@@ -35,6 +35,14 @@ Register-DuneRoute -Method PUT -Path '/api/config' -Handler {
     } else {
         foreach ($k in $body.Keys) { $patch[$k] = $body[$k] }
     }
+    if (Get-DuneSelectedNextGenWorld -Request $req) {
+        # The desktop updater uses these host-local preferences for every backend.
+        $windowsPreferences = @('WindowsUser', 'AnonymousUsageEnabled', 'UpdateChannel', 'UpdatePreReleaseTag')
+        if (@($patch.Keys | Where-Object { $_ -notin $windowsPreferences }).Count) {
+            Write-DuneError -Response $res -Status 400 -Message 'Only Windows user, anonymous usage and update preferences can be saved here while NextGen is selected. Use NextGen settings for the selected VM.'
+            return
+        }
+    }
     # Validate the SSH key path if provided
     if ($patch.SshKey -and (Test-Path -LiteralPath $patch.SshKey -PathType Container)) {
         Write-DuneError -Response $res -Status 400 -Message 'The SSH key location is a folder. Use SSH private-key file to select the key file itself, including its filename.'

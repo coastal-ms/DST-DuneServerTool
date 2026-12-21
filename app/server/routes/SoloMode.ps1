@@ -521,7 +521,9 @@ Register-DuneRoute -Method POST -Path '/api/solo/progression/main-quest/unlock' 
         $token = [string](Get-DuneSoloBodyField -Body $body -Name 'expectedProfileToken' -Default '')
         $result = Invoke-WithDuneLock -Name 'solo-profile-data' -Script {
             Assert-DuneSoloExpectedProfile -ExpectedProfileToken $token
-            Unlock-DuneSoloMainQuest -Quest $quest -Confirm $confirm
+            $includeContracts = Get-DuneSoloBodyField -Body $body -Name 'includeFactionContracts' -Default $false
+            if ($includeContracts -isnot [bool]) { throw 'includeFactionContracts must be true or false.' }
+            Unlock-DuneSoloMainQuest -Quest $quest -Confirm $confirm -IncludeFactionContracts:$includeContracts
         }
         Write-DuneJson -Response $res -Body $result
     } catch {
@@ -538,7 +540,16 @@ Register-DuneRoute -Method POST -Path '/api/solo/progression/testing-stations/un
         $token = [string](Get-DuneSoloBodyField -Body $body -Name 'expectedProfileToken' -Default '')
         $result = Invoke-WithDuneLock -Name 'solo-profile-data' -Script {
             Assert-DuneSoloExpectedProfile -ExpectedProfileToken $token
-            Unlock-DuneSoloTestingStations -Station $station -Confirm $confirm
+            $arguments = @{ Station = $station; Confirm = $confirm }
+            $challengeLevel = Get-DuneSoloBodyField -Body $body -Name 'challengeLevel' -Default $null
+            if ($null -ne $challengeLevel) {
+                $level = 0
+                if (-not [int]::TryParse([string]$challengeLevel, [ref]$level) -or $level -lt 1 -or $level -gt 999) {
+                    throw 'Choose a challenge level from 1 to 999.'
+                }
+                $arguments.ChallengeLevel = $level
+            }
+            Unlock-DuneSoloTestingStations @arguments
         }
         Write-DuneJson -Response $res -Body $result
     } catch {

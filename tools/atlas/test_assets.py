@@ -32,10 +32,14 @@ class AssetTests(unittest.TestCase):
         import hashlib
         record = json.loads((ROOT / 'TERRAIN-SOURCES.json').read_text())
         companion = ROOT.parents[1] / 'resources/solo-mods/dst-solo-live-map/Companion'
-        self.assertCountEqual([row['file'] for row in record['files']], TERRAIN_FILES)
+        bundled_map = 'polar-sink-coastal.png'
+        self.assertCountEqual([row['file'] for row in record['files']], TERRAIN_FILES + [bundled_map])
         for row in record['files']:
-            for parent in (ROOT, companion):
+            parents = (ROOT,) if row['file'] == bundled_map else (ROOT, companion)
+            for parent in parents:
                 self.assertEqual(hashlib.sha256((parent / 'icons' / row['file']).read_bytes()).hexdigest(), row['sha256'])
+        self.assertEqual(assets.icon_path(bundled_map, companion / 'icons', ROOT / 'icons'),
+                         ROOT / 'icons' / bundled_map)
 
     def test_existing_local_game_image_wins(self):
         with tempfile.TemporaryDirectory() as folder:

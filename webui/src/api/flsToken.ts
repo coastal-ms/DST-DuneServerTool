@@ -23,6 +23,7 @@ export type FlsRotateStatus = {
   running?: boolean
   steps?: FlsStep[]
   error?: string
+  message?: string
   backup?: string
   updated?: string
 }

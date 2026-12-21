@@ -703,6 +703,125 @@ function Remove-DunePublicIpHostRoute {
     return "No matching DST host route for $PublicIp/32 via $VmIp was present; unrelated routes were left unchanged."
 }
 
+function Get-DuneLocalGameRouteOptions {
+    $cfg = Read-DuneConfig
+    $vm = Get-DuneVmStatus -SkipGuestRecovery
+    $savedWindowsHop = ''
+    if ($vm.exists -and $vm.state -eq 'Off' -and (Get-DunePublicIpHostRouteEnabled)) {
+        $savedWindowsHop = Get-DuneLastKnownVmIp
+    }
+    $next = $null
+    try { $next = Get-DuneNextGenConnection } catch {}
+    $targets = @(
+        @{ id='kubernetes'; label='Kubernetes'; vmIp=[string]$vm.ip
+           publicIp=[string]$cfg.LastAppliedPublicIp; savedRouteVmIp=$savedWindowsHop
+           available=$false; active=$false },
+        @{ id='nextgen'; label='NextGen'; vmIp=[string]$next.endpoint; worldId=[string]$next.worldId
+           publicIp=[string]$next.playerAccess.publicAddress; available=$false; active=$false }
+    )
+    foreach ($target in $targets) {
+        if (-not (Test-DuneIPv4Literal $target.vmIp) -or $target.vmIp -notmatch '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)' -or -not (Test-DunePublicIPv4 $target.publicIp).ok) { continue }
+        $target.available = $true
+        $routes = @(Get-NetRoute -DestinationPrefix "$($target.publicIp)/32" -PolicyStore ActiveStore -ErrorAction SilentlyContinue)
+        $target.active = @($routes | Where-Object NextHop -EQ $target.vmIp).Count -gt 0
+    }
+    return $targets
+}
+
+function Add-DuneLocalGameRoute {
+    param([string]$Ip, [string]$NextHop, [int]$InterfaceIndex, [int]$Metric, [switch]$Persistent)
+    $params = @{
+        DestinationPrefix = "$Ip/32"
+        InterfaceIndex = $InterfaceIndex
+        NextHop = $NextHop
+        RouteMetric = $Metric
+        ErrorAction = 'Stop'
+    }
+    # Windows uses both stores by default. Specify ActiveStore only for an unsaved route.
+    if (-not $Persistent) { $params.PolicyStore = 'ActiveStore' }
+    try { New-NetRoute @params | Out-Null }
+    catch { throw "Windows could not add $Ip/32 via ${NextHop}. $($_.Exception.Message)" }
+}
+
+function Set-DuneLocalGameRoute {
+    param([string]$Target, [bool]$UseRouter)
+    if (-not (Test-DuneAdminElevated)) { throw 'Open DST as administrator to change the Windows local game route.' }
+    Invoke-WithDuneLock -Name 'public-ip-host-route' -TimeoutSec 5 -Script {
+        $targets = @(Get-DuneLocalGameRouteOptions)
+        $selected = $targets | Where-Object id -CEQ $Target | Select-Object -First 1
+        if (-not $selected.available) { throw 'The selected backend needs a LAN address and a configured public IPv4 address.' }
+        $ip = $selected.publicIp
+        $vmIp = $selected.vmIp
+        $prefix = "$ip/32"
+        $knownHops = @($targets.vmIp)
+        $legacy = $targets | Where-Object id -CEQ 'kubernetes' | Select-Object -First 1
+        if ($legacy.publicIp -ceq $ip -and $legacy.savedRouteVmIp) {
+            # Recognize the saved DST route while Hyper-V cannot report the stopped guest's IP.
+            $knownHops += $legacy.savedRouteVmIp
+        }
+        $known = @($knownHops | Where-Object { $_ -and $_ -ne $ip } | ForEach-Object {
+            $peer = Find-NetRoute -RemoteIPAddress $_ -ErrorAction SilentlyContinue |
+                Where-Object { $_.DestinationPrefix -and $_.NextHop -eq '0.0.0.0' } | Select-Object -First 1
+            if ($peer) { "$_|$($peer.InterfaceIndex)" }
+        })
+        $lanRoute = Find-NetRoute -RemoteIPAddress $vmIp -ErrorAction Stop |
+            Where-Object { $_.DestinationPrefix -and $_.NextHop -eq '0.0.0.0' } | Select-Object -First 1
+        if (-not $lanRoute) { throw 'This PC and the selected VM must share a LAN for direct routing.' }
+        $iface = [int]$lanRoute.InterfaceIndex
+        $previous = @(
+            foreach ($store in @('PersistentStore','ActiveStore')) {
+                Get-NetRoute -DestinationPrefix $prefix -PolicyStore $store -ErrorAction SilentlyContinue |
+                    ForEach-Object { @{ store=$store; hop=[string]$_.NextHop; iface=[int]$_.InterfaceIndex; metric=[int]$_.RouteMetric } }
+            }
+        )
+        foreach ($route in $previous) {
+            if ("$($route.hop)|$($route.iface)" -notin $known) {
+                throw "A Windows route for $prefix uses an unrelated next hop. Review that route before changing it."
+            }
+        }
+        if (-not $UseRouter -and $Target -eq 'nextgen') {
+            $client = Find-NetRoute -RemoteIPAddress $vmIp -ErrorAction Stop |
+                Where-Object { $_.IPAddress -and [int]$_.InterfaceIndex -eq $iface } | Select-Object -First 1
+            if (-not $client.IPAddress) { throw 'Windows could not find its LAN address for the selected VM.' }
+            $null = Invoke-DuneNextGenRequest -ExpectedWorld $selected.worldId -Action local-loopback -Payload @{clientAddress=[string]$client.IPAddress}
+        }
+        try {
+            $alreadySelected = -not $UseRouter -and $previous.Count -eq 2 -and
+                @($previous | Where-Object { $_.hop -eq $vmIp -and $_.iface -eq $iface }).Count -eq 2
+            foreach ($route in $previous) {
+                if ($alreadySelected) { break }
+                if (Get-NetRoute -DestinationPrefix $prefix -InterfaceIndex $route.iface -NextHop $route.hop -PolicyStore $route.store -ErrorAction SilentlyContinue) {
+                    Remove-NetRoute -DestinationPrefix $prefix -InterfaceIndex $route.iface -NextHop $route.hop -PolicyStore $route.store -Confirm:$false -ErrorAction Stop
+                }
+            }
+            if (-not $UseRouter) {
+                if (-not $alreadySelected) { Add-DuneLocalGameRoute -Ip $ip -NextHop $vmIp -InterfaceIndex $iface -Metric 1 -Persistent }
+                $current = Find-NetRoute -RemoteIPAddress $ip -ErrorAction Stop | Where-Object DestinationPrefix -EQ $prefix
+                if ($current.NextHop -ne $vmIp -or [int]$current.InterfaceIndex -ne $iface -or
+                    -not (Get-NetRoute -DestinationPrefix $prefix -InterfaceIndex $iface -NextHop $vmIp -PolicyStore PersistentStore -ErrorAction SilentlyContinue)) {
+                    throw 'Windows did not select the saved route.'
+                }
+            }
+            if ($Target -eq 'kubernetes') { [void](Set-DunePublicIpHostRouteEnabled -Enabled (-not $UseRouter)) }
+        } catch {
+            $failure = $_.Exception.Message
+            if (-not $UseRouter -and -not $alreadySelected) {
+                foreach ($store in @('PersistentStore','ActiveStore')) {
+                    Remove-NetRoute -DestinationPrefix $prefix -InterfaceIndex $iface -NextHop $vmIp -PolicyStore $store -Confirm:$false -ErrorAction SilentlyContinue
+                }
+            }
+            foreach ($route in $previous) {
+                if (Get-NetRoute -DestinationPrefix $prefix -InterfaceIndex $route.iface -NextHop $route.hop -PolicyStore $route.store -ErrorAction SilentlyContinue) { continue }
+                try {
+                    Add-DuneLocalGameRoute -Ip $ip -NextHop $route.hop -InterfaceIndex $route.iface -Metric $route.metric -Persistent:($route.store -eq 'PersistentStore')
+                } catch { throw "$failure Windows also could not restore the prior route." }
+            }
+            throw $failure
+        }
+        return @{ok=$true; publicIp=$ip; vmIp=if($UseRouter){''}else{$vmIp}}
+    }
+}
+
 function Invoke-DunePublicIpApply {
     param([Parameter(Mandatory)][string]$PublicIp, [string]$Mode = 'manual', [string]$Hostname = '')
 
