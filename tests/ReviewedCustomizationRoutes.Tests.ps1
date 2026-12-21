@@ -52,8 +52,9 @@ Describe 'Self-hosted customization preview serialization' {
             $route = @(. (Join-Path (Get-DstRepoRoot) 'app/server/routes/PlayersWrites.ps1')) | Where-Object path -eq '/api/gameplay/players/reviewed-customization'
             function Get-DuneBodyInt { param($Body,$Name); $Body[$Name] }
             function Get-DuneBodyValue { param($Body,$Name); $Body[$Name] }
+            function Get-DuneSelectedNextGenWorld {}
             function Get-DuneReviewedGrantStatusSql { 'fixture read' }
-            function Invoke-DuneSqlQuery { param($Ip,$Sql,$ReadOnly,$MaxRows,$TimeoutSec,[switch]$Bulk); if (-not $ReadOnly) {throw 'Preview attempted a write'}; @{ok=$true} }
+            function Invoke-DuneReviewedGrantQuery { param([switch]$ReadOnly); if (-not $ReadOnly) {throw 'Preview attempted a write'}; @{ok=$true} }
             function ConvertTo-DuneRowMaps { ,@(@{total='2';owned='1';entries_json='[{"id":"SavedSwatch","owned":true},{"id":"MissingSwatch","owned":false}]'}) }
             function Invoke-DunePlayerReviewedCustomization { throw 'Preview attempted a grant' }
             function Invoke-DunePlayerWriteRoute { param($Response,$Action); @{ok=$true;result=(& $Action 'fixture')} | ConvertTo-Json -Depth 12 -Compress }

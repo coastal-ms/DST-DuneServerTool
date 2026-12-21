@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react'
+import { usePortalAccess } from '../../auth/portalAccess'
 import { DataState } from '../../components/platform/DataState'
 import { WorkspaceLayout, type WorkspaceTab } from '../../components/platform/WorkspaceLayout'
 import { getWorkspace } from '../../platform/workspaces'
@@ -25,9 +26,13 @@ function currentView(search: string): EconomyView {
 export default function EconomyWorkspace() {
   const search = useSearch()
   const view = currentView(search)
+  const { canAccessOwnerSurfaces } = usePortalAccess()
+  if (!canAccessOwnerSurfaces && (view === 'market-bot' || view === 'governance')) {
+    return <Navigate to="/economy?view=market" replace />
+  }
   if (view === 'inventory') return <Navigate to={`/players?${search.replace(/^\?/, '')}&section=inventory`} replace />
   return (
-    <WorkspaceLayout workspace={getWorkspace('economy')} tabs={TABS} activeTab={view}>
+    <WorkspaceLayout workspace={getWorkspace('economy')} tabs={canAccessOwnerSurfaces ? TABS : TABS.slice(0, 1)} activeTab={view}>
       <Suspense fallback={<DataState state="loading" title="Loading economy view…" />}>
         {view === 'market' && <Market />}
         {view === 'market-bot' && <MarketBot />}

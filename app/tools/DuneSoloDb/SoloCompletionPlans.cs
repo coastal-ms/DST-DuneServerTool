@@ -1,9 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 namespace DuneSoloDb;
 internal static partial class Program
 {
-    private static object CompleteSoloPlan(string input, string backup, string adapterPath, string tagsPath, string plan)
+    private static object CompleteSoloPlan(string input, string backup, string adapterPath, string tagsPath, string plan, bool includeFactionContracts = false)
     {
         var roots = plan == "act2_complete" ? new[] { "DA_MQ_AssassinsHandbook", "DA_MQ_TheGreatConvention" } : Array.Empty<string>();
         var contracts = plan == "scourge_complete" ? new[] {
@@ -18,14 +19,48 @@ internal static partial class Program
         string[] Values(string group, string key) => catalog.TryGetProperty(group, out var section) && section.TryGetProperty(key, out var values)
             ? values.EnumerateArray().Select(v => v.GetString() ?? throw new InvalidDataException("Invalid completion catalog.")).ToArray() : [];
         if (contracts.Any(c => Values("contract_tags", c).Length == 0)) throw new InvalidDataException("Event completion catalog is incomplete.");
-        var tags = catalog.GetProperty("journey_node_tags").EnumerateObject()
+        var journeyTags = catalog.GetProperty("journey_node_tags").EnumerateObject()
             .Where(p => roots.Any(root => p.Name == root || p.Name.StartsWith(root + ".", StringComparison.Ordinal)))
-            .SelectMany(p => p.Value.EnumerateArray().Select(v => v.GetString()!))
-            .Concat(contracts.SelectMany(c => Values("contract_tags", c))).Distinct(StringComparer.Ordinal).ToArray();
-        var remove = contracts.SelectMany(c => Values("contract_remove_tags", c)).Except(tags).Distinct(StringComparer.Ordinal).ToArray();
+            .SelectMany(p => p.Value.EnumerateArray().Select(v => v.GetString()!)).ToArray();
+        var atreides = plan == "faction_atreides_complete";
+        if (includeFactionContracts)
+        {
+            var faction = atreides ? "Atre" : "Hark";
+            var pattern = new Regex($@"^DA_CT_Fac_{faction}_Rank[0-9]{{2}}(?:_|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            contracts = catalog.GetProperty("contract_tags").EnumerateObject().Select(p => p.Name)
+                .Where(id => pattern.IsMatch(id) && !id.Contains("_Betrayal", StringComparison.OrdinalIgnoreCase)
+                    && !id.Contains("_Ambrose_P2_", StringComparison.OrdinalIgnoreCase)
+                    && (Values("contract_tags", id).Length > 0 || Values("contract_remove_tags", id).Length > 0)).ToArray();
+            if (contracts.Length == 0) throw new InvalidDataException("Faction contract catalog is unavailable.");
+            var chains = atreides ? new[] { "The Absent Colonel", "Payload", "The Tisiphone" }
+                : new[] { "Cleanup Detail", "Counter Agent", "Pinching Spice" };
+            contracts = contracts.Concat(catalog.GetProperty("contract_chains").EnumerateObject()
+                    .Where(p => p.Value.EnumerateArray().Any(v => chains.Contains(v.GetString(), StringComparer.OrdinalIgnoreCase)))
+                    .Select(p => p.Name))
+                // The Janus Deception in either House requires this shared Polar Sink contract.
+                .Append("DA_CT_PolarCap_Funnel_ElaraWaterWars").Distinct(StringComparer.Ordinal).ToArray();
+        }
         return RunProgressionMutation(input, backup, "complete-story", sqlitePath => {
             using var db = OpenWritable(sqlitePath); var identity = ReadIdentity(db); BeginImmediate(db);
             try {
+                var activeContracts = contracts;
+                if (includeFactionContracts && atreides)
+                {
+                    // The two Ambrose outcomes are mutually exclusive. Only complete the accepted branch.
+                    var ambrose = ReadStrings(db, """
+                        SELECT DISTINCT 'DA_CT_' || json_extract(stats,'$.FContractItemStats[1].ContractName.Name')
+                        FROM items WHERE template_id='ContractItem'
+                          AND inventory_id IN (SELECT id FROM inventories WHERE actor_id=$pawn AND inventory_type=29)
+                          AND json_extract(stats,'$.FContractItemStats[1].ContractName.Name') IN (
+                            'Fac_Atre_Rank03_08_Ambrose_P2_DidNotUsePoison', 'Fac_Atre_Rank03_09_Ambrose_P2_UsedPoison');
+                        """, ("$pawn", identity.PawnId));
+                    if (ambrose.Length > 1) throw new InvalidDataException("The character has conflicting Ambrose contracts.");
+                    activeContracts = contracts.Concat(ambrose).ToArray();
+                }
+                var tags = journeyTags.Concat(activeContracts.SelectMany(c => Values("contract_tags", c)))
+                    .Distinct(StringComparer.Ordinal).ToArray();
+                var remove = activeContracts.SelectMany(c => Values("contract_remove_tags", c)).Except(tags)
+                    .Distinct(StringComparer.Ordinal).ToArray();
                 var rewards = ReadJourneyRewardState(db); long completed = 0;
                 foreach (var root in roots) {
                     var count = ScalarLong(db, "SELECT COUNT(*) FROM journey_story_node WHERE character_id=$character AND (story_node_id=$root OR substr(story_node_id,1,length($root)+1)=$root||'.');", ("$character", identity.CharacterId), ("$root", root));
@@ -38,8 +73,8 @@ internal static partial class Program
                 if (roots.Length > 0 && completed == 0) throw new InvalidDataException("No selected journeys are present in this save. No changes were saved.");
                 foreach (var tag in remove) ExecuteNonQuery(db, "DELETE FROM player_tags WHERE character_id=$character AND tag=$tag;", ("$character", identity.CharacterId), ("$tag", tag));
                 foreach (var tag in tags) ExecuteNonQuery(db, "INSERT INTO player_tags(character_id,tag) VALUES($character,$tag) ON CONFLICT(character_id,tag) DO NOTHING;", ("$character", identity.CharacterId), ("$tag", tag));
-                foreach (var contract in contracts) ExecuteNonQuery(db, "DELETE FROM items WHERE template_id='ContractItem' AND inventory_id IN (SELECT id FROM inventories WHERE actor_id=$pawn AND inventory_type=29) AND json_extract(stats,'$.FContractItemStats[1].ContractName.Name')=$name;", ("$pawn", identity.PawnId), ("$name", contract[6..]));
-                if (contracts.Length > 0) {
+                foreach (var contract in activeContracts) ExecuteNonQuery(db, "DELETE FROM items WHERE template_id='ContractItem' AND inventory_id IN (SELECT id FROM inventories WHERE actor_id=$pawn AND inventory_type=29) AND json_extract(stats,'$.FContractItemStats[1].ContractName.Name')=$name;", ("$pawn", identity.PawnId), ("$name", contract[6..]));
+                if (activeContracts.Length > 0) {
                     var properties = ReadActorProperties(db, identity.PawnId);
                     if (properties["ContractsCoordinatorComponent"] is JsonObject coordinator && coordinator["m_TrackedContractItemUid"] is JsonValue tracked && tracked.TryGetValue<string>(out var uid) && uid != "!!itm#0") {
                         if (!uid.StartsWith("!!itm#", StringComparison.Ordinal) || !long.TryParse(uid[6..], out var item)) throw new InvalidDataException("Unsupported tracked contract identity.");
@@ -48,7 +83,7 @@ internal static partial class Program
                 }
                 if (tags.Any(t => ScalarLong(db, "SELECT COUNT(*) FROM player_tags WHERE character_id=$character AND tag=$tag;", ("$character", identity.CharacterId), ("$tag", t)) != 1) || remove.Any(t => ScalarLong(db, "SELECT COUNT(*) FROM player_tags WHERE character_id=$character AND tag=$tag;", ("$character", identity.CharacterId), ("$tag", t)) != 0)) throw new InvalidDataException("Completion tag verification failed.");
                 AssertJourneyRewardState(db, rewards); ValidateDatabase(db); Commit(db);
-                return new { plan, nodes = completed, contracts = contracts.Length, tags = tags.Length };
+                return new { plan, nodes = completed, contracts = activeContracts.Length, tags = tags.Length };
             } catch { Rollback(db); throw; }
         }, requireGameClosed: true);
     }

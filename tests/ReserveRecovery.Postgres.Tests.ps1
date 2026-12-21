@@ -4,6 +4,8 @@ BeforeAll {
     Import-DstLib 'Database.ps1'
     Import-DstLib 'Gameplay.ps1'
     Import-DstLib 'ReserveRecovery.ps1'
+    Import-DstLib 'NextGenPreview.ps1'
+    Import-DstLib 'BackupLane.ps1'
     function global:Get-DuneVehicleHostScope { throw 'Test must mock Get-DuneVehicleHostScope.' }
     function global:Invoke-DuneVerifiedSafetyBackup { throw 'Test must mock Invoke-DuneVerifiedSafetyBackup.' }
 
@@ -99,6 +101,41 @@ INSERT INTO dune.items VALUES (301,216,4,'CopperBar',6,0,2,'{}'),(201,205,1,'Cop
         $rollback.ok | Should -BeTrue -Because $rollback.error
         Get-ReserveFixtureLocation | Should -Be '216'
         (Read-DuneReserveRecoveryState).history[0].status | Should -Be 'rolled_back'
+    }
+
+    It 'routes NextGen recovery and rollback through single statements bound to the selected database' {
+        $world = 'sh-0123456789abcdef-abcdef'
+        Mock Assert-DuneActiveBackupLane {}
+        Mock Invoke-DuneNextGenRequest {
+            param($ExpectedWorld, $Action, $Payload)
+            $ExpectedWorld | Should -BeExactly 'sh-0123456789abcdef-abcdef'
+            if ($Action -eq 'backup-create') {
+                return @{path='dst-nextgen-20261208T000000Z-0123abcd.backup';sizeBytes=2048}
+            }
+            $Action | Should -BeExactly 'db-query'
+            if (-not $Payload.readOnly) {
+                $Payload.sql | Should -Match '^DO \$dst\$'
+                $Payload.sql | Should -Not -Match 'COMMIT;'
+            }
+            $start = if ($Payload.readOnly) { 'BEGIN READ ONLY;' } else { 'BEGIN;' }
+            return @{query=(Invoke-ReserveFixtureSql "$start`n$($Payload.sql)`nCOMMIT;")}
+        }
+
+        $preview = Get-DuneReserveRecoveryPreview -World $world -PawnId 42 -ControllerId 43
+        $preview.available | Should -BeTrue -Because $preview.error
+        $wrongDb = Invoke-DuneReserveQuery -World $world -Sql (Get-DuneReserveMoveSql -Preview $preview) `
+            -ReadOnly $false -MaxRows 1 -TimeoutSec 45 -DatabaseScope ('a' * 64)
+        $wrongDb.ok | Should -BeFalse
+        $wrongDb.error | Should -Match 'NextGen database scope changed'
+        Get-ReserveFixtureLocation | Should -Be '216'
+
+        $move = Invoke-DuneReserveRecovery -World $world -PawnId 42 -ControllerId 43 -Revision $preview.revision
+        $move.ok | Should -BeTrue -Because $move.error
+        Get-ReserveFixtureLocation | Should -Be '205'
+        $rollback = Invoke-DuneReserveRecoveryRollback -World $world -PawnId 42 -ControllerId 43 -RecoveryId $move.recovery_id
+        $rollback.ok | Should -BeTrue -Because $rollback.error
+        Get-ReserveFixtureLocation | Should -Be '216'
+        Should -Invoke Assert-DuneActiveBackupLane -Times 2 -Exactly
     }
 
     It 'fails closed on <Case> without making up a matching identity' -TestCases @(

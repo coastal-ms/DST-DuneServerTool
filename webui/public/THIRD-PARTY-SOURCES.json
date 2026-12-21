@@ -158,9 +158,9 @@
   },
   {
     "name": "@oxc-project/types",
-    "version": "0.156.0",
+    "version": "0.144.0",
     "license": "MIT",
-    "packageSource": "https://registry.npmjs.org/@oxc-project/types/-/types-0.156.0.tgz",
+    "packageSource": "https://registry.npmjs.org/@oxc-project/types/-/types-0.144.0.tgz",
     "repository": {
       "type": "git",
       "url": "git+https://github.com/oxc-project/oxc.git",
@@ -172,9 +172,9 @@
   },
   {
     "name": "@rolldown/binding-win32-x64-msvc",
-    "version": "1.2.19",
+    "version": "1.2.4",
     "license": "MIT",
-    "packageSource": "https://registry.npmjs.org/@rolldown/binding-win32-x64-msvc/-/binding-win32-x64-msvc-1.2.19.tgz",
+    "packageSource": "https://registry.npmjs.org/@rolldown/binding-win32-x64-msvc/-/binding-win32-x64-msvc-1.2.4.tgz",
     "repository": {
       "type": "git",
       "url": "git+https://github.com/rolldown/rolldown.git",
@@ -589,9 +589,9 @@
   },
   {
     "name": "rolldown",
-    "version": "1.2.19",
+    "version": "1.2.4",
     "license": "MIT",
-    "packageSource": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.19.tgz",
+    "packageSource": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.4.tgz",
     "repository": {
       "type": "git",
       "url": "git+https://github.com/rolldown/rolldown.git",
@@ -720,9 +720,9 @@
   },
   {
     "name": "vite",
-    "version": "8.3.7",
+    "version": "8.2.4",
     "license": "MIT",
-    "packageSource": "https://registry.npmjs.org/vite/-/vite-8.3.7.tgz",
+    "packageSource": "https://registry.npmjs.org/vite/-/vite-8.2.4.tgz",
     "repository": {
       "type": "git",
       "url": "git+https://github.com/vitejs/vite.git",

@@ -268,17 +268,49 @@ function Get-DuneReviewedGrantStatusSql {
     return "SELECT count(*)::text AS total, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM jsonb_array_elements($owned) o WHERE $match))::text AS owned, jsonb_agg($detail)::text AS entries_json FROM dune.actors a JOIN dune.encrypted_player_state p ON p.player_pawn_id=a.id CROSS JOIN jsonb_array_elements('$selected'::jsonb) s WHERE a.id=$PawnId AND p.player_controller_id=$ControllerId AND p.account_id=$AccountId GROUP BY a.id;"
 }
 
+function Invoke-DuneReviewedGrantQuery {
+    param([string]$Ip, [string]$World, [string]$Sql, [switch]$ReadOnly, [int]$TimeoutSec)
+    if (-not $World) {
+        return Invoke-DuneSqlQuery -Ip $Ip -Sql $Sql -ReadOnly ([bool]$ReadOnly) -MaxRows 1 -TimeoutSec $TimeoutSec -Bulk
+    }
+    $request = @{sql=$Sql; readOnly=[bool]$ReadOnly; maxRows=1; timeoutSec=$TimeoutSec}
+    if (-not $ReadOnly) {
+        # The existing grant locks the offline character and verifies saved
+        # state. The NextGen transport owns the surrounding transaction.
+        $wrapper = '\A\\set QUIET on\s+BEGIN;\s+SET LOCAL lock_timeout=''5s'';\s+SET LOCAL statement_timeout=''30s'';\s+CREATE TEMP TABLE dst_customization_result\(added integer\) ON COMMIT DROP;\s+(?<block>DO \$dst\$[\s\S]+\$dst\$;)\s+SELECT added::text AS added FROM dst_customization_result;\s+COMMIT;\z'
+        $match = [regex]::Match($Sql.Trim(), $wrapper)
+        if (-not $match.Success) { throw 'Invalid reviewed grant transaction.' }
+        $block = $match.Groups['block'].Value
+        $begin = [regex]::new('(?m)^BEGIN\r?$')
+        if (-not $begin.IsMatch($block) -or -not $block.Contains('INSERT INTO dst_customization_result VALUES(changed);')) {
+            throw 'Reviewed grant is missing its transaction guards or receipt.'
+        }
+        $settings = "BEGIN$([Environment]::NewLine)    PERFORM set_config('lock_timeout', '5s', true);"
+        $block = $begin.Replace($block, $settings, 1)
+        $request.sql = $block.Replace('INSERT INTO dst_customization_result VALUES(changed);',
+            "PERFORM set_config('dst.reviewed_grant_added', changed::text, true);")
+        $request.grantReceipt = $true
+    }
+    $result = (Invoke-DuneNextGenRequest -ExpectedWorld $World -Action db-query -Payload $request).query
+    if (-not $result) { return @{ok=$false;error='NextGen did not return a grant result.'} }
+    if ($result.truncated) { return @{ok=$false;error='The grant result exceeded the verified response size.'} }
+    return $result
+}
+
 function Invoke-DunePlayerReviewedCustomization {
-    param([string]$Ip, [long]$PawnId, [long]$ControllerId, [long]$AccountId, [string]$CustomizationId)
+    param([string]$Ip, [long]$PawnId, [long]$ControllerId, [long]$AccountId, [string]$CustomizationId, [string]$World)
     $sql = Get-DuneReviewedCustomizationSql -PawnId $PawnId -ControllerId $ControllerId -AccountId $AccountId -CustomizationId $CustomizationId
-    $scope = Get-DuneVehicleHostScope -Ip $Ip
-    $offline = Test-DunePlayerOffline -Ip $Ip -PawnId $PawnId
-    if (-not $offline.ok) { return @{ok=$false;error='The selected character must be fully Offline.'} }
-    $current = Get-DuneVehicleHostScope -Ip $Ip
-    if ($current.key -cne $scope.key) { return @{ok=$false;error='Database changed before the grant; no unlock attempted.'} }
-    $write = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 120 -Bulk
+    if (-not $World) {
+        $scope = Get-DuneVehicleHostScope -Ip $Ip
+        $offline = Test-DunePlayerOffline -Ip $Ip -PawnId $PawnId
+        if (-not $offline.ok) { return @{ok=$false;error='The selected character must be fully Offline.'} }
+        $current = Get-DuneVehicleHostScope -Ip $Ip
+        if ($current.key -cne $scope.key) { return @{ok=$false;error='Database changed before the grant; no unlock attempted.'} }
+    }
+    $write = Invoke-DuneReviewedGrantQuery -Ip $Ip -World $World -Sql $sql -TimeoutSec 120
+    if ($World -and -not $write.ok) { return $write }
     $statusSql = Get-DuneReviewedGrantStatusSql $PawnId $ControllerId $AccountId $CustomizationId
-    $check = Invoke-DuneSqlQuery -Ip $Ip -Sql $statusSql -ReadOnly $true -MaxRows 1 -TimeoutSec 30 -Bulk
+    $check = Invoke-DuneReviewedGrantQuery -Ip $Ip -World $World -Sql $statusSql -ReadOnly -TimeoutSec 30
     $verified = @(); if ($check.ok) { $verified = ConvertTo-DuneRowMaps -Result $check }
     if ($verified.Count -ne 1 -or -not $verified[0].ContainsKey('total') -or -not $verified[0].ContainsKey('owned')) {
         return @{ok=$false;error='Grant completion could not be verified. Refresh and retry; existing unlocks will be preserved.'}

@@ -59,7 +59,10 @@
     "nodes": [
       "DA_MQ_TheGreatConventionPt3"
     ],
-    "description": "Complete The Great Convention, Part III, including Dangerous Allies. Takes effect on next login."
+    "contracts": [
+      "DA_CT_Chapter3_DeliverSpiceToElara"
+    ],
+    "description": "Complete The Great Convention, Part III, including Dangerous Allies and the contract Cross My Palm With Spice. Takes effect on next login."
   },
   {
     "id": "lost_harvest_complete",
@@ -67,7 +70,21 @@
     "nodes": [
       "DA_DLC_LostHarvest"
     ],
-    "description": "Complete the Lost Harvest journey. Takes effect on next login."
+    "contracts": [
+      "DA_CT_MTX_Ch1_Journey1_MedSupplies",
+      "DA_CT_MTX_Ch1_Journey1_GunsAmmo",
+      "DA_CT_MTX_Ch1_Journey1_KirabHunt",
+      "DA_CT_MTX_Ch1_Journey1_CommsRepair1",
+      "DA_CT_MTX_Ch1_Journey1_CommsRepair2",
+      "DA_CT_MTX_Ch1_Journey1_MissingDunemen",
+      "DA_CT_MTX_Ch1_Journey1_SavingDunemen",
+      "DA_CT_MTX_Ch1_Journey1_StrandedDunemenFinal",
+      "DA_CT_MTX_Ch1_Journey2_ScavengingLead",
+      "DA_CT_MTX_Ch1_Journey3_LostLab",
+      "DA_CT_DLC_B1C2_Journey4_EcolabA",
+      "DA_CT_DLC_B1C2_Journey4_EcolabB"
+    ],
+    "description": "Complete the Lost Harvest journey and its story contracts. Takes effect on next login."
   },
   {
     "id": "scourge_complete",
@@ -150,6 +167,7 @@
       "DA_FQ_ClimbTheRanks.Rank5To20",
       "DA_FQ_ClimbTheRanks.TransitionToCh3_Atre",
       "DA_SQ_OverlandMap.AtreLandsraadMission",
+      "DA_FQ_ClimbTheRanks.Rank10_PolarCap_Atreides",
       "DA_FQ_ClimbTheRanks.Rank20_Mission_Atreides"
     ],
     "description": "Complete the selected faction’s journey lines, including its Rank 20 mission. Reputation and allegiance are unchanged."
@@ -169,6 +187,7 @@
       "DA_FQ_ClimbTheRanks.Rank5To20",
       "DA_FQ_ClimbTheRanks.TransitionToCh3_Hark",
       "DA_SQ_OverlandMap.HarkLandsraadMission",
+      "DA_FQ_ClimbTheRanks.Rank10_PolarCap_Harkonnen",
       "DA_FQ_ClimbTheRanks.Rank20_Mission_Harkonnen"
     ],
     "description": "Complete the selected faction’s journey lines, including its Rank 20 mission. Reputation and allegiance are unchanged."

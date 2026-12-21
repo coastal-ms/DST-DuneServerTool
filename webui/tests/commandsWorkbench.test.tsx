@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, registerOnlinePlayerConfirmationHandler } from '../src/api/client'
-import type { Command, CommandsResponse } from '../src/api/types'
+import type { Command, CommandsResponse, StatusSnapshot } from '../src/api/types'
 import type { PortalAccountRole } from '../src/auth/portalAccess'
 import { COMMAND_DECK_KEY } from '../src/hooks/useCommandDeck'
 import { Commands } from '../src/pages/Commands'
@@ -12,18 +12,23 @@ const state = vi.hoisted(() => ({
   local: true,
   role: null as PortalAccountRole,
   data: null as CommandsResponse | null,
+  catalogue: null as CommandsResponse | null,
   loading: false,
   error: null as string | null,
   refresh: vi.fn(async () => {}),
   forceRefresh: vi.fn(async () => {}),
   navigate: vi.fn(),
   search: '',
+  status: null as StatusSnapshot | null,
 }))
-vi.mock('../src/hooks/useStatus', () => ({ useStatus: () => ({ forceRefresh: state.forceRefresh }) }))
-vi.mock('../src/hooks/useApi', () => ({ useApi: () => ({
-  data: state.data, loading: state.loading, error: state.error, refresh: state.refresh,
+vi.mock('../src/hooks/useStatus', () => ({
+  useStatus: () => ({ status: state.status, refresh: state.refresh, forceRefresh: state.forceRefresh }),
+}))
+vi.mock('../src/hooks/useApi', () => ({ useApi: (path: string) => ({
+  data: path.includes('?catalogue=') ? state.catalogue ?? state.data : state.data,
+  loading: state.loading, error: state.error, refresh: state.refresh, replaceData: vi.fn(),
 }) }))
-vi.mock('../src/util/viewer', () => ({ isLocalViewer: () => state.local }))
+vi.mock('../src/util/viewer', () => ({ isLocalViewer: () => state.local, desktopServerTarget: () => undefined }))
 vi.mock('../src/auth/PortalAuthGate', () => ({ usePortalAuth: () => ({
   status: { account: state.role ? { role: state.role } : null },
 }) }))
@@ -85,8 +90,10 @@ beforeEach(() => {
   state.search = ''
   state.role = null
   state.data = fixture()
+  state.catalogue = null
   state.loading = false
   state.error = null
+  state.status = null
 })
 afterEach(() => {
   unregisterGuard?.()
@@ -109,6 +116,41 @@ function selectTask(name: RegExp) {
 }
 
 describe('Contextual Commands workbench', () => {
+  it('shows the catalogue and keeps actions disabled while the live check is pending', () => {
+    state.catalogue = fixture()
+    state.catalogue.commands = state.catalogue.commands.map(command => ({
+      ...command, available: false, reason: 'Checking command availability.',
+    }))
+    state.data = null
+    state.loading = true
+    const view = render(<Commands />)
+    fireEvent.click(choices().getByRole('button', { name: COMMAND_CATEGORIES.find(group => group.id === getCommandCategory(state.catalogue!.commands.find(command => command.name === 'restart')!))!.label, exact: true }))
+    expect(screen.getByText('Checking command availability…')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Run Restart battlegroup' })).toBeDisabled()
+    state.data = fixture()
+    state.loading = false
+    view.rerender(<Commands />)
+    expect(screen.getByRole('button', { name: 'Run Restart battlegroup' })).toBeEnabled()
+  })
+
+  it('shows Restart BG progress immediately and leaves a declined request visible', async () => {
+    const data = fixture()
+    data.state.vm.backend = 'nextgen'
+    state.data = data
+    let reject!: (error: Error) => void
+    vi.mocked(api).mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail }))
+    render(<Commands />)
+    selectTask(/^Restart battlegroup/)
+    fireEvent.click(screen.getByRole('button', { name: 'Run Restart battlegroup' }))
+    expect(screen.getByText(/Restart BG requested/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Launching…' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Launching…' }))
+    expect(api).toHaveBeenCalledOnce()
+    await act(async () => { reject(new Error('Guest is still stopping.')) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(screen.getByRole('alert')).toHaveTextContent('Restart BG failed: Guest is still stopping.')
+  })
+
   it('opens server updates directly from Classic without running an operation', () => {
     localStorage.removeItem(COMMAND_DECK_KEY)
     state.search = 'task=updates'
@@ -117,11 +159,145 @@ describe('Contextual Commands workbench', () => {
     expect(screen.getAllByRole('article').map(article => article.getAttribute('aria-label'))).toEqual(['Update server'])
     expect(screen.getByRole('link', { name: 'All commands' })).toHaveAttribute('href', '/commands')
     expect(api).not.toHaveBeenCalled()
+    expect(screen.queryByRole('log')).not.toBeInTheDocument()
   })
 
-  it.each(['owner', 'admin'] as const)('offers only update controls on the updates shortcut for remote %s', role => {
+  it.each(['windows', 'nextgen'] as const)('checks for a Funcom update in the %s Server updates view', async backend => {
+    state.search = 'task=updates'
+    if (backend === 'nextgen') state.data!.state.vm!.backend = backend
+    let resolve!: (result: unknown) => void
+    vi.mocked(api).mockReturnValueOnce(new Promise(done => { resolve = done }))
+    render(<Commands />)
+    fireEvent.click(screen.getByRole('button', { name: 'Check for server update' }))
+    expect(screen.getByRole('button', { name: 'Checking for server update…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Run Update server' })).toBeDisabled()
+    expect(api).toHaveBeenCalledExactlyOnceWith('/api/restart-schedule/check-update', { method: 'POST' })
+    await act(async () => { resolve({ ok: true, available: true, message: 'A newer Funcom server build is available.' }) })
+    expect(screen.getByText('A newer Funcom server build is available.')).toHaveAttribute('role', 'status')
+    expect(state.forceRefresh).toHaveBeenCalledOnce()
+    expect(screen.getByRole('button', { name: 'Run Update server' })).toBeEnabled()
+  })
+
+  it('shows a check error on Server updates and lets the Owner retry', async () => {
     state.local = false
-    state.role = role
+    state.role = 'owner'
+    state.search = 'task=updates'
+    vi.mocked(api).mockRejectedValueOnce(new ApiError(502, 'Could not reach Steam.'))
+    render(<Commands />)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Check for server update' })) })
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not reach Steam.')
+    expect(screen.getByRole('button', { name: 'Check for server update' })).toBeEnabled()
+  })
+
+  it('shows NextGen update progress without starting an update from the status panel', () => {
+    state.search = 'task=updates'
+    state.status = {
+      vm: { ...fixture().state.vm!, backend: 'nextgen' },
+      bg: null, ports: null, ts: '2026-12-10T20:00:00Z',
+      nextGenUpdate: {
+        phase: 'downloading', running: true, previous: '10', current: '12',
+        steps: [{ phase: 'downloading', time: '2026-12-10T20:00:00Z' }],
+        steam: { action: 'downloading', percent: 42.5 },
+      },
+    }
+    const { unmount } = render(<Commands />)
+    expect(screen.getByText('Installed before update: 10 · Target build: 12')).toBeInTheDocument()
+    expect(within(screen.getByRole('log')).getByText(/Downloading Funcom server files/)).toBeInTheDocument()
+    expect(within(screen.getByRole('log')).getByText(/downloading 42.5%/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument()
+    expect(state.refresh).toHaveBeenCalled()
+    expect(api).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+    expect(within(screen.getByRole('log')).getByText(/downloading 42.5%/)).toBeInTheDocument()
+    unmount()
+    state.status.nextGenUpdate = {
+      phase: 'done', running: false, steps: [
+        { phase: 'downloading', time: '2026-12-10T20:00:00Z' },
+        { phase: 'starting', time: '2026-12-10T20:00:45Z' },
+        { phase: 'done', time: '2026-12-10T20:01:00Z' },
+      ],
+    }
+    render(<Commands />)
+    expect(within(screen.getByRole('log')).getByText(/Starting the battlegroup on the updated build/)).toBeInTheDocument()
+    expect(within(screen.getByRole('log')).getByText(/Server update complete/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+    expect(within(screen.getByRole('log')).getByText(/Server update complete/)).toBeInTheDocument()
+  })
+
+  it('remembers a dismissed completed log and shows the next update automatically', () => {
+    state.search = 'task=updates'
+    const completed = {
+      phase: 'done', running: false,
+      steps: [{ phase: 'done', time: '2026-12-10T20:01:00Z' }],
+    }
+    state.status = {
+      vm: { ...fixture().state.vm!, backend: 'nextgen' },
+      bg: null, ports: null, ts: '2026-12-10T20:01:00Z',
+      nextGenUpdate: completed,
+    }
+
+    const { unmount } = render(<Commands />)
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByRole('log')).not.toBeInTheDocument()
+    unmount()
+
+    const { rerender } = render(<Commands />)
+    expect(screen.queryByRole('log')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show last update log' }))
+    expect(screen.getByRole('log')).toHaveTextContent('Server update complete')
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+
+    state.status.nextGenUpdate = { phase: 'done', running: false, steps: [
+      { phase: 'done', time: '2026-12-11T20:01:00Z' },
+    ] }
+    rerender(<Commands />)
+    expect(screen.getByRole('log')).toHaveTextContent('Server update complete')
+    expect(api).not.toHaveBeenCalled()
+  })
+
+  it('shows the recorded update failure and recovery after navigation', () => {
+    state.search = 'task=updates'
+    state.status = {
+      vm: { ...fixture().state.vm!, backend: 'nextgen' },
+      bg: null, ports: null, ts: '2026-12-10T20:01:00Z',
+      nextGenUpdate: {
+        phase: 'error', running: false, recoveryRequired: true,
+        steps: [{ phase: 'error', time: '2026-12-10T20:00:00Z' }],
+      },
+    }
+    render(<Commands />)
+    expect(within(screen.getByRole('log')).getByText(/Server update failed/)).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Recovery is required before another update.')
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument()
+  })
+
+  it('opens the NextGen File Browser using the paired guest link', async () => {
+    state.search = 'category=logs'
+    state.data!.commands.push(command('open-file-browser', 'Open File Browser', { mode: 'InApp' }))
+    state.data!.sections[1].push('open-file-browser')
+    state.status = {
+      vm: { ...fixture().state.vm!, backend: 'nextgen' },
+      bg: null, ports: null, ts: '2026-12-10T20:00:00Z',
+    }
+    const popup = { opener: window, location: { replace: vi.fn() }, close: vi.fn() }
+    vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window)
+    vi.mocked(api)
+      .mockResolvedValueOnce({ ok: true, nextGenTool: 'fileBrowser' })
+      .mockResolvedValueOnce({ url: 'http://192.168.23.116:48100/' })
+    render(<Commands />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Open File Browser/ }))
+    })
+    expect(vi.mocked(api).mock.calls.map(([path]) => path)).toEqual([
+      '/api/commands/run/open-file-browser', '/api/links/nextgen/fileBrowser',
+    ])
+    expect(popup.opener).toBeNull()
+    expect(popup.location.replace).toHaveBeenCalledWith('http://192.168.23.116:48100/')
+  })
+
+  it('offers only update controls on the remote Owner updates shortcut', () => {
+    state.local = false
+    state.role = 'owner'
     state.search = 'task=updates'
     render(<Commands />)
     expect(screen.getAllByRole('article')).toHaveLength(1)
@@ -265,8 +441,18 @@ describe('Contextual Commands workbench', () => {
     expect(screen.queryByText('VM is not running.')).not.toBeInTheDocument()
   })
 
-  it.each<PortalAccountRole>(['admin', 'owner', null])(
-    'preserves the remote allowlist and local-only boundaries for role %s, including an unplaced owner/admin update',
+  it('keeps server actions unavailable to a remote player Admin even through a direct command view', () => {
+    state.local = false
+    state.role = 'admin'
+    state.search = 'task=updates'
+    render(<Commands />)
+    expect(screen.queryByRole('button', { name: /^Run / })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Check for server update' })).not.toBeInTheDocument()
+    expect(api).not.toHaveBeenCalled()
+  })
+
+  it.each<PortalAccountRole>(['owner', null])(
+    'preserves the remote command list for role %s, including an unplaced Owner update',
     role => {
       state.local = false
       state.role = role
@@ -275,12 +461,13 @@ describe('Contextual Commands workbench', () => {
       state.data = data
       render(<Commands />)
       fireEvent.click(choices().getByRole('button', { name: 'All controls' }))
-      expect(screen.getAllByRole('article')).toHaveLength(role === 'owner' || role === 'admin' ? 7 : 6)
+      expect(screen.getAllByRole('article')).toHaveLength(role === 'owner' ? 8 : 6)
       for (const label of ['Start VM', 'Reboot VM', 'Startup', 'Start battlegroup', 'Restart battlegroup', 'Apply INIs']) {
         expect(screen.getByRole('button', { name: `Run ${label}` })).toBeInTheDocument()
       }
-      expect(screen.queryByRole('button', { name: 'Run Update server' }) !== null).toBe(role === 'owner' || role === 'admin')
-      expect(screen.queryByRole('button', { name: /Delete VM|Inspect logs|Stop battlegroup|Open PowerShell/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Run Update server' }) !== null).toBe(role === 'owner')
+      expect(screen.queryByRole('button', { name: /Delete VM|Inspect logs|Open PowerShell/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Run Stop battlegroup' }) !== null).toBe(role === 'owner')
       expect(screen.queryByRole('button', { name: 'Custom layout' })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Reset layout' })).not.toBeInTheDocument()
       selectTask(/^Restart battlegroup/)

@@ -10,7 +10,7 @@ import {
 } from '../src/api/gameplay'
 import { COMMAND_DECK_KEY } from '../src/hooks/useCommandDeck'
 import { isLocalViewer } from '../src/util/viewer'
-vi.mock('../src/util/viewer', () => ({ isLocalViewer: vi.fn(() => true) }))
+vi.mock('../src/util/viewer', () => ({ isLocalViewer: vi.fn(() => true), desktopServerTarget: () => undefined }))
 
 vi.mock('../src/hooks/useStatus', () => ({ useStatus: () => ({ status: { bg: { state: 'running' } } }) }))
 vi.mock('../src/api/gameplay', async importOriginal => ({

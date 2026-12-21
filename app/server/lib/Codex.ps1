@@ -46,8 +46,8 @@ function Get-DuneSoloCodex {
 }
 
 function Get-DunePlayerCodexLive {
-    param([string]$Ip, [long]$AccountId)
-    $journey = Get-DunePlayerJourneyLive -Ip $Ip -AccountId $AccountId
+    param([string]$Ip, [long]$AccountId, [string]$World)
+    $journey = Get-DunePlayerJourneyLive -Ip $Ip -AccountId $AccountId -World $World
     if (-not $journey.ok) { return $journey }
     return ConvertTo-DuneCodexOwnership -Nodes @($journey.nodes)
 }
@@ -146,19 +146,38 @@ COMMIT;
 }
 
 function Invoke-DunePlayerCodexGrant {
-    param([string]$Ip, [long]$AccountId, [object[]]$Ids, [string]$Confirm)
+    param([string]$Ip, [long]$AccountId, [object[]]$Ids, [string]$Confirm, [string]$World)
     if ($Confirm -cne 'GRANT CODEX FRAGMENTS') { throw 'Confirm the selected codex grant.' }
     $sql = Get-DuneCodexGrantSql -AccountId $AccountId -Ids $Ids
-    $status = Invoke-DuneSqlQuery -Ip $Ip -Sql "SELECT online_status::text AS status FROM dune.player_state WHERE account_id=$AccountId::bigint;" -ReadOnly $true -MaxRows 2 -TimeoutSec 10
+    $statusSql = "SELECT online_status::text AS status FROM dune.player_state WHERE account_id=$AccountId::bigint;"
+    if ($World) {
+        $scopeSql = Get-DuneReserveNextGenScopeSql -World $World
+        $statusSql = "SELECT online_status::text AS status, $scopeSql AS database_scope FROM dune.player_state WHERE account_id=$AccountId::bigint;"
+        $status = Invoke-DuneWorldListQuery -World $World -Sql $statusSql -MaxRows 2 -TimeoutSec 10
+    } else {
+        $status = Invoke-DuneSqlQuery -Ip $Ip -Sql $statusSql -ReadOnly $true -MaxRows 2 -TimeoutSec 10
+    }
     if (-not $status.ok) { throw 'Character status could not be verified. No changes made.' }
     $statusRows = ConvertTo-DuneRowMaps -Result $status
     if ($statusRows.Count -ne 1 -or [string]$statusRows[0]['status'] -cne 'Offline') { throw 'The character must be fully Offline.' }
-    # This shared battlegroup helper runs only "backup" here, never stop/start.
-    $backup = Invoke-DuneBaseWaterBgCommand -Ip $Ip -Command 'backup'
-    if (-not $backup.ok -or -not $backup.backupPath) { throw 'The safety backup failed. No codex data was changed.' }
-    $result = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 45
-    if (-not $result.ok) { return @{ ok = $false; error = $result.error; backup = $backup.backupPath } }
+    if ($World) {
+        $scope = [string]$statusRows[0]['database_scope']
+        $backup = Invoke-DuneReserveSafetyBackup -World $World -DatabaseScope $scope
+        if (-not $backup.ok -or -not $backup.path) { throw 'The safety backup failed. No codex data was changed.' }
+        $backupPath = $backup.path
+        $result = Invoke-DuneNextGenProgressionReceipt -World $World -Sql $sql -DatabaseScope $scope `
+            -ReceiptLine 'INSERT INTO dst_codex_result VALUES(changed);' -CountVariable 'changed'
+        $countKey = 'added'
+    } else {
+        # This shared battlegroup helper runs only "backup" here, never stop/start.
+        $backup = Invoke-DuneBaseWaterBgCommand -Ip $Ip -Command 'backup'
+        if (-not $backup.ok -or -not $backup.backupPath) { throw 'The safety backup failed. No codex data was changed.' }
+        $backupPath = $backup.backupPath
+        $result = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 45
+        $countKey = 'granted'
+    }
+    if (-not $result.ok) { return @{ ok = $false; error = $result.error; backup = $backupPath } }
     $rows = ConvertTo-DuneRowMaps -Result $result
     if ($rows.Count -ne 1) { throw 'Codex write returned an unexpected result. Refresh ownership before retrying.' }
-    return @{ ok = $true; granted = [int]$rows[0]['granted']; backup = $backup.backupPath; message = 'Selected codex fragments updated. Safety backup retained.' }
+    return @{ ok = $true; granted = [int]$rows[0][$countKey]; backup = $backupPath; message = 'Selected codex fragments updated. Safety backup retained.' }
 }

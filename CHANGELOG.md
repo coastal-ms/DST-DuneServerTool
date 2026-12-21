@@ -13,21 +13,90 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.0] - 2026-12-21
+
+- Bring NextGen self-hosting to the stable Windows release, alongside existing Kubernetes servers and Solo installations.
+- Restore item grants and gear repair in the Browser Portal. Owners manage the server, Admins manage characters, and Players manage their linked character.
+- Let NextGen Owners take guest backups and review restores from the Browser Portal.
+- Show when a map is still loading, and keep map and settings reads responsive during startup.
+- Check for Funcom updates and apply them from the Server updates page.
+- Update optional Self-Hosted Regis Tank support and Solo Live Map compatibility for Dune: Awakening 1.6.05.1.
+
+## [17.0.0-NextGen10] - 2026-12-19
+
+- Restore single and bulk Appearance grants for Owner accounts in the NextGen browser portal.
+
+## [17.0.0-NextGen9] - 2026-12-18
+
+- Fix on-demand map startup in migrated NextGen worlds, including The Facility and Halloween Shipwreck.
+- Keep existing map partition IDs when Funcom renumbers maps in a server update.
+
+## [17.0.0-NextGen7] - 2026-12-17
+
+- Recover the NextGen Director after an isolated exit while the battlegroup is running.
+- Let operators stop or restart a NextGen battlegroup when map heartbeat data is unavailable.
+
+## [17.0.0-NextGen6] - 2026-12-17
+
+- Stop NextGen maps together during battlegroup shutdown, give their final saves more time to finish, and keep shared services running until the maps have stopped.
+- Show Stop All progress and confirm the VM is off before reporting success.
+- Keep command mode badges inside narrow cards.
+- Dismiss completed Funcom server update logs and reopen them from Server updates.
+
+## [17.0.0-NextGen5] - 2026-12-16
+
+- Open the Windows blueprint file picker from the desktop app in Solo and Self-Hosted.
+- Add refresh controls to the character inventory and blueprint screens.
+
+## [17.0.0-NextGen4] - 2026-12-16
+
+- Support the Blood and Ice game update, refresh the catalog, and restore Solo Live Map shipwreck markers.
+- Keep NextGen server update results available after leaving Server Updates. Show normal startup and rollback as separate stages.
+- Preserve enabled Regis Tank support when NextGen updates to official image 2205802.
+
+## [17.0.0-NextGen3] - 2026-12-15
+
+### Updates for existing DST users
+
+- Grant all current specialization rewards, including Without Rhythm, in Solo and Self-Hosted.
+- Match recipe unlocks and bonus skill points to the correct specialization rewards.
+
+## [17.0.0-NextGen2] - 2026-12-14
+
+### Solo Mode
+
+- Unlock Rank 20 for Atreides or Harkonnen and optionally complete supported faction contracts with the faction journey preset.
+- Choose a challenge level from 1 to 999 for one dungeon or all seven. Existing higher progress is preserved.
+
+## [17.0.0-NextGen1] - 2026-12-14
+
+### Updates for existing DST users
+
+- Show battlegroup reboot progress and count online players by their current map in Server Overview. Refresh server and map status when the Windows app returns to the foreground.
+- Keep Polar Sink base markers visible while they are in frame, and show the recorded area of damaging Hagga Basin storms in Live Maps.
+- Unlock challenge levels 1–999 in one dungeon or all seven supported dungeons. Choose difficulty at the dungeon door and see the latest completed run and who earned it.
+- Include more Lost Harvest and main story contracts in completion presets, and add a rank 20 faction progression option.
+- Collapse Augments by default when granting items, remove Chromium vehicle kits, and correct the Compression Weave effect label.
+
+### NextGen pre-release
+
+- Choose the Test update channel and select a prerelease while managing a NextGen server.
+- Use memory more efficiently so more maps stay playable on a host with limited RAM. A 40 GB VM can keep Hagga Basin, Deep Desert, Polar Sink, Arrakeen, and Harko Village warm while other maps start and stop as needed. Adjust the VM's RAM after installation.
+- Set per-map memory limits and Keep Warm preferences. On-demand maps can be ready to play in around 20 seconds. Deep Desert takes longer and can be kept warm when players visit regularly.
+- Set up NextGen locally or on another Hyper-V host. The [migration guide and FAQ](docs/nextgen-migration.md) explains how to move an existing DST Windows or DST Docker world with its original Battlegroup ID.
+- Configure public or LAN player access and character transfers, manage your world and players from the Windows app, and use Live Maps, the Player Portal, backups, restores, restarts, and server updates.
+
+
 ## [16.9.7] - 2026-12-16
 
 ### Fixed
 - Open the Windows blueprint file picker from the desktop app in Solo and Self-Hosted.
 - Add refresh controls to the character inventory and blueprint screens.
 
-## [16.9.6.3] - 2026-12-16
+## [16.9.6.3] - 2026-12-12
 
 ### Fixed
 - Restore Give Package in Solo-only installations.
-- Restore Solo Live Maps shipwreck markers on the Steam build of Dune: Awakening 1.6.05.0.
-- Update optional Self-Hosted Regis Tank support for Funcom server build 2205802.
-
-### Changed
-- Add a new emote and three cosmetics, and refresh item display names.
 
 ## [16.9.6.2] - 2026-12-10
 

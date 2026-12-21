@@ -136,7 +136,7 @@ describe('PortalAccountsManager progressive setup', () => {
     expect(screen.getByText(/stable token-free URL/i)).toBeInTheDocument()
     expect(screen.getByText('Create another account')).toBeInTheDocument()
     expect(screen.getByLabelText('Role')).toBeInTheDocument()
-    expect(screen.getAllByText(/Owners have full remote access except host-only actions/i).length).toBeGreaterThan(0)
+    expect(screen.getByText(/Owners manage the server and all characters\. Admins manage any character\. Players manage their own linked character\./i)).toBeInTheDocument()
   })
 
   it('promotes an existing Admin to Owner without replacing the login', async () => {

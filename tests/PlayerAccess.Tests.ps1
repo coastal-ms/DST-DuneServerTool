@@ -42,7 +42,7 @@ Describe 'Player route authorization' {
         foreach ($path in @('/api/commands/execute','/api/commands/run/{name}','/api/commands/run/update','/api/commands/run/update-with-tanks','/api/bg/stop','/api/remote/maps/deepdesert/start',
             '/api/maps/{key}/stop','/api/maps/restart-pods','/api/maps/fix-partitions',
             '/api/map-spinup/{map}','/api/gameplay/players/cheat-script','/api/gameplay/chat/whisper',
-            '/api/gameplay/vehicles/spawn','/api/gameplay/players/fresh-start/restore','/api/gameplay/players/unlock-testing-stations',
+            '/api/gameplay/vehicles/spawn','/api/gameplay/players/fresh-start/restore',
             '/api/remote-access/portal-accounts','/api/future-character-write','/api/db/query')) {
             Get-DunePlayerRoutePolicy POST $path | Should -BeNullOrEmpty
         }
@@ -66,6 +66,13 @@ Describe 'Player ownership enforcement' {
         Invoke-PlayerCheck $f @{ account_id=12; name='Other'; role='owner' } | Should -BeFalse
         $f.response.status | Should -Be 403
     }
+    It 'requires all three linked IDs for a player dungeon unlock' {
+        $f = New-PlayerFixture POST '/api/gameplay/players/unlock-testing-stations'
+        Invoke-PlayerCheck $f @{pawn_id=21; controller_id=31; account_id=11} | Should -BeTrue
+        Invoke-PlayerCheck $f @{pawn_id=21; controller_id=32; account_id=11} | Should -BeFalse
+        Invoke-PlayerCheck $f @{pawn_id=21; account_id=11} | Should -BeFalse
+    }
+
     It 'limits the post-NPE reset to the linked offline account' {
         $f=New-PlayerFixture POST '/api/gameplay/players/journey/reset-story'
         Invoke-PlayerCheck $f @{account_id=11} | Should -BeTrue

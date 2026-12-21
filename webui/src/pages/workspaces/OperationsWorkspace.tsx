@@ -8,18 +8,18 @@ import { isLocalViewer } from '../../util/viewer'
 import { useStatus } from '../../hooks/useStatus'
 
 const OPERATION_LINKS = [
-  { to: '/commands?category=battlegroup', label: 'Server controls', description: 'Start, stop and restart your game servers.', icon: 'Power', group: 'everyday' },
+  { to: '/commands?category=battlegroup', label: 'Server controls', description: 'Start, stop and restart your game servers.', icon: 'Power', group: 'everyday', ownerOnly: true },
   { to: '/database?section=database.maint.Take+Backup', label: 'Backups', description: 'Create a backup or restore a saved copy.', icon: 'Archive', group: 'everyday', ownerOnly: true },
   { to: '/commands?task=updates', label: 'Server updates', description: 'Apply an available Funcom server update.', icon: 'Download', group: 'everyday', serverUpdatesOnly: true },
   { to: '/map?view=live', label: 'Live Map', description: 'Open your map and its live layers.', icon: 'Map', group: 'everyday' },
   { to: '/database?section=database.backupSchedule', label: 'Backup schedule', description: 'Set when backups run and how long to keep them.', icon: 'CalendarClock', group: 'maintenance', ownerOnly: true },
-  { to: '/map?view=lifecycle', label: 'Map management', description: 'Manage map instances and restart a map.', icon: 'Network', group: 'maintenance' },
+  { to: '/map?view=lifecycle', label: 'Map management', description: 'Manage map instances and restart a map.', icon: 'Network', group: 'maintenance', ownerOnly: true },
   { to: '/pods', label: 'Service health', description: 'Inspect running services and their status.', icon: 'Boxes', group: 'maintenance' },
-  { to: '/broadcasts', label: 'Broadcasts', description: 'Send an in-game message to your players.', icon: 'Megaphone', group: 'maintenance' },
+  { to: '/broadcasts', label: 'Broadcasts', description: 'Send an in-game message to your players.', icon: 'Megaphone', group: 'maintenance', ownerOnly: true },
   { to: '/server-settings', label: 'Server Settings', description: 'Edit your server settings and configuration.', icon: 'ServerCog', group: 'maintenance', ownerOnly: true },
   { to: '/sietches', label: 'Sietches', description: 'Configure your Hagga server groups.', icon: 'Network', group: 'maintenance', ownerOnly: true },
   { to: '/database', label: 'Database', description: 'Inspect data, run SQL and open migration tools.', icon: 'Database', group: 'advanced', ownerOnly: true },
-  { to: '/commands', label: 'All commands', description: 'Browse every available server and VM command.', icon: 'Zap', group: 'advanced' },
+  { to: '/commands', label: 'All commands', description: 'Browse every available server and VM command.', icon: 'Zap', group: 'advanced', ownerOnly: true },
   { to: '/terminal', label: 'PowerShell', description: 'Open PowerShell on the host PC.', icon: 'SquareTerminal', group: 'advanced', localOnly: true },
 ] as const
 

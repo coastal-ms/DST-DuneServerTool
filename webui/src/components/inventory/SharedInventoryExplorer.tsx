@@ -18,6 +18,7 @@ import {
   type SharedInventoryResponse,
   type SharedInventorySort,
 } from '../../api/gameplay'
+import { usePortalAccess } from '../../auth/portalAccess'
 import { usePlatformCapabilities } from '../../hooks/usePlatformCapabilities'
 import { Link, useSearch } from '../../router'
 import { Icon } from '../Icon'
@@ -259,9 +260,10 @@ export function SharedInventoryExplorer({
   const capabilities = usePlatformCapabilities()
   const capabilityReady = capabilities.data !== null
   const canReadInventory = capabilities.hasCapability('inventory.read')
-  const canManageBases = capabilities.hasCapability('base.manage')
+  const { canAccessOwnerSurfaces } = usePortalAccess()
+  const canManageBases = canAccessOwnerSurfaces && capabilities.hasCapability('base.manage')
   const canDeletePlayerItems = capabilities.hasCapability('player.manage.destructive') || capabilities.hasCapability('player.manage.self')
-  const canDeleteStorageItems = capabilities.hasCapability('base.manage.destructive')
+  const canDeleteStorageItems = canAccessOwnerSurfaces && capabilities.hasCapability('base.manage.destructive')
   const requestIdentity = JSON.stringify({
     query: query.trim(), entityTypes, scopeType, scopeId, playerId, locationType, locationId, sort, pageSize,
     source: demo ? 'demo' : 'live', scopeError, playerError, locationError,

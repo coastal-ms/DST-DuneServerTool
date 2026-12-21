@@ -1,6 +1,7 @@
 BeforeAll {
     . "$PSScriptRoot\_TestHelpers.ps1"
     Import-DstLib 'Gameplay.ps1'
+    Import-DstLib 'GameplayWorld.ps1'
     Import-DstLib 'GameplayBot.ps1'
     Import-DstLib 'Atlas.ps1'
     function global:Invoke-WithDuneLock { param($Name, $Script) & $Script }

@@ -15,6 +15,7 @@ vi.mock('../src/auth/portalAccess', () => ({
 }))
 
 vi.mock('../src/util/viewer', () => ({
+  desktopServerTarget: () => undefined,
   isLocalViewer: () => false,
   isWindowsViewer: () => true,
 }))

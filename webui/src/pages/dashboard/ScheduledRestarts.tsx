@@ -4,7 +4,6 @@ import { ApiError } from '../../api/client'
 import {
   getRestartSchedule,
   saveRestartSchedule,
-  checkFuncomUpdate,
   testDiscordWebhook,
   type RestartSchedule,
 } from '../../api/restartSchedule'
@@ -59,12 +58,12 @@ export function ScheduledRestarts() {
   const [mention, setMention] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [checking, setChecking] = useState(false)
   const [testing, setTesting] = useState(false)
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [expanded, setExpanded] = useState<boolean>(() => {
     try { return localStorage.getItem('dst.schedRestarts.expanded') === '1' } catch { return false }
   })
+  const nextGen = sched?.backend === 'nextgen'
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -117,10 +116,11 @@ export function ScheduledRestarts() {
       const body: {
         enabled: boolean; time: string; broadcastLeadMinutes: number
         applyFuncomUpdates: boolean
-        discordEnabled: boolean; discordNotifyOnline: boolean; discordNotifyOffline: boolean; discordNotifyRestarting: boolean; discordNotifyUpdate: boolean; discordWebhookUrl?: string; discordMentionId?: string
+        discordEnabled: boolean; discordNotifyOnline: boolean; discordNotifyOffline: boolean; discordNotifyRestarting: boolean; discordNotifyUpdate: boolean; discordWebhookUrl?: string; discordMentionId?: string; timeZone?: string
       } = { enabled, time, broadcastLeadMinutes: lead, applyFuncomUpdates, discordEnabled, discordNotifyOnline, discordNotifyOffline, discordNotifyRestarting, discordNotifyUpdate, discordMentionId: mention.trim() }
       if (clearWebhook) body.discordWebhookUrl = ''
       else if (webhookInput.trim() !== '') body.discordWebhookUrl = webhookInput.trim()
+      if (nextGen) body.timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
       const s = await saveRestartSchedule(body)
       setSched(s)
       setDiscordEnabled(s.discordEnabled)
@@ -138,21 +138,7 @@ export function ScheduledRestarts() {
     } finally {
       setSaving(false)
     }
-  }, [enabled, time, lead, applyFuncomUpdates, discordEnabled, discordNotifyOnline, discordNotifyOffline, discordNotifyRestarting, discordNotifyUpdate, webhookInput, clearWebhook, mention])
-
-  const runCheck = useCallback(async () => {
-    setChecking(true)
-    setMsg(null)
-    try {
-      const r = await checkFuncomUpdate()
-      setMsg({ kind: r.available ? 'err' : 'ok', text: r.message })
-      void load()
-    } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof ApiError ? e.message : 'Update check failed.' })
-    } finally {
-      setChecking(false)
-    }
-  }, [load])
+  }, [enabled, time, lead, nextGen, applyFuncomUpdates, discordEnabled, discordNotifyOnline, discordNotifyOffline, discordNotifyRestarting, discordNotifyUpdate, webhookInput, clearWebhook, mention])
 
   const runTest = useCallback(async () => {
     setTesting(true)
@@ -235,11 +221,11 @@ export function ScheduledRestarts() {
         <div className="mt-4">
           <div className="flex items-start gap-2 text-xs text-warning bg-warning/10 border border-warning/30 rounded-md px-3 py-2 mb-4">
             <Icon name="Info" size={14} className="mt-0.5 shrink-0" />
-            <span>
+            {nextGen ? <span>A restart runs on the guest and waits for a fresh zero-player report on every active map. The schedule uses this PC’s timezone.</span> : <span>
               Daily restart/update maintenance runs from the VM cron even while DST is closed.
               DST checks and repairs that VM automation whenever it starts. Advance in-game and
               Discord warnings still require <span className="font-semibold">DST to be open</span>.
-            </span>
+            </span>}
           </div>
 
           {loading ? (
@@ -267,7 +253,7 @@ export function ScheduledRestarts() {
               <div>
                 <span className="text-sm font-medium block leading-none">Apply available Funcom server updates</span>
                 <span className="text-[11px] text-text-dim mt-1 block">
-                  Off by default. Every scheduled restart checks for a Funcom self-hosted server update.
+                  {nextGen ? 'Off by default. Enable this to check for a Funcom update at the scheduled restart.' : 'Off by default. Every scheduled restart checks for a Funcom self-hosted server update.'}
                   When enabled, DST applies an available update instead of running a normal restart.
                   Unattended updates can take 5–20 minutes and disconnect players. A Funcom update may rename
                   or remove an INI setting or CVar, so a saved DST setting can stop working until it is reviewed
@@ -288,7 +274,7 @@ export function ScheduledRestarts() {
                   aria-label="Daily restart time"
                   className={FIELD_CLASS}
                 />
-                <p className="text-[11px] text-text-dim mt-1">One VM cron maintenance run per day at this time (this PC's clock).</p>
+                <p className="text-[11px] text-text-dim mt-1">{nextGen ? `Guest restart time (${sched?.timeZone ?? 'this PC’s timezone'}).` : "One VM cron maintenance run per day at this time (this PC's clock)."}</p>
               </div>
               <div>
                 <label className="block text-xs uppercase tracking-wider text-text-dim mb-1">
@@ -434,7 +420,9 @@ export function ScheduledRestarts() {
                   <div className="flex items-start gap-2 mt-1 pt-2 border-t border-border/50 text-[11px] text-text-dim">
                     <Icon name="Info" size={13} className="mt-0.5 flex-none text-text-muted" />
                     <span>
-                      Online / Offline / Restarting are detected while the Dune Server Tool is running, and only for the server it manages. Starting, stopping, or restarting the battlegroup directly on the VM (via <code>battlegroup.bat</code>) — or any change made while DST is closed — won't be detected. Use DST's own Server Overview commands and Scheduled Restarts so these fire reliably.
+                      {nextGen
+                        ? 'NextGen sends status notices for DST battlegroup commands and scheduled restarts. Update notices are checked during an update check or an opted-in scheduled restart.'
+                        : <>Online / Offline / Restarting are detected while the Dune Server Tool is running, and only for the server it manages. Starting, stopping, or restarting the battlegroup directly on the VM (via <code>battlegroup.bat</code>) — or any change made while DST is closed — won't be detected. Use DST's own Server Overview commands and Scheduled Restarts so these fire reliably.</>}
                     </span>
                   </div>
                 </div>
@@ -492,18 +480,7 @@ export function ScheduledRestarts() {
             <p className={`text-xs mt-3 break-words ${msg.kind === 'ok' ? 'text-success' : 'text-danger'}`}>{msg.text}</p>
           )}
 
-          <div className="flex items-center justify-between gap-3 mt-4 flex-wrap">
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={() => { void runCheck() }}
-                disabled={checking}
-                className="btn-secondary"
-                title="Check now whether Funcom has released a server update (non-destructive). Otherwise this runs automatically during each scheduled restart."
-              >
-                <Icon name="RefreshCw" size={14} className={checking ? 'animate-spin' : ''} /> Check for server update
-              </button>
-            </div>
+          <div className="flex justify-end mt-4">
             <button
               type="button"
               onClick={() => { void save() }}

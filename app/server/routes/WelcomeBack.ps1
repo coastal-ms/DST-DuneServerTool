@@ -10,7 +10,8 @@
 Register-DuneRoute -Method GET -Path '/api/gameplay/welcome-back' -Handler {
     param($req, $res, $routeParams, $body)
     try {
-        $state = Read-DuneWelcomeBackState
+        $world = Get-DuneSelectedNextGenWorld $req
+        $state = Read-DuneWelcomeBackState -World $world
         $ready = Test-DuneWelcomeBackReady -State $state
 
         # Offer the same package store the Players page uses, so the picker can
@@ -48,7 +49,8 @@ Register-DuneRoute -Method PUT -Path '/api/gameplay/welcome-back' -Handler {
         return
     }
     try {
-        $state = Read-DuneWelcomeBackState
+        $world = Get-DuneSelectedNextGenWorld $req
+        $state = Read-DuneWelcomeBackState -World $world
         $wasEnabled = [bool]$state.enabled
 
         if ($body.ContainsKey('enabled')) {
@@ -75,7 +77,7 @@ Register-DuneRoute -Method PUT -Path '/api/gameplay/welcome-back' -Handler {
             $state = Set-DuneWelcomeBackDaysAway -State $state -Value $body['daysAway']
         }
 
-        if (-not (Save-DuneWelcomeBackState -State $state)) {
+        if (-not (Save-DuneWelcomeBackState -World $world -SettingsOnly:([bool]$world) -State $state)) {
             Write-DuneError -Response $res -Status 500 -Message 'Could not save welcome back settings.'
             return
         }
@@ -87,10 +89,10 @@ Register-DuneRoute -Method PUT -Path '/api/gameplay/welcome-back' -Handler {
         $seeded = 0
         if (-not $wasEnabled -and $state.enabled) {
             try {
-                $r = Invoke-DuneWelcomeBackTick -Force
+                $r = Invoke-DuneWelcomeBackTick -World $world -Force
                 if ($null -ne $r.seeded) { $seeded = [int]$r.seeded }
             } catch {}
-            $state = Read-DuneWelcomeBackState
+            $state = Read-DuneWelcomeBackState -World $world
         }
 
         $ready = Test-DuneWelcomeBackReady -State $state

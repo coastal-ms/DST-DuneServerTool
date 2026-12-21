@@ -16,7 +16,7 @@
 ;                 -> NOT touched by install or uninstall (preserves user config)
 
 #define MyAppName        "Dune Server Tool"
-#define MyAppVersion "16.9.7"
+#define MyAppVersion "17.0.0"
 #ifndef MyAppNumericVersion
 #define MyAppCoreVersion Copy(MyAppVersion, 1, Pos("-", MyAppVersion + "-") - 1)
 #define MyAppNumericVersion MyAppCoreVersion + (Len(MyAppCoreVersion) - Len(StringChange(MyAppCoreVersion, ".", "")) == 2 ? ".0" : "")
@@ -84,6 +84,12 @@ Source: "..\desktop\DuneShell\bin\Release\net10.0-windows\win-x64\publish\DuneSh
 Source: "..\tools\DuneSoloDb\bin\Release\net10.0-windows\win-x64\publish\DuneSoloDb.exe"; DestDir: "{app}\tools\solo"; Flags: ignoreversion
 Source: "..\tools\DuneRegisTanks\bin\Release\net10.0-windows\win-x64\publish\DuneRegisTanks.exe"; DestDir: "{app}\tools\tanks"; Flags: ignoreversion
 Source: "..\resources\regis-tanks\*"; DestDir: "{app}\resources\regis-tanks"; Flags: ignoreversion recursesubdirs
+Source: "..\..\nextgen\SetupGuest.py"; DestDir: "{app}\resources\NextGen"; Flags: ignoreversion
+Source: "..\..\nextgen\ConvertCloudImage.py"; DestDir: "{app}\resources\NextGen"; Flags: ignoreversion
+Source: "..\..\nextgen\UpdateGuestRuntime.py"; DestDir: "{app}\resources\NextGen"; Flags: ignoreversion
+Source: "..\..\nextgen\GUEST-SETUP.md"; DestDir: "{app}\resources\NextGen"; Flags: ignoreversion
+Source: "..\..\nextgen\runtime\*"; DestDir: "{app}\resources\NextGen\runtime"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion
+Source: "..\resources\regis-tanks\2207598.json"; DestDir: "{app}\resources\NextGen\runtime"; DestName: "regis-update-recipe.json"; Flags: ignoreversion
 
 ; Bounded one-shot platform derived-cache helper. It owns typed SQLite operations
 ; and exits after every startup hydration, generation replace, or health task.
@@ -100,6 +106,7 @@ Source: "..\assets\solo-mods.ico"; DestDir: "{app}\assets"; Flags: ignoreversion
 ; v6.1 web portal: HTTP server + WebSocket router + route handlers
 ; (dot-sourced by app\DuneServer.ps1 at startup)
 Source: "..\server\*"; DestDir: "{app}\server"; Flags: ignoreversion recursesubdirs
+Source: "..\..\nextgen\runtime\*"; DestDir: "{app}\nextgen\runtime"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion
 
 ; Backend lib modules (Db-Postgres, Ini-Edit, K8s, Config, Status, etc.)
 ; Reused unchanged from v6.0.x.

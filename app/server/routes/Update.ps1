@@ -648,7 +648,7 @@ Register-DuneRoute -Method GET -Path '/api/update/check' -Handler {
         $hasAsset     = -not [string]::IsNullOrEmpty($rel.assetUrl)
         $decision     = Get-DuneInstallDecision -Diff $diff -Channel $channel -HasAsset $hasAsset -RunningIsPrerelease $runningIsPrerelease -IdentityMismatch ([bool]$identity.mismatch)
         $available    = $decision.available
-        $installable  = $decision.installable
+        $installable  = $decision.installable -and -not (Get-DuneSelectedNextGenWorld $req)
         Write-DuneJson -Response $res -Body @{
             available       = $available
             installable     = $installable

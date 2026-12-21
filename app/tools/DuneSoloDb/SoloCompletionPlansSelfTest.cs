@@ -8,6 +8,10 @@ internal static partial class Program
         var path = Path.Combine(root,"completion-plan.db"); var seed = Path.Combine(root,"completion-plan.sqlite");
         File.WriteAllBytes(seed,Unwrap(File.ReadAllBytes(original)).SqliteBytes);
         var contracts = new[] { "Week1_01","Week1_02","Week1_03","Week2_01","Week2_01_Funnel","Week2_02","Week3_01","Week3_01_Funnel","Week3_02" }.Select(s=>"DA_CT_Halloween_"+s).ToArray();
+        var factionContracts = new[] {
+            "DA_CT_Fac_Atre_Rank03_Test", "DA_CT_Fac_Hark_Rank03_Test",
+            "DA_CT_Fac_Atre_Rank03_Betrayal_Test", "DA_CT_PolarCap_Funnel_ElaraWaterWars"
+        };
         using(var db=OpenWritable(seed)) {
             var id=ReadIdentity(db);
             foreach(var node in new[]{"DA_FQ_ClimbTheRanks.Rank20_Mission_Atreides","DA_FQ_ClimbTheRanks.Rank20_Mission_Atreides.Child","DA_FQ_ClimbTheRanks.Rank20_Mission_Harkonnen","DA_FQ_ClimbTheRanks.BetrayTheAtreides"})
@@ -23,15 +27,30 @@ internal static partial class Program
         var catalog=Path.Combine(root,"completion-plan-tags.json");File.WriteAllText(catalog,JsonSerializer.Serialize(new {
             completion_plans=new Dictionary<string,string[]>{{"faction_atreides_complete",new[]{"DA_FQ_ClimbTheRanks.Rank20_Mission_Atreides","DA_FQ_ClimbTheRanks.Absent"}}},
             journey_node_tags=new Dictionary<string,string[]>{{"DA_MQ_TheGreatConvention",new[]{"Act2.Completed"}}},
-            contract_tags=contracts.ToDictionary(c=>c,c=>new[]{"Completed."+c}),
+            contract_tags=contracts.Concat(factionContracts).ToDictionary(c=>c,c=>new[]{"Completed."+c}),
+            contract_chains=new Dictionary<string,string[]>(),
             contract_remove_tags=new Dictionary<string,string[]>{{contracts[0],new[]{"Event.Active"}}}
         }));
         foreach(var plan in new[]{"act2_complete","scourge_complete","faction_atreides_complete"}) {
             var before=File.ReadAllBytes(path);var backup=Path.Combine(root,plan+"-plan-before.db");UnlockMainQuest(path,backup,adapter,catalog,plan);
             if(!File.ReadAllBytes(backup).SequenceEqual(before))throw new InvalidOperationException("Completion plan backup changed.");
         }
+        var noContracts = File.ReadAllBytes(path);
+        File.WriteAllBytes(seed, Unwrap(noContracts).SqliteBytes);
+        using (var beforeContracts = OpenWritable(seed))
+        {
+            if (ScalarLong(beforeContracts, "SELECT COUNT(*) FROM player_tags WHERE tag LIKE 'Completed.DA_CT_Fac_%' OR tag='Completed.DA_CT_PolarCap_Funnel_ElaraWaterWars';") != 0)
+                throw new InvalidOperationException("Faction contracts changed without opt-in.");
+        }
+        var contractBackup = Path.Combine(root, "faction-contracts-before.db");
+        UnlockMainQuest(path, contractBackup, adapter, catalog, "faction_atreides_complete", includeFactionContracts: true);
+        if (!File.ReadAllBytes(contractBackup).SequenceEqual(noContracts))
+            throw new InvalidOperationException("Faction contract backup changed.");
         File.WriteAllBytes(seed,Unwrap(File.ReadAllBytes(path)).SqliteBytes);
         using var check=OpenWritable(seed);var identity=ReadIdentity(check);
+        if (ScalarLong(check, "SELECT COUNT(*) FROM player_tags WHERE character_id=$id AND tag IN ('Completed.DA_CT_Fac_Atre_Rank03_Test','Completed.DA_CT_PolarCap_Funnel_ElaraWaterWars');", ("$id",identity.CharacterId)) != 2
+            || ScalarLong(check, "SELECT COUNT(*) FROM player_tags WHERE tag IN ('Completed.DA_CT_Fac_Hark_Rank03_Test','Completed.DA_CT_Fac_Atre_Rank03_Betrayal_Test');") != 0)
+            throw new InvalidOperationException("Faction contract scope verification failed.");
         if(ScalarLong(check,"SELECT COUNT(*) FROM journey_story_node WHERE character_id=$id AND story_node_id IN ('DA_FQ_ClimbTheRanks.Rank20_Mission_Atreides','DA_FQ_ClimbTheRanks.Rank20_Mission_Atreides.Child') AND json(complete_condition_state)='true' AND has_pending_reward=1;",("$id",identity.CharacterId))!=2
             || ScalarLong(check,"SELECT COUNT(*) FROM journey_story_node WHERE character_id=$id AND story_node_id IN ('DA_FQ_ClimbTheRanks.Rank20_Mission_Harkonnen','DA_FQ_ClimbTheRanks.BetrayTheAtreides') AND json(complete_condition_state)='false';",("$id",identity.CharacterId))!=2)
             throw new InvalidOperationException("Faction completion changed the wrong faction or pending rewards.");

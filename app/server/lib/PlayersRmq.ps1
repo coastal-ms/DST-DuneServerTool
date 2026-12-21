@@ -45,7 +45,7 @@ $script:DuneKnownStackableItemLimits = @{
 # template+quality, else 1. Mirrors the reference implementation resolveStackMax
 # with DST catalog backfill for items missing from gameplay-item-data.json.
 function Resolve-DuneStackMax {
-    param([Parameter(Mandatory)] [string] $Ip, [Parameter(Mandatory)] [string] $Template, [long] $Quality = 0)
+    param([AllowEmptyString()] [string] $Ip, [Parameter(Mandatory)] [string] $Template, [long] $Quality = 0, [string] $World)
     $rule = Get-DuneGameplayItemRule -TemplateId $Template
     if ($rule -and $rule.ContainsKey('stack_max') -and [int]$rule.stack_max -gt 0) { return [int]$rule.stack_max }
     if ($script:DuneKnownStackableItemLimits.ContainsKey($Template)) {
@@ -53,7 +53,11 @@ function Resolve-DuneStackMax {
     }
     $safe = ($Template -replace "'", "''")
     $sql = "SELECT COALESCE(MAX(stack_size), 0)::text AS s FROM dune.items WHERE template_id = '$safe' AND quality_level = $Quality::bigint;"
-    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+    $r = if ($World) {
+        Invoke-DuneWorldListQuery -World $World -Sql $sql -MaxRows 1 -TimeoutSec 10
+    } else {
+        Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+    }
     if ($r.ok) {
         $m = ConvertTo-DuneRowMaps -Result $r
         if ($m.Count -ge 1 -and $m[0]['s']) { $s = [int](ConvertTo-DuneInt $m[0]['s']); if ($s -gt 0) { return $s } }
@@ -168,6 +172,12 @@ function Invoke-DunePlayerKickLive {
     $res = Invoke-DuneRmqKickPlayer -FlsId $r.fls_id
     if ($res.ok) { $res.message = "Kick command sent for $($r.fls_id)." }
     return $res
+}
+
+function Invoke-DuneNextGenOnlinePlayerAction {
+    param([string]$World, [string]$Action, [long]$PawnId, [string]$FlsId, [hashtable]$Arguments = @{})
+    $payload = @{action=$Action;pawn=$PawnId;fls=[string]$FlsId} + $Arguments
+    return Invoke-DuneNextGenRequest -ExpectedWorld $World -Action player-admin-action -Payload $payload
 }
 
 function Invoke-DunePlayerFillWaterLive {
@@ -332,6 +342,7 @@ function Invoke-DunePlayerCheatScriptLive {
 function Invoke-DuneVehicleSpawnLive {
     param(
         [string] $Ip,
+        [string] $World,
         [string] $FlsId,
         [long]   $ActorId = 0,
         [Parameter(Mandatory)] [string] $VehicleId,
@@ -343,8 +354,32 @@ function Invoke-DuneVehicleSpawnLive {
         [string] $Faction,
         [int]    $VerificationDelaySeconds = 2
     )
-    $r = Resolve-DuneFlsIdOrError -Ip $Ip -FlsId $FlsId -ActorId $ActorId
-    if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
+    $query = 'Invoke-DuneSqlQuery'
+    $targetPawn = "ps.player_pawn_id = $ActorId::bigint"
+    $extraLocation = ''
+    $guardCandidate = ''
+    $guardVerify = ''
+    $r = @{fls_id=$FlsId}
+    if ($World) {
+        $catalog = @((Get-DuneVehicleKitCatalog).vehicles | Where-Object {
+            $_.id -ceq $VehicleId -and $_.className -ceq $ActorClass -and $_.className
+        })
+        if ($catalog.Count -ne 1 -or ($TemplateName -and $TemplateName -cnotin $catalog[0].templates)) {
+            return @{ok=$false;error='Choose a supported vehicle and template from the selected server catalog.'}
+        }
+        if ($ActorId -le 0 -and -not $FlsId) { return @{ok=$false;error='Choose an online character.'} }
+        if ($ActorId -le 0) { $targetPawn = 'ps.player_pawn_id IS NOT NULL' }
+        $query = { param($Ip,$Sql,$ReadOnly,$MaxRows,$TimeoutSec) Invoke-DuneWorldListQuery -World $World -Sql $Sql -ReadOnly $ReadOnly -MaxRows $MaxRows -TimeoutSec $TimeoutSec }
+        $scopeSql = Get-DuneReserveNextGenScopeSql -World $World
+        $extraLocation = "ps.player_pawn_id::text AS pawn_id, a.partition_id::text AS partition_id, ps.account_id::text AS account_id, $scopeSql AS database_scope,"
+        if ($FlsId) {
+            $encodedFls = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($FlsId))
+            $targetPawn += ' AND EXISTS (SELECT 1 FROM dune.accounts ac WHERE ac.id=ps.account_id AND ac."user"=convert_from(decode(''{0}'',''base64''),''UTF8''))' -f $encodedFls
+        }
+    } else {
+        $r = Resolve-DuneFlsIdOrError -Ip $Ip -FlsId $FlsId -ActorId $ActorId
+        if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
+    }
     if (-not $Persistent) {
         return @{ ok = $false; error = 'Persistent must be enabled so DST can assign and verify vehicle ownership.' }
     }
@@ -352,7 +387,7 @@ function Invoke-DuneVehicleSpawnLive {
         if ($ActorId -le 0 -or $ActorClass -cne '/Game/Dune/Systems/Vehicles/Blueprints/GroundVehicles/BP_Tank_CHOAM.BP_Tank_CHOAM_C' -or $TemplateName -cnotin @('T6_CombatDart','T6_CombatFire')) {
             return @{ ok = $false; error = 'Select an online player and a supported Regis Tank variant.' }
         }
-        $tankSupport = Get-DuneRegisTankSupport -Ip $Ip -ActorId $ActorId
+        $tankSupport = Get-DuneRegisTankSupport -Ip $Ip -World $World -ActorId $ActorId
         if (-not $tankSupport.enabled) { return @{ ok = $false; error = $tankSupport.message } }
     }
     $controllerId = 0L
@@ -360,9 +395,10 @@ function Invoke-DuneVehicleSpawnLive {
     # Funcom's command expects an open spawn point rather than the pawn's exact
     # coordinates. Resolve the live transform and place the vehicle 10 meters in
     # front of the player using the pawn's horizontal forward vector.
-    if ($X -eq 0.0 -and $Y -eq 0.0 -and $Z -eq 0.0 -and $ActorId -gt 0) {
+    $usePawnLocation = $X -eq 0.0 -and $Y -eq 0.0 -and $Z -eq 0.0 -and ($ActorId -gt 0 -or $World)
+    if ($usePawnLocation -or $World) {
         $locSql = @"
-SELECT ps.player_controller_id::bigint AS controller_id,
+SELECT $extraLocation ps.player_controller_id::bigint AS controller_id,
        ((a.transform).location).x::float8 AS x,
        ((a.transform).location).y::float8 AS y,
        ((a.transform).location).z::float8 AS z,
@@ -372,11 +408,11 @@ SELECT ps.player_controller_id::bigint AS controller_id,
        ((a.transform).rotation).w::float8 AS qw
 FROM dune.player_state ps
 JOIN dune.actors a ON a.id = ps.player_pawn_id
-WHERE ps.player_pawn_id = $ActorId::bigint
+WHERE $targetPawn
   AND ps.online_status::text = 'Online'
 LIMIT 1;
 "@
-        $lr = Invoke-DuneSqlQuery -Ip $Ip -Sql $locSql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+        $lr = & $query -Ip $Ip -Sql $locSql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
         if (-not $lr.ok) { return @{ ok = $false; error = $lr.error } }
         $lmaps = ConvertTo-DuneRowMaps -Result $lr
         if ($lmaps.Count -eq 0) {
@@ -384,54 +420,86 @@ LIMIT 1;
         }
         $loc = $lmaps[0]
         $controllerId = [long]$loc['controller_id']
-        $baseX = [double]$loc['x']; $baseY = [double]$loc['y']; $Z = [double]$loc['z']
-        $qx = [double]$loc['qx']; $qy = [double]$loc['qy']; $qz = [double]$loc['qz']; $qw = [double]$loc['qw']
-        $forwardX = 1.0 - (2.0 * (($qy * $qy) + ($qz * $qz)))
-        $forwardY = 2.0 * (($qx * $qy) + ($qw * $qz))
-        $forwardLength = [Math]::Sqrt(($forwardX * $forwardX) + ($forwardY * $forwardY))
-        if ($forwardLength -lt 0.000001) {
-            $yaw = [Math]::Atan2(
-                2.0 * (($qw * $qz) + ($qx * $qy)),
-                1.0 - (2.0 * (($qy * $qy) + ($qz * $qz)))
-            )
-            $forwardX = [Math]::Cos($yaw)
-            $forwardY = [Math]::Sin($yaw)
-        } else {
-            $forwardX /= $forwardLength
-            $forwardY /= $forwardLength
-            $yaw = [Math]::Atan2($forwardY, $forwardX)
+        if ($World) {
+            $ActorId = [long]$loc['pawn_id']
+            $partitionId = [long]$loc['partition_id']
+            $accountId = [long]$loc['account_id']
+            $databaseScope = [string]$loc['database_scope']
+            if ($partitionId -le 0 -or $accountId -le 0 -or $controllerId -le 0 -or $databaseScope -cnotmatch '^[a-f0-9]{64}$' -or $null -eq $loc['x']) {
+                return @{ok=$false;error='The selected character and its live map could not be verified.'}
+            }
+            $guardVerify = "AND a.partition_id=$partitionId::bigint AND $scopeSql='$databaseScope'"
+            $guardCandidate = @"
+      $guardVerify
+      AND (a.owner_account_id IS NULL OR a.owner_account_id=$accountId::bigint)
+      AND EXISTS (SELECT 1 FROM dune.player_state ps WHERE ps.account_id=$accountId::bigint
+                  AND ps.player_pawn_id=$ActorId::bigint AND ps.player_controller_id=$controllerId::bigint
+                  AND ps.online_status::text='Online')
+      AND NOT EXISTS (SELECT 1 FROM dune.permission_actor_rank owner WHERE owner.permission_actor_id=a.id
+                      AND owner.rank=1 AND owner.player_id<>$controllerId::bigint)
+"@
         }
-        $X = $baseX + ($forwardX * 1000.0)
-        $Y = $baseY + ($forwardY * 1000.0)
-        $Rotation = $yaw * 180.0 / [Math]::PI
+        if ($usePawnLocation) {
+            $baseX = [double]$loc['x']; $baseY = [double]$loc['y']; $Z = [double]$loc['z']
+            $qx = [double]$loc['qx']; $qy = [double]$loc['qy']; $qz = [double]$loc['qz']; $qw = [double]$loc['qw']
+            $forwardX = 1.0 - (2.0 * (($qy * $qy) + ($qz * $qz)))
+            $forwardY = 2.0 * (($qx * $qy) + ($qw * $qz))
+            $forwardLength = [Math]::Sqrt(($forwardX * $forwardX) + ($forwardY * $forwardY))
+            if ($forwardLength -lt 0.000001) {
+                $yaw = [Math]::Atan2(
+                    2.0 * (($qw * $qz) + ($qx * $qy)),
+                    1.0 - (2.0 * (($qy * $qy) + ($qz * $qz)))
+                )
+                $forwardX = [Math]::Cos($yaw)
+                $forwardY = [Math]::Sin($yaw)
+            } else {
+                $forwardX /= $forwardLength
+                $forwardY /= $forwardLength
+                $yaw = [Math]::Atan2($forwardY, $forwardX)
+            }
+            $X = $baseX + ($forwardX * 1000.0)
+            $Y = $baseY + ($forwardY * 1000.0)
+            $Rotation = $yaw * 180.0 / [Math]::PI
+        }
     }
 
     $maxSql = 'SELECT COALESCE(MAX(id), 0)::bigint AS max_id FROM dune.vehicles;'
-    $maxResult = Invoke-DuneSqlQuery -Ip $Ip -Sql $maxSql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+    $maxResult = & $query -Ip $Ip -Sql $maxSql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
     if (-not $maxResult.ok) { return @{ ok = $false; error = $maxResult.error } }
     $maxRows = ConvertTo-DuneRowMaps -Result $maxResult
     $beforeVehicleId = if ($maxRows.Count -gt 0) { [long]$maxRows[0]['max_id'] } else { 0L }
 
     # Funcom expects the short vehicle id (for example "Tank"), not the Unreal
     # actor-class path used to identify the resulting database row.
-    $res = Invoke-DuneRmqSpawnVehicleAt -FlsId $r.fls_id -ClassName $VehicleId -X $X -Y $Y -Z $Z -Rotation $Rotation -TemplateName $TemplateName -Persistent $Persistent -Faction $Faction
+    $res = if ($World) {
+        $sent = Invoke-DuneNextGenOnlinePlayerAction -World $World -Action 'spawn-vehicle' -PawnId $ActorId -FlsId $FlsId -Arguments @{
+            vehicle=$VehicleId; template=$TemplateName; faction=$Faction; partition=$partitionId; scope=$databaseScope
+            x=$X; y=$Y; z=$Z; rotation=$Rotation
+        }
+        @{ok=[bool]$sent.ok;path=$sent.path;error=$sent.error}
+    } else { Invoke-DuneRmqSpawnVehicleAt -FlsId $r.fls_id -ClassName $VehicleId -X $X -Y $Y -Z $Z -Rotation $Rotation -TemplateName $TemplateName -Persistent $Persistent -Faction $Faction }
     if (-not $res.ok) { return $res }
 
     $safeActorClass = $ActorClass -replace "'", "''"
     $permissionRepaired = $false
+    $repairedId = 0L
+    $candidateLimit = if ($World) { 2 } else { 1 }
+    $candidateTable = if ($World) { 'recent' } else { 'candidate' }
+    $candidate = if ($World) { ', candidate AS (SELECT min(id) AS id FROM recent HAVING count(*)=1)' }
     if ($controllerId -gt 0) {
         # Initial vehicle persistence can lag the accepted live command. Keep
         # observing/repairing the same grant; never send another spawn command.
         for ($attempt = 0; $attempt -lt 30; $attempt++) {
             Start-Sleep -Seconds 1
             $repairSql = @"
-WITH candidate AS (
+WITH $candidateTable AS (
     SELECT a.id
     FROM dune.vehicles v
     JOIN dune.actors a ON a.id = v.id
     WHERE v.id > $beforeVehicleId::bigint
       AND a.class = '$safeActorClass'
       AND a.transform IS NOT NULL
+$guardCandidate
       AND ABS(((a.transform).location).x::float8 - ($X)::float8) <= 5000
       AND ABS(((a.transform).location).y::float8 - ($Y)::float8) <= 5000
       AND ABS(((a.transform).location).z::float8 - ($Z)::float8) <= 5000
@@ -440,8 +508,8 @@ WITH candidate AS (
       POWER(((a.transform).location).y::float8 - ($Y)::float8, 2) +
       POWER(((a.transform).location).z::float8 - ($Z)::float8, 2),
       a.id DESC
-    LIMIT 1
-),
+    LIMIT $candidateLimit
+)$candidate,
 permission_row AS (
     INSERT INTO dune.permission_actor(actor_id, actor_name, actor_type, access_level, is_child)
     SELECT c.id, '##' || REGEXP_REPLACE(SPLIT_PART(SPLIT_PART(a.class, '.', 2), '_C', 1), '^BP_', ''), 2, 3, false
@@ -468,10 +536,11 @@ WHERE EXISTS (SELECT 1 FROM owner_row inserted WHERE inserted.permission_actor_i
    OR EXISTS (SELECT 1 FROM dune.permission_actor_rank existing
               WHERE existing.permission_actor_id=c.id AND existing.player_id=$controllerId::bigint AND existing.rank=1);
 "@
-            $repair = Invoke-DuneSqlQuery -Ip $Ip -Sql $repairSql -ReadOnly $false -MaxRows 1 -TimeoutSec 15
+            $repair = & $query -Ip $Ip -Sql $repairSql -ReadOnly $false -MaxRows 1 -TimeoutSec 15
             if ($repair.ok) {
                 $repairRows = ConvertTo-DuneRowMaps -Result $repair
                 if ($repairRows.Count -gt 0) {
+                    if ($World) { $repairedId = [long]$repairRows[0]['permission_actor_id'] }
                     $permissionRepaired = $true
                     break
                 }
@@ -482,6 +551,7 @@ WHERE EXISTS (SELECT 1 FROM owner_row inserted WHERE inserted.permission_actor_i
     if ($VerificationDelaySeconds -gt 0) {
         Start-Sleep -Seconds $VerificationDelaySeconds
     }
+    if ($World) { $guardVerify += " AND a.id=$repairedId::bigint" }
     $survivalSql = @"
 SELECT a.id::bigint AS vehicle_id
 FROM dune.vehicles v
@@ -489,6 +559,7 @@ JOIN dune.actors a ON a.id = v.id
 WHERE v.id > $beforeVehicleId::bigint
   AND a.class = '$safeActorClass'
   AND a.transform IS NOT NULL
+  $guardVerify
   AND EXISTS (
       SELECT 1
       FROM dune.permission_actor_rank par
@@ -499,7 +570,7 @@ WHERE v.id > $beforeVehicleId::bigint
 ORDER BY a.id DESC
 LIMIT 1;
 "@
-    $survival = Invoke-DuneSqlQuery -Ip $Ip -Sql $survivalSql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
+    $survival = & $query -Ip $Ip -Sql $survivalSql -ReadOnly $true -MaxRows 1 -TimeoutSec 10
     $survivalRows = if ($survival.ok) { ConvertTo-DuneRowMaps -Result $survival } else { @() }
     $vehicleSurvived = $survivalRows.Count -gt 0
 
@@ -513,7 +584,8 @@ LIMIT 1;
         $res['message'] = "Funcom accepted the $VehicleId command; database and owner verification is still pending. Check the vehicle in game before granting another."
         return $res
     }
-    $res['message'] = "Spawned $VehicleId for $($r.fls_id) and verified rank-1 owner permission."
+    $res['message'] = if ($World) { "Spawned $VehicleId and verified rank-1 owner permission for the selected character." }
+        else { "Spawned $VehicleId for $($r.fls_id) and verified rank-1 owner permission." }
     return $res
 }
 

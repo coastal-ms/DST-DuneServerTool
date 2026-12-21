@@ -87,7 +87,8 @@ function Save-DuneHyperVLanCredential {
     param(
         [Parameter(Mandatory)][string]$HostIp,
         [Parameter(Mandatory)][string]$User,
-        [Parameter(Mandatory)][string]$Password
+        [Parameter(Mandatory)][string]$Password,
+        [switch]$NextGen
     )
     Register-DuneCredentialManagerType
     $blobPtr = [IntPtr]::Zero
@@ -99,7 +100,7 @@ function Save-DuneHyperVLanCredential {
 
         $cred = New-Object DuneCredMgr+CREDENTIAL
         $cred.Type               = $script:DuneHyperVLanCredType
-        $cred.TargetName         = $script:DuneHyperVLanCredTarget
+        $cred.TargetName         = if ($NextGen) { $script:DuneHyperVLanCredTarget + ':NextGen' } else { $script:DuneHyperVLanCredTarget }
         $cred.Comment            = $HostIp.Trim()
         $cred.CredentialBlobSize = [uint32]$bytes.Length
         $cred.CredentialBlob     = $blobPtr
@@ -126,6 +127,15 @@ function Save-DuneHyperVLanCredential {
     }
 }
 
+# Create the credential without loading a PowerShell module from the HTTP runspace.
+function New-DuneHyperVLanCredential {
+    param([string]$User, [string]$Password)
+    $securePassword = [System.Security.SecureString]::new()
+    foreach ($character in $Password.ToCharArray()) { $securePassword.AppendChar($character) }
+    $securePassword.MakeReadOnly()
+    return [System.Management.Automation.PSCredential]::new($User, $securePassword)
+}
+
 # Read the saved credential back as a PSCredential, IF one exists AND it was
 # saved for the given host IP. A credential saved for a different (older)
 # host IP is treated as "no credential for this host" - not deleted, not
@@ -133,11 +143,12 @@ function Save-DuneHyperVLanCredential {
 #   @{ ok; exists; matchesHost; user; hostIp; credential; error }
 # 'credential' is $null unless ok+exists+matchesHost are all true.
 function Get-DuneHyperVLanCredential {
-    param([Parameter(Mandatory)][string]$HostIp)
+    param([Parameter(Mandatory)][string]$HostIp, [switch]$NextGen)
+    $target = if ($NextGen) { $script:DuneHyperVLanCredTarget + ':NextGen' } else { $script:DuneHyperVLanCredTarget }
     Register-DuneCredentialManagerType
     $ptr = [IntPtr]::Zero
     try {
-        $found = [DuneCredMgr]::CredRead($script:DuneHyperVLanCredTarget, $script:DuneHyperVLanCredType, 0, [ref]$ptr)
+        $found = [DuneCredMgr]::CredRead($target, $script:DuneHyperVLanCredType, 0, [ref]$ptr)
         if (-not $found) {
             $code = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
             if ($code -eq 1168) {
@@ -162,8 +173,7 @@ function Get-DuneHyperVLanCredential {
             return @{ ok = $true; exists = $true; matchesHost = $false; user = $user; hostIp = $savedHost; credential = $null; error = $null }
         }
 
-        $sec = ConvertTo-SecureString $password -AsPlainText -Force
-        $psCred = [System.Management.Automation.PSCredential]::new($user, $sec)
+        $psCred = New-DuneHyperVLanCredential -User $user -Password $password
         return @{ ok = $true; exists = $true; matchesHost = $true; user = $user; hostIp = $savedHost; credential = $psCred; error = $null }
     } catch {
         return @{ ok = $false; exists = $false; matchesHost = $false; user = ''; hostIp = ''; credential = $null; error = "Could not read the saved Hyper-V host credential: $($_.Exception.Message)" }

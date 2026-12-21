@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Icon } from '../../components/Icon'
+import { usePortalAccess } from '../../auth/portalAccess'
 import { getBases, exportBase, destroyClaim, downloadBlueprintFile, type BaseRow, type DataSource } from '../../api/gameplay'
 import { fmtNum, SourceBadge, StatCard, DemoNotice } from './shared'
 import { useStatus } from '../../hooks/useStatus'
@@ -9,6 +10,7 @@ import { DetailPanel } from '../../components/platform/DetailPanel'
 type SortKey = 'id' | 'name' | 'owner' | 'pieces' | 'placeables'
 
 export function BasesTab() {
+  const { canAccessOwnerSurfaces } = usePortalAccess()
   const contextual = useCommandDeck()
   const [bases, setBases] = useState<BaseRow[]>([])
   const [selectedId, setSelectedId] = useState<number | null>(null)
@@ -161,7 +163,7 @@ export function BasesTab() {
                     onClick={() => { void handleExport(b) }} title="Download this base as a portable blueprint JSON file">
                     {busyId === b.id ? <Icon name="Loader2" size={13} className="animate-spin" /> : <Icon name="Download" size={13} />} Export
                   </button>
-                  <button className="btn-secondary py-1 px-2 text-xs text-danger ml-2" disabled={source === 'demo' || !bgOff}
+                  <button className="btn-secondary py-1 px-2 text-xs text-danger ml-2" hidden={!canAccessOwnerSurfaces} disabled={source === 'demo' || !bgOff || !canAccessOwnerSurfaces}
                     onClick={() => {
                       if (!b.totemId) { setError(null); setFlash(`${b.name || 'This base'} has no active land claim — nothing to release.`); return }
                       setConfirmBase(b); setAckBackup(false)

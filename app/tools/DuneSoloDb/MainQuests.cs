@@ -12,10 +12,12 @@ internal static partial class Program
     };
 
     private static object UnlockMainQuest(string input, string safetyBackup,
-        string adapterPath, string tagsPath, string quest)
+        string adapterPath, string tagsPath, string quest, bool includeFactionContracts = false)
     {
+        if (includeFactionContracts && quest is not ("faction_atreides_complete" or "faction_harkonnen_complete"))
+            throw new ArgumentException("Include faction contracts requires a faction journey preset.");
         if (quest is "act2_complete" or "scourge_complete" or "faction_atreides_complete" or "faction_harkonnen_complete")
-            return CompleteSoloPlan(input, safetyBackup, adapterPath, tagsPath, quest);
+            return CompleteSoloPlan(input, safetyBackup, adapterPath, tagsPath, quest, includeFactionContracts);
         if (!SoloMainQuestRoots.Contains(quest))
             throw new ArgumentException("Choose a supported main quest.");
         // Reuse the reviewed recipe and prescience handling; pending rewards remain unchanged.

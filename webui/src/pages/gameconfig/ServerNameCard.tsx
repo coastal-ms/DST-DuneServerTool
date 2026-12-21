@@ -13,15 +13,15 @@ import { ApiError } from '../../api/client'
 import { renameServer } from '../../api/server'
 
 const CONFIRM_PHRASE = 'RESTART'
-const MAX_LEN = 64
 
 type Props = {
   vmRunning: boolean
   currentName: string
+  nextGen?: boolean
   onRenamed: () => void
 }
 
-export function ServerNameCard({ vmRunning, currentName, onRenamed }: Props) {
+export function ServerNameCard({ vmRunning, currentName, nextGen = false, onRenamed }: Props) {
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(currentName)
   const [confirm, setConfirm] = useState('')
@@ -37,7 +37,9 @@ export function ServerNameCard({ vmRunning, currentName, onRenamed }: Props) {
 
   const trimmed = name.trim()
   const changed = trimmed.length > 0 && trimmed !== currentName.trim()
-  const tooLong = trimmed.length > MAX_LEN
+  const maxLength = nextGen ? 50 : 64
+  const nameLength = nextGen ? Array.from(trimmed).length : trimmed.length
+  const tooLong = nameLength > maxLength
   const confirmed = confirm.trim().toUpperCase() === CONFIRM_PHRASE
   const canSave = vmRunning && changed && !tooLong && confirmed && !saving
 
@@ -116,7 +118,7 @@ export function ServerNameCard({ vmRunning, currentName, onRenamed }: Props) {
             <input
               type="text"
               value={name}
-              maxLength={MAX_LEN + 8}
+              maxLength={nextGen ? undefined : maxLength + 8}
               onChange={e => setName(e.target.value)}
               className="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border text-text focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent/50"
               autoFocus
@@ -124,7 +126,7 @@ export function ServerNameCard({ vmRunning, currentName, onRenamed }: Props) {
             />
             <div className="mt-1 flex items-center justify-between text-xs">
               <span className={tooLong ? 'text-danger' : 'text-text-dim'}>
-                {trimmed.length}/{MAX_LEN}
+                {nameLength}/{maxLength}
               </span>
             </div>
           </div>
@@ -132,9 +134,11 @@ export function ServerNameCard({ vmRunning, currentName, onRenamed }: Props) {
           <div className="card p-3 border-warning/40 bg-warning/5 text-sm flex items-start gap-2">
             <Icon name="AlertTriangle" size={16} className="mt-0.5 shrink-0 text-warning" />
             <div className="text-xs text-text leading-relaxed">
-              Renaming <span className="font-medium">restarts your battlegroup</span>. All connected
-              players are disconnected, and the server briefly disappears from the in-game browser
-              before returning under the new name. Your world and player data are not affected.
+              {nextGen
+                ? 'Renaming a running NextGen battlegroup restarts it once everyone has fully logged out. A stopped battlegroup uses the new name at its next start.'
+                : <>Renaming <span className="font-medium">restarts your battlegroup</span>. All connected
+                  players are disconnected, and the server briefly disappears from the in-game browser
+                  before returning under the new name. Your world and player data are not affected.</>}
             </div>
           </div>
 
@@ -154,7 +158,7 @@ export function ServerNameCard({ vmRunning, currentName, onRenamed }: Props) {
           <div className="flex items-center gap-2">
             <button type="button" className="btn-primary" onClick={() => void save()} disabled={!canSave}>
               <Icon name={saving ? 'Loader2' : 'Check'} size={14} className={saving ? 'animate-spin' : ''} />
-              {saving ? 'Renaming…' : 'Rename & restart'}
+              {saving ? 'Renaming…' : nextGen ? 'Rename server' : 'Rename & restart'}
             </button>
             <button type="button" className="btn-secondary" onClick={cancel} disabled={saving}>
               <Icon name="X" size={14} /> Cancel

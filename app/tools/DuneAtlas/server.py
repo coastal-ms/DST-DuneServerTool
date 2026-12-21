@@ -61,6 +61,8 @@ except Exception:
 legacy_roots=[ROOT]
 if ROOT.parent.name=='runtimes':legacy_roots+=sorted(ROOT.parent.iterdir())[:32]
 history_frames,storm_profiles=atlas_history.load(SNAPSHOT_ROOT,legacy_roots)
+storm_starts=atlas_history.load_starts(SNAPSHOT_ROOT)
+state['stormStarts']=storm_starts
 storm_history=deque(history_frames,maxlen=751)
 state['stormHistory']=list(storm_history)
 state['stormProfiles']=storm_profiles
@@ -129,7 +131,14 @@ def collect_native_once(region="DeepDesert"):
                     storm_profiles[profile_key]={k:storm[k] for k in ['zones','rotation','scale']}
                     storm_profiles[profile_key].update(capturedAt=value['capturedAt'],source='Observed native storm zone dimensions and root transform')
                     atlas_history.save(SNAPSHOT_ROOT,storm_history,storm_profiles)
-        with lock: state.update({native_key:value,error_key:None,"stormProfiles":dict(storm_profiles)})
+        with lock:
+            if region != POLAR and value.get('observedStormStarts'):
+                previous_starts=storm_starts.get(region,[])
+                observed_starts=atlas_history.merge_starts(previous_starts,value['observedStormStarts'])
+                if observed_starts!=previous_starts:
+                    storm_starts[region]=observed_starts
+                    atlas_history.save_starts(SNAPSHOT_ROOT,storm_starts)
+            state.update({native_key:value,error_key:None,"stormProfiles":dict(storm_profiles),"stormStarts":dict(storm_starts)})
         if region!=POLAR:atlas_checkpoint.save(SNAPSHOT_ROOT,ROOT,region,value,native=True)
         with control:
             urgent_jobs.add(positions_job)

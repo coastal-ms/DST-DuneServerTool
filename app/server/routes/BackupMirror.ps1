@@ -9,8 +9,14 @@
 # POST /api/db/backup-mirror/open    body { folder? }            open in Explorer
 # POST /api/db/backup-mirror/sync                                run one mirror pass
 
-Register-DuneRoute -Method GET -Path '/api/db/backup-mirror' -Handler {
+Register-DuneRoute -Method GET -Path '/api/db/backup-mirror' -LocalOnly -Handler {
     param($req, $res, $routeParams, $body)
+    $world = Get-DuneSelectedNextGenWorld $req
+    if ($world) {
+        try { Write-DuneJson -Response $res -Body (Read-DuneNextGenBackupMirror $world) }
+        catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
+        return
+    }
     $state = Read-DuneBackupMirrorState
     Write-DuneJson -Response $res -Body @{
         enabled         = (Get-DuneLocalBackupMirrorEnabled)
@@ -22,7 +28,7 @@ Register-DuneRoute -Method GET -Path '/api/db/backup-mirror' -Handler {
     }
 }
 
-Register-DuneRoute -Method POST -Path '/api/db/backup-mirror' -Handler {
+Register-DuneRoute -Method POST -Path '/api/db/backup-mirror' -LocalOnly -Handler {
     param($req, $res, $routeParams, $body)
 
     $enabledSpecified = $false
@@ -50,6 +56,24 @@ Register-DuneRoute -Method POST -Path '/api/db/backup-mirror' -Handler {
         return
     }
 
+    $world = Get-DuneSelectedNextGenWorld $req
+    if ($world) {
+        try {
+            $state = Invoke-DuneNextGenBackupMirrorLocked -World $world -Action {
+                $settings = Read-DuneNextGenBackupMirror $world
+                if ($enabledSpecified) { $settings.enabled = $enabled }
+                if ($folderSpecified) { $settings.folder = $folder.Trim() }
+                if ($null -ne $includeSettings) { $settings.includeSettings = $includeSettings }
+                if ($settings.folder -and $settings.folder -notmatch '^[A-Za-z]:[\\/]') { throw 'Choose a local Windows backup folder.' }
+                Save-DuneNextGenBackupMirror -World $world -State $settings
+                $settings.ok = $true
+                $settings
+            }
+            Write-DuneJson -Response $res -Body $state
+        } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
+        return
+    }
+
     $updates = @{}
     if ($enabledSpecified) {
         $updates['LocalBackupMirrorEnabled'] = if ($enabled) { 'true' } else { 'false' }
@@ -74,7 +98,7 @@ Register-DuneRoute -Method POST -Path '/api/db/backup-mirror' -Handler {
     }
 }
 
-Register-DuneRoute -Method POST -Path '/api/db/backup-mirror/open' -Handler {
+Register-DuneRoute -Method POST -Path '/api/db/backup-mirror/open' -LocalOnly -Handler {
     param($req, $res, $routeParams, $body)
     $folder = $null
     if ($body -is [hashtable] -or $body -is [System.Collections.IDictionary]) {
@@ -83,7 +107,8 @@ Register-DuneRoute -Method POST -Path '/api/db/backup-mirror/open' -Handler {
         $folder = [string]$body.folder
     }
     if (-not $folder) {
-        $folder = Get-DuneLocalBackupMirrorFolder
+        $world = Get-DuneSelectedNextGenWorld $req
+        $folder = if ($world) { (Read-DuneNextGenBackupMirror $world).folder } else { Get-DuneLocalBackupMirrorFolder }
     }
     if (-not $folder) {
         Write-DuneError -Response $res -Status 400 -Message 'No mirror folder set.'
@@ -106,8 +131,23 @@ Register-DuneRoute -Method POST -Path '/api/db/backup-mirror/open' -Handler {
     Write-DuneJson -Response $res -Body @{ ok = $true; folder = $folder }
 }
 
-Register-DuneRoute -Method POST -Path '/api/db/backup-mirror/sync' -Handler {
+Register-DuneRoute -Method POST -Path '/api/db/backup-mirror/sync' -LocalOnly -Handler {
     param($req, $res, $routeParams, $body)
+
+    $world = Get-DuneSelectedNextGenWorld $req
+    try { Assert-DuneActiveBackupLane -World $world }
+    catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message; return }
+    if ($world) {
+        try {
+            $reply = Invoke-WithDuneLock -Name 'backup-backend' -Script {
+                Assert-DuneActiveBackupLane -World $world
+                Invoke-DuneNextGenBackupMirrorSync $world
+            }
+            Write-DuneJson -Response $res -Body $reply
+        }
+        catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
+        return
+    }
 
     $enabled = Get-DuneLocalBackupMirrorEnabled
     $folder  = Get-DuneLocalBackupMirrorFolder
@@ -178,7 +218,12 @@ Register-DuneRoute -Method POST -Path '/api/db/backup-mirror/sync' -Handler {
         return
     }
 
-    $tick = Invoke-DuneBackupMirrorTick -Ip $ctx.ip -KeyPath $keyPath -LocalFolder $folder -IncludeSettings:(Get-DuneLocalBackupMirrorIncludeSettings)
+    try {
+        $tick = Invoke-WithDuneLock -Name 'backup-backend' -Script {
+            Assert-DuneActiveBackupLane
+            Invoke-DuneBackupMirrorTick -Ip $ctx.ip -KeyPath $keyPath -LocalFolder $folder -IncludeSettings:(Get-DuneLocalBackupMirrorIncludeSettings)
+        }
+    } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message; return }
 
     # Surface per-file failures in lastError so the UI can flag them. Without
     # this the sidecar only ever recorded $tick.error (top-level "VM listing

@@ -4,10 +4,12 @@ BeforeAll {
         param($Method, $Path, $Handler)
         $script:statusHandlers["$Method $Path"] = $Handler
     }
+    function Get-DuneSelectedNextGenWorld { param($Request) return $null }
     function Get-DuneVmStatus { @{running=$true;ip='192.0.2.20'} }
     function Get-DuneBattlegroupSnapshot { param([switch]$Force,$VmStatus) }
     function Get-DunePortStatus { param([switch]$Force,$BattlegroupState) }
     function Test-DuneHyperVLanSetupPending { $false }
+    function Add-DuneOverviewPlayerCounts { param($Battlegroup,$Ip,$World); $Battlegroup }
     function Write-DuneJson { param($Response,$Body) $script:statusResult=$Body }
     . (Join-Path $PSScriptRoot '../app/server/routes/Status.ps1')
 }
