@@ -27,9 +27,10 @@ import PageHeader from "../components/PageHeader.astro";
     </p>
 
     <p>
-      v16 adds a dedicated Solo-only installation that opens local save tools
-      without server setup or a VM. Self-Hosted + Solo includes both workflows.
-      Classic remains the familiar default. The optional{" "}
+      DST 17 includes NextGen and Kubernetes for Windows self-hosting. NextGen
+      gives you per-map memory limits, on-demand maps, and one-at-a-time startup for
+      maps set to Keep Warm. A Solo-only installation opens local save tools
+      directly without a VM. Classic is the default layout. The optional{" "}
       <strong class="text-dune-text">Command Deck</strong> brings a World/dashboard,
       focused workspaces, and a persistent tool dock. The static DD Atlas is a
       reference for Deep Desert layouts, not a live game map. The responsive
@@ -76,8 +77,9 @@ import PageHeader from "../components/PageHeader.astro";
     <p>
       The native app shell is a Windows WebView2 host that loads a React +
       TypeScript + Tailwind frontend served by a local PowerShell HTTP +
-      WebSocket server. The backend automates a Hyper-V VM over SSH, talks
-      to a K3s cluster via <code
+      WebSocket server. DST manages a Hyper-V VM over SSH. NextGen manages
+      game services and map lifecycles in the guest. The Kubernetes backend
+      connects to K3s via <code
         class="font-mono text-dune-accent-soft bg-dune-surface px-1 rounded"
         >kubectl</code
       >, and reaches into the game's PostgreSQL database directly via <code

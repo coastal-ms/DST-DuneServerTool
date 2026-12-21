@@ -7,12 +7,12 @@ const base = import.meta.env.BASE_URL;
 
 <Base
   title="Browser Portal guide — DST"
-  description="Use the full DST Browser Portal from a phone, tablet, or PC with optional host-managed Owner and Admin accounts."
+  description="Use the DST Browser Portal from a phone, tablet, or PC with host-managed Owner, Admin, and linked Player accounts."
 >
   <PageHeader
     eyebrow="Browser Portal"
     title="Take the full DST portal with you"
-    intro="DST stays local-only by default. When you choose remote access, the same responsive portal can run on a phone, tablet, or another PC through a stable HTTPS address. Optional host-managed accounts replace credential-bearing links with normal sign-in and enforce Owner/Admin boundaries in both navigation and APIs."
+    intro="DST stays local by default. Enable remote access to open the Browser Portal on a phone, tablet, or another PC. Host-managed accounts give Owners, Admins, and linked Players access to the tools they need."
   />
 
   <section class="site-width phone-tour pb-12">
@@ -47,22 +47,26 @@ const base = import.meta.env.BASE_URL;
         dashboard. It uses the same pages, responsive navigation, and updates as
         the desktop portal. Host-only safeguards still apply.
       </p>
-      <div class="grid sm:grid-cols-2 gap-5">
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
         <div class="rounded-xl border border-dune-border bg-dune-surface p-5">
           <h3 class="font-semibold text-lg mb-2">Owner</h3>
           <p class="text-dune-muted text-sm leading-relaxed">
-            Trusted remote administration across the full portal except
-            host-local surfaces such as PowerShell, Solo Mode, Setup, local
-            paths, credentials, SSH controls, and local client configuration.
+            Manage server operations and players. On NextGen, Owners can also
+            create guest backups and review restores in the portal.
           </p>
         </div>
         <div class="rounded-xl border border-dune-border bg-dune-surface p-5">
           <h3 class="font-semibold text-lg mb-2">Admin</h3>
           <p class="text-dune-muted text-sm leading-relaxed">
-            Operational access to server health, pods, approved Commands,
-            Gameplay Admin, Broadcasts, DD Atlas, and Map Management.
-            Game Config, Experimental, Database, Sietches, and Settings remain
-            unavailable.
+            Manage players across the server, including supported inventory,
+            appearance, and progression actions. Access follows the host’s settings.
+          </p>
+        </div>
+        <div class="rounded-xl border border-dune-border bg-dune-surface p-5">
+          <h3 class="font-semibold text-lg mb-2">Player</h3>
+          <p class="text-dune-muted text-sm leading-relaxed">
+            Use the Player Portal for the character linked by the host. Available
+            tools can include item grants and gear repairs.
           </p>
         </div>
       </div>
@@ -91,8 +95,7 @@ const base = import.meta.env.BASE_URL;
           address itself is not an administrator credential.
         </li>
         <li>
-          Owner/Admin authorization is enforced by backend routes as well as the
-          visible navigation. Hiding a page is not the security boundary.
+          The portal enforces role permissions and linked-character access on the server.
         </li>
       </ol>
       <p class="text-dune-muted text-sm leading-relaxed mt-4">

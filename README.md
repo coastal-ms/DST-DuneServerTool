@@ -1,6 +1,6 @@
 # DST · Dune Server Tool
 
-**Manage your Dune: Awakening Self-Hosted server or local Solo save from one Windows app.**
+**Host Dune: Awakening on Windows with NextGen or Kubernetes, or manage your local Solo save.**
 
 By **Coastal** · Discord **@allcoast**
 
@@ -21,9 +21,12 @@ By **Coastal** · Discord **@allcoast**
 | Choose | What you need |
 | --- | --- |
 | **Solo only** | A supported local Retail Solo save. No VM or server setup required. |
-| **Self-Hosted + Solo** | Funcom's Self-Hosted Server package, a local or reachable LAN Hyper-V host, and the VM SSH key. Solo tools are included. |
+| **Self-Hosted + Solo · NextGen** | Funcom self-hosting credentials and a supported Hyper-V host on this PC or your LAN. Use the setup wizard to create or move a world. |
+| **Self-Hosted + Solo · Kubernetes** | An existing Funcom Kubernetes VM on a local or reachable LAN Hyper-V host and its SSH key. |
 
-Both options use the same Solo tools. Updates preserve your installation choice and existing configuration.
+NextGen is a stable hosting backend in DST 17.0.0. You can keep using your Kubernetes server or follow the [migration guide](docs/nextgen-migration.md) to move your world to NextGen with its original Battlegroup ID. Both server backends include the same Solo tools.
+
+[DST Docker](https://github.com/coastal-ms/DST-Docker) has its own installer for Linux and WSL.
 
 **Windows requirements:** Windows 10 or 11, PowerShell 7 and Microsoft Edge WebView2 Runtime. Follow the [install guide](https://duneservertool.com/install) for prerequisites and setup.
 
@@ -31,7 +34,8 @@ Both options use the same Solo tools. Updates preserve your installation choice 
 
 | Area | Tools |
 | --- | --- |
-| **Server operations** | Monitor the VM, battlegroup, maps, ports and memory. Start, stop, restart, update and diagnose your server. |
+| **Server operations** | Monitor the VM, battlegroup, maps and player counts. Check for Funcom updates and apply them from **Server updates**. |
+| **NextGen memory and maps** | See available guest RAM and map usage, set per-map limits, and use **Keep Warm** for busy maps. Other supported maps start when players travel to them. |
 | **Players and inventory** | Find players, manage progression, inspect inventory and storage, adjust currencies, grant items and appearances, and repair equipment. |
 | **World and economy** | Manage bases, vehicles, blueprints, Landsraad and the Exchange. Run the Market Bot with formula or market-follow pricing. |
 | **Configuration** | Edit server and local-client settings with typed controls, backups and visible action requirements. |
@@ -43,110 +47,78 @@ Browse the [website and feature tour](https://duneservertool.com/) for more.
 
 ## Take a look
 
-Classic is the default interface. **Try Command Deck** opens an optional task-focused layout with a dashboard, searchable tools and an illustrated Arrakis globe. Both layouts use the same guarded tools. Themes and custom colors are available through **Settings → Appearance**.
+Follow the [DST 17 walkthrough](https://duneservertool.com/features) from setup through a running server, map controls, and updates. The screenshots use fictional server, player, and save data, the built-in static map atlas, and redacted captures of Command Deck and Live Maps.
 
-Expand a section to view its screenshot. Images use offline states, static atlas data or fictional sample players. The globe organizes reported locations; it is illustrative artwork rather than live game geography.
+<details open>
+<summary><strong>Choose how to host</strong></summary>
 
-<details>
-<summary><strong>Command Deck (opt-in)</strong></summary>
+![DST 17 Setup Wizard with the available install paths, including Set up NextGen](docs/img/setup-choices.png)
 
-![Command Deck World view with illustrative Arrakis globe, unavailable server status, and DD Atlas dock shortcut](docs/img/command-deck.png)
-
-Optional World/dashboard navigation and focused workspaces. The globe organizes
-reported status; it is not live game geography.
+Create a NextGen world on this PC or a LAN Hyper-V host, move a world and keep its Battlegroup ID, or continue using a Kubernetes server.
 </details>
 
 <details>
-<summary><strong>Server Health</strong></summary>
+<summary><strong>Check the running battlegroup</strong></summary>
 
-![Current Classic Server Health with no server connected](docs/img/server-health.png)
+![DST 17 Server Overview with Arrakeen, Deep Desert, Hagga Basin, and Overmap ready in the demo](docs/img/server-health.png)
 
-VM and battlegroup state, database and gateway health, game pods, ports, active
-spice, scheduled restarts, memory warnings, interfaces, and log exports.
+Check map readiness, player counts, and the database, gateway, and Director.
 </details>
 
 <details>
-<summary><strong>Game Config</strong></summary>
+<summary><strong>Explore Command Deck</strong></summary>
 
-![Game Config safety guidance with no live INI values loaded](docs/img/game-config.png)
+![DST 17 Command Deck showing the Arrakis globe, four ready maps, and the shortcut dock](docs/img/command-deck.png)
 
-Typed server settings, Funcom defaults, backed-up edits and visible save requirements.
+Choose **Try Command Deck** to open the optional World view. The globe shows reported map status, and the dock opens tools such as DD Atlas, Players, and Database.
 </details>
 
 <details>
-<summary><strong>Gameplay Admin</strong></summary>
+<summary><strong>Set map memory and startup behavior</strong></summary>
 
-![Command Deck Players workspace with DST's built-in fictional sample roster](docs/img/gameplay-admin.png)
+![DST 17 demo showing Hagga Basin using 8.4 GiB of its 16 GiB limit](docs/img/map-memory.png)
 
-Players, Market, Market Bot, Bases, Storage, Blueprints, Landsraad Houses,
-packages, vehicle kits, cosmetics, progression, teleports, and guarded writes.
-Teleport tracing is diagnostic; it does not fix game-side teleport execution.
+With the same four maps from Server Overview running and ready in the demo, the VM has 23.5 GiB of its 48 GiB available. Hagga Basin uses 8.4 GiB of its 16 GiB limit.
+
+Choose which maps stay warm, which start on demand, and whether warm maps start in sequence. Saved memory limits apply at the next map startup.
 </details>
 
 <details>
-<summary><strong>Bases → Blueprints</strong></summary>
+<summary><strong>Explore the DD Atlas and Live Maps</strong></summary>
 
-![Bases workspace showing an empty Blueprints demo catalogue and unavailable import](docs/img/blueprints.png)
+![DD Atlas showing the full Deep Desert seed layout, the point-of-interest legend, and the Live state tab](docs/img/dd-seed-maps.png)
 
-A dedicated Blueprints tab beside base management and storage inventory.
-The capture contains no player buildings or imported designs.
+Switch between the twelve Coriolis layouts and filter points of interest in the DD Atlas.
+
+![Live state showing the full Deep Desert terrain, worm markers, a spice field, and the layers panel](docs/img/live-maps.png)
+
+Open **Live state** to see server observations after [setting up Live Maps](#live-maps). Both Live Maps screenshots show live observations with server identifiers masked.
+
+![Live state showing the full Hagga Basin map with live vehicle, base, and resource observations](docs/img/live-maps-hagga.png)
 </details>
 
 <details>
-<summary><strong>Solo Mode</strong></summary>
+<summary><strong>Manage players</strong></summary>
 
-![Solo Mode first-use and save safety guidance before connecting a save](docs/img/solo-mode.png)
+![DST 17 Player Administration with Spice Melange selected in Give & repair for a fictional character](docs/img/gameplay-admin.png)
 
-Validated local-save settings, backups, character and inventory tools,
-currencies, fillables, cosmetics, packages, augments, and progression.
-The current adapter targets the supported Retail Solo save format. Other or older save formats may not be compatible.
+In **Gameplay Admin → Players**, choose a character to review inventory and progression, give items and appearances, or repair equipment. The screenshot uses a fictional character and the shipped v17 item catalog.
 </details>
 
 <details>
-<summary><strong>DD Atlas (static)</strong></summary>
+<summary><strong>Follow a Funcom update</strong></summary>
 
-![Shipped static DD Atlas seed-zero layout and POI filters with current server seed unavailable](docs/img/dd-seed-maps.png)
+![DST 17 Server updates showing a sample completed update with backup, migration, and restart stages](docs/img/server-updates.png)
 
-Static POI reference maps for all 12 Coriolis seeds with legend filters,
-confidence notes, farm-seed selection, and running-map seed detection when
-server data is available. This is not a live map.
+Check for a new build and follow the update progress from the same page. **Update with Tank support** retains enabled Regis Tank support on compatible builds.
 </details>
 
 <details>
-<summary><strong>Commands</strong></summary>
+<summary><strong>Manage a local Solo save</strong></summary>
 
-![Command Deck Commands categories with unavailable server operations in an offline preview](docs/img/commands.png)
+![DST 17 Solo character progression controls with a fictional save](docs/img/solo-progression.png)
 
-Battlegroup, VM & Power, Configuration, Network & Access, Database, Logs &
-Files, and Terminals & Tools. Requirements remain visible before an action.
-</details>
-
-<details>
-<summary><strong>Database</strong></summary>
-
-![Offline Database workspace with restore safety guidance and unavailable server actions](docs/img/database.png)
-
-Backup, restore, import, local mirror, scheduling, SQL, migration tools, and
-guarded World Restart testing.
-</details>
-
-<details>
-<summary><strong>Settings</strong></summary>
-
-![Settings overview](docs/img/settings.png)
-
-Updates, installation, themes, warnings, Remote Device Access, Browser Portal
-accounts, Hyper-V over LAN, Hyper-V VM lifecycle, Public IP/DDNS, browser ping,
-and host-local preferences.
-</details>
-
-<details>
-<summary><strong>Browser Portal</strong></summary>
-
-![Browser Portal sign-in on a phone-sized screen with empty account fields](docs/img/browser-portal.png)
-
-Responsive remote access with host-created accounts over Tailscale Funnel. Native mobile apps and legacy Cloudflare remote access are retired. The screenshot is the offline sign-in screen.
-
+Manage a supported Retail Solo save with validation, retained backups, and character and inventory tools.
 </details>
 
 ## Remote access and Player Portal
