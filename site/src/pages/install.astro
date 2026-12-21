@@ -9,23 +9,20 @@ const base = import.meta.env.BASE_URL;
 
 <Base
   title="Install — DST"
-  description="Install DST v16 for Solo only or Self-Hosted + Solo. Solo needs no VM or dedicated server."
+  description="Install stable DST for Windows. Choose NextGen or Kubernetes for self-hosting, or Solo Mode without a VM."
 >
   <PageHeader
     eyebrow="Install"
-    title="Install DST v16"
-    intro="Choose Solo only or Self-Hosted + Solo in one Windows installer. Solo needs no server setup or VM."
+    title="Install DST for Windows"
+    intro="The stable Windows installer includes NextGen and Kubernetes for self-hosting, plus Solo Mode. NextGen is stable starting with DST 17.0.0."
   />
 
   <section class="mx-auto max-w-3xl px-6 pb-12">
-    <p class="mb-8 text-dune-muted">Hosting on Linux or Windows WSL? <a class="text-dune-accent underline underline-offset-4" href={`${base}docker/`}>Install DST Docker</a>.</p>
     <div id="solo" class="rounded-xl border border-dune-border bg-dune-surface p-8 mb-8 scroll-mt-24">
       <h2 class="text-2xl font-semibold mb-4">Play Solo? Choose Solo only.</h2>
       <p class="text-dune-muted leading-relaxed mb-4">
-        v16 includes a dedicated <strong class="text-dune-text">Solo only</strong>
-        installation choice in the same DuneServerSetup.exe. It opens local save
-        tools directly, without server setup pages, VM discovery, server port
-        checks, or server background jobs. No Hyper-V or Self-Hosted Server installation is needed.
+        Choose <strong class="text-dune-text">Solo only</strong> to open the local
+        save tools directly. Solo Mode needs no VM or dedicated server.
       </p>
       <ol class="list-decimal pl-6 space-y-3 text-dune-muted leading-relaxed">
         <li>Install <strong class="text-dune-text">PowerShell 7</strong> first. The installer checks for it before installing or upgrading either mode.</li>
@@ -37,7 +34,7 @@ const base = import.meta.env.BASE_URL;
       <p class="text-dune-muted leading-relaxed mt-4">
         Managing a server too? Choose <strong class="text-dune-text">Self-Hosted + Solo</strong>.
         Both choices include the same Solo tools. Reinstalls and silent updates preserve
-        the selected mode and existing configuration; existing server installations keep Self-Hosted + Solo.
+        the selected mode and existing configuration.
       </p>
     </div>
     <div class="rounded-xl border border-dune-border bg-dune-surface p-8 mb-12">
@@ -66,7 +63,7 @@ const base = import.meta.env.BASE_URL;
             both options share the same Solo tools. There is one UAC
             prompt, then a Start Menu shortcut. The default installation folder is{" "}
             <span class="font-mono text-dune-muted"
-              >C:\Program Files\Dune Server\</span
+              >C:\Program Files\Dune Server Tool\</span
             >.
           </div>
         </li>
@@ -76,17 +73,20 @@ const base = import.meta.env.BASE_URL;
             >3</span
           >
           <div>
-            Launch from <strong>Start Menu → Dune Server</strong>. The first
-            launch opens Solo Mode for a Solo-only installation. For
-            Self-Hosted + Solo, the Setup Wizard asks whether you already have
-            a Dune server, then walks you through a fresh install, a
-            connection to an existing VM / SSH key, or{" "}
-            <strong>Hyper-V over LAN</strong> to manage (and optionally
-            remotely install) a VM on a separate Hyper-V host on your
-            network. Answers are saved to{" "}
-            <span class="font-mono text-dune-muted">%APPDATA%\DuneServer\</span
-            >
-            and survive reinstalls.
+            Launch <strong>Dune Server Tool</strong> from the Start Menu.
+            A Solo-only installation opens Solo Mode. For Self-Hosted + Solo,
+            choose your server backend in the Setup Wizard.
+            <ul class="mt-3 list-disc pl-5 space-y-2 text-dune-muted">
+              <li>
+                <strong class="text-dune-text">NextGen.</strong> Choose
+                <strong class="text-dune-text">Set up NextGen</strong> to create
+                or connect to a NextGen server on this PC or another Hyper-V host on your LAN.
+              </li>
+              <li>
+                <strong class="text-dune-text">Kubernetes.</strong> Continue
+                with your existing Kubernetes server or use the wizard to set one up.
+              </li>
+            </ul>
           </div>
         </li>
       </ol>
@@ -111,18 +111,14 @@ const base = import.meta.env.BASE_URL;
         default browser if absent.
       </li>
       <li>
-        <strong class="text-dune-text">Self-Hosted only:</strong> the{" "}
-        <strong class="text-dune-text">Dune: Awakening Self-Hosted Server</strong>{" "}
-        installed via Steam (provides battlegroup management and the VM image).
-        A targeted live database contract check against Dune: Awakening 1.5.3.5 on
-        September 30, 2026 confirmed that all 61 tables and 25 functions referenced by DST
-        are present in the live schema.
+        <strong class="text-dune-text">NextGen.</strong> Have your Funcom
+        self-hosting token ready when creating or moving a world. DST downloads the
+        game server into the NextGen VM.
       </li>
       <li>
-        <strong class="text-dune-text">Self-Hosted only:</strong> the{" "}
-        <strong class="text-dune-text">SSH private key</strong> for your VM —
-        created automatically during Funcom's official self-hosted setup;
-        usually at{" "}
+        <strong class="text-dune-text">Kubernetes.</strong> Use Funcom's
+        <strong class="text-dune-text">Dune: Awakening Self-Hosted Server</strong>.
+        For an existing VM, Funcom's setup usually stores its SSH private key at{" "}
         <span class="font-mono text-sm">%LOCALAPPDATA%\DuneAwakeningServer\sshKey</span
         >.
       </li>
@@ -156,9 +152,9 @@ const base = import.meta.env.BASE_URL;
       save; do not assume an older or custom format is supported.
     </p>
 
-    <h2 class="text-2xl font-semibold mb-4">Hyper-V over LAN <span class="text-dune-muted text-base font-normal">— optional, for a separate host</span></h2>
+    <h2 class="text-2xl font-semibold mb-4">Kubernetes on a separate Hyper-V host</h2>
     <p class="text-dune-muted leading-relaxed mb-4">
-      Don't want the VM on this PC? The Setup Wizard's third option manages
+      The Setup Wizard's <strong class="text-dune-text">Hyper-V over LAN</strong> option manages
       (and can remotely install) the Dune VM on a <strong class="text-dune-text">separate
       Hyper-V host</strong> on your local network — e.g. a headless server in
       another room. It's also reachable later from <strong class="text-dune-text">Settings
@@ -230,7 +226,7 @@ const base = import.meta.env.BASE_URL;
       <dl class="divide-y divide-dune-border">
         <div class="grid grid-cols-[1fr_2fr] gap-4 px-5 py-3">
           <dt class="text-dune-muted">Install dir</dt>
-          <dd class="font-mono text-dune-text">C:\Program Files\Dune Server\</dd>
+          <dd class="font-mono text-dune-text">C:\Program Files\Dune Server Tool\</dd>
         </div>
         <div class="grid grid-cols-[1fr_2fr] gap-4 px-5 py-3">
           <dt class="text-dune-muted">Config &amp; state</dt>
@@ -264,5 +260,12 @@ const base = import.meta.env.BASE_URL;
         Open the remote access guide →
       </a>
     </div>
+    <aside class="mt-12 border-t border-dune-border pt-6" aria-labelledby="docker-install">
+      <h2 id="docker-install" class="text-lg font-semibold mb-2">DST Docker</h2>
+      <p class="text-dune-muted">
+        For Linux or Windows WSL hosting, use the separate
+        <a class="text-dune-accent underline underline-offset-4" href={`${base}docker/`}>DST Docker installation guide</a>.
+      </p>
+    </aside>
   </section>
 </Base>
