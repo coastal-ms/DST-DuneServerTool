@@ -4,119 +4,161 @@ import PageHeader from "../components/PageHeader.astro";
 import Screenshot from "../components/Screenshot.astro";
 
 const base = import.meta.env.BASE_URL;
+const liveMapScreenshots = [
+  {
+    img: "live-maps.png",
+    alt: "DST Live state tab showing the full Deep Desert terrain, worm markers, a spice field, and the layers panel",
+    caption: "Deep Desert with live observations and server identifiers masked.",
+    width: 2109, height: 1225,
+  },
+  {
+    img: "live-maps-hagga.png",
+    alt: "DST Live state tab showing the full Hagga Basin map with the layers panel, vehicles, bases, and resource markers",
+    caption: "Hagga Basin with live observations and server identifiers masked.",
+    width: 2109, height: 1225,
+  },
+];
 const sections = [
+  {
+    id: "setup", title: "Choose how to host your world", img: "setup-choices.png",
+    location: "Setup Wizard → Set up NextGen",
+    body: "Start a fresh NextGen world or migrate an existing one with its original Battlegroup ID. Choose this PC or another Hyper-V host on your LAN. Existing Kubernetes hosts can keep using the same Windows DST app.",
+    alt: "DST 17 Setup Wizard with the available install paths, including Set up NextGen",
+    caption: "Setup Wizard before connecting to a host.",
+    nav: "Setup",
+  },
+  {
+    id: "map-memory", title: "Give each map the RAM it needs", img: "map-memory.png",
+    location: "DD Atlas → Lifecycle",
+    body: "On NextGen, see available guest RAM, the startup reserve, and current memory use by map. Set per-map limits that apply at the next map startup. Keep frequently visited maps warm, start supported optional maps on demand, and sequence warm maps one at a time when the battlegroup starts.",
+    alt: "DST 17 NextGen Map memory panel with available guest RAM, a per-map RAM limit, and the Keep Warm startup option",
+    caption: "With the same four maps from Server Overview running and ready in the demo, the VM has 23.5 GiB of its 48 GiB available. Hagga Basin uses 8.4 GiB of its 16 GiB limit.",
+    nav: "Map memory",
+  },
+  {
+    id: "server-updates", title: "Check and apply Funcom updates in one place", img: "server-updates.png",
+    location: "Server Controls → Server updates",
+    body: "Check for the latest Funcom server build and apply it from the same page. NextGen shows update progress through backup, migration, and restart. Use Update with Tank support to retain Regis Tank support on a compatible build.",
+    alt: "DST 17 Server updates page with a manual check for Funcom updates",
+    caption: "Example update history and controls in the v17 interface.",
+  },
   {
     id: "operations", title: "Your next task, within reach", img: "operations.png",
     location: "Server Management → Operations",
     body: "Search everyday server tasks and go straight to server controls, Backups, Server updates, Live Map, and maintenance tools. Owner and local-only controls follow the same access permissions as their full pages.",
     alt: "Current Operations workspace with searchable tasks and direct Backups and Server updates shortcuts",
-    caption: "Current interface preview with no server connected. Task links open the existing guarded controls.",
+    caption: "Operations in the running-server demo. Task links open the matching controls.",
   },
   {
-    id: "command-deck", title: "Command Deck", img: "command-deck.png",
+    id: "command-deck", title: "Command Deck", img: "command-deck.png", width: 2109, height: 1225,
+    nav: "Command Deck",
     location: "Opt in with Try Command Deck",
     body: "An optional World/dashboard view and focused workspaces put the next task within reach. The persistent bottom dock includes the static DD Atlas, Solo Mode, Players, Bases, Economy, Commands, and Database. Find a tool searches the wider collection. Classic remains the default, and the Classic control takes you back.",
-    alt: "Command Deck World view with the Arrakis globe, no connected map instances, and the DD Atlas shortcut in the bottom dock",
-    caption: "Offline World view. The globe organizes navigation and reported status; it is not live game geography.",
+    alt: "Command Deck showing the Arrakis globe, four ready maps, and shortcuts in the bottom dock",
+    caption: "The World view of a running battlegroup, with the server name masked. The globe illustrates Arrakis and shows reported map status.",
   },
   {
-    id: "health", title: "Classic, still at home", img: "server-health.png",
+    id: "health", title: "See which maps are ready", img: "server-health.png",
     location: "Classic → Server Overview",
     body: "Keep the familiar sidebar and Server Health dashboard. When connected, inspect VM, battlegroup, database, gateway, game pods, public ports, and restart information. Raw output and log exports help distinguish missing information from a healthy server.",
-    alt: "Current Classic Server Health dashboard showing a not-configured VM",
-    caption: "Classic's default layout with no server connected. This is not a running-server status report.",
+    alt: "DST 17 Server Overview showing Arrakeen, Deep Desert, Hagga Basin, and Overmap running and ready in the demo",
+    caption: "A fictional NextGen battlegroup showing map readiness and sample player counts.",
   },
   {
-    id: "maps", title: "Read the Deep Desert", img: "dd-seed-maps.png",
-    location: "Bottom dock → DD Atlas",
-    body: "Browse all twelve Coriolis layouts using sector grids, POI filters, and confidence notes. The shipped DD Atlas is a static community reference, not a live map. When server seed data is available, DST distinguishes a running Deep Desert seed from the next farm seed; exact POI placement remains approximate.",
-    alt: "Static DD Atlas seed zero with the sector grid, seven POI filters, seed selector, and shipped static atlas label",
-    caption: "Shipped static seed 0 data. The current server seed is deliberately unavailable in this offline capture.",
+    id: "maps", title: "Explore the DD Atlas and Live Maps", img: "dd-seed-maps.png", height: 1250,
+    location: "Server Data → DD Atlas",
+    body: "Browse all twelve Coriolis layouts, choose a seed, and filter points of interest across the full sector grid. DST marks the server’s current seed when it can read it.",
+    alt: "DD Atlas showing all nine rows and columns of the seed 9 layout, with the map legend and Live state tab visible",
+    caption: "The atlas shows the shipped Seed 9 layout, selected by the demo server.",
   },
   {
-    id: "gameplay", title: "People, not database rows", img: "gameplay-admin.png",
-    location: "Players → Player admin",
-    body: "Find a character and open Manage Player for focused administration: inventory, currency, progression, identity, and supported gameplay actions. Availability and offline checks remain authoritative. Teleport tracing records diagnostic evidence; it does not guarantee that the game executes a teleport.",
-    alt: "Current Players workspace with the shipped sample-character directory, faction summary, and explicit demo-data notice",
-    caption: "DST's built-in fictional sample roster. No real player or account data is shown.",
+    id: "gameplay", title: "Manage player items and progression", img: "gameplay-admin.png", height: 1100,
+    location: "Gameplay Admin → Players",
+    body: "Choose a character and open Items for inventory, grants, repairs, and appearances. Use Overview for currency and identity, and Progression for specializations, Journey, and unlocks.",
+    alt: "DST 17 Gameplay Admin showing the Give & repair tab with Spice Melange selected in the Give Item form",
+    caption: "Spice Melange from the shipped v17 item catalog, shown for a fictional character.",
   },
   {
-    id: "blueprints", title: "Give your bases a second life", img: "blueprints.png",
+    id: "blueprints", title: "Manage your base blueprints",
     location: "Bases → Blueprints",
     body: "Blueprints has a dedicated place inside Bases, alongside base management and storage inventory. Inspect the catalogue and use supported import/export tools without hunting through unrelated pages. Import stays unavailable until the live game database is connected.",
-    alt: "Bases workspace with the Blueprints tab selected, an empty demo catalogue, and import unavailable while disconnected",
-    caption: "Empty offline catalogue. No player buildings, imported designs, or successful writes are simulated.",
   },
   {
-    id: "solo", title: "Your save. Your pace.", img: "solo-overview.png",
+    id: "solo", title: "Manage a local Solo character", img: "solo-progression.png",
     location: "Solo Mode · host-local",
-    body: "Choose Solo only in the v16 installer to open local save tools directly, without server setup, VM discovery, port checks, or server background jobs. Self-Hosted + Solo includes the same Solo tools. Manage a supported Retail Solo save with validation, retained backups, settings, inventory, currencies, specialization levels, and Journey unlocks. Older or custom save formats may not be compatible. Save mutations require the game to be closed.",
-    alt: "Current Solo overview with a fictional example save",
+    body: "Choose Solo only in the Windows installer to open local save tools directly. Self-Hosted + Solo includes the same tools. Manage a supported Retail Solo save with validation, retained backups, settings, inventory, currencies, specialization levels, and Journey unlocks. Close the game before editing a save.",
+    alt: "DST 17 Solo character tools showing progression controls for a fictional save",
     caption: "Current Solo interface with a fictional example save. No real save or account data is shown or edited.",
   },
   {
-    id: "gameconfig", title: "Deliberate configuration", img: "game-config.png",
+    id: "gameconfig", title: "Review server settings before applying",
     location: "Server Controls → Server Settings",
     body: "Review official server controls, advanced INI settings, gameplay compatibility, and recovery tools in one place. Review changes before applying them. Client Engine.ini management is a separate opt-in, and recovered, unconfirmed controls belong in Experimental Lab.",
-    alt: "Current Server Settings workspace with official and advanced server controls",
-    caption: "Current Server Settings while disconnected. Live configuration values are not loaded.",
   },
   {
-    id: "commands", title: "The right controls, together", img: "commands.png",
+    id: "commands", title: "Find commands by task",
     location: "Bottom dock → Commands",
     body: "Command Deck groups commands by Battlegroup, VM & Power, Configuration, Network & Access, Database, Logs & Files, and Terminals & Tools. Review each action's requirements before running it. The custom layout remains available when you prefer your own arrangement.",
-    alt: "Command Deck Commands workspace with category navigation and unavailable server operations in an offline preview",
-    caption: "Shipped command catalogue with server-dependent operations disabled. Nothing is executed.",
   },
   {
-    id: "database", title: "A recovery path before a change", img: "database.png",
+    id: "database", title: "Back up and restore your world", img: "backup-workflow.png",
     location: "Server Data → Database",
-    body: "Back up, restore, import, mirror, inspect, and query PostgreSQL without tracking pod names. SQL starts read-only, and restore guidance calls out Deep Desert risks. Backups are recovery tools, not a promise that a destructive restore can be undone.",
-    alt: "Database workspace displaying Deep Desert restore safety and disabled backup and restore actions without a running VM",
-    caption: "Offline database workspace. No backups, queries, or restore results are fabricated.",
+    body: "Take a backup before making a change or schedule verified backups with retention. NextGen Owners can take backups and review restores from the Browser Portal.",
+    alt: "DST 17 backup schedule and example backups in the Database workspace",
+    caption: "Example archive names and sizes. No real backups or world identifiers are shown.",
+    nav: "Backups",
   },
   {
-    id: "settings", title: "Keep control of access", img: "settings.png",
+    id: "settings", title: "Configure remote access",
     location: "System → Settings",
     body: "Choose appearance, updates, host configuration, and remote access in one place. Browser Portal with Tailscale Funnel is the recommended remote path. Legacy Cloudflare configuration is retained but its portal is disabled by default until explicitly re-enabled in local Settings.",
-    alt: "Current Settings workspace focused on appearance and theme choices",
-    caption: "Current appearance controls. No host paths, account credentials, remote URLs, or QR codes are exposed.",
   },
 ];
+const tourOrder = ["setup", "health", "command-deck", "map-memory", "maps", "gameplay", "server-updates", "solo"];
+const walkthrough = tourOrder.map(id => {
+  const section = sections.find(item => item.id === id);
+  if (!section?.img || !section.alt) throw new Error(`Missing walkthrough screenshot for ${id}`);
+  return { ...section, img: section.img, alt: section.alt };
+});
+const extraTools = sections.filter(section => !tourOrder.includes(section.id));
 ---
 
-<Base title="Explore v16 — DST" description="Tour DST v16: dedicated Solo-only installation, local save tools, Self-Hosted administration, Command Deck, and Browser Portal.">
-  <PageHeader title="A field guide to your control room." intro="The same DST tools, a clearer view of the work. Classic remains the default; opt into Command Deck when you want the World view and focused workspaces." />
+<Base title="Explore DST 17" description="See NextGen map memory, DD Atlas and Live Maps, Funcom updates, player administration, and Solo tools in DST 17 for Windows.">
+  <PageHeader title="Explore DST 17" intro="Follow the Windows walkthrough from NextGen setup to a running world, map controls, and a completed game update. Finish with the local Solo tools." />
   <section class="site-width pb-16">
-    <p class="surface-note !mt-0 !border-t-0 !pt-0">Screenshots show the current v16.6.9 interface preview. Server tools are disconnected; Solo uses a fictional example save, Players uses DST’s built-in sample roster, and DD Atlas shows static reference data. Select an image to inspect it.</p>
+    <p class="surface-note !mt-0 !border-t-0 !pt-0">The walkthrough uses fictional server, player, and save data, the built-in static map atlas, and redacted captures of Command Deck and Live Maps. Select an image to inspect it.</p>
     <nav class="tour-nav" aria-label="Feature tour">
-      {sections.map(s => <a href={`#${s.id}`}>{s.id === "command-deck" ? "Command Deck" : s.id === "maps" ? "DD Atlas" : s.location.split(" → ").at(-1)?.split(" · ")[0]}</a>)}
+      {walkthrough.map(s => <a href={`#${s.id}`}>{s.nav ?? s.location.split(" → ").at(-1)?.split(" · ")[0]}</a>)}
       <a href="#browser-portal">Browser Portal</a>
     </nav>
-    {sections.map(s => (
+    {walkthrough.map(s => (
       <section id={s.id} class="tour-section">
         <div class="tour-intro">
           <div><h2>{s.title}</h2><div class="tour-location">{s.location}</div></div>
           <p>{s.body}</p>
         </div>
-        <Screenshot src={`${base}screenshots/${s.img}`} alt={s.alt} caption={s.caption} width={1600} height={1000} />
-        {s.id === "solo" && (
+        <Screenshot src={`${base}screenshots/${s.img}`} alt={s.alt} caption={s.caption} width={s.width ?? 1600} height={s.height ?? 1000} />
+        {s.id === "maps" && (
           <>
-            <a href={`${base}install#solo`} class="text-link">Install Solo only →</a>
-            <Screenshot src={`${base}screenshots/solo-settings.png`} alt="Current Solo Settings with Blueprint building and Retail Engine settings" caption="Current Solo settings with a fictional example save. No settings are applied in this preview." width={1600} height={1000} />
-            <Screenshot src={`${base}screenshots/solo-progression.png`} alt="Current Solo Progression with character levels and skill controls" caption="Current Solo progression controls with fictional example values. No progression action is executed." width={1600} height={1000} />
+            <h3 class="text-xl font-semibold mt-8">Live Maps</h3>
+            <p class="mt-2 text-dune-muted">Open <strong>Live state</strong> when the VM-hosted map helper is enabled. Turn on layers for online players, bases, spice fields, and storms.</p>
+            {liveMapScreenshots.map(shot => (
+              <Screenshot src={`${base}screenshots/${shot.img}`} alt={shot.alt} caption={shot.caption} width={shot.width} height={shot.height} />
+            ))}
           </>
         )}
       </section>
     ))}
-    <section id="browser-portal" class="tour-section phone-tour">
-      <div>
-        <h2>Leave the desk.<br />Keep the portal.</h2>
-        <p>The full Browser Portal adapts to phones, tablets, and PCs. Host-created Owner and Admin accounts have different permissions; local-only tools such as Solo Mode and PowerShell stay on the host.</p>
-        <p>For new remote setups, use Tailscale Funnel. No separate native mobile app is required. Enabling account login retires the legacy paired native-app path.</p>
-        <a class="text-link" href={`${base}remote`}>Set up Browser Portal <span aria-hidden="true">↗</span></a>
+    <section class="tour-section" aria-labelledby="more-tools">
+      <h2 id="more-tools" class="text-2xl font-semibold mb-4">More DST tools</h2>
+      <div class="task-grid">
+        {extraTools.map(s => <article id={s.id}><h3>{s.title}</h3><p>{s.body}</p></article>)}
+        <article id="browser-portal">
+          <h3>Browser Portal</h3>
+          <p>Use DST from another device with host-managed Owner, Admin, or Player accounts.</p>
+          <a class="text-link" href={`${base}remote`}>Set up Browser Portal <span aria-hidden="true">↗</span></a>
+        </article>
       </div>
-      <Screenshot src={`${base}screenshots/browser-portal.png`} alt="Browser Portal's responsive sign-in form on a phone-sized screen, with empty username and password fields" caption="Phone sign-in at 390 × 844. No account or remote session is connected." width={390} height={844} />
     </section>
   </section>
 </Base>

@@ -1,6 +1,6 @@
-# Moving your Dune server to DST NextGen
+# Move your Dune server to NextGen in DST
 
-**DST 17.0.0-NextGen1 pre-release**
+**DST 17.0.0 and later**
 
 Use this guide if you already run a self-hosted world in **DST Windows** or **DST Docker** and want to move it to NextGen. The move restores your world database into a new NextGen VM and keeps your original Battlegroup ID. If you want a blank world, choose **Create a new world** during NextGen setup.
 
@@ -8,7 +8,7 @@ Use this guide if you already run a self-hosted world in **DST Windows** or **DS
 
 ## 1. Get ready before taking the old server offline
 
-- Open the Windows DST desktop app with **17.0.0-NextGen1** installed. Open **Setup Wizard → Set up NextGen**. If the app opens to your existing dashboard, you can also go to **Settings → Server backend**, select **NextGen**, and open the setup controls there.
+- Open **DST 17.0.0 or later** on Windows. Open **Setup Wizard → Set up NextGen**. If the app opens to your existing dashboard, you can also go to **Settings → Server backend**, select **NextGen**, and open the setup controls there.
 - Choose **This PC** or **Another Hyper-V host on your LAN**. The computer that will run the VM needs Hyper-V, **40 GiB of available RAM** to start it, and an eligible fixed drive with **128 GiB free** for the new VM. Allow room for your database backup as well. For a separate Hyper-V host, have its address and administrator credentials ready. It needs PowerShell Remoting, an external Hyper-V switch with DHCP, and internet access for the guest to reach Ubuntu and Steam. For a separate host, select **Test host connection and find VM** before taking the old server offline. If DST shows **Prepare Windows** on this PC, finish that step and restart Windows if prompted. Use a host where NextGen can create a new VM. If DST finds a VM already named **DST-NextGen**, setup takes you to the existing connection instead of replacing that VM.
 - Find your **original Battlegroup ID**, **original Funcom self-hosting token**, and **hosting slot number**. The Battlegroup ID is the full identifier beginning with `sh-`, including the letters at the end. It is different from the server name players see. If the backup filename includes the full ID, you can copy it from there. On DST Windows, if you have a matching backup settings file, open it in Notepad and look for `name` under `metadata` at the top. For the slot number, see the FAQ below. Keep the token private.
 - Save a record of your current server settings and network setup. Note your server name and region, Official Settings and custom INI values, public or LAN access, router forwarding, and any backup or restart schedules you want to recreate.
