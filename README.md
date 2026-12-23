@@ -45,6 +45,20 @@ NextGen is a stable hosting backend in DST 17.0.0. You can keep using your Kuber
 
 Browse the [website and feature tour](https://duneservertool.com/) for more.
 
+## NextGen map hosting on Hyper-V
+
+NextGen runs the Dune: Awakening game server in an Ubuntu VM on Hyper-V. Open **DD Atlas → Lifecycle** to see available guest RAM, startup reserve and memory use by map. Enable **Share available guest RAM between maps** to let more maps start while keeping individual RAM limits. Use **Keep Warm** for frequently visited maps and let supported optional maps start when players travel to them.
+
+| | NextGen | Kubernetes |
+| --- | --- | --- |
+| **Server environment** | Ubuntu VM managed through DST on a local or LAN Hyper-V host | Funcom Kubernetes VM on a local or LAN Hyper-V host |
+| **Map controls in DST** | Guest and per-map memory readings, per-map limits, Keep Warm and on-demand startup for supported maps | Battlegroup and map status for the Kubernetes server |
+| **Existing world** | Move it with its original Battlegroup ID using the setup wizard | Continue managing it on Kubernetes |
+
+Creating a NextGen VM requires 40 GiB of available RAM and 128 GiB of free disk space on the Hyper-V host. Guest memory use varies with the world, active maps and player activity. See the [DST 17 map memory walkthrough](https://duneservertool.com/features/#map-memory) and the [migration guide](docs/nextgen-migration.md).
+
+In a DST 17.0.0 server snapshot, **11 maps were Ready at once** with one player online and guest RAM sharing enabled. The six named maps were Overmap, Hagga Basin, Deep Desert, Polar Sink, Arrakeen and Harko Village. Five Testing Stations were also Ready.
+
 ## Take a look
 
 Follow the [DST 17 walkthrough](https://duneservertool.com/features) from setup through a running server, map controls, and updates. The screenshots use fictional server, player, and save data, the built-in static map atlas, and redacted captures of Command Deck and Live Maps.
