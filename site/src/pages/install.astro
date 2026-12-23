@@ -84,7 +84,9 @@ const base = import.meta.env.BASE_URL;
                 Use <strong class="text-dune-text">Move an existing world</strong> to restore a backup
                 and keep your original Battlegroup ID. Follow the
                 <a class="text-dune-accent underline underline-offset-4" href="https://github.com/coastal-ms/DST-DuneServerTool/blob/main/docs/nextgen-migration.md">migration guide</a>
-                before taking the old server offline.
+                before taking the old server offline. See the
+                <a class="text-dune-accent underline underline-offset-4" href={`${base}nextgen/`}>NextGen hosting guide</a>
+                for VM requirements and map controls.
               </li>
               <li>
                 <strong class="text-dune-text">Kubernetes.</strong> Continue
@@ -238,9 +240,7 @@ const base = import.meta.env.BASE_URL;
         </div>
         <div class="grid grid-cols-[1fr_2fr] gap-4 px-5 py-3">
           <dt class="text-dune-muted">Local portal</dt>
-          <dd class="font-mono text-dune-text">
-            http://127.0.0.1:&lt;port&gt;/?t=&lt;token&gt;
-          </dd>
+          <dd class="text-dune-text">Open Dune Server Tool from the Windows Start menu.</dd>
         </div>
       </dl>
     </div>

@@ -1,0 +1,89 @@
+---
+import Base from "../layouts/Base.astro";
+import Screenshot from "../components/Screenshot.astro";
+
+const base = import.meta.env.BASE_URL;
+const migration = "https://github.com/coastal-ms/DST-DuneServerTool/blob/main/docs/nextgen-migration.md";
+---
+
+<Base
+  title="Host Dune: Awakening with NextGen on Hyper-V — DST"
+  description="Set up a Dune: Awakening dedicated server on a NextGen Ubuntu VM. See the Hyper-V requirements and learn how to manage memory and keep maps warm in DST 17."
+>
+  <section class="product-hero">
+    <div class="site-width product-hero-layout">
+      <div class="product-hero-copy">
+        <h1>Host Dune: Awakening with <span>NextGen</span></h1>
+        <p>Run your dedicated server in an Ubuntu VM on Hyper-V. Keep frequently visited maps ready and give each map its own RAM limit.</p>
+        <div class="hero-actions">
+          <a href="#setup" class="text-link">Set up NextGen <span aria-hidden="true">↗</span></a>
+          <a href="#observed-run" class="text-link">See the 11-map example <span aria-hidden="true">↗</span></a>
+        </div>
+        <p class="product-requirements">Stable in DST 17 for Windows · Local or LAN Hyper-V host</p>
+      </div>
+      <div class="product-preview">
+        <Screenshot
+          src={`${base}screenshots/map-memory.png`}
+          alt="NextGen demo showing available guest RAM, the Hagga Basin memory limit and Keep Warm controls"
+          caption="Map memory controls with example data."
+          eager
+        />
+      </div>
+    </div>
+  </section>
+
+  <article class="mx-auto max-w-5xl space-y-10 px-6 pb-16 text-dune-muted leading-relaxed">
+    <section aria-labelledby="requirements">
+      <h2 id="requirements" class="mb-3 text-2xl font-semibold text-dune-text">What you need</h2>
+      <p>
+        To create a new NextGen VM, the Hyper-V host needs 40 GiB of available RAM
+        and 128 GiB of free space on an eligible fixed drive. Have your Funcom
+        self-hosting token ready. Leave room for your backup if you’re moving a world.
+      </p>
+    </section>
+    <section aria-labelledby="setup">
+      <h2 id="setup" class="scroll-mt-24 mb-3 text-2xl font-semibold text-dune-text">Set up your server</h2>
+      <ol class="list-decimal space-y-2 pl-6">
+        <li>Follow the <a class="text-dune-accent underline underline-offset-4" href={`${base}install/`}>Windows install guide</a> and select <strong>Self-Hosted + Solo</strong>.</li>
+        <li>Open DST and select <strong>Set up NextGen</strong> in the Setup Wizard. Choose <strong>This PC</strong> or <strong>Another Hyper-V host on your LAN</strong>.</li>
+        <li>Create a new world or select <strong>Move an existing world</strong>. Follow the <a class="text-dune-accent underline underline-offset-4" href={migration}>migration guide</a> to restore your database backup and keep its original Battlegroup ID.</li>
+      </ol>
+      <p class="mt-3">DST also supports managing your existing Funcom Kubernetes server.</p>
+    </section>
+    <section aria-labelledby="map-memory">
+      <h2 id="map-memory" class="scroll-mt-24 mb-3 text-2xl font-semibold text-dune-text">Manage map memory and startup</h2>
+      <p class="mb-3">
+        Open <strong>DD Atlas → Lifecycle</strong> to see available guest RAM, startup reserve and
+        memory use by map. Set a per-map limit to apply the next time that map starts.
+      </p>
+      <p class="mb-3">
+        Enable <strong>Share available guest RAM between maps</strong> to allow more
+        maps to start using a smaller startup estimate. Each map keeps its own RAM
+        limit. Simultaneous memory spikes can still exhaust guest RAM.
+      </p>
+      <p>
+        Select <strong>Keep Warm</strong> for frequently visited maps. Enable <strong>Sequence Keep Warm maps on startup</strong> to start them one at a time. Supported optional maps can start
+        when players travel to them. Memory use varies with the save, active maps and
+        player activity.
+      </p>
+      <p class="mt-3">
+        <a class="text-dune-accent underline underline-offset-4" href={`${base}features/#map-memory`}>See the map memory controls in the DST 17 walkthrough</a>.
+      </p>
+    </section>
+    <section aria-labelledby="observed-run" class="rounded-xl border border-dune-border bg-dune-surface p-6 sm:p-8">
+      <h2 id="observed-run" class="scroll-mt-24 mb-3 text-3xl font-semibold text-dune-text">
+        <span class="text-dune-accent">11 maps Ready</span> in one NextGen server snapshot
+      </h2>
+      <p class="mb-3">
+        On DST 17.0.0, Server Overview showed Overmap, Hagga Basin, Deep Desert,
+        Polar Sink, Arrakeen, Harko Village and Testing Stations 24, 89, 136, 152 and
+        195 all Running and Ready. One player was online in Hagga Basin.
+      </p>
+      <p>
+        The Lifecycle capture showed 30.9 GiB available out of 62.4 GiB of guest
+        RAM, a 2.0 GiB map startup reserve, RAM sharing enabled and 0.0 GiB of
+        active guest swap.
+      </p>
+    </section>
+  </article>
+</Base>
