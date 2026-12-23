@@ -34,9 +34,10 @@ class NextGenRestoreTests(unittest.TestCase):
         self.patch(control.os, "geteuid", return_value=0, create=True)
         self.patch(control.socket, "gethostname", return_value=control.world.OWNER)
         self.patch(control.world, "PRIVATE", new=private)
-        self.patch(control.world, "installed_template", return_value={})
+        self.patch(control.world, "installed_template", return_value={"world": {}, "partitions": []})
         self.patch(control.world, "lifecycle_partitions", return_value={})
-        self.patch(control.world, "profile", return_value={"name": "Lab", "address": "172.27.188.26"})
+        self.patch(control.world, "profile", return_value={"name": "Lab", "address": "172.27.188.26",
+                                                         "region": "North America", "gamePortBase": 7777})
         self.patch(control.world, "container_states", side_effect=lambda: self.containers)
         self.patch(control.world, "psql", return_value="t")
         self.patch(control.world, "owned", side_effect=self.owned)
@@ -65,9 +66,11 @@ class NextGenRestoreTests(unittest.TestCase):
             self.containers.pop(name)
             self.events.append("stop:" + name)
 
-    def restore_database(self, name, request):
+    def restore_database(self, name, request, *, partitions, network):
         self.assertEqual(name, self.database)
         self.assertFalse(self.containers)
+        self.assertEqual(partitions, [])
+        self.assertEqual(network, self.prefix + "-network")
         self.events.append("restore")
         return {"path": request["path"], "safetyBackup": "retained.backup"}
 
@@ -104,3 +107,86 @@ class NextGenRestoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Invalid restore archive"):
             self.restore()
         self.assertEqual(self.events, ["stop:" + self.gateway, "stop:" + self.database, "start"])
+
+    def test_saved_director_settings_read_while_the_operation_lock_blocks_writes(self):
+        self.patch(control.fcntl, "flock", side_effect=BlockingIOError)
+        self.patch(control.map_memory, "stock_limits", return_value={})
+        self.patch(control.map_memory, "overrides", return_value={})
+        self.patch(control.director_settings, "review_blueprint", return_value={})
+        snapshot = self.patch(control.director_settings, "snapshot", return_value={"revision": "saved"})
+
+        result = control.invoke("director-settings-read", self.world_id, None, "172.27.188.26")
+        self.assertEqual(result["revision"], "saved")
+        self.assertIsNone(snapshot.call_args.args[3])
+        with self.assertRaisesRegex(ValueError, "operation is already in progress"):
+            control.invoke("director-settings-save", self.world_id, None, "172.27.188.26", {"revision": "saved"})
+        snapshot.assert_called_once()
+
+    def test_enabling_management_restarts_the_running_ubuntu_battlegroup(self):
+        control.user_ini.preference(control.world.PRIVATE, {"enabled": False})
+        self.patch(control.warm_maps, "reset_queue")
+        self.patch(control.restart_schedule, "settings", return_value={})
+        self.patch(control.restart_schedule, "notify")
+        self.patch(control.boot_recovery, "remember")
+        result = control.invoke("ini-preference", self.world_id, None, "172.27.188.26",
+                                {"enabled": True, "restartConfirmed": True})
+        self.assertEqual(self.events, ["stop:" + self.gateway, "stop:" + self.database, "start"])
+        self.assertTrue(result["enabled"])
+        self.assertTrue(result["restartStarted"])
+        self.assertTrue(control.user_ini.preference(control.world.PRIVATE)["enabled"])
+
+    def test_enabling_management_leaves_a_stopped_ubuntu_battlegroup_stopped(self):
+        self.containers.clear()
+        control.user_ini.preference(control.world.PRIVATE, {"enabled": False})
+        result = control.invoke("ini-preference", self.world_id, None, "172.27.188.26",
+                                {"enabled": True, "restartConfirmed": True})
+        self.assertFalse(result["restartStarted"])
+        self.assertTrue(result["enabled"])
+        self.assertEqual(self.events, [])
+
+
+class RestorePartitionsTests(unittest.TestCase):
+    catalogue = [
+        {"id": identifier, "map": name, "dimension": 0, "definition": {}, "blocked": False}
+        for identifier, name in ((1, "Survival_1"), (41, "PolarCap_1"), (99, "FutureMap"))
+    ]
+
+    def test_old_backup_keeps_migrated_rows_and_adds_missing_official_ids(self):
+        before = {(1, "Survival_1", 0)}
+        migrated = before | {(41, "PolarCap_1", 0)}
+        final = migrated | {(99, "FutureMap", 0)}
+        world = control.world_backup.world
+        with (patch.object(world, "database_partitions", side_effect=[before, migrated, final]),
+              patch.object(world, "psql", return_value="7") as psql,
+              patch.object(world, "inventory", return_value={}),
+              patch.object(world, "image", return_value="official-updater"),
+              patch.object(world, "migrate_database") as migrate):
+            control.world_backup.reconcile_restore_partitions("database", "stage", "network", self.catalogue)
+        migrate.assert_called_once_with("database", "network", "official-updater", "stage")
+        statements = [call.args[1] for call in psql.call_args_list if "INSERT INTO" in call.args[1]]
+        self.assertEqual(len(statements), 1)
+        self.assertIn("(99,'FutureMap'", statements[0])
+        self.assertNotIn("(41,'PolarCap_1'", statements[0])
+        self.assertIn("GREATEST", statements[0])
+
+    def test_conflicting_backup_ids_fail_before_migration(self):
+        world = control.world_backup.world
+        with (patch.object(world, "database_partitions", return_value={(41, "DifferentMap", 0)}),
+              patch.object(world, "migrate_database") as migrate):
+            with self.assertRaisesRegex(ValueError, "assignments differ"):
+                control.world_backup.reconcile_restore_partitions("database", "stage", "network", self.catalogue)
+        migrate.assert_not_called()
+
+    def test_full_start_repairs_missing_map_rows_and_skips_writes_when_complete(self):
+        world = control.world
+        before = {(1, "Survival_1", 0)}
+        after = before | {(41, "PolarCap_1", 0), (99, "FutureMap", 0)}
+        with (patch.object(world, "database_partitions", side_effect=[before, after]),
+              patch.object(world, "psql") as psql):
+            world.repair_startup_partitions("database", self.catalogue)
+            world.repair_startup_partitions("database", self.catalogue)
+        psql.assert_called_once()
+        sql = psql.call_args.args[1]
+        self.assertIn("(41,'PolarCap_1'", sql)
+        self.assertIn("(99,'FutureMap'", sql)
+        self.assertNotIn("(1,'Survival_1'", sql)

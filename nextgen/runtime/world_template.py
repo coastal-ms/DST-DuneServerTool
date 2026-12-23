@@ -154,5 +154,8 @@ def fresh_partition_sql(rows, allow_existing=False):
         map_name=row['map'].replace("'","''")
         statements.append("INSERT INTO dune.world_partition(partition_id,map,partition_definition,dimension_index,blocked) VALUES ("+
                           str(row['id'])+",'"+map_name+"','"+definition+"'::jsonb,"+str(int(row['dimension']))+","+('true' if row['blocked'] else 'false')+");")
-    statements.append("SELECT setval('dune.world_partition_partition_id_seq',(SELECT max(partition_id) FROM dune.world_partition)); COMMIT;")
+    maximum = "(SELECT max(partition_id) FROM dune.world_partition)"
+    if allow_existing:
+        maximum = f"GREATEST({maximum},(SELECT last_value FROM dune.world_partition_partition_id_seq))"
+    statements.append(f"SELECT setval('dune.world_partition_partition_id_seq',{maximum}); COMMIT;")
     return '\n'.join(statements)

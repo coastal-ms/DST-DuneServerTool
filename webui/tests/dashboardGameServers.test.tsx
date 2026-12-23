@@ -6,6 +6,18 @@ import { GameServerList } from '../src/pages/Dashboard'
 afterEach(() => cleanup())
 
 describe('Game Servers responsive layout', () => {
+  it('shows the four primary maps first, then alphabetizes the rest by display name on both layouts', () => {
+    const maps = ['SH_HarkoVillage', 'DeepDesert_1', 'CB_Story_DestroyedZanovar', 'PolarCap_1', 'Overmap', 'SH_Arrakeen', 'Survival_1']
+    const rows = maps.map(map => ({ map, phase: 'Running', ready: 'true', players: '0', age: '2m' }))
+    const { container } = render(<GameServerList servers={rows} />)
+    const expected = ['Overmap', 'Hagga Basin', 'Deep Desert', 'Polar Sink', 'Arrakeen', 'Harko Village', 'Zanovar']
+    const table = container.querySelectorAll('[data-game-server-layout="table"] tbody tr td:first-child')
+    const stacked = container.querySelectorAll('[data-game-server-layout="stacked"] li p:first-child')
+    expect(Array.from(table, cell => cell.textContent)).toEqual(expected)
+    expect(Array.from(stacked, cell => cell.textContent)).toEqual(expected)
+    expect(rows.map(row => row.map)).toEqual(maps)
+  })
+
   it('shows the scheduling reason for a pending Polar Sink pod in both layouts', () => {
     const { container } = render(<GameServerList servers={[{
       map: 'PolarCap_1', phase: 'Pending', ready: 'false', players: '0', age: '32m',

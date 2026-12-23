@@ -13,6 +13,13 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.1]
+
+- Repair missing map entries on battlegroup start or restart on Kubernetes and Ubuntu, including Polar Sink for Going with the Flow.
+- Keep Director settings readable during battlegroup operations.
+- Apply saved server settings from the configuration management toggle. Confirm before restarting a running battlegroup. On Ubuntu, the toggle waits briefly for background work to finish before applying the change.
+- Show Overmap, Hagga Basin, Deep Desert, and Polar Sink first in Server Overview, with other maps in alphabetical order.
+
 ## [17.0.0] - 2026-12-21
 
 - Bring NextGen self-hosting to the stable Windows release, alongside existing Kubernetes servers and Solo installations. NextGen uses Ubuntu on Hyper-V and gives hosts visibility into guest RAM and map memory. Hosts can set per-map limits, keep selected maps warm and start supported optional maps on demand.
