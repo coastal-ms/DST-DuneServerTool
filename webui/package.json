@@ -59,6 +59,7 @@
     "minimatch": "11.0.10",
     "nanoid": "3.3.18",
     "picomatch": "$picomatch",
-    "postcss": "8.5.23"
+    "postcss": "8.5.23",
+    "parse5": "8.1.1"
   }
 }
