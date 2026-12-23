@@ -15,7 +15,7 @@ here cover everything those tags shipped.
 
 ## [17.0.0] - 2026-12-21
 
-- Bring NextGen self-hosting to the stable Windows release, alongside existing Kubernetes servers and Solo installations.
+- Bring NextGen self-hosting to the stable Windows release, alongside existing Kubernetes servers and Solo installations. NextGen uses Ubuntu on Hyper-V and gives hosts visibility into guest RAM and map memory. Hosts can set per-map limits, keep selected maps warm and start supported optional maps on demand.
 - Restore item grants and gear repair in the Browser Portal. Owners manage the server, Admins manage characters, and Players manage their linked character.
 - Let NextGen Owners take guest backups and review restores from the Browser Portal.
 - Show when a map is still loading, and keep map and settings reads responsive during startup.
