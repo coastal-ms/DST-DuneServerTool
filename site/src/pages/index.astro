@@ -4,7 +4,7 @@ import DownloadButton from "../components/DownloadButton.astro";
 import Screenshot from "../components/Screenshot.astro";
 const base = import.meta.env.BASE_URL;
 ---
-<Base title="Dune Server Tool — Self-Hosted servers and Solo saves" description="Manage your Dune: Awakening server or local Solo save from one Windows app. Player tools, backups, updates and a Browser Portal.">
+<Base title="Dune Server Tool — Self-Hosted servers and Solo saves" description="Host Dune: Awakening on Windows with NextGen on Hyper-V or Kubernetes. Manage map memory, backups, updates and local Solo saves in DST.">
   <section class="product-hero">
     <div class="site-width product-hero-layout">
       <div class="product-hero-copy">
@@ -32,7 +32,7 @@ const base = import.meta.env.BASE_URL;
   <section class="site-width setup-paths" aria-labelledby="setup-heading">
     <div class="section-heading"><div><p class="eyebrow">Start where you play</p><h2 id="setup-heading">Choose your setup.</h2></div><p>Both installation choices include the same Solo tools.</p></div>
     <div class="setup-grid">
-      <article><h3>I host a server</h3><p>Choose NextGen to create or move a world on a local or LAN Hyper-V host. You can also connect to your existing Kubernetes server.</p><a href={base + "install"} class="action-link">Set up Self-Hosted <span aria-hidden="true">↗</span></a><small>Requires Funcom’s server package and a supported Hyper-V host.</small></article>
+      <article><h3>I host a server</h3><p>Choose NextGen to create or move a world on a local or LAN Hyper-V host. You can also connect to your existing Kubernetes server.</p><a href={`${base}nextgen/`} class="action-link">Explore NextGen hosting <span aria-hidden="true">↗</span></a><small>Requires Funcom’s server package and a supported Hyper-V host.</small></article>
       <article><h3>I play Solo</h3><p>Choose Solo only in the installer, connect your supported Retail save, and manage settings, characters, inventories and backups.</p><a href={base + "install#solo"} class="action-link">Set up Solo <span aria-hidden="true">↗</span></a><small>No VM needed. Close the game before editing a save.</small></article>
     </div>
   </section>
