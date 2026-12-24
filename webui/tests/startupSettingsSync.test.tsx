@@ -48,16 +48,41 @@ it('defaults to DST management and shows the responsibility notice after opt-out
   expect(request.mock.calls.every(([path]) => path === '/api/gameconfig/retail-startup-sync')).toBe(true)
 })
 
-it('loads the saved disabled preference and lets the user turn synchronization back on', async () => {
-  request.mockResolvedValueOnce({ enabled: false }).mockResolvedValueOnce({ enabled: true })
+it('confirms a restart before re-enabling management', async () => {
+  request.mockResolvedValueOnce({ enabled: false }).mockResolvedValueOnce({ enabled: true, restartStarted: true })
   render(<StartupSettingsSync />)
   const toggle = screen.getByRole('checkbox')
   await waitFor(() => expect(toggle).toBeEnabled())
   expect(toggle).not.toBeChecked()
   fireEvent.click(toggle)
+  expect(screen.getByRole('alertdialog')).toHaveTextContent('Connected players will be disconnected')
+  expect(request).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(toggle).not.toBeChecked()
+  fireEvent.click(toggle)
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
   await waitFor(() => expect(toggle).toBeChecked())
-  expect(screen.getByRole('status')).toHaveTextContent('Use Review & Apply')
-  expect(request).toHaveBeenLastCalledWith('/api/gameconfig/retail-startup-sync', { method: 'PUT', body: JSON.stringify({ enabled: true }) })
+  expect(screen.getByRole('status')).toHaveTextContent('The battlegroup is restarting')
+  expect(request).toHaveBeenLastCalledWith('/api/gameconfig/retail-startup-sync', { method: 'PUT', body: JSON.stringify({ enabled: true, restartConfirmed: true }) })
+})
+
+it('shows the confirmed change immediately and prevents another click while restart is pending', async () => {
+  let finish!: (result: { enabled: boolean; restartStarted: boolean }) => void
+  request.mockResolvedValueOnce({ enabled: false }).mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  render(<StartupSettingsSync />)
+  const toggle = screen.getByRole('checkbox')
+  await waitFor(() => expect(toggle).toBeEnabled())
+  fireEvent.click(toggle)
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  expect(toggle).toBeChecked()
+  expect(toggle).toBeDisabled()
+  expect(screen.getByRole('status')).toHaveTextContent('Applying saved settings')
+  expect(screen.queryByRole('note')).toBeNull()
+  fireEvent.click(toggle)
+  expect(request).toHaveBeenCalledTimes(2)
+  finish({ enabled: true, restartStarted: true })
+  await waitFor(() => expect(toggle).toBeEnabled())
+  expect(toggle).toBeChecked()
 })
 
 it('keeps the confirmed preference when saving fails', async () => {
@@ -69,4 +94,26 @@ it('keeps the confirmed preference when saving fails', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Disable management' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Save failed')
   expect(toggle).toBeChecked()
+})
+
+it('keeps the confirmed restart visible after leaving and returning to settings', async () => {
+  let finish!: (result: { enabled: boolean; restartStarted: boolean }) => void
+  request.mockResolvedValueOnce({ enabled: false }).mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  const { unmount } = render(<StartupSettingsSync />)
+  const original = screen.getByRole('checkbox')
+  await waitFor(() => expect(original).toBeEnabled())
+  fireEvent.click(original)
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  unmount()
+
+  render(<StartupSettingsSync />)
+  const toggle = screen.getByRole('checkbox')
+  expect(toggle).toBeChecked()
+  expect(toggle).toBeDisabled()
+  expect(screen.getByRole('status')).toHaveTextContent('Applying saved settings')
+  expect(request).toHaveBeenCalledTimes(2)
+  finish({ enabled: true, restartStarted: true })
+  await waitFor(() => expect(toggle).toBeEnabled())
+  expect(toggle).toBeChecked()
+  expect(screen.getByRole('status')).toHaveTextContent('The battlegroup is restarting')
 })

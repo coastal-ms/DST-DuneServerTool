@@ -7,6 +7,7 @@ BeforeAll {
     function global:Set-V6ConsoleVariableOverrides {param($Ip,$Names,$Values,$ManagedNames)}
     function global:Get-V6Battlegroup {param($Ip)}
     function global:Invoke-DuneCommandExternal {param($Name)}
+    function global:Set-DuneSavedMapSettingsEnabled {param($Ip,$Enabled)}
 }
 
 Describe 'Self-managed configuration preserves INIs and avoids automatic writes' {
@@ -49,6 +50,18 @@ Describe 'Self-managed configuration preserves INIs and avoids automatic writes'
         Should -Invoke Sync-DuneRetailServerSettingsForStartup -Times 1 -ParameterFilter {$StageForRestart}
         Should -Invoke Sync-DuneStartupConsoleVariableOverrides -Times 1
         Should -Invoke Set-DuneRetailStartupSyncPreference -Times 1 -ParameterFilter {$Enabled -and $Applied}
+    }
+    It 'enables management and verifies deployment before launching a Kubernetes restart' {
+        Mock Sync-DuneRetailServerSettingsForStartup { @{ok=$true} }
+        Mock Invoke-DuneDeployInstalledUserSettings { @{ok=$true} }
+        Mock Sync-DuneStartupConsoleVariableOverrides { @{Success=$true} }
+        Mock Set-DuneSavedMapSettingsEnabled {}
+        Mock Set-DuneRetailStartupSyncPreference { @{enabled=$true;injectionsApplied=$true} }
+        (Invoke-DuneBattlegroupRestart -Ip '192.0.2.10' -EnableManagement).ok | Should -BeTrue
+        Should -Invoke Sync-DuneRetailServerSettingsForStartup -Times 1 -Exactly -ParameterFilter {$StageForRestart}
+        Should -Invoke Set-DuneSavedMapSettingsEnabled -Times 1 -Exactly -ParameterFilter {$Enabled}
+        Should -Invoke Set-DuneRetailStartupSyncPreference -Times 1 -Exactly -ParameterFilter {$Enabled -and $Applied}
+        Should -Invoke Invoke-DuneCommandExternal -Times 1 -Exactly -ParameterFilter {$Name -eq 'restart'}
     }
     It 'clears only DST startup YAML names without INI writes' {
         Mock Set-V6ConsoleVariableOverrides { @{Success=$true} }

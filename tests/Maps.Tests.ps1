@@ -111,10 +111,10 @@ Describe 'Apply INIs is available as a command' {
         $ui | Should -Match "REMOTE_ALLOWED = new Set\(\[[^\]]*'apply-inis'"
     }
 
-    It 'appears in the default command layout' {
+    It 'keeps the compatibility command out of the default layout' {
         $layout = Get-DuneDefaultCommandLayout
         $names = @($layout.sections | ForEach-Object { $_ })
-        $names | Should -Contain 'apply-inis'
+        $names | Should -Not -Contain 'apply-inis'
     }
 }
 

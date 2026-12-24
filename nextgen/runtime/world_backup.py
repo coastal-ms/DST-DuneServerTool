@@ -15,7 +15,7 @@ from zipfile import BadZipFile, ZipFile
 import world
 import user_ini
 import sietches
-from world_template import validate_profile
+from world_template import fresh_partition_sql, validate_profile
 from user_ini import atomic_write
 
 BACKUP_NAME = re.compile(r"dst-nextgen-(?:scheduled-)?[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}\.backup")
@@ -436,7 +436,37 @@ def create(container, scheduled=False):
             world.podman("stop", "--time", "15", container)
 
 
-def restore(container, request):
+def reconcile_restore_partitions(container, candidate, network, partitions):
+    def identity(row):
+        return row["id"], row["map"], row["dimension"]
+
+    expected = {identity(row) for row in partitions}
+    before = world.database_partitions(container, candidate)
+    if not before <= expected:
+        raise ValueError("The backup's map partition assignments differ from the installed world.")
+    if before == expected:
+        return
+
+    def player_count():
+        return world.psql(container, "SELECT count(*) FROM dune.player_state;", db=candidate, user="postgres")
+
+    players = player_count()
+    image = world.image(world.inventory(), "server-db-utils.tar")
+    try:
+        world.migrate_database(container, network, image, candidate)
+    finally:
+        world.psql(container, "ALTER ROLE dune NOSUPERUSER;", db="postgres", user="postgres")
+    migrated = world.database_partitions(container, candidate)
+    if not before <= migrated <= expected or player_count() != players:
+        raise ValueError("The installed server migration changed existing players or map assignments.")
+    missing = [row for row in partitions if identity(row) not in migrated]
+    if missing:
+        world.psql(container, fresh_partition_sql(missing, allow_existing=True), db=candidate, user="postgres")
+    if world.database_partitions(container, candidate) != expected or player_count() != players:
+        raise ValueError("The restored map catalogue could not be verified.")
+
+
+def restore(container, request, *, partitions=None, network=None):
     if not isinstance(request, dict) or request.get("confirm") != "RESTORE":
         raise ValueError("Type RESTORE to confirm restoring this NextGen database.")
     archive = archive_path(request.get("path"))
@@ -465,6 +495,8 @@ def restore(container, request):
             if world.psql(container, "SELECT to_regclass('dune.player_state') IS NOT NULL;",
                            db=candidate, user="postgres") != "t":
                 raise ValueError("The restored database is missing its player-state table.")
+            if partitions is not None:
+                reconcile_restore_partitions(container, candidate, network, partitions)
             world.psql(container, f"BEGIN; ALTER DATABASE dune RENAME TO {previous}; "
                         f"ALTER DATABASE {candidate} RENAME TO dune; COMMIT;",
                         db="postgres", user="postgres")

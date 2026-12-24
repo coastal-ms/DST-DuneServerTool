@@ -30,6 +30,114 @@ function Get-V6Battlegroup {
     }
 }
 
+function New-DuneK8sPartitionRepairSql {
+    param([Parameter(Mandatory)]$Battlegroup)
+
+    $rows = [Collections.Generic.List[object]]::new()
+    $ids = [Collections.Generic.HashSet[long]]::new()
+    foreach ($group in $Battlegroup.spec.database.template.spec.deployment.spec.worldPartitions) {
+        foreach ($partition in $group.partitions) {
+            $id = 0L
+            $dimension = 0
+            if ($group.map -cnotmatch '^[A-Za-z0-9_]+$' -or
+                -not [long]::TryParse([string]$partition.id, [ref]$id) -or $id -le 0 -or -not $ids.Add($id) -or
+                ($null -ne $partition.dimension -and (-not [int]::TryParse([string]$partition.dimension, [ref]$dimension) -or $dimension -lt 0)) -or
+                ($null -ne $partition.disable -and $partition.disable -isnot [bool])) {
+                throw 'The Kubernetes battlegroup map catalogue contains invalid partition data.'
+            }
+            $box = @{}
+            foreach ($field in @{min_x='minX'; min_y='minY'; max_x='maxX'; max_y='maxY'}.GetEnumerator()) {
+                $value = $partition.($field.Value)
+                if (($value -isnot [int] -and $value -isnot [long] -and $value -isnot [double]) -or
+                    [double]::IsNaN($value) -or [double]::IsInfinity($value)) {
+                    throw 'The Kubernetes battlegroup map catalogue contains invalid bounds.'
+                }
+                $box[$field.Key] = $value
+            }
+            if ($box.min_x -gt $box.max_x -or $box.min_y -gt $box.max_y) {
+                throw 'The Kubernetes battlegroup map catalogue contains inverted bounds.'
+            }
+            $rows.Add(@{id=$id; map=[string]$group.map; dimension=$dimension; blocked=[bool]$partition.disable
+                definition=@{type='box2d_array'; box=$box}})
+        }
+    }
+    if (-not $rows.Count) { throw 'The Kubernetes battlegroup map catalogue is empty.' }
+    $json = ConvertTo-Json -InputObject $rows.ToArray() -Depth 6 -Compress
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json))
+    $sql = @'
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '12s';
+SELECT to_regclass('dune.world_partition') IS NOT NULL AS has_catalogue \gset
+\if :has_catalogue
+LOCK TABLE dune.world_partition IN SHARE ROW EXCLUSIVE MODE;
+CREATE TEMP TABLE dst_installed_partitions ON COMMIT DROP AS
+SELECT * FROM jsonb_to_recordset(convert_from(decode('__PARTITIONS__', 'base64'), 'UTF8')::jsonb)
+AS row(id bigint, map text, dimension integer, definition jsonb, blocked boolean);
+DO $repair$
+DECLARE added integer;
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM dst_installed_partitions wanted JOIN dune.world_partition saved ON saved.partition_id = wanted.id
+        WHERE saved.map IS DISTINCT FROM wanted.map OR saved.dimension_index IS DISTINCT FROM wanted.dimension
+    ) OR EXISTS (
+        SELECT 1 FROM dst_installed_partitions wanted JOIN dune.world_partition saved
+        ON saved.map = wanted.map AND saved.dimension_index = wanted.dimension
+        WHERE NOT EXISTS (SELECT 1 FROM dune.world_partition existing WHERE existing.partition_id = wanted.id)
+          AND NOT EXISTS (SELECT 1 FROM dst_installed_partitions other WHERE other.id = saved.partition_id)
+    ) THEN
+        RAISE EXCEPTION 'Existing map partition assignments conflict with the installed battlegroup.';
+    END IF;
+    INSERT INTO dune.world_partition(partition_id, map, dimension_index, partition_definition, blocked)
+    SELECT wanted.id, wanted.map, wanted.dimension, wanted.definition, wanted.blocked FROM dst_installed_partitions wanted
+    WHERE EXISTS (SELECT 1 FROM dune.world_partition)
+      AND NOT EXISTS (SELECT 1 FROM dune.world_partition saved WHERE saved.partition_id = wanted.id)
+    ON CONFLICT (partition_id) DO NOTHING;
+    GET DIAGNOSTICS added = ROW_COUNT;
+    IF added > 0 THEN
+        PERFORM setval('dune.world_partition_partition_id_seq',
+            GREATEST((SELECT max(partition_id) FROM dune.world_partition),
+                     (SELECT last_value FROM dune.world_partition_partition_id_seq)));
+    END IF;
+END $repair$;
+SELECT CASE WHEN EXISTS (SELECT 1 FROM dune.world_partition) THEN 'verified' ELSE 'waiting' END;
+\else
+SELECT 'waiting';
+\endif
+COMMIT;
+'@
+    return $sql.Replace('__PARTITIONS__', $encoded)
+}
+
+function Sync-DuneK8sStartupPartitions {
+    param([Parameter(Mandatory)][string]$Ip, [Parameter(Mandatory)]$Info, [switch]$WaitForDatabase)
+
+    $world = [string]$Info.Name
+    $namespace = [string]$Info.Ns
+    if ($world -cnotmatch '^sh-[a-z0-9-]+$' -or $namespace -cne "funcom-seabass-$world") {
+        throw 'The PostgreSQL pod could not be paired with the selected Kubernetes battlegroup.'
+    }
+    $pod = "$world-db-dbdepl-sts-0"
+    $sql = New-DuneK8sPartitionRepairSql -Battlegroup $Info.Bg
+    $port = Get-V6DbPort
+    $deadline = [DateTime]::UtcNow.AddSeconds(45)
+    do {
+        $probe = "sudo kubectl get pod '$pod' -n '$namespace' --ignore-not-found -o jsonpath='{.metadata.ownerReferences[0].kind}|{.metadata.ownerReferences[0].name}|{.status.conditions[?(@.type==`"Ready`")].status}'"
+        $observed = Invoke-V6Ssh -Ip $Ip -Cmd $probe -TimeoutSec 10 -SeparateStreams
+        if ($observed.exitCode -ne 0) { throw 'Could not check the selected Kubernetes PostgreSQL pod.' }
+        if ($observed.stdout -ceq "StatefulSet|$world-db-dbdepl-sts|True") {
+            $result = Invoke-V6Ssh -Ip $Ip -Cmd "sudo kubectl exec -i -n '$namespace' '$pod' -- psql -X -qAt -U dune -d dune -p $port -v ON_ERROR_STOP=1" -TimeoutSec 25 -StdinData ($sql + "`n") -SeparateStreams
+            if ($result.exitCode -ne 0) {
+                if ($result.stderr -match 'partition assignments conflict') { throw 'Existing map partition assignments conflict with the installed battlegroup.' }
+                throw 'The Kubernetes map catalogue could not be verified. PostgreSQL did not confirm the repair.'
+            }
+            if ($result.stdout.Trim() -ceq 'verified') { return $true }
+        }
+        if (-not $WaitForDatabase -or [DateTime]::UtcNow -ge $deadline) { return $false }
+        Start-Sleep -Seconds 2
+    } while ($true)
+}
+
 function Get-V6SietchList {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Ip)

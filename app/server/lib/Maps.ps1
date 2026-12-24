@@ -825,7 +825,7 @@ rc=`$?; echo __DST_EXIT__:`$rc
 }
 
 function Invoke-DuneBattlegroupRestart {
-    param([string]$Ip, [switch]$ApplyInis, [switch]$StartStopped)
+    param([string]$Ip, [switch]$ApplyInis, [switch]$StartStopped, [switch]$EnableManagement)
 
     if ($StartStopped) {
         $target = Resolve-DuneRetailServerSettingsTarget -Ip $Ip
@@ -834,7 +834,7 @@ function Invoke-DuneBattlegroupRestart {
         }
     }
 
-    $explicitApply = $ApplyInis -and (Get-Command Get-DuneRetailStartupSyncPreference -ErrorAction SilentlyContinue) -and (Get-DuneRetailStartupSyncPreference).enabled
+    $explicitApply = $EnableManagement -or ($ApplyInis -and (Get-Command Get-DuneRetailStartupSyncPreference -ErrorAction SilentlyContinue) -and (Get-DuneRetailStartupSyncPreference).enabled)
     $script:DuneConfigurationExplicitApply = [bool]$explicitApply
     try {
     $inject = -not (Get-Command Test-DuneConfigurationInjectionEnabled -ErrorAction SilentlyContinue) -or (Test-DuneConfigurationInjectionEnabled)
@@ -880,8 +880,21 @@ function Invoke-DuneBattlegroupRestart {
         return @{ok=$false;message="Startup YAML restoration failed; Apply INIs remains pending. $($startupApply.error)";startupApply=$startupApply}
     }
 
-    $result = Invoke-DuneCommandExternal -Name $(if ($StartStopped) { 'start' } else { 'restart' })
-    if ($explicitApply -and $iniDeploy.ok -and (-not $startupApply -or $startupApply.Success -or $startupApply.ok)) {
+    if ($EnableManagement) {
+        $previous = Get-DuneRetailStartupSyncPreference
+        Set-DuneSavedMapSettingsEnabled -Ip $Ip -Enabled $true
+        $null = Set-DuneRetailStartupSyncPreference -Enabled $true -Applied
+    }
+    try {
+        $result = Invoke-DuneCommandExternal -Name $(if ($StartStopped) { 'start' } else { 'restart' })
+    } catch {
+        if ($EnableManagement) {
+            $null = Set-DuneRetailStartupSyncPreference -Enabled:$previous.enabled -Applied:$previous.injectionsApplied -CleanupPending
+            Set-DuneSavedMapSettingsEnabled -Ip $Ip -Enabled:([bool]$previous.injectionsApplied)
+        }
+        throw
+    }
+    if ($explicitApply -and -not $EnableManagement -and $iniDeploy.ok -and (-not $startupApply -or $startupApply.Success -or $startupApply.ok)) {
         $null = Set-DuneRetailStartupSyncPreference -Enabled $true -Applied
     }
     $message = if ($StartStopped) { 'Saved server settings deployed; battlegroup start launched.' } else { 'Battlegroup restart launched - watch Server Health; it takes a couple of minutes to come back.' }

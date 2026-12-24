@@ -8,6 +8,7 @@ BeforeAll {
     function Register-DuneRoute {
         param($Method, $Path, $Handler, [switch]$LocalOnly)
         if ($Method -eq 'PUT' -and $Path -eq '/api/gameconfig') { $script:ClearRouteHandler = $Handler }
+        if ($Method -eq 'PUT' -and $Path -eq '/api/gameconfig/retail-startup-sync') { $script:StartupSyncHandler = $Handler }
         if ($Method -eq 'PUT' -and $Path -eq '/api/gameconfig/client/lab') { $script:LabLocalHandler = $Handler; $script:LabLocalOnly = $LocalOnly }
         if ($Method -eq 'PUT' -and $Path -eq '/api/gameconfig/client/apply') { $script:ClientApplyHandler = $Handler; $script:ClientApplyLocalOnly = $LocalOnly }
         if ($Method -eq 'GET' -and $Path -eq '/api/gameconfig/time-of-day') { $script:TwilightReadHandler = $Handler }
@@ -15,6 +16,7 @@ BeforeAll {
         if ($Method -eq 'POST' -and $Path -eq '/api/gameconfig/time-of-day/restore') { $script:TwilightRestoreHandler = $Handler }
     }
     function Get-DuneSelectedNextGenWorld { param($Request) '' }
+    function Invoke-WithDuneLock { param($Name, $Script) & $Script }
     function Invoke-DuneNextGenRequest { param($Action, $ExpectedWorld, $Payload) throw 'Unmocked NextGen request' }
     function Get-DuneGameConfigContext { @{ ok=$true; ip='192.0.2.1' } }
     function Test-DunePlayerGuard { param($Req,$Res,$Ip) $true }
@@ -289,5 +291,56 @@ Describe 'Clearing server INI scalar overrides' {
         # A later unrelated save must not resurrect the removed assignment.
         $again = ConvertTo-DuneIniManaged -Raw $out -Updates @(@{section='ConsoleVariables';key='ManualOther';value='8'}) -QuotedKeys @{}
         (Get-DuneIniEffective -Raw $again).ContainsKey('ConsoleVariables||Dune.GlobalMiningOutputMultiplier') | Should -BeFalse
+    }
+}
+
+Describe 'Management toggle on the selected NextGen target' {
+    BeforeEach {
+        Mock Get-DuneSelectedNextGenWorld { 'sh-f9230538a63a2b3d-gkoayg' }
+        Mock Start-Sleep {}
+        Mock Write-DuneError { $script:startupError = @{status=$Status;message=$Message} }
+        Mock Write-DuneJson { $script:startupResponse = $Body }
+        $script:startupError = $null
+        $script:startupResponse = $null
+        $script:startupAttempts = 0
+    }
+
+    It 'keeps the confirmed request pending when the guest rejects it before acting' {
+        Mock Invoke-DuneNextGenRequest {
+            $script:startupAttempts++
+            if ($script:startupAttempts -eq 1) { throw 'A NextGen operation is already in progress.' }
+            @{enabled=$true;restartStarted=$true}
+        }
+
+        & $script:StartupSyncHandler $null $null @{} @{enabled=$true;restartConfirmed=$true}
+
+        $script:startupResponse.restartStarted | Should -BeTrue
+        $script:startupError | Should -BeNullOrEmpty
+        Should -Invoke Invoke-DuneNextGenRequest -Times 2 -Exactly -ParameterFilter {
+            $Action -eq 'ini-preference' -and $ExpectedWorld -eq 'sh-f9230538a63a2b3d-gkoayg' -and $Payload.restartConfirmed
+        }
+        Should -Invoke Start-Sleep -Times 1 -Exactly
+    }
+
+    It 'reports what to do when the conflicting operation remains busy' {
+        Mock Invoke-DuneNextGenRequest { throw 'A NextGen operation is already in progress.' }
+
+        & $script:StartupSyncHandler $null $null @{} @{enabled=$true;restartConfirmed=$true}
+
+        $script:startupError.status | Should -Be 409
+        $script:startupError.message | Should -Match 'Check Server Overview'
+        Should -Invoke Invoke-DuneNextGenRequest -Times 10 -Exactly
+        Should -Invoke Start-Sleep -Times 9 -Exactly
+        Should -Invoke Write-DuneJson -Times 0 -Exactly
+    }
+
+    It 'does not retry when the outcome of the first request is uncertain' {
+        Mock Invoke-DuneNextGenRequest { throw 'Could not reach the saved NextGen server.' }
+
+        & $script:StartupSyncHandler $null $null @{} @{enabled=$true;restartConfirmed=$true}
+
+        $script:startupError.message | Should -Be 'Could not reach the saved NextGen server.'
+        Should -Invoke Invoke-DuneNextGenRequest -Times 1 -Exactly
+        Should -Invoke Start-Sleep -Times 0 -Exactly
     }
 }

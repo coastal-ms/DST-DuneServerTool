@@ -22,7 +22,7 @@ param(
 # Wraps the original battlegroup.ps1 menu and adds extra tools
 # ============================================================
 
-$script:ToolVersion = "17.0.0"
+$script:ToolVersion = "17.0.1"
 
 # Cold-boot readiness budgets (seconds). A fresh battlegroup's FIRST boot can
 # take 10-30 min: k3s + funcom-operators initialize, metrics-server restarts a
@@ -1471,11 +1471,19 @@ function Invoke-DuneBattlegroupStartWithWarmSequence {
     try {
         try { $locked = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $locked = $true }
         if (-not $locked) { throw 'A DST battlegroup startup is already in progress on this VM.' }
+        $world = Get-V6Battlegroup -Ip $Ip
+        $cold = $world.Bg.status.phase -eq 'Stopped'
+        $partitionsVerified = $cold -and (Sync-DuneK8sStartupPartitions -Ip $Ip -Info $world)
         $startupConfig = Load-Config
         $sequence = $startupConfig -and $startupConfig['KeepWarmStartupSequence'] -eq 'true'
         $startup = Initialize-DuneWarmStartup -Ip $Ip -Parallel:(-not $sequence)
         ssh -t -o StrictHostKeyChecking=no -o LogLevel=QUIET -i "$sshKey" "$sshUser@$Ip" "$bgBinPath start" | Out-Host
         $exitCode = $LASTEXITCODE
+        if ($exitCode -eq 0 -and $cold -and -not $partitionsVerified) {
+            if (-not (Sync-DuneK8sStartupPartitions -Ip $Ip -Info $world -WaitForDatabase)) {
+                Write-Warning 'PostgreSQL did not become ready in time to verify the battlegroup map catalogue.'
+            }
+        }
         if ($exitCode -eq 0 -and $startup) {
             try { Complete-DuneWarmStartup -Ip $Ip -Startup $startup }
             catch { Write-Warning "Battlegroup start was accepted, but Keep Warm startup stopped. $($_.Exception.Message)" }

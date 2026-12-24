@@ -118,11 +118,22 @@ function GameServerMobileRow({ s, ageLabel }: { s: BgGameServer; ageLabel: strin
   )
 }
 
+const OVERVIEW_MAP_ORDER = new Map([
+  ['overmap', 0],
+  ['survival_1', 1],
+  ['deepdesert_1', 2],
+  ['polarcap_1', 3],
+])
+
 export function GameServerList({ servers, ageLabel = "Age" }: { servers: BgGameServer[]; ageLabel?: string }) {
+  const rank = (map: string) => OVERVIEW_MAP_ORDER.get(map.trim().toLowerCase()) ?? OVERVIEW_MAP_ORDER.size
+  const orderedServers = [...servers].sort((a, b) =>
+    rank(a.map) - rank(b.map) || mapLabel(a.map).localeCompare(mapLabel(b.map), undefined, { numeric: true }),
+  )
   return (
     <>
       <ul className="md:hidden" data-game-server-layout="stacked">
-        {servers.map((server, index) => (
+        {orderedServers.map((server, index) => (
           <GameServerMobileRow
             key={`${server.sietchName || server.map}-${index}`}
             s={server}
@@ -149,7 +160,7 @@ export function GameServerList({ servers, ageLabel = "Age" }: { servers: BgGameS
             </tr>
           </thead>
           <tbody>
-            {servers.map((server, index) => (
+            {orderedServers.map((server, index) => (
               <GameServerRow
                 key={`${server.sietchName || server.map}-${index}`}
                 s={server}
@@ -215,10 +226,7 @@ export function Dashboard() {
   const bgState = (status?.bg?.state ?? 'unknown') as BgState | 'unknown'
   const bg = BG_STYLES[bgState]
   const bgInfo = status?.bg?.info ?? null
-  const observedServers = status?.bg?.gameServers ?? []
-  const gameServers = status?.vm?.backend === 'nextgen'
-    ? [...observedServers].sort((a, b) => mapLabel(a.map).localeCompare(mapLabel(b.map), undefined, { numeric: true }))
-    : observedServers
+  const gameServers = status?.bg?.gameServers ?? []
   const survivalPhase = findSurvivalServer(gameServers)?.phase?.trim() || ''
   const ports = status?.ports
 

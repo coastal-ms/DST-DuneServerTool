@@ -19,7 +19,7 @@ Register-DuneRoute -Method GET -Path '/api/gameconfig/retail-startup-sync' -Hand
         $nextGen = Get-DuneSelectedNextGenWorld -Request $req
         if ($nextGen) {
             $state = Invoke-DuneNextGenRequest -Action ini-read -ExpectedWorld $nextGen
-            Write-DuneJson -Response $res -Body @{enabled=[bool]$state.enabled;injectionsApplied=$false;scope='Self-hosted battlegroup'}
+            Write-DuneJson -Response $res -Body @{enabled=[bool]$state.enabled;injectionsApplied=[bool]$state.enabled;scope='Self-hosted battlegroup'}
         } else { Write-DuneJson -Response $res -Body (Get-DuneRetailStartupSyncPreference) }
     }
     catch {Write-DuneError -Response $res -Status 400 -Message $_.Exception.Message}
@@ -32,13 +32,53 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig/retail-startup-sync' -Loca
         return
     }
     try {
+        if ($body.enabled -and ($body.restartConfirmed -isnot [bool] -or -not $body.restartConfirmed)) {
+            throw 'Confirm the battlegroup restart before enabling DST configuration management.'
+        }
         $nextGen = Get-DuneSelectedNextGenWorld -Request $req
         if ($nextGen) {
-            $state = Invoke-DuneNextGenRequest -Action ini-preference -ExpectedWorld $nextGen -Payload @{enabled=$body.enabled}
-            Write-DuneJson -Response $res -Body @{enabled=[bool]$state.enabled;injectionsApplied=$false;scope='Self-hosted battlegroup'}
+            $preference = @{enabled=$body.enabled}
+            if ($body.enabled) { $preference.restartConfirmed = $true }
+            for ($attempt = 1; $attempt -le 10; $attempt++) {
+                try {
+                    $state = Invoke-WithDuneLock -Name "nextgen-vm-$nextGen" -Script {
+                        Invoke-DuneNextGenRequest -Action ini-preference -ExpectedWorld $nextGen -Payload $preference
+                    }
+                    break
+                } catch {
+                    # This response is sent before the guest changes anything.
+                    # An uncertain restart outcome must never trigger a second request.
+                    if ($_.Exception.Message -cne 'A NextGen operation is already in progress.') { throw }
+                    if ($attempt -eq 10) {
+                        Write-DuneError -Response $res -Status 409 -Message 'The server is still finishing another operation. Check Server Overview and try again when it finishes.'
+                        return
+                    }
+                    Start-Sleep -Seconds 1
+                }
+            }
+            Write-DuneJson -Response $res -Body @{enabled=[bool]$state.enabled;injectionsApplied=[bool]$state.enabled;restartStarted=[bool]$state.restartStarted;scope='Self-hosted battlegroup'}
             return
         }
         $result=Invoke-WithDuneLock -Name 'retail-startup-sync' -Script {
+            if ($body.enabled) {
+                $previous = Get-DuneRetailStartupSyncPreference
+                if ($previous.enabled -and $previous.injectionsApplied) { return $previous }
+                $ctx = Get-DuneGameConfigContext
+                if (-not $ctx.ok) { throw $ctx.message }
+                $target = Resolve-DuneRetailServerSettingsTarget -Ip $ctx.ip
+                if (-not $target.available) { throw $target.reason }
+                if ($target.stopped) {
+                    if ([int]$target.serverPodCount -ne 0) { throw 'Wait for all game pods to stop before enabling DST management.' }
+                    Set-DuneSavedMapSettingsEnabled -Ip $ctx.ip -Enabled $true
+                    return Set-DuneRetailStartupSyncPreference -Enabled $true -Applied
+                }
+                if ([int]$target.serverPodCount -eq 0) { throw 'Wait for battlegroup startup before enabling DST management.' }
+                $restart = Invoke-DuneBattlegroupRestart -Ip $ctx.ip -EnableManagement
+                if (-not $restart.ok) { throw $restart.message }
+                $saved = Get-DuneRetailStartupSyncPreference
+                $saved.restartStarted = $true
+                return $saved
+            }
             $pending = $false
             $cleanupError = ''
             if (-not $body.enabled) {

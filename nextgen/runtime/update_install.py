@@ -22,6 +22,7 @@ import world
 import world_backup
 import world_restart
 from game_plan import official_images
+from world import database_partitions
 from world_template import fresh_partition_sql, reconcile_partitions
 
 
@@ -229,13 +230,6 @@ def saved_world_state(container, database):
             'buildingPieces', (SELECT count(*) FROM dune.building_instances),
             'inventoryItems', (SELECT count(*) FROM dune.items));
     """, db=database, user="postgres"))
-
-
-def database_partitions(container, database):
-    rows = world.psql(container, "SELECT partition_id::text || '|' || map || '|' || dimension_index "
-                                "FROM dune.world_partition;", db=database, user="postgres").splitlines()
-    return {(int(identifier), name, int(dimension))
-            for identifier, name, dimension in (row.split("|") for row in rows)}
 
 
 def apply(expected, container, network, stop, start, was_running, stage_download=download, check=None):

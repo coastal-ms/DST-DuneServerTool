@@ -272,9 +272,37 @@ def invoke(action, expected, partition, address, payload=None):
         warm_maps.reset_queue()
         stop_targets(running)
 
+    def director_snapshot(request=None):
+        names = sorted(set(maps_by_partition.values()))
+        memory = {**map_memory.stock_limits(template),
+                  **map_memory.overrides(world.PRIVATE, template, names)}
+        keep_warm = warm_maps.preferences(maps_by_partition)
+        sets = []
+        for name in names:
+            partitions = sorted(partition for partition, map_name in maps_by_partition.items() if name == map_name)
+            sets.append({
+                "map": name,
+                "partitions": partitions,
+                "keepWarm": [partition for partition in partitions if partition in keep_warm],
+                "resources": {"limits": {"memory": f"{memory[name] // map_memory.MIB}Mi"}},
+            })
+        context = {
+            "blueprint": director_settings.review_blueprint(template["world"]),
+            "address": profile["address"],
+            "publicAddress": profile.get("publicAddress", ""),
+            "gamePortBase": profile["gamePortBase"],
+            "datacenterId": profile.get("datacenterId", "dune-testing"),
+            "region": profile["region"],
+            "maps": names,
+            "serverSets": sets,
+        }
+        return {**identity, **director_settings.snapshot(world, template, services[1], request, context)}
+
     if action == "status":
         return report()
     identity = {"backend": "podman", "worldId": expected}
+    if action == "director-settings-read":
+        return director_snapshot()
     if action == "public-address":
         public = world.detect_public_address(profile)
         advertised = {}
@@ -401,6 +429,7 @@ def invoke(action, expected, partition, address, payload=None):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError("A NextGen operation is already in progress.") from None
+        enable_management = False
         # Only the guest systemd shutdown unit calls this action. The SSH
         # allowlist and request parser never expose it.
         if action == "host-shutdown":
@@ -434,33 +463,10 @@ def invoke(action, expected, partition, address, payload=None):
             return {**identity, **atlas_control.install(project, payload, sys.stdin.buffer)}
         if action == "atlas-remove":
             return {**identity, **atlas_control.state(project, remove=True)}
-        if action in ("director-settings-read", "director-settings-save"):
-            if action == "director-settings-save" and not isinstance(payload, dict):
+        if action == "director-settings-save":
+            if not isinstance(payload, dict):
                 raise ValueError("Director settings are required.")
-            names = sorted(set(maps_by_partition.values()))
-            memory = {**map_memory.stock_limits(template),
-                      **map_memory.overrides(world.PRIVATE, template, names)}
-            keep_warm = warm_maps.preferences(maps_by_partition)
-            sets = []
-            for name in names:
-                partitions = sorted(partition for partition, map_name in maps_by_partition.items() if name == map_name)
-                sets.append({
-                    "map": name,
-                    "partitions": partitions,
-                    "keepWarm": [partition for partition in partitions if partition in keep_warm],
-                    "resources": {"limits": {"memory": f"{memory[name] // map_memory.MIB}Mi"}},
-                })
-            context = {
-                "blueprint": director_settings.review_blueprint(template["world"]),
-                "address": profile["address"],
-                "publicAddress": profile.get("publicAddress", ""),
-                "gamePortBase": profile["gamePortBase"],
-                "datacenterId": profile.get("datacenterId", "dune-testing"),
-                "region": profile["region"],
-                "maps": names,
-                "serverSets": sets,
-            }
-            return {**identity, **director_settings.snapshot(world, template, services[1], payload, context)}
+            return director_snapshot(payload)
         if action == "operator-access":
             operator_access.activate()
             return {**identity, "ok": True}
@@ -509,7 +515,21 @@ def invoke(action, expected, partition, address, payload=None):
             world.rename_player(services[-1], payload)
             return identity
         if action == "ini-preference":
-            return {**identity, **user_ini.preference(world.PRIVATE, payload)}
+            if (not isinstance(payload, dict) or payload.keys() != {"enabled", "restartConfirmed"}
+                    or payload["enabled"] is not True or payload["restartConfirmed"] is not True):
+                return {**identity, **user_ini.preference(world.PRIVATE, payload)}
+            if user_ini.preference(world.PRIVATE)["enabled"]:
+                return {**identity, "enabled": True, "restartStarted": False}
+            current = report()
+            if not (current["gatewayRunning"] or current["directorRunning"] or
+                    any(row["state"] not in INACTIVE_STATES for row in current["maps"])):
+                return {**identity, **user_ini.preference(world.PRIVATE, {"enabled": True}), "restartStarted": False}
+            update = update_install.journal()
+            restart = world_restart.read(check_running=False)
+            if any(item.get("running") or item.get("recoveryRequired") for item in (update, restart)):
+                raise ValueError("Finish battlegroup recovery before enabling DST management.")
+            enable_management = True
+            action, payload = "restart", {"operator": True}
         if action == "warm-sequence-save":
             return {**identity, **warm_maps.sequencing(payload)}
         if action == "base-backup-guard-save":
@@ -1031,7 +1051,11 @@ def invoke(action, expected, partition, address, payload=None):
             try:
                 if recovering_update:
                     update_install.restore_assets_if_needed(update, archive.name, expected)
-                restored = world_backup.restore(database, payload)
+                if recovering_update or recovering_world:
+                    restored = world_backup.restore(database, payload)
+                else:
+                    restored = world_backup.restore(database, payload, partitions=template["partitions"],
+                                                    network=f"{prefix}-network")
             except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
                 if was_running and not (recovering_update or recovering_world):
                     try:
@@ -1142,6 +1166,8 @@ def invoke(action, expected, partition, address, payload=None):
                 raise ValueError("Restore the recorded server update backup before starting this battlegroup.")
             if partition is not None and not status["gatewayRunning"]:
                 raise ValueError("Start the NextGen world before starting an individual map.")
+            if enable_management:
+                user_ini.preference(world.PRIVATE, {"enabled": True})
             start_targets()
             if partition is None:
                 boot_recovery.remember(world, True)
@@ -1151,6 +1177,8 @@ def invoke(action, expected, partition, address, payload=None):
             warm_maps.save(partition, change_warm, maps_by_partition)
         if scheduled_restart:
             restart_schedule.write_result("Battlegroup restarted. Maps are loading.")
+        if enable_management:
+            return {**identity, "enabled": True, "restartStarted": True}
         if manual_map:
             message = {"start": "The map is starting.", "stop": "The map stopped.", "restart": "The map is restarting."}
             return {**identity, "ok": True, "message": message[action]}

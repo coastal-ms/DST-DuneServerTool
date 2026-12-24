@@ -12,7 +12,7 @@ import psycopg2
 
 host=os.environ['DST_DATABASE_HOST']
 database=os.environ.get('DST_DATABASE_NAME','dune')
-if not re.fullmatch(r'dune|dst_fresh_[a-f0-9]{16}',database):
+if not re.fullmatch(r'dune|dst_(?:fresh|restore)_[a-f0-9]{16}',database):
     raise ValueError('Invalid migration database.')
 backup=Path('/backups')/os.environ['DST_BACKUP_NAME']
 admin_password=Path('/run/dst/postgres-admin.password').read_text()

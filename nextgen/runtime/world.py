@@ -156,6 +156,13 @@ def psql(database, sql, db='dune', user='dune', *, quiet=False, timeout=None):
                   '-v', 'ON_ERROR_STOP=1', '-A', '-t', capture=True, data=sql + '\n', timeout=timeout).stdout.strip()
 
 
+def database_partitions(container, database):
+    rows = psql(container, "SELECT partition_id::text || '|' || map || '|' || dimension_index "
+                           "FROM dune.world_partition;", db=database, user="postgres").splitlines()
+    return {(int(identifier), name, int(dimension))
+            for identifier, name, dimension in (row.split("|") for row in rows)}
+
+
 def start(name):
     container = owned('container', name)
     if not container:
@@ -286,7 +293,20 @@ def start_map_container(name, current, image_ref, spec):
             podman("rm", previous, check=False)
 
 
-def database(plan, assets, template, database_name='dune'):
+def repair_startup_partitions(container, partitions):
+    actual = {identifier: (name, dimension) for identifier, name, dimension in database_partitions(container, 'dune')}
+    expected = {row['id']: (row['map'], row['dimension']) for row in partitions}
+    missing = expected.keys() - actual.keys()
+    unexpected = {actual[identifier] for identifier in actual.keys() - expected.keys()}
+    if (any(actual[identifier] != expected[identifier] for identifier in actual.keys() & expected.keys())
+            or any(expected[identifier] in unexpected for identifier in missing)):
+        raise ValueError('Existing map partition assignments conflict with the installed world.')
+    if missing:
+        psql(container, fresh_partition_sql([row for row in partitions if row['id'] in missing], allow_existing=True),
+             user='postgres')
+
+
+def database(plan, assets, template, database_name='dune', *, repair_existing=False):
     if not re.fullmatch(r'dune|dst_fresh_[a-f0-9]{16}', database_name):
         raise ValueError('Invalid database initialization target.')
     network = plan['network']
@@ -310,6 +330,8 @@ def database(plan, assets, template, database_name='dune'):
         migrate_database(db, network, image(assets, 'server-db-utils.tar'), database_name)
     if psql(db, 'SELECT count(*) FROM dune.world_partition;', db=database_name) == '0':
         psql(db, fresh_partition_sql(template['partitions']), db=database_name)
+    elif repair_existing:
+        repair_startup_partitions(db, template['partitions'])
     maps = psql(db, "SELECT DISTINCT map FROM dune.world_partition WHERE map IN ('Overmap','Survival_1') ORDER BY map;",
                 db=database_name)
     if maps.splitlines() != sorted(MAPS):
@@ -994,7 +1016,11 @@ def main():
                 raise RuntimeError('Start the primary maps and Gateway before adding a capacity-test map.')
             psql(plan['databaseName'], 'SELECT 1;')
         else:
-            database(plan, assets, template)
+            names = {plan['names']['gateway'], plan['names']['director']}
+            cold = not any(state not in {'created', 'exited', 'stopped', 'configured'} and
+                           (name in names or name.startswith(prefix + '-game-'))
+                           for name, (state, _) in container_states().items())
+            database(plan, assets, template, repair_existing=cold)
             sietches.sync_database(sys.modules[__name__], plan['databaseName'], world_template(), sietches.settings(PRIVATE))
             try:
                 if base_backup_guard.preference(PRIVATE):
