@@ -28,7 +28,7 @@ const geometryEnd=html.indexOf('// A completed trail',geometryStart)
 const footprintSource=html.slice(geometryStart,geometryEnd)
 const hagga={origin:-457200,span:812800}
 const project=(x:number,y:number)=>({u:(x-hagga.origin)/hagga.span,v:(y-hagga.origin)/hagga.span})
-const footprint=new Function('point','currentMap',footprintSource+';return haggaStormFootprint')(project,()=>hagga)
+const footprint=new Function('point','currentMap',source+'\n'+footprintSource+';return (trail,profile)=>{const extent=stormTrailExtent(trail);return recordedStormZones(trail,profile,extent).map(e=>stormHull([e],extent.delta))}')(project,()=>hagga)
 const stormProfile={
  rotation:[0,.202445966,0],
  scale:[.4,.6,.4],
@@ -53,8 +53,43 @@ it('keeps a Hagga near miss outside the map and excludes warning-only zones',()=
  expect(footprint(recordedPass,{...stormProfile,zones:stormProfile.zones.map(zone=>({...zone,damaging:false}))})).toEqual([])
 })
 
-it('does not extend a single observed Hagga position into an unobserved route',()=>{
+it('extends a short Hagga observation or a known native route across the map',()=>{
  const middle={location:[-50800,-50800,0],start:[-757200,-50800,0],finish:[655600,-50800,0]}
- const polygon=footprint([middle],stormProfile)[0] as {u:number;v:number}[]
- expect(polygon.every(({u})=>u>0&&u<1)).toBe(true)
+ for(const trail of [[middle],[middle,{location:[-50500,-50800,0]}]]){
+  const polygon=footprint(trail,stormProfile)[0] as {u:number;v:number}[]
+  expect(Math.min(...polygon.map(p=>p.u))).toBeLessThan(0)
+  expect(Math.max(...polygon.map(p=>p.u))).toBeGreaterThan(1)
+ }
+ expect(footprint([{location:middle.location}],stormProfile)).toEqual([])
+})
+
+const activeGeometry=new Function('point','currentMap',footprintSource+';return activeStormGeometry')(project,()=>hagga)
+const blizzard={id:7,location:[0,0,0],scale:[1,1,1],rotation:[0,0,0]}
+const weatherZone={widthMeters:700,lengthMeters:900,rotation:[0,0,0],offset:[0,0,0]}
+it('draws measured Polar weather even without sandstorm flags',()=>{
+ const storm={...blizzard,zones:[weatherZone]}
+ expect(activeGeometry(storm,{},null,true)[0].rx).toBeCloseTo(45000/hagga.span)
+ expect(activeGeometry(storm,{},null,false)).toEqual([])
+})
+it('only restores a missing footprint from the same process, start and storm',()=>{
+ const profiles={'1:2:7':{zones:[weatherZone]}}
+ expect(activeGeometry(blizzard,{pid:1,startTime:2},profiles,true)).toHaveLength(1)
+ expect(activeGeometry(blizzard,{pid:1,startTime:3},profiles,true)).toEqual([])
+ expect(activeGeometry(blizzard,{},profiles,true)).toEqual([])
+})
+
+it('draws only two outer damage edges, including a grazing zone and ignoring wider warnings',()=>{
+ const edges=new Function('point','currentMap',footprintSource+';return (trail,profile,extent)=>recordedStormEdges(recordedStormZones(trail,profile,extent),extent)')(project,()=>hagga)
+ const zone=stormProfile.zones[0]
+ const profile={rotation:[0,0,0],scale:[1,1,1],zones:[
+  {...zone,offset:[0,0,0],widthMeters:1},
+  {...zone,offset:[0,0,0],rotation:[0,37,0]},
+  {...zone,offset:[0,444444,0],widthMeters:.00001},
+  {...zone,widthMeters:30000,damaging:false},
+ ]}
+ const lines=edges([{location:[hagga.origin,hagga.origin,0]}],profile,{start:{u:0,v:0},end:{u:1,v:0},shift:{u:0,v:0}})
+ expect(lines).toHaveLength(2)
+ const a=37*Math.PI/180
+ expect(lines[0][0].v).toBeCloseTo(-Math.hypot(337500*Math.sin(a),450000*Math.cos(a))/hagga.span,12)
+ expect(lines[1][1].v).toBeCloseTo(444444.0005/hagga.span,12)
 })

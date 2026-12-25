@@ -42,6 +42,7 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
   const [stopRequested, setStopRequested] = useState(false)
   const [localStopError, setStopError] = useState<string | null>(null)
   const [localStopMessage, setStopMessage] = useState<string | null>(null)
+  const [playerFile, setPlayerFile] = useState<'Game.ini' | 'Engine.ini'>()
   const [section, setSection] = useState<'official' | 'advanced' | 'client' | 'tools' | 'maintenance' | 'files'>(initialSection)
   useEffect(() => {
     const target = new URLSearchParams(search).get('section')
@@ -329,7 +330,7 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
       <div className="wr-sections" aria-label="Settings sections">
         {(['official','advanced','client','tools','maintenance','files'] as const).map(key =>
           <button key={key} type="button" aria-pressed={section === key} disabled={applying || reviewOpen}
-            onClick={() => setSection(key)}>
+            onClick={() => { setPlayerFile(undefined); setSection(key) }}>
             {({ official: 'World Rules', advanced: 'Additional Rules', client: 'Player Compatibility', tools: 'Specialized Controls', maintenance: 'Management & Recovery', files: 'File Tools' })[key]}
           </button>)}
       </div>
@@ -406,11 +407,11 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
       </div>
       <OfficialRetailServerSettingsCard showFile={false} vmRunning={vmRunning}
         statusRefreshKey={settingsRefreshKey} onActionStateChange={handleSettingsActionStateChange}>
-        {custom => <GameConfig embedded section={section === 'client' ? 'client' : section === 'tools' ? 'tools' : 'advanced'} showFile={section === 'client'}>
+        {custom => <GameConfig embedded playerFile={playerFile} section={section === 'client' ? 'client' : section === 'tools' ? 'tools' : 'advanced'} showFile={section === 'client'}>
           {game => <>
             <div hidden={section !== 'official' && section !== 'advanced'}>
               <WindowsPerMapSettings actions={mapOnly ? mapActions : null} target={mapTarget} onTargetChange={setMapTarget} disabled={applying || reviewOpen}>
-                {map => <GameplaySettings custom={custom} game={game} map={map} world={section === 'official'} onWorld={world => setSection(world ? 'official' : 'advanced')} />}
+                {map => <GameplaySettings onPlayerFile={file => { setPlayerFile(file); setSection('client') }} custom={custom} game={game} map={map} world={section === 'official'} onWorld={world => setSection(world ? 'official' : 'advanced')} />}
               </WindowsPerMapSettings>
             </div>
             <div hidden={section !== 'files'}>

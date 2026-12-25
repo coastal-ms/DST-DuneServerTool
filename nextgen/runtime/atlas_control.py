@@ -18,8 +18,8 @@ import world
 
 # Trust the same manifest as the bundled Windows Atlas. An upload cannot
 # introduce an executable or change a single installed byte.
-MANIFEST_SHA = "ba5856c21fff35221f12f20c328c9df3a0d3594bd47a45a56e1f3695fea5a17d"
-PREVIOUS_RUNTIME = "runtime-baea3d3ffec48985"
+MANIFEST_SHA = "6bd22ba79bbd71de2aa129ae011d3401efe90e8f44e5a889502570dfa9d71505"
+PREVIOUS_RUNTIMES = ("runtime-f9fe4eb572a31af1", "runtime-ba5856c21fff3522", "runtime-baea3d3ffec48985")
 UNIT = "dst-nextgen-atlas.service"
 TEMP_DIRECTORY = "dst-nextgen-atlas"
 BUNDLE_LIMIT = 64 * 1024 * 1024
@@ -38,11 +38,12 @@ def runtime():
 
 def available_runtime():
     current = runtime()
-    previous = data() / PREVIOUS_RUNTIME
     if (current / "verified").is_file():
         return current
-    if (previous / "verified").is_file():
-        return previous
+    for name in PREVIOUS_RUNTIMES:
+        previous = data() / name
+        if (previous / "verified").is_file():
+            return previous
     return None
 
 

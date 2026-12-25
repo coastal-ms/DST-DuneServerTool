@@ -79,8 +79,8 @@ export function LocalAtlasPreview({ url }: { url: string }) {
   }, [syncTheme])
   useLayoutEffect(() => {
     const iframe = frame.current
-    const start = iframe?.closest('[data-atlas-viewport-start]') ?? iframe?.parentElement
-    if (expanded || !iframe || !start) return
+    if (expanded || !iframe) return
+    const start = iframe.closest('[data-atlas-viewport-start]')
     const scroll = iframe.closest('[data-app-scroll-container], [data-app-scroll-host]')
     const docks = iframe.closest('.spatial-workspace')?.querySelectorAll('.spatial-bottom, .spatial-dock')
     let scheduled = 0
@@ -93,7 +93,10 @@ export function LocalAtlasPreview({ url }: { url: string }) {
         const dock = element.getBoundingClientRect()
         if (dock.height > 0 && dock.top > top && dock.left < bounds.right && dock.right > bounds.left) bottom = Math.min(bottom, dock.top)
       })
-      const controlsHeight = bounds.top - start.getBoundingClientRect().top
+      // The player portal scrolls to its map section. The workspace keeps its tabs visible.
+      const controlsHeight = start
+        ? bounds.top - start.getBoundingClientRect().top
+        : bounds.top - top + (scroll?.scrollTop ?? window.scrollY)
       setHeight(Math.max(160, Math.floor(bottom - top - controlsHeight - 20)))
     }
     const schedule = () => {

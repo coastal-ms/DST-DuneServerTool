@@ -172,6 +172,32 @@ jobs:
                       break
               return sorted(set(found))
 
+          def scan_tile_pack(raw):
+              # DST2 has a seed and 5,461 offset/size pairs. The shared
+              # store has no index. Both contain consecutive WebP files.
+              offset = 8 if raw.startswith(b"DST2SHRD") else 8 + 5461 * 8
+              parts = [raw[:offset]]
+              while offset < len(raw):
+                  if raw[offset:offset+4] != b"RIFF" or raw[offset+8:offset+12] != b"WEBP":
+                      return raw
+                  end = offset + 8 + int.from_bytes(raw[offset+4:offset+8], "little")
+                  offset += 12
+                  if end > len(raw) or end <= offset:
+                      return raw
+                  while offset < end:
+                      if offset + 8 > end:
+                          return raw
+                      kind = raw[offset:offset+4]
+                      size = int.from_bytes(raw[offset+4:offset+8], "little")
+                      following = offset + 8 + size + size % 2
+                      if following > end:
+                          return raw
+                      # Retain metadata and unknown chunks for identity checks.
+                      if kind not in (b"VP8 ", b"VP8L", b"ALPH"):
+                          parts.append(raw[offset:following])
+                      offset = following
+              return b"\n".join(parts)
+
           failures = []
           pr_reasons = reasons(os.environ.get("PR_TITLE", "") + "\n" + os.environ.get("PR_BODY", ""))
           if pr_reasons:
@@ -185,6 +211,8 @@ jobs:
               path = pathlib.Path(name)
               try:
                   raw = path.read_bytes()
+                  if path.suffix == ".dstmap" and raw.startswith(b"DST2"):
+                      raw = scan_tile_pack(raw)
                   # WebP pixel data is compressed binary, not source text.
                   # Keep scanning embedded EXIF/XMP metadata for identities.
                   if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":

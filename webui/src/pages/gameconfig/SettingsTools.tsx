@@ -3,8 +3,8 @@ import { Icon } from '../../components/Icon'
 
 type Tool = { name: string; hint: string; icon: string; panel: ReactNode }
 
-export function SettingsTools({ items, label }: { items: Tool[]; label: string }) {
-  const [selected, select] = useState('')
+export function SettingsTools({ items, label, initialTool = '' }: { initialTool?: string; items: Tool[]; label: string }) {
+  const [selected, select] = useState(initialTool)
   const [query, search] = useState('')
   const shown = items.filter(item => (item.name + ' ' + item.hint).toLowerCase().includes(query.trim().toLowerCase()))
   const active = shown.find(item => item.name === selected) ?? shown[0]

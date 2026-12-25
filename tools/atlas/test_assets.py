@@ -33,9 +33,12 @@ class AssetTests(unittest.TestCase):
         record = json.loads((ROOT / 'TERRAIN-SOURCES.json').read_text())
         companion = ROOT.parents[1] / 'resources/solo-mods/dst-solo-live-map/Companion'
         bundled_map = 'polar-sink-coastal.png'
-        self.assertCountEqual([row['file'] for row in record['files']], TERRAIN_FILES + [bundled_map])
+        self.assertCountEqual([row['file'] for row in record['files']], TERRAIN_FILES + [bundled_map, 'hagga-basin-8k.webp'])
+        solo = json.loads((companion / 'TERRAIN-SOURCES.json').read_text(encoding='utf-8'))
+        self.assertEqual([r['file'] for r in solo['files']], ['dd-layout-11.webp'])
+        self.assertEqual([f.name for f in (companion / 'icons').glob('*.webp')], ['dd-layout-11.webp'])
         for row in record['files']:
-            parents = (ROOT,) if row['file'] == bundled_map else (ROOT, companion)
+            parents = (ROOT, companion) if row['file'] == 'dd-layout-11.webp' else (ROOT,)
             for parent in parents:
                 self.assertEqual(hashlib.sha256((parent / 'icons' / row['file']).read_bytes()).hexdigest(), row['sha256'])
         self.assertEqual(assets.icon_path(bundled_map, companion / 'icons', ROOT / 'icons'),

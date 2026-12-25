@@ -52,12 +52,16 @@ function Start-DuneSoloLiveMapCompanion {
     throw 'The Solo Live Map companion did not start.'
 }
 
+function Test-DuneSoloLiveMapViewable($State) {
+    return ($State.status -ceq 'Live' -or ($State.status -ceq 'Last snapshot' -and [double]$State.capturedAt -gt 0))
+}
+
 function Get-DuneSoloLiveMapStatus {
     try {
         $ready = Get-DuneSoloLiveMapReady
         if ($ready) {
             $state = Invoke-RestMethod -Uri (([string]$ready.url).Replace('/?', '/state?')) -TimeoutSec 2 -ErrorAction Stop
-            return @{ available = ($state.status -ceq 'Live'); status = [string]$state.status }
+            return @{ available = (Test-DuneSoloLiveMapViewable $state); status = [string]$state.status }
         }
     } catch {}
     return @{available=$false;status='Launch Solo with the Solo Live Map mod enabled.'}
@@ -67,7 +71,7 @@ function Open-DuneSoloLiveMap {
     $ready = Get-DuneSoloLiveMapReady
     if (-not $ready) { throw 'Launch Solo with the Solo Live Map mod enabled.' }
     $state = Invoke-RestMethod -Uri (([string]$ready.url).Replace('/?', '/state?')) -TimeoutSec 2 -ErrorAction Stop
-    if ($state.status -cne 'Live') { throw 'Enter the Deep Desert before opening the live map.' }
+    if (-not (Test-DuneSoloLiveMapViewable $state)) { throw 'Enter the Deep Desert before opening the live map.' }
     Start-Process -FilePath ([string]$ready.url) -ErrorAction Stop
     return @{ok=$true}
 }

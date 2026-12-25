@@ -288,7 +288,7 @@ $null = Assert-DuneBuildMetadataMatches `
 Write-Host "  DuneServer.exe identity verified from embedded resource." -ForegroundColor Green
 Write-Host ""
 
-# Build the standalone WebView2 app window (DuneShell.exe). Self-contained
+# Build the standalone WebView2 app window (DuneShell.exe). Framework-dependent
 # single-file publish; the .iss bundles it beside DuneServer.exe. Requires the
 # .NET SDK (dotnet) on PATH.
 $shellProj = Join-Path $appRoot 'desktop\DuneShell\DuneShell.csproj'
@@ -298,7 +298,7 @@ if (-not $SkipShellBuild) {
     $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
     if (-not $dotnet) { throw "dotnet SDK not found in PATH. Install .NET 10 SDK to build DuneShell." }
     Write-Host "Publishing DuneShell.exe (WebView2 app window)..." -ForegroundColor Cyan
-    & $dotnet.Source publish $shellProj -c Release -r win-x64 -p:PublishSingleFile=true --self-contained true --nologo
+    & $dotnet.Source publish $shellProj -c Release -r win-x64 -p:PublishSingleFile=true --self-contained false --nologo
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for DuneShell (exit $LASTEXITCODE)" }
     Write-Host ""
 }
@@ -317,7 +317,7 @@ if (-not $SkipSoloBuild) {
         throw 'DuneSoloDb dependency audit found a vulnerable package.'
     }
     Write-Host "Publishing DuneSoloDb.exe (Solo Mode database helper)..." -ForegroundColor Cyan
-    & $dotnet.Source publish $soloProj -c Release -r win-x64 -p:PublishSingleFile=true --self-contained true --nologo
+    & $dotnet.Source publish $soloProj -c Release -r win-x64 -p:PublishSingleFile=true --self-contained false --nologo
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for DuneSoloDb (exit $LASTEXITCODE)" }
     Write-Host "Running DuneSoloDb self-test..." -ForegroundColor Cyan
     & $soloExe --command self-test --catalog (Join-Path $PSScriptRoot '..\data\gameplay-item-data.json')
@@ -326,7 +326,7 @@ if (-not $SkipSoloBuild) {
 }
 if (-not $SkipRegisBuild) {
     if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { throw 'Install .NET 10 SDK to build Regis Tank support.' }
-    & dotnet publish $regisProj -c Release
+    & dotnet publish $regisProj -c Release --self-contained false
     if ($LASTEXITCODE -ne 0) { throw 'Regis Tank helper publish failed.' }
     & $regisExe --self-test
     if ($LASTEXITCODE -ne 0) { throw 'Regis Tank helper self-test failed.' }
@@ -348,7 +348,7 @@ if (-not $SkipPlatformBuild) {
         throw 'DunePlatformStore dependency audit found a vulnerable package.'
     }
     Write-Host "Publishing DunePlatformStore.exe (platform derived cache helper)..." -ForegroundColor Cyan
-    & $dotnet.Source publish $platformProj -c Release -r win-x64 -p:PublishSingleFile=true --self-contained true --nologo
+    & $dotnet.Source publish $platformProj -c Release -r win-x64 -p:PublishSingleFile=true --self-contained false --nologo
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for DunePlatformStore (exit $LASTEXITCODE)" }
     Write-Host "Running DunePlatformStore self-test..." -ForegroundColor Cyan
     & $platformExe --command self-test

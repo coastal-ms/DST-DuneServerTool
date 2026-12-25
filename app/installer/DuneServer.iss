@@ -16,7 +16,7 @@
 ;                 -> NOT touched by install or uninstall (preserves user config)
 
 #define MyAppName        "Dune Server Tool"
-#define MyAppVersion "17.0.2"
+#define MyAppVersion "17.0.3"
 #ifndef MyAppNumericVersion
 #define MyAppCoreVersion Copy(MyAppVersion, 1, Pos("-", MyAppVersion + "-") - 1)
 #define MyAppNumericVersion MyAppCoreVersion + (Len(MyAppCoreVersion) - Len(StringChange(MyAppCoreVersion, ".", "")) == 2 ? ".0" : "")
@@ -67,6 +67,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"
 
 [Files]
+Source: "DesktopRuntime.ps1"; Flags: dontcopy
 Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -74,7 +75,7 @@ Source: "..\..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
 ; HTTP server, opens the default browser to the React SPA.
 Source: "..\build\output\DuneServer.exe"; DestDir: "{app}"; Flags: ignoreversion
 
-; v10.0.5: Standalone app window (WebView2). Self-contained single-file build;
+; v10.0.5: Standalone app window (WebView2). Framework-dependent single-file build;
 ; DuneServer.exe launches this instead of a browser tab when OpenInAppWindow is
 ; enabled (the default). Lives beside DuneServer.exe so the launcher finds it.
 Source: "..\desktop\DuneShell\bin\Release\net10.0-windows\win-x64\publish\DuneShell.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -117,6 +118,8 @@ Source: "..\data\*"; DestDir: "{app}\data"; Flags: ignoreversion recursesubdirs
 
 ; Read-only Atlas source host; session data stays in the user's local app data.
 Source: "..\tools\DuneAtlas\*"; DestDir: "{app}\tools\DuneAtlas"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs
+Source: "..\resources\atlas-tiles\*.dstmap"; DestDir: "{app}\resources\atlas-tiles"; Flags: ignoreversion
+Source: "..\resources\atlas-tiles\manifest.json"; DestDir: "{app}\resources\atlas-tiles"; Flags: ignoreversion
 Source: "..\tools\VmMapSettings\apply.sh"; DestDir: "{app}\tools\VmMapSettings"; Flags: ignoreversion
 Source: "..\tools\VmStorage\storage.py"; DestDir: "{app}\tools\VmStorage"; Flags: ignoreversion
 Source: "..\tools\VmMapHelper\*"; DestDir: "{app}\tools\VmMapHelper"; Excludes: "__pycache__\*,*.pyc,test_*.py"; Flags: ignoreversion recursesubdirs
@@ -867,6 +870,8 @@ begin
   Sleep(1000);
 end;
 
+#include "DesktopRuntime.iss"
+
 // PrepareToInstall fires right before the file-copy phase. Returning
 // an empty string lets setup proceed; a non-empty string aborts with
 // that message. Prerequisite failures stop before any upgrade changes; an
@@ -902,6 +907,9 @@ begin
       'https://apps.microsoft.com/detail/9MZ1SNWT0N5D';
     Exit;
   end;
+
+  Result := CheckDesktopRuntime(NeedsRestart);
+  if Result <> '' then Exit;
 
   PriorBridgeHash := '';
   PriorBridgeInstallerHash := '';

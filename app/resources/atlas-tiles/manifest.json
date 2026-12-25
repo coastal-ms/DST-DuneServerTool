@@ -1,0 +1,83 @@
+{
+  "source": "Local Dune: Awakening UIMap mesh export, BP_WorldMap_Meshes_DeepDesert_Layout_Base and layouts 0-11, T_Sand_Flat_5_D",
+  "copyright": "Game artwork © Funcom",
+  "gameBuild": "25936403",
+  "format": "DST2",
+  "size": 16384,
+  "tileSize": 256,
+  "maxLevel": 6,
+  "files": [
+    {
+      "file": "shared.dstmap",
+      "bytes": 50637698,
+      "sha256": "6eac7f03a2d689dbb4fe3d47ba7b16f9bee99e4a889f5f8fddec4e1b3e6ca448"
+    },
+    {
+      "file": "dd-0.dstmap",
+      "bytes": 3384572,
+      "sha256": "fbc0fd1d4c4ba5e9bd7cf9a198fef5dddb5036e651cfa670f1a75f64e74c355b"
+    },
+    {
+      "file": "dd-1.dstmap",
+      "bytes": 5250976,
+      "sha256": "e8232e9332a9509df004d7d8a55dd30c0b5ab6fb657a8f505f705cc42029040b"
+    },
+    {
+      "file": "dd-2.dstmap",
+      "bytes": 3858874,
+      "sha256": "9088cab52f6d03ec57818614c6fb6ffc751909fe06d2d40a60f00dede270c5f8"
+    },
+    {
+      "file": "dd-3.dstmap",
+      "bytes": 5094330,
+      "sha256": "5ab3461cdc837d534cd90013a1c0930798f99abac6e8321146650d5637eb6698"
+    },
+    {
+      "file": "dd-4.dstmap",
+      "bytes": 4941578,
+      "sha256": "8de876e06100e9c7d69e7e52cf9955f2229f37a69a98847db832d37c367c1008"
+    },
+    {
+      "file": "dd-5.dstmap",
+      "bytes": 6312410,
+      "sha256": "d38ed26b3762ba4657505dca2d3c73257a8bfd8525e3974a44e50bf9afa78382"
+    },
+    {
+      "file": "dd-6.dstmap",
+      "bytes": 7255744,
+      "sha256": "38c2fe1e48125a3c5c7c9dc601248484b22042c6dc953c7fa36ad14e276fa96e"
+    },
+    {
+      "file": "dd-7.dstmap",
+      "bytes": 6418434,
+      "sha256": "6bc82092e26a8b879c3bcea541536a1e539f6c6fbd4049e3f9b1ff3e835d9f4d"
+    },
+    {
+      "file": "dd-8.dstmap",
+      "bytes": 6374714,
+      "sha256": "f536fbf5e69322131594a1b8b531632edde7ce6c6848c4dc748748e3a81ca4c0"
+    },
+    {
+      "file": "dd-9.dstmap",
+      "bytes": 6184372,
+      "sha256": "3b4fa166cb89259b247d44c5b43a390a80afbe86eb7c7e2110d924328c9757db"
+    },
+    {
+      "file": "dd-10.dstmap",
+      "bytes": 5687298,
+      "sha256": "c5bc3c390e3ace532580e1afcf2062ce8a7beed46939d708020c6b60cf0c2538"
+    },
+    {
+      "file": "dd-11.dstmap",
+      "bytes": 5459820,
+      "sha256": "0dee320fd2d46f24b0462e7078693541889be0e7c9004919d0dfc52193355fff"
+    },
+    {
+      "file": "polar.dstmap",
+      "bytes": 77817660,
+      "sha256": "4428453886e62c7b5b669ba17fd233fb5ffcfd2047b32a83161589369b44de82",
+      "gameBuild": "27483329",
+      "source": "Fixed PolarCap_1 terrain, ice, rock and landmark meshes with tundra materials and the supplied PolarSinkMap color reference."
+    }
+  ]
+}
