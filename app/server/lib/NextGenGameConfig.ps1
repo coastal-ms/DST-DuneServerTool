@@ -110,7 +110,8 @@ function Get-DuneNextGenMapSettings {
 
     $worldStatus = Get-DuneNextGenPreviewStatus -ExpectedWorld $World
     $targets = @(foreach ($map in @($worldStatus.maps | Sort-Object partition)) {
-        if ([int]$map.partition -in @(0, 2) -or -not $map.map) { continue }
+        if ([int]$map.partition -le 0 -or [int]$map.partition -eq 2 -or
+            $map.map -notmatch '^(Survival|DeepDesert|PolarCap)_[1-9][0-9]*$') { continue }
         $definition = Get-DuneNextGenMapDefinition -Name $map.map
         $label = if ($definition) { $definition.label } else { _Get-DuneSpinUpLabel -Map $map.map }
         $partition = [int]$map.partition

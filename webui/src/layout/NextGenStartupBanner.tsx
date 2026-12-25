@@ -1,4 +1,5 @@
 import { useStatus } from '../hooks/useStatus'
+import { compareGameServers } from '../util/mapLabel'
 import { Icon } from '../components/Icon'
 
 export function NextGenStartupBanner() {
@@ -17,7 +18,7 @@ export function NextGenStartupBanner() {
           {updating ? (startup.sequenced ? 'Starting maps in sequence' : 'Starting maps') : 'Map startup needs attention'}
         </strong>
         <ul className="flex flex-wrap gap-x-3 gap-y-1">
-          {startup.maps.map(map => (
+          {[...startup.maps].sort(compareGameServers).map(map => (
             <li key={map.partition} className={map.phase === 'Failed' ? 'text-danger' : map.phase === 'Ready' ? 'text-success' : 'text-text-muted'} title={map.error}>
               {map.label} · {map.phase}
             </li>

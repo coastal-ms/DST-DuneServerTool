@@ -53,6 +53,63 @@ done
         printf '+Allowed_GM_Commands=%s\n' "$command" >> "$effective/UserGame.ini"
     done
 )
+# Only change the private snapshot. A clock marker holds minutes since
+# midnight, or -1 for a natural cycle. Missing markers inherit the shared INI.
+case "${1:-}" in
+    Survival_*|PolarCap_*|DeepDesert_*) family=${1%%_*} ;;
+    *) family= ;;
+esac
+ini="$effective/UserGame.ini"
+if [ -n "$family" ] && [ -f "$ini" ] &&
+    { [ "$family" = PolarCap ] || grep -qF ";DST-Clock $family " "$ini"; }; then
+    temporary=$(mktemp "$effective/.dst-clock.XXXXXX")
+    if LC_ALL=C awk -v family="$family" '
+        # Polar ignores the selected start hour but honors the freeze switch.
+        # Keep it cycling even with a fixed Global clock or legacy Polar marker.
+        BEGIN { if (family=="PolarCap") { minute=-1; count=1 } }
+        FNR==NR {
+            if (family=="PolarCap") next
+            if (FNR==1) sub(/^\357\273\277/, "")
+            sub(/\r$/, "")
+            if ($1==";DST-Clock" && $2==family) {
+                if (NF!=3 || length($3)>4 || $3 !~ /^(-1|[0-9]+)$/ || $3+0>1439) exit 1
+                minute=$3+0
+                count++
+            }
+            next
+        }
+        function emit() {
+            if (minute==-1) print "m_bTimeOfDayEnabled=True"
+            else {
+                printf "m_StartTime=%.8f\n", minute/60
+                print "m_bTimeOfDayEnabled=False"
+            }
+            emitted=1
+        }
+        {
+            if (family=="PolarCap" && $0 ~ /^(\357\273\277)?;DST-Clock[ \t]+PolarCap[ \t]/) next
+            text=tolower($0)
+            sub(/^\357\273\277/, "", text)
+            sub(/^[ \t]+/, "", text)
+            sub(/[ \t\r]+$/, "", text)
+            if (text ~ /^\[/) {
+                clock=(text=="[/script/dunesandbox.timeofdaysettings]")
+                print
+                if (clock && !emitted) emit()
+            } else if (!clock || text !~ /^(m_starttime|m_btimeofdayenabled)[ \t]*=/) print
+        }
+        END {
+            if (count!=1) exit 1
+            if (!emitted) { print "[/Script/DuneSandbox.TimeOfDaySettings]"; emit() }
+        }
+    ' "$ini" "$ini" > "$temporary"; then
+        mv -f "$temporary" "$ini"
+    else
+        rm -f "$temporary"
+        echo 'Map clock could not be applied. Check the saved clock entries.' >&2
+        exit 1
+    fi
+fi
 ln -sfn "$effective" "$config"
 # The custom retail INI is a runtime projection of the same authoritative
 # file shown in File Browser and Server Settings. Absence clears an old copy.

@@ -17,7 +17,7 @@ const OPERATION_LINKS = [
   { to: '/pods', label: 'Service health', description: 'Inspect running services and their status.', icon: 'Boxes', group: 'maintenance' },
   { to: '/broadcasts', label: 'Broadcasts', description: 'Send an in-game message to your players.', icon: 'Megaphone', group: 'maintenance', ownerOnly: true },
   { to: '/server-settings', label: 'Server Settings', description: 'Edit your server settings and configuration.', icon: 'ServerCog', group: 'maintenance', ownerOnly: true },
-  { to: '/sietches', label: 'Sietches', description: 'Configure your Hagga server groups.', icon: 'Network', group: 'maintenance', ownerOnly: true },
+  { to: '/sietches', label: 'Sietches', description: 'Set Hagga names and the number of Hagga and Deep Desert instances.', icon: 'Network', group: 'maintenance', ownerOnly: true },
   { to: '/database', label: 'Database', description: 'Inspect data, run SQL and open migration tools.', icon: 'Database', group: 'advanced', ownerOnly: true },
   { to: '/commands', label: 'All commands', description: 'Browse every available server and VM command.', icon: 'Zap', group: 'advanced', ownerOnly: true },
   { to: '/terminal', label: 'PowerShell', description: 'Open PowerShell on the host PC.', icon: 'SquareTerminal', group: 'advanced', localOnly: true },

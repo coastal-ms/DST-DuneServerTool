@@ -244,10 +244,13 @@ function Assert-DuneTwilightRestoreReadback {
 function Invoke-DuneTwilightLockStage {
     param(
         [Parameter(Mandatory)][string]$Ip,
-        [Parameter(Mandatory)]$Candidate
+        [Parameter(Mandatory)]$Candidate,
+        [switch]$CustomTime
     )
     $candidateText = "$Candidate".Trim()
-    if (-not (Test-DuneTwilightCandidateHour -Value $candidateText)) {
+    if ($CustomTime) {
+        if ($candidateText -notmatch '^(?:[01]?\d|2[0-3])(?:\.\d{1,8})?$') { throw 'Invalid custom hour.' }
+    } elseif (-not (Test-DuneTwilightCandidateHour -Value $candidateText)) {
         throw "Candidate must be one of: $($script:DuneTwilightCandidateHours -join ', ')."
     }
     $paths = Resolve-DuneTwilightLiveGameConfigTarget -Ip $Ip
@@ -390,7 +393,7 @@ $script:DuneGameConfigDeprecatedManagedKeys = @(
 
 $script:DuneGameConfigSchema = @(
     # --- Server Identity (engine ConsoleVariables) ---
-    @{ Section=$script:DuneGcSecConsole; Key='Bgd.ServerDisplayName'; File='engine'; Type='string'; Quoted=$true; Wide=$true; Default=''; Label='Server Display Name'; Help='Name shown to players for every Sietch in the battlegroup.'; Category='Server Identity'; Placeholder='Not set (uses world name)' }
+    @{ Section=$script:DuneGcSecConsole; Key='Bgd.ServerDisplayName'; File='engine'; Type='string'; Quoted=$true; Wide=$true; Default=''; Label='Server Display Name'; Help='Default name shown to players. Individual Sietch names take priority.'; Category='Server Identity'; Placeholder='Not set (uses world name)' }
     @{ Section=$script:DuneGcSecConsole; Key='Bgd.ServerLoginPassword'; File='engine'; Type='string'; Quoted=$true; Wide=$true; Default=''; Label='Server Login Password'; Help='Blank = no password. Applies to every Sietch in the battlegroup.'; Category='Server Identity'; Placeholder='No password' }
 
     # --- Network (engine URL) ---
@@ -425,7 +428,7 @@ $script:DuneGameConfigSchema = @(
     # --- Resources & Economy (engine ConsoleVariables) ---
     @{ Section=$script:DuneGcSecConsole; Key='Dune.GlobalMiningOutputMultiplier'; File='engine'; Type='float'; Min=0; Default='1.0'; Label='Global Mining Multiplier'; Help='Scales hand-mining resource output.'; Startup=$true; Category='Resources & Economy' }
     @{ Section=$script:DuneGcSecConsole; Key='Dune.GlobalVehicleMiningOutputMultiplier'; File='engine'; Type='float'; Min=0; Default='1.0'; Label='Vehicle Mining Multiplier'; Help='Scales vehicle-mining resource output.'; Startup=$true; Category='Resources & Economy' }
-    @{ Section=$script:DuneGcSecConsole; Key='SecurityZones.PvpResourceMultiplier'; File='engine'; Type='float'; Min=0; Default='1.0'; Label='PvP Resource Multiplier'; Help='Resource yield multiplier inside PvP zones.'; Startup=$true; Category='Resources & Economy' }
+    @{ Section=$script:DuneGcSecConsole; Key='SecurityZones.PvpResourceMultiplier'; File='engine'; Type='float'; Min=0; Default='2.5'; Label='PvP Resource Multiplier'; Help='Resource yield multiplier inside PvP zones.'; Startup=$true; Category='Resources & Economy' }
 
     # --- Crafting ---
     @{ Section=$script:DuneGcSecCrafting; Key='m_RepairCostWeight'; File='game'; Type='float'; Min=0; Default='0.500000'; Label='Repair Cost Weight'; Help='Scales repair costs. Also needs client-side apply.'; ClientApply=$true; Category='Crafting' }
@@ -515,9 +518,23 @@ $script:DuneGameConfigSchema = @(
     # --- Sandworm (engine cvars + game settings) ---
     @{ Section=$script:DuneGcSecConsole; Key='sandworm.dune.Enabled'; File='engine'; Type='bool01'; Default='1'; Label='Sandworm Enabled'; Help='Master toggle for the sandworm.'; Startup=$true; Category='Sandworm' }
     @{ Section=$script:DuneGcSecConsole; Key='Sandworm.SandwormDangerZonesEnabled'; File='engine'; Type='boolLower'; Default='true'; Label='Sandworm Danger Zones'; Help='Enable danger zones where the sandworm can attack.'; Startup=$true; Category='Sandworm' }
-    @{ Section=$script:DuneGcSecConsole; Key='Vehicle.SandwormCollisionInteraction'; File='engine'; Type='boolLower'; Default='true'; Label='Sandworm Pushes Vehicles'; Help='Sandworm can push / damage vehicles.'; Startup=$true; Category='Sandworm' }
-    @{ Section=$script:DuneGcSecConsole; Key='Vehicle.SandwormInvulnerabilitySecondsOnExit'; File='engine'; Type='float'; Min=0; Unit='sec'; Default='5.0'; Label='Invulnerability on Vehicle Exit'; Help='Seconds of sandworm invulnerability after exiting a vehicle.'; Startup=$true; Category='Sandworm' }
-    @{ Section=$script:DuneGcSecConsole; Key='Vehicle.SandwormInvulnerabilitySecondsOnServerRestart'; File='engine'; Type='float'; Min=0; Unit='sec'; Default='300'; Label='Invulnerability on Server Restart'; Help='Seconds of sandworm invulnerability after a server restart.'; Startup=$true; Category='Sandworm' }
+    @{ Section=$script:DuneGcSecConsole; Key='Vehicle.SandwormCollisionInteraction'; File='engine'; Type='boolLower'; Default='false'; Label='Sandworm Pushes Vehicles'; Help='Sandworm can push / damage vehicles.'; Startup=$true; Category='Sandworm' }
+    @{ Section=$script:DuneGcSecConsole; Key='Vehicle.SandwormInvulnerabilitySecondsOnExit'; File='engine'; Type='float'; Min=0; Unit='sec'; Default='900.0'; Label='Invulnerability on Vehicle Exit'; Help='Seconds of sandworm invulnerability after exiting a vehicle.'; Startup=$true; Category='Sandworm' }
+    @{ Section=$script:DuneGcSecConsole; Key='Vehicle.SandwormInvulnerabilitySecondsOnServerRestart'; File='engine'; Type='float'; Min=0; Unit='sec'; Default='7200.0'; Label='Invulnerability on Server Restart'; Help='Seconds of sandworm invulnerability after a server restart.'; Startup=$true; Category='Sandworm' }
+    # Funcom scripts/setup/config/UserGame.ini, SandwormSettings
+    @{ Section=$script:DuneGcSecSandworm; Key='HarvestSpicePickupThreatUnit'; File='game'; Type='float'; Min=0; Unit='per action'; Default='10'; Label='Spice pickup threat'; Help='Higher threat per action brings a sandworm attack sooner.'; ClientApply=$true; Category='Sandworm' }
+    @{ Section=$script:DuneGcSecSandworm; Key='HarvestSpiceCoalesceThreatUnit'; File='game'; Type='float'; Min=0; Unit='per action'; Default='10'; Label='Spice coalescence threat'; Help='Higher threat per action brings a sandworm attack sooner.'; ClientApply=$true; Category='Sandworm' }
+    @{ Section=$script:DuneGcSecSandworm; Key='HarvestFlourSandPickupThreatUnit'; File='game'; Type='float'; Min=0; Unit='per action'; Default='10'; Label='Flour sand pickup threat'; Help='Higher threat per action brings a sandworm attack sooner.'; ClientApply=$true; Category='Sandworm' }
+    @{ Section=$script:DuneGcSecSandworm; Key='HarvestFlourSandCoalesceThreatUnit'; File='game'; Type='float'; Min=0; Unit='per action'; Default='10'; Label='Flour sand coalescence threat'; Help='Higher threat per action brings a sandworm attack sooner.'; ClientApply=$true; Category='Sandworm' }
+    @{ Section=$script:DuneGcSecSandworm; Key='WalkingThreatPerSec'; File='game'; Type='float'; Min=0; Unit='per second'; Default='15'; Label='Walking threat'; Help='Higher threat per second brings a sandworm attack sooner.'; ClientApply=$true; Category='Sandworm' }
+    @{ Section=$script:DuneGcSecSandworm; Key='CrouchingThreatPerSec'; File='game'; Type='float'; Min=0; Unit='per second'; Default='15'; Label='Crouching threat'; Help='Higher threat per second brings a sandworm attack sooner.'; ClientApply=$true; Category='Sandworm' }
+    @{ Section=$script:DuneGcSecSandworm; Key='RunningThreatPerSec'; File='game'; Type='float'; Min=0; Unit='per second'; Default='20'; Label='Running threat'; Help='Higher threat per second brings a sandworm attack sooner.'; ClientApply=$true; Category='Sandworm' }
+    @{ Section=$script:DuneGcSecSandworm; Key='SprintingThreatPerSec'; File='game'; Type='float'; Min=0; Unit='per second'; Default='20'; Label='Sprinting threat'; Help='Higher threat per second brings a sandworm attack sooner.'; ClientApply=$true; Category='Sandworm' }
+    @{ Section=$script:DuneGcSecSandworm; Key='HyperSprintingThreatPerSec'; File='game'; Type='float'; Min=0; Unit='per second'; Default='90'; Label='Hyper-sprinting threat'; Help='Higher threat per second brings a sandworm attack sooner.'; ClientApply=$true; Category='Sandworm' }
+    @{ Section=$script:DuneGcSecSandworm; Key='DashingThreatPerSec'; File='game'; Type='float'; Min=0; Unit='per second'; Default='90'; Label='Dashing threat'; Help='Higher threat per second brings a sandworm attack sooner.'; ClientApply=$true; Category='Sandworm' }
+    @{ Section=$script:DuneGcSecSandworm; Key='SuspendingThreatPerSec'; File='game'; Type='float'; Min=0; Unit='per second'; Default='200'; Label='Suspensor use threat'; Help='Higher threat per second brings a sandworm attack sooner.'; ClientApply=$true; Category='Sandworm' }
+    @{ Section=$script:DuneGcSecSandworm; Key='DrumsandThreatPerSec'; File='game'; Type='float'; Min=0; Unit='per second'; Default='200'; Label='Drumsand threat'; Help='Higher threat per second brings a sandworm attack sooner.'; ClientApply=$true; Category='Sandworm' }
+    @{ Section=$script:DuneGcSecSandworm; Key='ShieldingThreatPerSec'; File='game'; Type='float'; Min=0; Unit='per second'; Default='500'; Label='Shield use threat'; Help='Higher threat per second brings a sandworm attack sooner.'; ClientApply=$true; Category='Sandworm' }
     @{ Section=$script:DuneGcSecSandworm; Key='WormDetectionDistance'; File='game'; Type='float'; Min=0; Default='5000.0'; Label='Worm Detection Distance'; Help='Distance at which worms detect players. Also needs client-side apply.'; ClientApply=$true; Category='Sandworm' }
     @{ Section=$script:DuneGcSecSandworm; Key='m_MinWormSpawnInternal'; File='game'; Type='float'; Min=0; Unit='sec'; Default='300.0'; Label='Min Worm Spawn Interval'; Help='Minimum seconds between worm spawns. Also needs client-side apply.'; ClientApply=$true; Category='Sandworm' }
     @{ Section=$script:DuneGcSecHazards; Key='m_SandwormQuicksandSpeedModifier'; File='game'; Type='float'; Min=0; Default='0.25'; Label='Quicksand Speed Modifier'; Help='Movement speed multiplier in quicksand. Also needs client-side apply.'; ClientApply=$true; Category='Sandworm' }
@@ -744,6 +761,7 @@ $script:DuneGameConfigSchema = @(
     @{ Section=$script:DuneGcSecStorm; Key='m_StormDuration'; File='game'; Type='int'; Min=0; Unit='sec'; Default='900'; Label='Storm Duration'; Help='How long the active sandstorm phase lasts per cycle. Also needs client-side apply.'; ClientApply=$true; Category='Storm Cycle' }
     @{ Section=$script:DuneGcSecStorm; Key='m_StormWarningDuration'; File='game'; Type='int'; Min=0; Unit='sec'; Default='300'; Label='Storm Warning Duration'; Help='Warning period (dust / audio cues) before the active storm phase begins. Also needs client-side apply.'; ClientApply=$true; Category='Storm Cycle' }
     # PvP & Security
+    @{ Section=$script:DuneGcSecPvP; Key='m_bShouldForceEnablePvpOnAllPartitions'; File='game'; Type='bool'; Default='False'; Label='Force PvP on every map'; Help='Overrides partition selection. Saving individual Deep Desert PvP partitions turns this off.'; ClientApply=$true; Category='PvP & Security' }
     @{ Section=$script:DuneGcSecPvP; Key='bPvPEnabled'; File='game'; Type='bool'; Default='False'; Label='PvP Enabled'; Help='Allow player-vs-player combat globally across the server. Also needs client-side apply.'; ClientApply=$true; Category='PvP & Security' }
     @{ Section=$script:DuneGcSecPvP; Key='bServerPVE'; File='game'; Type='bool'; Default='True'; Label='Server PvE Mode'; Help='Enables global PvE protection (inverse of PvP; both can be set independently). Also needs client-side apply.'; ClientApply=$true; Category='PvP & Security' }
     # Spice

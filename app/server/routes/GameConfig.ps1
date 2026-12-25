@@ -223,6 +223,18 @@ Register-DuneRoute -Method GET -Path '/api/gameconfig/experimental/search' -Hand
 Register-DuneRoute -Method GET -Path '/api/gameconfig/time-of-day' -Handler {
     param($req, $res, $routeParams, $body)
     $nextGen = Get-DuneSelectedNextGenWorld -Request $req
+    if ($req.QueryString -and $req.QueryString['maps'] -eq '1') {
+        try {
+            $ip = $null
+            if (!$nextGen) {
+                $ctx = Get-DuneGameConfigContext
+                if (!$ctx.ok) { Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message; return }
+                $ip = $ctx.ip
+            }
+            Write-DuneJson -Response $res -Body (Invoke-DuneMapClocks -World $nextGen -Ip $ip)
+        } catch { Write-DuneError -Response $res -Status 400 -Message $_.Exception.Message }
+        return
+    }
     if ($nextGen) {
         try {
             $snapshot = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action ini-read
@@ -245,6 +257,19 @@ Register-DuneRoute -Method GET -Path '/api/gameconfig/time-of-day' -Handler {
 Register-DuneRoute -Method POST -Path '/api/gameconfig/time-of-day/stage' -Handler {
     param($req, $res, $routeParams, $body)
     $nextGen = Get-DuneSelectedNextGenWorld -Request $req
+    if ($null -ne $body.clocks) {
+        try {
+            $ip = $null
+            if (!$nextGen) {
+                $ctx = Get-DuneGameConfigContext
+                if (!$ctx.ok) { Write-DuneError -Response $res -Status $ctx.status -Message $ctx.message; return }
+                $ip = $ctx.ip
+                if (!(Test-DunePlayerGuard -Req $req -Res $res -Ip $ip)) { return }
+            }
+            Write-DuneJson -Response $res -Body (Invoke-DuneMapClocks -World $nextGen -Ip $ip -Change $body)
+        } catch { Write-DuneError -Response $res -Status 400 -Message $_.Exception.Message }
+        return
+    }
     if ($nextGen) {
         try { Write-DuneJson -Response $res -Body (Save-DuneNextGenTwilightLock -World $nextGen -Candidate $body.candidate) }
         catch { Write-DuneError -Response $res -Status 400 -Message $_.Exception.Message }

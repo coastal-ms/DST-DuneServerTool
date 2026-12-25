@@ -21,7 +21,8 @@ vi.mock('../src/pages/gameconfig/WindowsPerMapSettings', async importOriginal =>
   const actual = await importOriginal<typeof import('../src/pages/gameconfig/WindowsPerMapSettings')>()
   return { WindowsPerMapSettings: (props: Parameters<typeof actual.WindowsPerMapSettings>[0]) => state.scopeUI ? <actual.WindowsPerMapSettings {...props} /> : null }
 })
-vi.mock('../src/pages/GameConfig', () => ({ GameConfig: ({ fileFilter }: { fileFilter?: string }) => <div data-testid="global-ini-file">{fileFilter}</div> }))
+vi.mock('../src/pages/GameConfig', () => ({ GameConfig: ({ children }: {children: (value: object) => React.ReactNode}) => children({}) }))
+vi.mock('../src/pages/gameconfig/GameplaySettings', () => ({GameplaySettings: ({map}: {map?: {label:string}}) => <div data-testid="rules-target">{map?.label ?? 'Global'}</div>}))
 vi.mock('../src/pages/gameconfig/StartupSettingsSync', () => ({ StartupSettingsSync: () => null }))
 vi.mock('../src/pages/gameconfig/RegisTankSetup', () => ({ RegisTankSetup: () => null }))
 vi.mock('../src/pages/gameconfig/ServerIniBackups', () => ({ ServerIniBackups: () => null }))
@@ -38,10 +39,11 @@ vi.mock('../src/api/client', async importOriginal => ({
 vi.mock('../src/pages/gameconfig/OfficialRetailServerSettingsCard', () => ({
   RetailServerSettingsRows: () => null,
   OfficialRetailServerSettingsCard: ({
-    vmRunning,
+    children, vmRunning,
     statusRefreshKey,
     onActionStateChange,
   }: {
+    children: (value: object) => React.ReactNode
     vmRunning: boolean
     statusRefreshKey?: string
     onActionStateChange?: (busy: boolean) => void
@@ -50,10 +52,10 @@ vi.mock('../src/pages/gameconfig/OfficialRetailServerSettingsCard', () => ({
       onActionStateChange?.(false)
     }, [onActionStateChange])
     return (
-      <div data-testid="retail-settings-card">
+      <>{children({})}<div data-testid="retail-settings-card">
         {vmRunning ? 'VM running' : 'VM stopped'} · {statusRefreshKey}
         <button type="button" onClick={() => onActionStateChange?.(true)}>Mark settings busy</button>
-      </div>
+      </div></>
     )
   },
 }))
@@ -80,10 +82,10 @@ afterEach(() => {
 describe('Server Settings page', () => {
   it('keeps both Console command controls visible with the current battlegroup state', () => {
     render(<ServerSettings />)
-    fireEvent.click(screen.getByRole('button', { name: 'Management & recovery' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Management & Recovery' }))
 
     expect(screen.getByRole('heading', { name: 'Server Settings' })).toBeInTheDocument()
-    expect(screen.getByText('Configure the selected server. Review changes before applying.')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Settings actions' })).toContainElement(screen.getByRole('button', { name: 'Save settings' }))
     expect(screen.getByRole('button', { name: 'Stop Battlegroup' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Start Battlegroup' })).toBeEnabled()
     expect(screen.getAllByText('Console')).toHaveLength(2)
@@ -99,7 +101,7 @@ describe('Server Settings page', () => {
       playerNames: ['Test player'],
     }))
     render(<ServerSettings />)
-    fireEvent.click(screen.getByRole('button', { name: 'Management & recovery' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Management & Recovery' }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Stop Battlegroup' }))
     expect(await screen.findByRole('button', { name: 'Launching stop…' })).toBeDisabled()
@@ -117,7 +119,7 @@ describe('Server Settings page', () => {
   it('reports launch errors and allows a retry', async () => {
     vi.mocked(api).mockRejectedValueOnce(new Error('console unavailable'))
     render(<ServerSettings />)
-    fireEvent.click(screen.getByRole('button', { name: 'Management & recovery' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Management & Recovery' }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Stop Battlegroup' }))
 
@@ -138,7 +140,7 @@ describe('Server Settings page', () => {
       .mockReturnValueOnce(fullyStoppedRefresh)
 
     const view = render(<ServerSettings />)
-    fireEvent.click(screen.getByRole('button', { name: 'Management & recovery' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Management & Recovery' }))
     fireEvent.click(screen.getByRole('button', { name: 'Stop Battlegroup' }))
     await act(async () => {})
     expect(state.forceRefresh).toHaveBeenCalledOnce()
@@ -153,7 +155,7 @@ describe('Server Settings page', () => {
       bg: { state: 'stopped', gameServers: [{ map: 'Arrakeen' }] },
     }
     view.rerender(<ServerSettings />)
-    fireEvent.click(screen.getByRole('button', { name: 'Management & recovery' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Management & Recovery' }))
     await act(async () => { rejectStoppedWithPod(new Error('status temporarily unavailable')) })
     expect(screen.getByRole('button', { name: 'Stopping battlegroup…' })).toBeDisabled()
     expect(screen.getByTestId('retail-settings-card')).toHaveTextContent('stopped:1')
@@ -173,7 +175,7 @@ describe('Server Settings page', () => {
       bg: { state: 'stopped', gameServers: [] },
     }
     view.rerender(<ServerSettings />)
-    fireEvent.click(screen.getByRole('button', { name: 'Management & recovery' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Management & Recovery' }))
     await act(async () => { resolveFullyStopped() })
 
     expect(screen.getByRole('button', { name: 'Start Battlegroup' })).toBeEnabled()
@@ -190,7 +192,7 @@ describe('Server Settings page', () => {
       bg: { state: 'stopped', gameServers: [] },
     }
     const view = render(<ServerSettings />)
-    fireEvent.click(screen.getByRole('button', { name: 'Management & recovery' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Management & Recovery' }))
 
     const start = await screen.findByRole('button', { name: 'Start Battlegroup' })
     await waitFor(() => expect(start).toBeEnabled())
@@ -208,7 +210,7 @@ describe('Server Settings page', () => {
       bg: { state: 'running', gameServers: [{ map: 'Arrakeen' }] },
     }
     view.rerender(<ServerSettings />)
-    fireEvent.click(screen.getByRole('button', { name: 'Management & recovery' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Management & Recovery' }))
     expect(await screen.findByRole('status')).toHaveTextContent('reports running')
     expect(screen.getByRole('button', { name: 'Stop Battlegroup' })).toBeEnabled()
   })
@@ -220,7 +222,7 @@ describe('Server Settings page', () => {
     }
     vi.mocked(api).mockRejectedValueOnce(new Error('start unavailable'))
     render(<ServerSettings />)
-    fireEvent.click(screen.getByRole('button', { name: 'Management & recovery' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Management & Recovery' }))
 
     const start = await screen.findByRole('button', { name: 'Start Battlegroup' })
     await waitFor(() => expect(start).toBeEnabled())
@@ -237,7 +239,7 @@ describe('Server Settings page', () => {
       bg: { state: 'stopped', gameServers: [] },
     }
     const view = render(<ServerSettings />)
-    fireEvent.click(screen.getByRole('button', { name: 'Management & recovery' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Management & Recovery' }))
     fireEvent.click(screen.getByText('Mark settings busy'))
     expect(screen.getByRole('button', { name: 'Start Battlegroup' })).toBeDisabled()
 
@@ -249,25 +251,23 @@ describe('Server Settings page', () => {
       bg: { state: 'running', gameServers: [{ map: 'Arrakeen' }] },
     }
     view.rerender(<ServerSettings />)
-    fireEvent.click(screen.getByRole('button', { name: 'Management & recovery' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Management & Recovery' }))
     expect(screen.getByRole('button', { name: 'Start Battlegroup' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Stop Battlegroup' })).toBeEnabled()
   })
 })
 
-it('keeps Global as default, routes Game and Engine to the existing global editor, and hides it for partitions', async () => {
+it('keeps Global as default, switches rule lists, and displays the selected partition', async () => {
   state.scopeUI = true
   vi.mocked(api).mockImplementation(async path => path === '/api/map-settings' ? { targets: [{id:'world:0:1',label:'Hagga - partition 1'}] } : path.startsWith('/api/map-settings?') ? { target:'world:0:1',file:'server',fields:[],revision:'a'.repeat(64),raw:'',canSave:false,overridden:false } : {ok:true})
   render(<ServerSettings />)
   expect(screen.getByLabelText('Map settings target')).toHaveValue('global')
-  fireEvent.change(screen.getByLabelText('Global settings file'), {target:{value:'engine'}})
-  expect(screen.getByTestId('global-ini-file')).toHaveTextContent('engine')
-  fireEvent.change(screen.getByLabelText('Global settings file'), {target:{value:'game'}})
-  expect(screen.getByTestId('global-ini-file')).toHaveTextContent('game')
+  expect(screen.getByTestId('rules-target')).toHaveTextContent('Global')
+  fireEvent.click(screen.getByRole('button', {name:'Additional Rules'}))
+  expect(screen.getByRole('button', {name:'Additional Rules'})).toHaveAttribute('aria-pressed','true')
   await screen.findByRole('option',{name:'Hagga - partition 1'})
   fireEvent.change(screen.getByLabelText('Map settings target'), {target:{value:'world:0:1'}})
   expect(screen.queryByLabelText('Global settings file')).not.toBeInTheDocument()
-  expect(screen.getByTestId('global-ini-file')).not.toBeVisible()
-  expect(screen.getByTestId('retail-settings-card')).not.toBeVisible()
-  expect(screen.getByRole('region', {name:'Settings actions',hidden:true})).not.toBeVisible()
+  expect(await screen.findByTestId('rules-target')).toHaveTextContent('Hagga - partition 1')
+  expect(screen.queryByRole('region', { name: 'Settings actions' })).toBeNull()
 })

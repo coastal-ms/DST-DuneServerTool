@@ -91,7 +91,8 @@ $script:DuneRetailServerSettingGroups = [ordered]@{
     )
     'Landsraad' = @(
         'LandsraadContributionMultiplier', 'LandsraadSpecializationXpMultiplier',
-        'LandsraadFactionStandingMultiplier', 'bLandsraadDisableDecreeRerollLimit'
+        'LandsraadFactionStandingMultiplier', 'bLandsraadDisableDecreeRerollLimit',
+        'm_LandsraadCycleDurationInHoursDedicatedServer'
     )
 }
 
@@ -115,6 +116,7 @@ $script:DuneRetailServerSelectOptions = @{
 }
 $script:DuneRetailServerLabels = @{
     DifficultyLevel = 'Difficulty Level'
+    m_LandsraadCycleDurationInHoursDedicatedServer = 'Cycle length - Multiplayer (hours)'
     PVPMode = 'PvP Mode'
     GatheringAmount = 'Gathering Amount'
     CraftingCost = 'Crafting Cost'
@@ -179,6 +181,12 @@ function Get-DuneRetailServerSettingDefinition {
 
     $keyMap = Get-DuneRetailServerSettingKeyMap
     if (-not $keyMap.ContainsKey($Key)) { return $null }
+    if ($Key -eq 'DifficultyLevel') {
+        return [ordered]@{
+            key=$Key; label='Difficulty preset'; group=[string]$keyMap[$Key]; type='select'
+            options=@('Custom','Easy','Medium','Hard'); editable=$true; inverted=$false
+        }
+    }
     $type = if ($script:DuneRetailServerBooleanKeys -contains $Key) {
         'bool'
     } elseif ($script:DuneRetailServerIntegerKeys -contains $Key) {
@@ -253,6 +261,80 @@ function Split-DuneRetailServerSettingValue {
         leading = $Matches[1]
         value = $Matches[2]
         trailing = $Matches[3]
+    }
+}
+
+# In-game profiles, applied as explicit Custom values on dedicated servers.
+# Solo's reconstruction cooldown has different semantics from the dedicated
+# backup window. Leave that, PvP, fief count and dedicated cycle untouched.
+function Get-DuneWorldProfiles {
+    $common = @{
+        ResourceRespawnSpeed='1'; InventoryVolumeMultiplier='1'; FuelBurnTimeMultiplier='1'
+        PlayerShieldDamageAbsorptionMultiplier='1'; NPCDamageToNPC='1'; NPCHealth='1'
+        GlobalXpMultiplier='1'; CombatXp='1'; GatheringXp='1'; MissionXp='1'; IntelPointsGainMultiplier='1'
+        bAllowSandstorms='True'; bAllowSandworms='True'; SandwormConsequences='All'
+        bIsBuildingRestrictionsEnabled='True'; bBuildingInfiniteStability='False'
+        bOverrideFiefdomMapLimits='False'; BuildingPieceLimitMultiplier='1'
+        LandsraadContributionMultiplier='1'; LandsraadSpecializationXpMultiplier='1'; LandsraadFactionStandingMultiplier='1'
+    }
+    $variants = @{
+        GatheringAmount=@('1.2','1.1','1')
+        CraftingCost=@('0.2','0.5','0.8')
+        BuildingCostMultiplier=@('0.2','0.5','0.8')
+        CraftingTimeMultiplier=@('0.2','0.5','0.7')
+        WaterExtractionRate=@('10','3.5','1.5')
+        LootRespawnSpeed=@('0.2','1','1')
+        PlayerDamageToNPC=@('1.5','1','1')
+        NPCDamageToPlayer=@('0.7','1','1')
+        NPCShieldDamageAbsorptionMultiplier=@('0.7','1','1')
+        PlayerStaminaDrain=@('0.5','1','1')
+        NPCRespawnMultiplier=@('0.3','0.2','0.2')
+        bEnableItemMaxDurabilityLoss=@('False','True','True')
+        ItemDurabilityDrainMultiplier=@('0.5','0.5','1')
+        ColdBuildupRate=@('0.7','1','1.2')
+        HeatBuildupRate=@('0.7','1','1.2')
+        ThirstMultiplier=@('0.7','1','1.2')
+        bAllowDynamicBuildingDamage=@('False','True','True')
+        DropEquipmentOnDeath=@('Default','Default','All')
+    }
+    $profiles = @{}
+    $i = 0
+    foreach ($name in 'Easy','Medium','Hard') {
+        $profiles[$name] = $common.Clone()
+        foreach ($key in $variants.Keys) { $profiles[$name][$key] = $variants[$key][$i] }
+        $i++
+    }
+    return $profiles
+}
+
+# Keep the restore point in the same revision-checked write as the settings.
+# A map copy therefore carries its own original values, including absent keys.
+$script:DuneProfileComment = '(?m)^; DST-WorldRules-v1=([^\r\n]*)(?:\r?\n|$)'
+function Read-DuneWorldProfile($Raw, $Difficulty, $Values, $Profiles = $null) {
+    if (!$Profiles) { $profiles = Get-DuneWorldProfiles }
+    $Difficulty.profiles = $profiles
+    if ($Raw -notmatch $script:DuneProfileComment) { return }
+    try {
+        $name, $encoded = $Matches[1] -split ':',2
+        if ($name -cnotin @('Easy','Medium','Hard')) { throw 'Invalid name' }
+        $json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encoded))
+        $decoded = ConvertFrom-Json -InputObject $json -ErrorAction Stop
+        $snapshot = @{}
+        foreach ($property in $decoded.PSObject.Properties) { $snapshot[$property.Name] = $property.Value }
+        $matchesProfile = $Difficulty.value -eq 'Custom'
+        $restore = @{}
+        foreach ($key in $profiles[$name].Keys) {
+            if (!$snapshot.ContainsKey($key) -or $snapshot[$key] -isnot [string]) { throw 'Missing value' }
+            $restore[$key] = $snapshot[$key]
+            if ($Values[$key] -ne $profiles[$name][$key]) { $matchesProfile = $false }
+        }
+        $Difficulty.customValues = $restore
+        if ($matchesProfile) {
+            $Difficulty.value = $name
+            $Difficulty.displayValue = $name
+        }
+    } catch {
+        $Difficulty.profileError = 'The saved Custom copy is unreadable. Restore the file from a backup before switching presets.'
     }
 }
 
@@ -333,6 +415,8 @@ function ConvertFrom-DuneRetailServerSettingsRaw {
             readOnly = -not ($supported -and [bool]$definition.editable)
         })
     }
+    $difficulty = $settings | Where-Object key -eq DifficultyLevel
+    Read-DuneWorldProfile $Raw $difficulty $values
     return [ordered]@{
         section = $script:DuneRetailServerSettingsSection
         sectionFound = $sectionFound
@@ -638,6 +722,35 @@ function ConvertTo-DuneRetailServerSettingsUpdatedRaw {
     foreach ($setting in $parsed.settings) {
         if ($setting.present) { $present[[string]$setting.key] = $true }
     }
+    $difficulty = $parsed.settings | Where-Object key -eq DifficultyLevel
+    $requested = $Updates['DifficultyLevel']
+    $Updates = $Updates.Clone()
+    if ($requested -cin @('Easy','Medium','Hard')) {
+        if ($difficulty['profileError']) { throw $difficulty.profileError }
+        $profile = $difficulty.profiles[$requested]
+        $snapshot = $difficulty['customValues']
+        if (!$snapshot) {
+            $snapshot = @{}
+            foreach ($field in $parsed.settings) {
+                if (!$profile.ContainsKey($field.key)) { continue }
+                if (!$field.valid) { throw "Correct $($field.key) before switching presets." }
+                $snapshot[$field.key] = $field.value
+            }
+        }
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($snapshot | ConvertTo-Json -Compress)))
+        $Raw = $Raw -replace $script:DuneProfileComment,''
+        $eol = if ($Raw.Contains("`r`n")) { "`r`n" } else { "`n" }
+        if ($Raw -and !$Raw.EndsWith("`n")) { $Raw += $eol }
+        $Raw += "; DST-WorldRules-v1=${requested}:$encoded$eol"
+        foreach ($key in $profile.Keys) { $Updates[$key] = $profile[$key] }
+        $Updates.DifficultyLevel = 'Custom'
+    } elseif ($requested -ceq 'Custom' -and $difficulty['customValues']) {
+        # Explicit drafts override restored fields (including intentional clears).
+        foreach ($key in $difficulty.customValues.Keys) {
+            if (!$Updates.ContainsKey($key)) { $Updates[$key] = $difficulty.customValues[$key] }
+        }
+        $Raw = $Raw -replace $script:DuneProfileComment,''
+    }
     $normalized = @{}
     foreach ($keyValue in $Updates.GetEnumerator()) {
         $key = [string]$keyValue.Key
@@ -649,6 +762,12 @@ function ConvertTo-DuneRetailServerSettingsUpdatedRaw {
             ($key -ceq 'PVPMode' -and -not $present.ContainsKey($key) -and $value -ceq 'Limited')
         if (-not $definition -or (-not $definition.editable -and -not $defaultUpdate)) {
             throw "Retail setting $key is not editable."
+        }
+        if ($key -eq 'DifficultyLevel' -and $value -cnotin @('Custom')) {
+            throw 'Only the Custom preset can be applied here.'
+        }
+        if ($key -eq 'm_LandsraadCycleDurationInHoursDedicatedServer' -and $value -match '^-') {
+            throw 'Enter a non-negative Landsraad cycle length in hours.'
         }
         if ([string]::IsNullOrWhiteSpace($value)) {
             $normalized[$key] = $null

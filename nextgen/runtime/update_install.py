@@ -112,7 +112,8 @@ def installed_id(tag):
 
 def stage_partitions(stage):
     staged = world.stock_template(stage)
-    reserved = sietches.settings(world.PRIVATE)["ids"]
+    instances = sietches.settings(world.PRIVATE)
+    reserved = instances["ids"] + instances.get("desertIds", [])
     ids = reconcile_partitions(world.world_template(), staged, reserved)
     # The mapping moves with the staged assets through activation and rollback.
     user_ini.atomic_write(stage / world.PARTITION_ASSIGNMENTS,

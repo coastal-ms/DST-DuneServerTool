@@ -17,7 +17,7 @@ vi.mock('../src/api/client', async original => ({ ...await original<typeof impor
 vi.mock('../src/pages/gameconfig/StartupSettingsSync', () => ({ StartupSettingsSync: () => null }))
 vi.mock('../src/pages/gameconfig/RegisTankSetup', () => ({ RegisTankSetup: () => null }))
 vi.mock('../src/pages/gameconfig/ServerIniBackups', () => ({ ServerIniBackups: () => null }))
-vi.mock('../src/pages/gameconfig/OfficialRetailServerSettingsCard', () => ({ OfficialRetailServerSettingsCard: () => <Draft id="official" /> }))
+vi.mock('../src/pages/gameconfig/OfficialRetailServerSettingsCard', () => ({ OfficialRetailServerSettingsCard: ({ children }: { children: (arg: object) => React.ReactNode }) => <><Draft id="official" />{children({})}</> }))
 vi.mock('../src/pages/GameConfig', () => ({ GameConfig: () => <Draft id="advanced" /> }))
 
 function Draft({ id }: { id: string }) {
@@ -51,9 +51,9 @@ afterEach(() => { cleanup(); vi.useRealTimers() })
 
 async function editBothAndReview() {
   fireEvent.change(screen.getByLabelText('official value'), { target: { value: 'official draft' } })
-  fireEvent.change(screen.getByLabelText('Global settings file'), { target: { value: 'game' } })
+  fireEvent.click(screen.getByRole('button', {name:'Additional Rules'}))
   fireEvent.change(screen.getByLabelText('advanced value'), { target: { value: 'advanced draft' } })
-  fireEvent.click(screen.getByRole('button', { name: /Review & Apply/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Save settings/ }))
   return await screen.findByRole('alertdialog')
 }
 
@@ -133,7 +133,7 @@ it('leaves a managed battlegroup stopped when the user deliberately unchecks sta
 it.each([true, false])('deploys saved timer settings without new drafts (stopped: %s)', async stopped => {
   state.stopped = stopped
   render(<ServerSettings />)
-  fireEvent.click(screen.getByRole('button', { name: /Review & Apply/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Save settings/ }))
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog).toHaveTextContent('Apply saved server settings')
   expect(dialog).toHaveTextContent('including changes saved by specialized controls such as the land-claim timer')

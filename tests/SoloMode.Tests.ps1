@@ -7,6 +7,7 @@
     $env:LOCALAPPDATA = Join-Path $script:SoloTestRoot 'Local'
     New-Item -ItemType Directory -Path $env:APPDATA, $env:LOCALAPPDATA -Force | Out-Null
     Import-DstLib 'AugmentCatalog.ps1'
+    Import-DstLib 'RetailServerSettings.ps1'
     Import-DstLib 'SoloMode.ps1'
     Import-DstLib 'SoloCosmetics.ps1'
     Import-DstLib 'SoloBlueprintSettings.ps1'
@@ -373,6 +374,23 @@ Describe 'Solo Mode write gates and settings backups' {
         Test-Path (Join-Path $layout.config 'ServerCustomSettings.ini') | Should -BeFalse
     }
 
+    It 'restores a Solo Custom profile including missing keys after repeated preset switches' {
+        $layout = New-TestSoloLayout
+        Save-DuneSoloState -DataRoot $layout.root -DbPath $layout.db | Out-Null
+        Mock Get-DuneSoloGameProcesses { @() }
+        $path = Get-DuneSoloNativeSettingsPath -Profile (Get-DuneSoloProfile)
+        [IO.File]::WriteAllText($path,"[$script:DuneSoloSection]`nGatheringAmount=2.375`nPVPMode=Full`nFutureRule=keep`n")
+        foreach ($name in @('Easy','Hard','Medium','Custom')) {
+            $result = Set-DuneSoloSettings -Settings @{DifficultyLevel=$name} -Confirm 'APPLY SOLO SETTINGS'
+            $result.settings.difficulty.value | Should -BeExactly $name
+            [IO.File]::ReadAllText($path) | Should -Match 'PVPMode=Full'
+        }
+        $raw = [IO.File]::ReadAllText($path)
+        $raw | Should -Match 'GatheringAmount=2.375'
+        $raw | Should -Match 'FutureRule=keep'
+        $raw | Should -Not -Match 'CraftingCost=|DST-WorldRules|bOverrideFiefdomMapLimits'
+    }
+
     It 'creates a day-length section on first apply and accepts other Solo settings together' {
         $layout = New-TestSoloLayout
         Save-DuneSoloState -DataRoot $layout.root -DbPath $layout.db | Out-Null
@@ -689,7 +707,7 @@ Describe 'Solo Mode write gates and settings backups' {
             Should -Throw '*must be True or False*'
         { Set-DuneSoloSettings -Settings @{ PlayerDeathLootRule = 'EveryoneMaybe' } -Confirm 'APPLY SOLO SETTINGS' } |
             Should -Throw '*unsupported option*'
-        { Set-DuneSoloSettings -Settings @{ DifficultyLevel = 'Custom' } -Confirm 'APPLY SOLO SETTINGS' } |
+        { Set-DuneSoloSettings -Settings @{ PVPMode = 'Limited' } -Confirm 'APPLY SOLO SETTINGS' } |
             Should -Throw '*controlled by the game*'
     }
 

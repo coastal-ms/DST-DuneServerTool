@@ -246,3 +246,84 @@ Describe 'Saved map storage and start guards' {
         Should -Invoke Get-DuneSavedMapSettings -Times 0
     }
 }
+
+Describe 'Independent clock scope' {
+    BeforeEach {
+        $script:originalClock = [string][char]0xfeff + "[/Script/DuneSandbox.TimeOfDaySettings]`r`nm_StartTime=4`r`nm_bTimeOfDayEnabled=False`r`nm_DayLength=193`r`n[Custom]`r`nUnrelated=42"
+    }
+    It 'removes only per-map selections on return to Use Global' {
+        $clocks = Read-DuneMapClocks $script:originalClock
+        $clocks.global | Should -Be 240
+        $clocks.Survival = -1
+        $clocks.DeepDesert = 0
+        $saved = ConvertTo-DuneClockIni $script:originalClock $clocks
+        $again = Read-DuneMapClocks $saved
+        $again.Survival | Should -Be -1
+        $again.DeepDesert | Should -Be 0
+        $again.global | Should -Be 240
+        $again.Survival = $null
+        $again.DeepDesert = $null
+        (ConvertTo-DuneClockIni $saved $again) | Should -BeExactly $script:originalClock
+    }
+    It 'keeps other INI values across a custom time and restore' {
+        $clocks = Read-DuneMapClocks $script:originalClock
+        $clocks.global = 1439
+        $saved = ConvertTo-DuneClockIni $script:originalClock $clocks
+        (Read-DuneMapClocks $saved).global | Should -Be 1439
+        $clocks.global = -1
+        $restored = ConvertTo-DuneClockIni $saved $clocks
+        (Read-DuneMapClocks $restored).global | Should -Be -1
+        $restored | Should -Match 'm_DayLength=193'
+        $restored | Should -Match 'Unrelated=42'
+    }
+}
+
+Describe 'Clock save routing' {
+    BeforeEach {
+        $script:sourceClock = "[/Script/DuneSandbox.TimeOfDaySettings]`nm_StartTime=4.0`nm_bTimeOfDayEnabled=False`nm_DayLength=55`n"
+    }
+    It 'keeps the Kubernetes global clock in the authoritative UserGame.ini' {
+        $script:stage = @{name='test';exists=$true;resourceVersion='42';data=@{}}
+        Mock Get-V6Battlegroup { @{Ns='test';Bg=@{metadata=@{uid='test-world'};spec=@{stop=$true}}} }
+        Mock Get-DuneSavedMapSettings { $script:stage }
+        Mock Install-DuneMapSettingsApplyHook {}
+        Mock Resolve-DuneTwilightLiveGameConfigTarget { @{game='fixture'} }
+        Mock Read-DuneTwilightLiveGameConfig { $script:sourceClock }
+        Mock Invoke-DuneTwilightLockStage { throw 'Global must stay unchanged' }
+        Mock Invoke-DuneTwilightLockRestore { throw 'Global must stay unchanged' }
+        Mock Invoke-V6Ssh {
+            $patch = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($StdinData)) | ConvertFrom-Json
+            $patch[0].value | Should -Be '42'
+            $script:stage.data['clocks.json'] = $patch[1].value
+            'configmap patched'
+        }
+        $before = Invoke-DuneMapClocks -Ip fixture
+        $change = @{revision=$before.revision;clocks=@{global=240;Survival=$null;DeepDesert=1439}}
+        $saved = Invoke-DuneMapClocks -Ip fixture -Change $change
+        $saved.clocks.DeepDesert | Should -Be 1439
+        $script:stage.data['clocks.json'] | Should -Not -Match 'global'
+        $script:sourceClock = $script:sourceClock.Replace('4.0','20.0')
+        (Invoke-DuneMapClocks -Ip fixture).clocks.global | Should -Be 1200
+        { Invoke-DuneMapClocks -Ip fixture -Change $change } | Should -Throw '*changed*'
+    }
+    It 'compares NextGen overrides against the running map snapshots and preserves inherited bytes' {
+        function Get-DuneNextGenPreviewStatus { param($ExpectedWorld)
+            @{maps=@(@{map='Survival_1';partition=1;state='running'},@{map='DeepDesert_1';partition=8;state='running'})}
+        }
+        function Invoke-DuneNextGenRequest { param($ExpectedWorld,$Action,$Payload,$Partition)
+            if ($Action -eq 'map-ini-read') { return @{clockIni=$script:sourceClock} }
+            if ($Action -eq 'ini-write') {
+                $Payload.revision | Should -Be 'world-1'
+                $script:storedClock=$Payload.files.game
+            }
+            @{files=@{game=$script:storedClock};revision='world-1'}
+        }
+        $script:storedClock=$script:sourceClock
+        $before = Invoke-DuneMapClocks -World test
+        $change = @{revision=$before.revision;clocks=@{global=240;Survival=-1;DeepDesert=$null}}
+        $saved = Invoke-DuneMapClocks -World test -Change $change
+        $saved.status.Survival | Should -Be 'pending'
+        $saved.status.DeepDesert | Should -Be 'loaded'
+        $script:storedClock | Should -BeExactly (";DST-Clock Survival -1`n"+$script:sourceClock)
+    }
+}

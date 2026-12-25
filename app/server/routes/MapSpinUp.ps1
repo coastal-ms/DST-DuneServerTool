@@ -56,11 +56,16 @@ Register-DuneRoute -Method GET -Path '/api/map-spinup' -Handler {
             $target = Get-DuneNextGenDashboardStatus -World $nextGen
             $hag = $target.maps | Where-Object partition -eq 1
             $hagState = if ($hag.gameReady) {'ready'} elseif ($hag.state -eq 'running') {'starting'} else {'stopped'}
-            $maps = @($target.maps | Where-Object { $_.partition -notin @(1,2) } | ForEach-Object {
+            $maps = @($target.maps | Where-Object { $_.partition -notin @(1,2) -and $_.map -ne 'Survival_1' } | ForEach-Object {
                 $definition = Get-DuneNextGenMapDefinition -Name $_.map
                 $label = if ($definition) { $definition.label } else { _Get-DuneSpinUpLabel -Map $_.map }
                 $enabled = [bool]$_.keepWarm
-                @{map=$_.map;label=$label;group='supported';enabled=$enabled
+                $mapKey = $_.map
+                if ($_.map -eq 'DeepDesert_1' -and @($target.maps | Where-Object map -eq 'DeepDesert_1').Count -gt 1) {
+                    $mapKey = "DeepDesert_1-$($_.partition)"
+                    $label = "$label - partition $($_.partition)"
+                }
+                @{map=$mapKey;label=$label;group='supported';enabled=$enabled
                     minServers=[int]$enabled;gameReady=$_.gameReady;availablePartitions=1;runtimeState=$_.state
                     startupError=$_.startupError;demandPhase=$_.demandPhase
                     startupQueued=($_.demandPhase -eq 'Queued' -or ($enabled -and $_.state -ne 'running' -and $target.warmQueuePhase -eq 'waiting' -and $_.partition -in $target.warmQueuePartitions))}
@@ -133,6 +138,10 @@ Register-DuneRoute -Method POST -Path '/api/map-spinup/{map}' -Handler {
             if (-not $map) {
                 $status = Get-DuneNextGenPreviewStatus -ExpectedWorld $nextGen
                 $matched = @($status.maps | Where-Object map -CEQ $routeParams.map)
+                if ($routeParams.map -cmatch '^DeepDesert_1-([1-9][0-9]{0,8})$') {
+                    $partitionId = [int]$Matches[1]
+                    $matched = @($status.maps | Where-Object { $_.map -ceq 'DeepDesert_1' -and $_.partition -eq $partitionId })
+                }
                 if ($matched.Count -eq 1) {
                     $map = @{partition=$matched[0].partition;label=(_Get-DuneSpinUpLabel -Map $routeParams.map)}
                 }

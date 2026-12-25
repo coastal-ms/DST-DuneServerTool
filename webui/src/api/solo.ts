@@ -191,6 +191,12 @@ export interface SoloSetting {
 }
 
 export interface SoloSettingsResponse {
+  difficulty?: {
+    value: string
+    profiles: Record<string, Record<string, string>>
+    customValues?: Record<string, string>
+    profileError?: string
+  }
   ok: boolean
   path: string
   exists: boolean

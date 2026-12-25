@@ -70,3 +70,16 @@ export function mapLabelFromPodSlug(slug: string): string | null {
   const key = Object.keys(MAP_LABELS).find(k => k.toLowerCase().replace(/_/g, '-') === slug)
   return key ? MAP_LABELS[key]! : null
 }
+
+const OVERVIEW_MAP_ORDER = new Map([
+  ['overmap', 0],
+  ['survival_1', 1],
+  ['deepdesert_1', 2],
+  ['polarcap_1', 3],
+])
+
+const rank = (map: string) => OVERVIEW_MAP_ORDER.get(map.trim().toLowerCase()) ?? OVERVIEW_MAP_ORDER.size
+
+export function compareGameServers(a: { map: string }, b: { map: string }) {
+  return rank(a.map) - rank(b.map) || mapLabel(a.map).localeCompare(mapLabel(b.map), undefined, { numeric: true })
+}

@@ -1,5 +1,5 @@
 
-"""Manage additional Hagga Basin partitions in the selected NextGen world."""
+"""Manage additional Hagga Basin and Deep Desert partitions in the selected NextGen world."""
 import json
 import re
 
@@ -35,11 +35,21 @@ def bind(template, state):
         raise ValueError("The selected world's saved sietch partitions disagree with the official catalogue.")
     rows = [dict(primary, id=value, dimension=index, blocked=index >= count)
             for index, value in enumerate(assigned) if index > 0]
+    extra = state.get("desertIds", [])
+    if extra:
+        deserts = [row for row in stock.values() if row["map"] == "DeepDesert_1"]
+        if (not deserts or len(deserts) + len(extra) > 6 or len(set(extra)) != len(extra)
+                or any(type(value) is not int or not 1 <= value <= 999
+                       or value in assigned or value in stock for value in extra)):
+            raise ValueError("Deep Desert partition IDs conflict with the installed world.")
+        start = max(row["dimension"] for row in deserts) + 1
+        rows.extend(dict(deserts[0], id=value, dimension=start + index, blocked=False)
+                    for index, value in enumerate(extra))
     return {**template, "partitions": sorted([*template["partitions"], *rows], key=lambda row: row["id"])}
 
 
 def change(template, before, request):
-    if (not isinstance(request, dict) or request.keys() != {"count", "names", "applyNames"}
+    if (not isinstance(request, dict) or request.keys() - {"desertCount"} != {"count", "names", "applyNames"}
             or type(request["count"]) is not int or not 1 <= request["count"] <= MAX_SIETCHES
             or type(request["applyNames"]) is not bool or not isinstance(request["names"], list)
             or len(request["names"]) > MAX_SIETCHES
@@ -47,11 +57,22 @@ def change(template, before, request):
                    for value in request["names"])):
         raise ValueError("Choose one to six sietches and enter valid optional display names.")
     existing = list(before["ids"])
-    last = max(max(existing), max(row["id"] for row in template["partitions"]))
+    deserts = list(before.get("desertIds", []))
+    current = len(deserts) + sum(row["map"] == "DeepDesert_1" for row in template["partitions"])
+    requested = request.get("desertCount", 0)
+    if type(requested) is int and requested == 0:
+        requested = current
+    if type(requested) is not int or not current <= requested <= 6 or (not current and requested):
+        raise ValueError("Choose up to six Deep Deserts. Existing partitions are retained.")
+    last = max(max(existing + deserts), max(row["id"] for row in template["partitions"]))
     count = request["count"]
     existing.extend(range(last + 1, last + 1 + max(0, count - len(existing))))
     names = [name.strip() for name in request["names"][:count]] if request["applyNames"] and count > 1 else []
     selected = {"count": count, "ids": existing, "names": names}
+    first = max(last, max(existing)) + 1
+    deserts.extend(range(first, first + requested - current))
+    if deserts:
+        selected["desertIds"] = deserts
     bind(template, selected)
     return selected
 
@@ -64,6 +85,7 @@ def overview(private, stock, world, running=None):
     total = map_memory.host_memory()["MemTotal"]
     running = running or {}
     return {"ok": True, "ns": world, "name": world, "sietchCount": state["count"], "named": bool(state["names"]),
+            "desertCount": sum(row["map"] == "DeepDesert_1" for row in partitions),
             "sietches": [{"setIndex": index, "sietchNumber": index + 1, "map": "Survival_1",
                           "partitionId": value, "partitions": [value], "replicas": int(running.get(value, False)),
                           "memoryLimit": f"{limit / map_memory.GIB:g} GiB", "name": name_for(state, value)}
@@ -85,11 +107,12 @@ def name_for(state, partition):
 def sync_database(world, database, stock, state):
     full = bind(stock, state)["partitions"]
     assigned = state["ids"]
-    if len(assigned) == 1:
+    deserts = state.get("desertIds", [])
+    if len(assigned) == 1 and not deserts:
         return
-    extra = [row for row in full if row["id"] in assigned[1:]]
+    extra = [row for row in full if row["id"] in assigned[1:] + deserts]
     existing = json.loads(world.psql(database, """SELECT coalesce(json_agg(p), '[]'::json) FROM
-        (SELECT partition_id, map, dimension_index FROM dune.world_partition WHERE map='Survival_1') p;""",
+        (SELECT partition_id, map, dimension_index FROM dune.world_partition) p;""",
         user="postgres"))
     parked = assigned[state["count"]:]
     if parked:
@@ -99,14 +122,22 @@ def sync_database(world, database, stock, state):
             WHERE a.partition_id IN ({ids}));""", user="postgres")
         if quit_shard != "f":
             raise ValueError("Move characters out of the sietches being retired before reducing the count.")
-    other = {(row["partition_id"], row["dimension_index"]) for row in existing if row["map"] == "Survival_1"}
-    if any(row["partition_id"] in assigned and assigned.index(row["partition_id"]) != row["dimension_index"]
-           for row in existing):
-        raise ValueError("An existing Hagga shard has a different saved dimension.")
-    missing = [row for row in extra if (row["id"], row["dimension"]) not in other]
+    other = {row["partition_id"]: (row["map"], row["dimension_index"]) for row in existing}
+    missing = []
+    for row in extra:
+        identity = (row["map"], row["dimension"])
+        if row["id"] in other:
+            if other[row["id"]] != identity:
+                raise ValueError("An existing map has a different saved partition or dimension.")
+        elif identity in other.values():
+            raise ValueError("Another partition already owns that map dimension.")
+        else:
+            missing.append(row)
     sql = fresh_partition_sql(missing, allow_existing=True).rsplit(" COMMIT;", 1)[0] if missing else "BEGIN;"
     # Retirement changes only the blocked flag. Partition IDs, save rows and
     # volumes remain available when the operator re-enables that sietch.
     for row in extra:
+        if row["map"] != "Survival_1":
+            continue
         sql += f"\nUPDATE dune.world_partition SET blocked={str(row['blocked']).lower()} WHERE partition_id={row['id']} AND map='Survival_1' AND dimension_index={row['dimension']};"
     world.psql(database, sql + "\nCOMMIT;")

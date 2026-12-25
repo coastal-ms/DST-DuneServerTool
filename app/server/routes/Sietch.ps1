@@ -27,6 +27,11 @@ Register-DuneRoute -Method POST -Path '/api/sietches/config' -Handler {
         # $body is a [hashtable] (see ConvertFrom-DuneRequestJson) - use ContainsKey,
         # NOT $body.PSObject.Properties[...] which reads the hashtable's own .NET
         # members (Count/Keys/...) and silently misses JSON keys like applyNames.
+        $desertCount = 0
+        if ($body -is [hashtable] -and $body.ContainsKey('desertCount')) {
+            $desertCount = [int]$body.desertCount
+            if ($desertCount -lt 1 -or $desertCount -gt 6) { throw 'Choose one to six Deep Deserts.' }
+        }
         $count = 0
         if ($body -is [hashtable] -and $body.ContainsKey('count')) { $count = [int]$body['count'] }
         $applyNames = $false
@@ -36,10 +41,10 @@ Register-DuneRoute -Method POST -Path '/api/sietches/config' -Handler {
         $r = if ($world) {
             Invoke-WithDuneLock -Name "nextgen-vm-$world" -Script {
                 Invoke-DuneNextGenRequest -ExpectedWorld $world -Action sietches-save -Payload @{
-                    count=$count;names=$names;applyNames=$applyNames
+                    count=$count;names=$names;applyNames=$applyNames;desertCount=$desertCount
                 }
             }
-        } else { Set-DuneSietchConfig -Count $count -Names $names -ApplyNames $applyNames }
+        } else { Set-DuneSietchConfig -Count $count -DesertCount $desertCount -Names $names -ApplyNames $applyNames }
         if (-not $r.ok -and $r.status) {
             Write-DuneError -Response $res -Status $r.status -Message $r.message
             return

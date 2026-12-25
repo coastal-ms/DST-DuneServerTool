@@ -1,3 +1,4 @@
+import { PlayerInstructions } from './gameconfig/PlayerInstructions'
 import { useState, useEffect, useMemo, useCallback, useId, useRef, type FormEvent, type KeyboardEvent, type ReactElement } from 'react'
 import { PageHeader } from '../components/PageHeader'
 import { Icon } from '../components/Icon'
@@ -10,6 +11,7 @@ import { useCommandDeck } from '../hooks/useCommandDeck'
 import { api } from '../api/client'
 import { confirmRoutineAction } from '../hooks/useReducedRoutineUi'
 import { ServerNameCard } from './gameconfig/ServerNameCard'
+import { MapClockPanel } from './gameconfig/MapClockPanel'
 import { TimeOfDayLockPanel } from './gameconfig/TwilightLockEvidenceCard'
 import {
   getGameConfigSchema,
@@ -100,14 +102,7 @@ function scrollPageToTop(from: HTMLElement) {
 
 const SANDWORM_ENABLED_KEY = 'sandworm.dune.Enabled'
 const CORIOLIS_CYCLE_START_HOUR_KEY = 'm_CycleStartHour'
-const BASE_BACKUP_ALLOWED_MAPS_KEY = 'm_BaseBackupToolMapRestriction'
 
-function addPolarSinkToLegacyBackupList(value: string): string {
-  if (!/^\s*\(\s*\(Name="[^"]+"\)(?:\s*,\s*\(Name="[^"]+"\))*\s*\)\s*$/i.test(value)
-    || !/\(Name="DeepDesert"\)/i.test(value)
-    || /\(Name="PolarCap_1"\)/i.test(value)) return value
-  return value.replace(/(\s*\)\s*)$/, ', (Name="PolarCap_1")$1')
-}
 const CLIENT_INI_PATHS = {
   game: '%LOCALAPPDATA%\\DuneSandbox\\Saved\\Config\\Windows\\Game.ini',
   engine: '%LOCALAPPDATA%\\DuneSandbox\\Saved\\Config\\Windows\\Engine.ini',
@@ -464,7 +459,20 @@ function groupExperimental(cats: GameConfigCategory[]): GameConfigCategory[] {
     .map(([category, fields]) => ({ category, fields }))
 }
 
-export function GameConfig({ mode = 'standard', embedded = false, section = 'advanced', fileFilter }: { fileFilter?: 'game' | 'engine'; mode?: 'standard' | 'experimental'; embedded?: boolean; section?: 'advanced' | 'client' | 'tools' } = {}) {
+export type GameplayEditor = {
+  panels?: Record<string, React.ReactNode>
+  schema: GameConfigCategory[]
+  values: Record<string, string>
+  originals: Record<string, string>
+  dirty: string[]
+  ready: boolean
+  error: string | null
+  refresh: () => void
+  change: (key: string, value: string, remove?: boolean) => void
+  complex: (field: GameConfigField, compact?: boolean) => React.ReactNode
+}
+
+export function GameConfig({ children, fileFilter, showFile = true, mode = 'standard', embedded = false, section = 'advanced' }: { fileFilter?: 'game' | 'engine'; children?: (editor: GameplayEditor) => React.ReactNode; showFile?: boolean; mode?: 'standard' | 'experimental'; embedded?: boolean; section?: 'advanced' | 'client' | 'tools' } = {}) {
   const contextual = useCommandDeck()
   const Guidance = contextual ? 'details' : 'div'
   const experimentalPage = mode === 'experimental'
@@ -737,11 +745,7 @@ export function GameConfig({ mode = 'standard', embedded = false, section = 'adv
       const data = await getGameConfig()
       setCfg(data)
       const seeded = seedValues(sch, data)
-      const backupMaps = seeded[BASE_BACKUP_ALLOWED_MAPS_KEY]
-      const updatedBackupMaps = backupMaps && addPolarSinkToLegacyBackupList(backupMaps)
-      setValues(updatedBackupMaps && updatedBackupMaps !== backupMaps
-        ? { ...seeded, [BASE_BACKUP_ALLOWED_MAPS_KEY]: updatedBackupMaps }
-        : seeded)
+      setValues(seeded)
       setOriginals(seeded)
       setRemovedKeys(new Set())
       setLoadState('ready')
@@ -819,10 +823,6 @@ export function GameConfig({ mode = 'standard', embedded = false, section = 'adv
     return () => { cancelled = true }
   }, [experimentalPage])
 
-  const savedBackupMaps = originals[BASE_BACKUP_ALLOWED_MAPS_KEY]
-  const stagedBackupMaps = savedBackupMaps && addPolarSinkToLegacyBackupList(savedBackupMaps)
-  const hasStagedBackupUpgrade = stagedBackupMaps && stagedBackupMaps !== savedBackupMaps
-    && values[BASE_BACKUP_ALLOWED_MAPS_KEY] === stagedBackupMaps
 
   const dirtyKeys = useMemo(() => {
     const keys: string[] = []
@@ -908,6 +908,7 @@ export function GameConfig({ mode = 'standard', embedded = false, section = 'adv
     () => buildAllClientApplyItems(schemaWithLoadedExperimental, cfg),
     [schemaWithLoadedExperimental, cfg],
   )
+  const playerEntries = useMemo(() => buildAllClientBlocks(schemaWithLoadedExperimental, cfg).entries, [schemaWithLoadedExperimental, cfg])
   const allClientDifferences = useMemo(
     () => buildClientConfigDifferences(schemaWithLoadedExperimental, cfg, clientInfo),
     [schemaWithLoadedExperimental, cfg, clientInfo],
@@ -1292,7 +1293,7 @@ export function GameConfig({ mode = 'standard', embedded = false, section = 'adv
     if (dirtyKeys.length > 0 || reloadingPods) return
     const ok = window.confirm(
       'Deploy the saved server settings and restart the battlegroup?\n\n'
-      + 'All maps restart together and connected players disconnect. Player PC configuration is separate and will not be changed.',
+      + 'Restarting all maps disconnects connected players. Player PC configuration is separate and will not be changed.',
     )
     if (!ok) return
     setReloadingPods(true)
@@ -1344,6 +1345,47 @@ export function GameConfig({ mode = 'standard', embedded = false, section = 'adv
 
   return (
     <>
+      {children?.({
+        panels: {
+          name: <ServerNameCard nextGen={status?.vm?.backend === 'nextgen'} vmRunning={vmRunning} currentName={(status?.serverName ?? '').trim()} onRenamed={() => void forceRefresh()} />,
+          pvp: <DeepDesertPvpCard vmRunning={vmRunning} />,
+          timer: <LandclaimTimerCard vmRunning={vmRunning} />,
+          protection: <BaseBackupGuardPanel vmRunning={vmRunning} />,
+          time: <MapClockPanel active={section === 'tools'} />,
+          files: <>
+            {sourcePill}
+            <div className="flex flex-wrap gap-2 my-4">
+              {cfg?.needsInitialization && <button type="button" className="btn-primary" disabled={initializing} onClick={() => void onInitializeGameConfig()}>Initialize Game Config</button>}
+              <button type="button" className="btn-secondary" disabled={!vmRunning || saving || loadState === 'loading' || !!dirtyKeys.length} onClick={() => void loadAll()}>Refresh files</button>
+              <button type="button" className="btn-secondary" disabled={!vmRunning || backing || saving} onClick={() => void onBackup()}>Back up files</button>
+              <button type="button" className="btn-secondary" disabled={!vmRunning || saving} onClick={() => void onViewBackups()}>View backups</button>
+              {!!dirtyKeys.length && <button type="button" className="btn-secondary" disabled={saving} onClick={resetDirty}>Discard Game &amp; Engine edits</button>}
+            </div>
+            {(saveError || loadError) && <p role="alert">{saveError || loadError}</p>}
+            {savedMsg && <p role="status">{savedMsg}</p>}
+          </>,
+        },
+        schema: schema ?? [], values, originals, dirty: dirtyKeys, change: handleFieldChange,
+        ready: loadState === 'ready' && !!cfg?.available && !cfg.needsInitialization && !saving,
+        error: loadError, refresh: () => void loadAll(),
+        complex: (f, compact = false) => <FieldRow
+            compact={compact}
+            key={`${f.section}||${f.key}`}
+            field={f}
+            value={values[f.key] ?? ''}
+            onChange={(v, remove) => handleFieldChange(f.key, v, remove)}
+            disabled={loadState !== 'ready' || saving}
+            isDirty={dirtyKeys.includes(f.key)}
+            isSet={hasOverride(cfg, f)}
+            isCustom={isCustomized(cfg, f)}
+            defaultValue={fieldDefault(f)}
+            inheritedLandclaimLimit={f.key === LANDCLAIM_MAP_KEY ? globalLandclaimLimit : undefined}
+            savedLandclaimMapValue={f.key === LANDCLAIM_MAP_KEY ? liveValue(cfg, f) : undefined}
+            managed={cfg ? sectionIsManaged(cfg, f) : false}
+            fixedHeight={experimentalPage}
+          />,
+      })}
+      {showFile && <div>
       <div hidden={embedded && section !== 'advanced'}>
       {!embedded && <PageHeader
         title={experimentalPage ? 'Experimental Lab' : 'Game Config'}
@@ -1559,6 +1601,7 @@ export function GameConfig({ mode = 'standard', embedded = false, section = 'adv
       </div>
 
       <div hidden={embedded && section !== 'client'}>
+      {embedded && section === 'client' && <PlayerInstructions entries={playerEntries} ready={loadState === 'ready' && cfg !== null} />}
       {!localViewer && <p className="card p-4 text-sm text-text-muted">Player compatibility applies to each player’s own PC. Open DST locally to review that PC’s files. Applying server settings does not change player files.</p>}
       {localViewer && (
         <>
@@ -1782,11 +1825,11 @@ export function GameConfig({ mode = 'standard', embedded = false, section = 'adv
         <button type="button" className="btn-secondary" disabled={!vmRunning || saving} onClick={() => void onViewBackups()}>View advanced backups</button>
         {dirtyKeys.length > 0 && <span className="text-xs text-text-muted">Discard the draft before refreshing outside edits.</span>}
       </div>}
-      {saveError ? (
+      {showFile && (saveError ? (
         <ViewportNotice kind="err" text={saveError} onDismiss={() => setSaveError(null)} />
       ) : savedMsg ? (
         <ViewportNotice kind="ok" text={savedMsg} onDismiss={() => setSavedMsg(null)} />
-      ) : null}
+      ) : null)}
       {!schema && loadState === 'loading' && (
         <div className="card p-8 text-text-muted flex items-center gap-2">
           <Icon name="Loader2" size={14} className="animate-spin" /> Loading schema…
@@ -1938,11 +1981,6 @@ export function GameConfig({ mode = 'standard', embedded = false, section = 'adv
                     </button>
                   </div>
                 )}
-                {hasStagedBackupUpgrade && cat.fields?.some(field => field.key === BASE_BACKUP_ALLOWED_MAPS_KEY) && (
-                    <p className="mt-3 text-sm text-text-muted">
-                      Polar Sink was added to your Deep Desert backup allowlist draft. Review and apply it to the server and the matching game client.
-                    </p>
-                )}
                 {/* Not an INI field, but it belongs with the base backup
                     settings: allowing the tool in the Deep Desert without this
                     means a stored base is recyclable-only after every reset. */}
@@ -2045,14 +2083,9 @@ export function GameConfig({ mode = 'standard', embedded = false, section = 'adv
         </form>
       )}
       </div>
-      {embedded && <div hidden={section !== 'tools'}>
-        <p className="card mb-4 p-4 text-sm text-text-muted">These tools have their own actions because their targets differ from ordinary field drafts. Save partition choices while maps are running, then use Review & Apply to deploy the saved server configuration. The land-claim timer also targets the DST host PC; base protection changes database cleanup immediately.</p>
-        <DeepDesertPvpCard vmRunning={vmRunning} />
-        <LandclaimTimerCard vmRunning={vmRunning} />
-        <section className="card mb-4 p-4"><h2 className="text-sm font-semibold">Base-backup protection · server database · immediate</h2><BaseBackupGuardPanel vmRunning={vmRunning} /></section>
-        <TimeOfDayLockPanel vmRunning={vmRunning} />
-      </div>}
 
+
+      </div>}
       <SandwormConfirmModal
         open={sandwormModalOpen}
         onCancel={() => setSandwormModalOpen(false)}
@@ -2368,6 +2401,7 @@ type FieldRowProps = {
   isCustom: boolean
   defaultValue: string
   managed: boolean
+  compact?: boolean
   fixedHeight?: boolean
   inheritedLandclaimLimit?: string
   savedLandclaimMapValue?: string
@@ -2485,7 +2519,7 @@ export function formatCoriolisCycleStartHour(utcHour: number, timezoneOffsetMinu
   return `${displayHour}:${String(localMinute).padStart(2, '0')} ${suffix} local (${utc} GMT/UTC)`
 }
 
-export function FieldRow({ field, value, onChange, disabled, isDirty, isSet, isCustom, defaultValue, managed, fixedHeight = false, inheritedLandclaimLimit, savedLandclaimMapValue }: FieldRowProps) {
+export function FieldRow({ compact = false, field, value, onChange, disabled, isDirty, isSet, isCustom, defaultValue, managed, fixedHeight = false, inheritedLandclaimLimit, savedLandclaimMapValue }: FieldRowProps) {
   const [copyStatus, setCopyStatus] = useState('')
   const polarDefault = polarLandclaimDefault(field.key)
   const isPolarLandclaim = polarDefault !== undefined
@@ -2529,6 +2563,7 @@ export function FieldRow({ field, value, onChange, disabled, isDirty, isSet, isC
 
   return (
     <div className={fixedHeight ? 'min-h-32 min-w-0' : wide ? 'md:col-span-2 min-w-0' : 'min-w-0'}>
+      {!compact && <>
       <div className="flex flex-col text-sm font-medium mb-1.5 gap-2">
         <span className="flex items-start gap-2 min-w-0">
           <span className="min-w-0 [overflow-wrap:anywhere] select-text">{field.label}</span>
@@ -2614,12 +2649,13 @@ export function FieldRow({ field, value, onChange, disabled, isDirty, isSet, isC
         </div>
       )}
 
+      </>}
       {isPolarLandclaim ? (
         <LandclaimMapInputs value={value} defaultValue={defaultValue} field={field}
           onChange={onChange} disabled={disabled} inputClass={inputBase} inheritedLimit={inheritedLimit}
           canStageInheritance={canStageInheritance} />
       ) : isCoriolisCycleStart ? (
-        <select value={value} disabled={disabled} onChange={e => onChange(e.target.value)} className={inputBase}>
+        <select aria-label={compact ? field.label : undefined} value={value} disabled={disabled} onChange={e => onChange(e.target.value)} className={inputBase}>
           <option value="">(unset)</option>
           {Array.from({ length: 24 }, (_, utcHour) => (
             <option key={utcHour} value={String(utcHour)}>
@@ -2628,7 +2664,7 @@ export function FieldRow({ field, value, onChange, disabled, isDirty, isSet, isC
           ))}
         </select>
       ) : field.type === 'select' && field.options ? (
-        <select value={value} disabled={disabled} onChange={e => onChange(e.target.value)} className={inputBase}>
+        <select aria-label={compact ? field.label : undefined} value={value} disabled={disabled} onChange={e => onChange(e.target.value)} className={inputBase}>
           <option value="">(unset)</option>
           {(field.options ?? []).filter(o => o && typeof o.value === 'string').map(o => (
             <option key={o.value} value={o.value}>{o.label ?? o.value}</option>
@@ -2654,6 +2690,7 @@ export function FieldRow({ field, value, onChange, disabled, isDirty, isSet, isC
         </div>
       ) : (
         <input
+          aria-label={compact ? field.label : undefined}
           type="text"
           value={value}
           disabled={disabled}
@@ -2664,7 +2701,7 @@ export function FieldRow({ field, value, onChange, disabled, isDirty, isSet, isC
       )}
 
       <div className="mt-1 flex items-center justify-between gap-2">
-        {field.help && !isPolarLandclaim && <p className={fixedHeight ? 'text-xs text-text-dim line-clamp-2' : 'text-xs text-text-dim'} title={fixedHeight ? field.help : undefined}>{field.help}</p>}
+        {!compact && field.help && !isPolarLandclaim && <p className={fixedHeight ? 'text-xs text-text-dim line-clamp-2' : 'text-xs text-text-dim'} title={fixedHeight ? field.help : undefined}>{field.help}</p>}
       </div>
       {['Dune.GlobalMiningOutputMultiplier', 'Dune.GlobalVehicleMiningOutputMultiplier'].includes(field.key) && (
         <p className="mt-2 text-xs text-text-muted">Server file only. Also affects gathering alongside Gathering Amount in Official server controls. DST saves these values separately. This is not a player-PC setting.</p>

@@ -1785,6 +1785,171 @@ SELECT
     return @{ ok = $true; message = $msg; faction = $fl; deep = [bool]$Deep; tags = $tagN; nodes = $nodeN; contracts = $contractN; lore = $loreN }
 }
 
+function Invoke-DuneBloodAndIce {
+    param([string]$Ip, [long]$AccountId, [string]$World)
+    if ($AccountId -le 0) { throw 'A selected account is required.' }
+    # A single statement keeps story, research, construction and Elara's contract atomic.
+    $sql = @'
+DO $dst_polar$
+DECLARE
+ selected dune.encrypted_player_state%ROWTYPE;
+ pawn dune.actors%ROWTYPE;
+ additions text[]; removals text[]; expected_tags text[]; actual_tags text[];
+ short_names text[]; expected_pawn jsonb; tracked text;
+ requested jsonb := '{
+  "add": [
+    "Contract.Tracking.Completed.PolarCap_Funnel_ElaraWaterWars",
+    "Journey.WaterWars.Completed",
+    "Journey.WaterWars.FabricatorUnlocked",
+    "Journey.WaterWars.Facility.BrokenDoors",
+    "Journey.FacilityDungeon.Progression.Completed",
+    "Journey.WaterWars.LingarsOffice.ShowItems"
+  ],
+  "remove": [
+    "Contract.Tracking.Active.PolarCap_Funnel_ElaraWaterWars",
+    "Journey.FacilityDungeon.Progression.TriggerEndCinematic",
+    "Journey.WaterWars.Shipwreck.LuvennesNotes1",
+    "Journey.WaterWars.Crashsite.Clue1",
+    "Journey.WaterWars.Crashsite.Clue2",
+    "Journey.WaterWars.Crashsite.Reel",
+    "Journey.WaterWars.LingarsOffice.AccessCard",
+    "Journey.WaterWars.LingarsOffice.Reel",
+    "Journey.WaterWars.LingarsOffice.Document",
+    "Journey.WaterWars.LingarsOffice.EnteredDoor",
+    "Journey.WaterWars.Shipwreck.Completed",
+    "Journey.WaterWars.BewtMansion.Luvenne",
+    "Journey.WaterWars.Intro.CrashCinematic",
+    "Journey.WaterWars.NPC.ClairbyHB.Visible",
+    "Journey.WaterWars.Intro.FindExit.Completed",
+    "Journey.WaterWars.Tradepost.IntroCine",
+    "Journey.WaterWars.NPC.ClairbyPC.Visible",
+    "Journey.WaterWars.NPC.Rami.ShipwreckVisible",
+    "Journey.WaterWars.Crashsite.CluesVisible",
+    "Journey.WaterWars.LingarsOffice.NeedPentaKey",
+    "Journey.WaterWars.NPC.LingarOffice.Visible",
+    "Journey.WaterWars.BewtMansion.LookingForLuvenne",
+    "Journey.WaterWars.NPC.Rami.TPInvisible",
+    "Journey.WaterWars.NPC.MelenaBewt.Visible",
+    "Journey.WaterWars.BewtMansion.LuvenneCellVisible",
+    "Journey.WaterWars.NPC.EsopeFacility.Visible",
+    "Journey.WaterWars.Facility.Active",
+    "Journey.WaterWars.ContractAvailable",
+    "Journey.WaterWars.NPC.BewtGuard.TPInvisible"
+  ],
+  "short_names": [
+    "PolarCap_Funnel_ElaraWaterWars"
+  ]
+}'::jsonb;
+BEGIN
+ SELECT * INTO STRICT selected FROM dune.encrypted_player_state
+ WHERE account_id=__ACCOUNT__::bigint AND character_state='Active' FOR UPDATE;
+ IF selected.online_status IS DISTINCT FROM 'Offline' THEN RAISE EXCEPTION 'The character must finish logging out and show Offline before changing contracts.'; END IF;
+ SELECT * INTO STRICT pawn FROM dune.actors WHERE id=selected.player_pawn_id AND owner_account_id=selected.account_id FOR UPDATE;
+   -- Use the same offline character and transaction as the contract and tag writes.
+  IF NOT EXISTS (SELECT 1 FROM dune.journey_story_node WHERE character_id=selected.id AND story_node_id='DA_SQ_WaterWars')
+     OR NOT EXISTS (SELECT 1 FROM dune.journey_story_node WHERE character_id=selected.id AND story_node_id='DA_SQ_WaterWars.TheEnd.Reconvene.TalkToTekna') THEN
+   RAISE EXCEPTION 'Blood and Ice is missing or incomplete in this save. No changes were made.';
+  END IF;
+  UPDATE dune.journey_story_node
+   SET complete_condition_state='true'::jsonb, reveal_condition_state='true'::jsonb
+   WHERE character_id=selected.id AND (story_node_id='DA_SQ_WaterWars' OR starts_with(story_node_id,'DA_SQ_WaterWars.'));
+  IF EXISTS (SELECT 1 FROM dune.journey_story_node WHERE character_id=selected.id
+     AND (story_node_id='DA_SQ_WaterWars' OR starts_with(story_node_id,'DA_SQ_WaterWars.'))
+     AND (complete_condition_state IS DISTINCT FROM 'true'::jsonb OR reveal_condition_state IS DISTINCT FROM 'true'::jsonb)) THEN
+   RAISE EXCEPTION 'Blood and Ice completion failed verification.';
+  END IF;
+  -- Only the four buildables gated by the Water Wars journey. Preserve
+  -- unrelated research, Intel, and any additional fields on existing entries.
+  DECLARE
+   tech_path text[] := ARRAY['TechKnowledgePlayerComponent','m_TechKnowledge','m_TechKnowledgeData'];
+   devices text[] := ARRAY['BLD_PolarFabricator_Patent','BLD_IceRefinery_Patent','BLD_IsotopeGenerator_Patent','BLD_WaterTower_Patent'];
+   knowledge jsonb := pawn.properties #> tech_path;
+   learned text[];
+   pieces text[];
+   had_builds boolean;
+   patent text;
+   piece text;
+   device text;
+   slot integer;
+   matches integer;
+  BEGIN
+   IF jsonb_typeof(knowledge) IS DISTINCT FROM 'array' THEN
+    RAISE EXCEPTION 'Could not verify the saved research list. No changes were made.';
+   END IF;
+   -- Purchased research disables buying the tech again. Construction uses
+   -- the character's separate, unprefixed building patents.
+   SELECT learned_building_sets,new_buildable_pieces INTO learned,pieces
+    FROM dune.building_progression WHERE character_id=selected.id FOR UPDATE;
+   had_builds:=FOUND;
+   FOREACH device IN ARRAY devices LOOP
+    patent:=substr(device,5);
+    piece:=replace(patent,'_Patent','_Placeable');
+    IF array_position(learned,patent) IS NULL THEN
+     learned:=array_append(learned,patent);
+     IF array_position(pieces,piece) IS NULL THEN
+      pieces:=array_append(pieces,piece);
+     END IF;
+    END IF;
+    SELECT count(*), min(ordinality)-1 INTO matches,slot
+     FROM jsonb_array_elements(knowledge) WITH ORDINALITY WHERE value->>'ItemKey'=device;
+    IF matches>1 THEN RAISE EXCEPTION 'Duplicate Polar device research entry.'; END IF;
+    IF matches=0 THEN
+     knowledge:=knowledge||jsonb_build_array(jsonb_build_object('ItemKey',device,'UnlockedState','Purchased','bIsNewEntry',false));
+    ELSE
+     knowledge:=jsonb_set(knowledge,ARRAY[slot::text,'UnlockedState'],'"Purchased"'::jsonb,true);
+    END IF;
+   END LOOP;
+   IF had_builds THEN
+    UPDATE dune.building_progression SET learned_building_sets=learned,new_buildable_pieces=pieces
+     WHERE character_id=selected.id AND learned_building_sets IS DISTINCT FROM learned;
+   ELSE
+    INSERT INTO dune.building_progression(character_id,learned_building_sets,new_buildable_pieces)
+     VALUES(selected.id,learned,pieces);
+   END IF;
+   IF NOT EXISTS(SELECT 1 FROM dune.building_progression WHERE character_id=selected.id
+      AND learned_building_sets=learned AND new_buildable_pieces IS NOT DISTINCT FROM pieces) THEN
+    RAISE EXCEPTION 'Could not verify the character building grants. No changes were made.';
+   END IF;
+   UPDATE dune.actors SET properties=jsonb_set(properties,tech_path,knowledge,false) WHERE id=pawn.id;
+   IF NOT EXISTS(SELECT 1 FROM dune.actors WHERE id=pawn.id AND properties #> tech_path=knowledge) THEN
+    RAISE EXCEPTION 'Could not verify the Polar device unlocks.';
+   END IF;
+  END;
+ SELECT COALESCE(array_agg(value),ARRAY[]::text[]) INTO additions FROM jsonb_array_elements_text(requested->'add');
+ SELECT COALESCE(array_agg(value),ARRAY[]::text[]) INTO removals FROM jsonb_array_elements_text(requested->'remove');
+ SELECT COALESCE(array_agg(tag ORDER BY tag),ARRAY[]::text[]) INTO expected_tags FROM (
+  SELECT tag FROM dune.player_tags WHERE character_id=selected.id
+  UNION SELECT unnest(additions)
+  EXCEPT SELECT unnest(removals)
+ ) wanted;
+ PERFORM dune.update_player_tags(selected.account_id,additions,removals);
+ SELECT COALESCE(array_agg(tag ORDER BY tag),ARRAY[]::text[]) INTO actual_tags FROM dune.player_tags WHERE character_id=selected.id;
+ IF actual_tags IS DISTINCT FROM expected_tags THEN RAISE EXCEPTION 'The contract tags could not be verified. No changes were saved.'; END IF;
+ SELECT COALESCE(array_agg(value),ARRAY[]::text[]) INTO short_names FROM jsonb_array_elements_text(requested->'short_names');
+ PERFORM 1 FROM dune.inventories WHERE actor_id=pawn.id AND inventory_type=29 FOR SHARE;
+ DELETE FROM dune.items i USING dune.inventories inv WHERE inv.id=i.inventory_id AND inv.actor_id=pawn.id AND inv.inventory_type=29
+  AND i.template_id='ContractItem' AND i.stats #>> '{FContractItemStats,1,ContractName,Name}'=ANY(short_names);
+ IF EXISTS(SELECT 1 FROM dune.items i JOIN dune.inventories inv ON inv.id=i.inventory_id WHERE inv.actor_id=pawn.id AND inv.inventory_type=29
+  AND i.template_id='ContractItem' AND i.stats #>> '{FContractItemStats,1,ContractName,Name}'=ANY(short_names)) THEN
+  RAISE EXCEPTION 'The completed contract items could not be verified. No changes were saved.';
+ END IF;
+ SELECT properties INTO expected_pawn FROM dune.actors WHERE id=pawn.id;
+ tracked:=expected_pawn #>> '{ContractsCoordinatorComponent,m_TrackedContractItemUid}';
+ IF tracked IS NOT NULL AND tracked<>'!!itm#0' AND NOT EXISTS(SELECT 1 FROM dune.items WHERE '!!itm#'||id::text=tracked) THEN
+  expected_pawn:=jsonb_set(expected_pawn,'{ContractsCoordinatorComponent,m_TrackedContractItemUid}',to_jsonb('!!itm#0'::text),false);
+  UPDATE dune.actors SET properties=expected_pawn WHERE id=pawn.id;
+  IF NOT EXISTS(SELECT 1 FROM dune.actors WHERE id=pawn.id AND properties=expected_pawn) THEN
+   RAISE EXCEPTION 'The completed contract card cleanup could not be verified. No changes were saved.';
+  END IF;
+ END IF;
+END;
+$dst_polar$;
+'@
+    $reply = Invoke-DuneProgressionQuery -Ip $Ip -World $World -AccountId $AccountId -Sql ($sql.Replace('__ACCOUNT__',[string]$AccountId)) -Bulk:(!$World) -ReadOnly $false -MaxRows 1 -TimeoutSec 60
+    if (-not $reply.ok) { return @{ok=$false;error="Blood and Ice failed: $($reply.error)"} }
+    return @{ok=$true;message='Completed Blood and Ice and verified all four Polar research and building grants. Changes take effect at next login.';contracts=1;completed=2;total=2;recipes=4;npe_nodes=0}
+}
+
 function Invoke-DunePlayerApplyProgressionPreset {
     param([string]$Ip, [long]$AccountId, [string]$PresetId, [string]$World, [switch]$IncludeContracts)
     if ($AccountId -le 0) { return @{ ok = $false; error = 'account_id is required.' } }
@@ -1793,6 +1958,11 @@ function Invoke-DunePlayerApplyProgressionPreset {
     $preset = $null
     foreach ($p in $cat) { if ($p.id -eq $PresetId) { $preset = $p; break } }
     if (-not $preset) { return @{ ok = $false; error = "unknown preset_id '$PresetId'." } }
+
+    if ($PresetId -ceq 'blood_and_ice_complete') {
+        if ($IncludeContracts) { return @{ok=$false;error='Faction contracts require a faction journey preset.'} }
+        return Invoke-DuneBloodAndIce -Ip $Ip -AccountId $AccountId -World $World
+    }
 
     $faction = switch ($PresetId) {
         'faction_atreides_complete' { 'Atre' }

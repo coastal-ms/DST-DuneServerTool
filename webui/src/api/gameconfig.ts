@@ -291,3 +291,21 @@ export function saveDeepDesertPvp(enabled: boolean, partitionIds: number[], revi
     }),
   )
 }
+
+export type ClockMap = 'Survival' | 'DeepDesert'
+export type MapClocks = {
+  clocks: Record<ClockMap, number | null> & { global: number }
+  revision: string
+  status: Record<ClockMap, 'loaded' | 'pending' | 'stopped' | 'unknown'>
+}
+
+export function getMapClocks() {
+  return api<MapClocks>('/api/gameconfig/time-of-day?maps=1')
+}
+
+export function saveMapClocks(clocks: MapClocks['clocks'], revision: string) {
+  return withOnlinePlayerGuard(force => api<MapClocks>(
+    `/api/gameconfig/time-of-day/stage${fq(force)}`,
+    { method: 'POST', body: JSON.stringify({ clocks, revision }) },
+  ))
+}

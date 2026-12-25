@@ -1,3 +1,6 @@
+import { GameplaySettings } from './gameconfig/GameplaySettings'
+import { menu as worldMenu } from './gameconfig/inGameRules'
+import type { RetailServerSetting } from '../api/types'
 import { SpecializationLevelRow } from '../components/SpecializationLevelRow'
 import { CosmeticMultiSelect, type CosmeticGrantSummary } from '../components/CosmeticMultiSelect'
 import './gameplay/players/playerManagement.css'
@@ -23,7 +26,6 @@ import { SoloBackupSettings } from '../components/solo/SoloBackupSettings'
 import { SoloRecoveryActivity } from '../components/solo/SoloRecoveryActivity'
 import { SoloGameActivity } from '../components/solo/SoloGameActivity'
 import { SoloNumericSettingInput } from '../components/solo/SoloNumericSettingInput'
-import { SoloPresetNotice } from '../components/solo/SoloPresetNotice'
 import { WickMaps } from './WickMaps'
 import { AugmentPicker } from '../components/AugmentPicker'
 import {
@@ -621,7 +623,9 @@ export function SoloMode() {
 
   useEffect(() => {
     if (!settingsState.data) return
-    setDraft(Object.fromEntries(settingsState.data.entries.map(entry => [entry.key, entry.value])))
+    const settings = settingsState.data
+    setDraft(Object.fromEntries(settings.entries.map(entry => [entry.key,
+      entry.key === 'DifficultyLevel' ? settings.difficulty?.value ?? entry.value : entry.value])))
   }, [settingsState.data])
 
   useEffect(() => {
@@ -683,7 +687,11 @@ export function SoloMode() {
     [settingsState.data],
   )
   const changedSettings = useMemo(() => {
-    return getPendingSoloSettingChanges(settingsState.data?.entries ?? [], draft)
+    const changes = getPendingSoloSettingChanges(settingsState.data?.entries ?? [], draft)
+    const saved = settingsState.data?.difficulty
+    if (saved && draft.DifficultyLevel !== undefined && draft.DifficultyLevel !== saved.value)
+      changes.DifficultyLevel = draft.DifficultyLevel || 'Custom'
+    return changes
   }, [draft, settingsState.data])
   const changedConsoleSettings = useMemo(() => {
     const changed: Record<string, string> = {}
@@ -774,7 +782,9 @@ export function SoloMode() {
       setNotice({ kind: 'err', text: 'Close Dune: Awakening completely before applying Solo settings.' })
       return
     }
-    const validationError = validateSoloSettingChanges(changedSettings)
+    const restoring = changedSettings.DifficultyLevel === 'Custom' && settingsState.data?.difficulty?.customValues
+    const validationError = validateSoloSettingChanges(Object.fromEntries(Object.entries(changedSettings)
+      .filter(([key, value]) => key !== 'DifficultyLevel' && !(restoring && value === '' && restoring[key] === ''))))
     if (validationError) {
       setNotice({ kind: 'err', text: validationError })
       return
@@ -2401,6 +2411,26 @@ export function SoloMode() {
             <div className="card p-5 text-sm text-text-muted">Loading Solo settings...</div>
           ) : (
             <>
+              {settingsState.data && <div className="wr-shell">
+                <p className="break-all text-sm text-text-muted">{settingsState.data.path} · Close the game before applying settings.</p>
+                <GameplaySettings key={statusState.data?.profileToken} solo custom={{
+                  fields: settingsState.data.entries.filter(e => worldMenu.has(e.key) && isSoloSettingVisible(e.key)).map((entry): RetailServerSetting => {
+                    const control = getSoloSettingControl(entry.key)
+                    const preset = entry.key === 'DifficultyLevel' ? settingsState.data?.difficulty : undefined
+                    const value = preset?.value ?? entry.value
+                    return { ...entry, ...preset, value, displayValue: value, label: worldMenu.get(entry.key)?.name ?? entry.key,
+                      group: worldMenu.get(entry.key)?.group ?? 'World', inverted: false, valid: true, validationError: '',
+                      editable: true, supported: true, readOnly: false,
+                      type: preset || control.type === 'select' ? 'select' : control.type === 'boolean' ? 'bool'
+                        : control.type === 'number' && control.step === 1 ? 'int' : 'float',
+                      options: control.type === 'select' ? control.options.map(o => o.value) : [] }
+                  }),
+                  values: draft, dirty: Object.keys(changedSettings), busy: !canMutateActiveProfile || gameRunning,
+                  change: (key, value) => setDraft(previous => ({ ...previous, [key]: value })),
+                  refresh: () => void settingsState.refresh(),
+                }} game={{ schema: [], values: {}, originals: {}, dirty: [], ready: true, error: null,
+                  change: () => {}, complex: () => null, refresh: () => {} }} />
+              </div>}
               <CollapsibleCard id="solo-settings-blueprint-build" title="Blueprint building" icon="Wrench">
                 {blueprintSettingsState.error ? (
                   <div className="text-sm text-danger">
@@ -2519,7 +2549,7 @@ export function SoloMode() {
                   </div>
                 )}
               </CollapsibleCard>
-              {SETTING_GROUPS.map(group => (
+              {SETTING_GROUPS.map(group => ({ ...group, keys: group.keys.filter(key => !worldMenu.has(key) && isSoloSettingVisible(key)) })).filter(group => group.keys.length > 0).map(group => (
                 <CollapsibleCard key={group.title} id={`solo-settings-${group.title.toLowerCase().replaceAll(' ', '-')}`} title={group.title} icon="SlidersHorizontal">
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                     {group.keys.filter(isSoloSettingVisible).map(key => {
@@ -2596,7 +2626,7 @@ export function SoloMode() {
                 </CollapsibleCard>
               ))}
               <div className="sticky bottom-0">
-                <SoloPresetNotice preset={settingsByKey.get('DifficultyLevel')?.value} changes={changedSettings} />
+
                 <div className="card p-3 flex items-center justify-between gap-3 bg-surface/95 backdrop-blur">
                   <div className="text-xs text-text-muted">
                     {gameRunning

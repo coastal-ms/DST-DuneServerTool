@@ -39,6 +39,20 @@ class ApplyTests(unittest.TestCase):
   self.state=json.loads(self.file.read_text())
   self.assertEqual(result.returncode==0,ok,result.stdout+result.stderr)
   return result
+ def test_clock_override_and_return_to_inheritance(self):
+  def sets(): return self.state['bg']['spec']['serverGroup']['template']['spec']['sets']
+  original='[Other]\nPreserved=1\n'
+  sets()[1]['podSpecs'][0]['userIniConfig']['files']['Game.ini']=original
+  before=copy.deepcopy(sets())
+  self.state['store']['data']['clocks.json']=json.dumps({'Survival':None,'DeepDesert':240})
+  self.run_apply()
+  self.assertEqual(sets()[0],before[0])
+  self.assertIn('m_StartTime=4\nm_bTimeOfDayEnabled=False',sets()[1]['userIniConfig']['files']['Game.ini'])
+  self.run_apply()
+  self.assertEqual(self.state['patches'],1)
+  self.state['store']['data']['clocks.json']=json.dumps({'Survival':None,'DeepDesert':None})
+  self.run_apply()
+  self.assertEqual(sets(),before)
  def test_save_store_is_independent_and_apply_preserves_other_files(self):
   before=copy.deepcopy(self.state['bg']);self.entry();self.assertEqual(before,self.state['bg'])
   self.run_apply();self.assertEqual(self.state['patches'],1)

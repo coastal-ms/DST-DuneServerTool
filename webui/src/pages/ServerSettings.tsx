@@ -1,7 +1,8 @@
+import { GameplaySettings } from './gameconfig/GameplaySettings'
+import { SettingsTools } from './gameconfig/SettingsTools'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, PlayerGuardCancelledError, withOnlinePlayerGuard } from '../api/client'
 import { Icon } from '../components/Icon'
-import { PageHeader } from '../components/PageHeader'
 import { useStatus } from '../hooks/useStatus'
 import { OfficialRetailServerSettingsCard } from './gameconfig/OfficialRetailServerSettingsCard'
 import { WindowsPerMapSettings } from './gameconfig/WindowsPerMapSettings'
@@ -41,9 +42,14 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
   const [stopRequested, setStopRequested] = useState(false)
   const [localStopError, setStopError] = useState<string | null>(null)
   const [localStopMessage, setStopMessage] = useState<string | null>(null)
-  const [section, setSection] = useState<'official' | 'advanced' | 'client' | 'tools' | 'maintenance'>(initialSection)
+  const [section, setSection] = useState<'official' | 'advanced' | 'client' | 'tools' | 'maintenance' | 'files'>(initialSection)
+  useEffect(() => {
+    const target = new URLSearchParams(search).get('section')
+    if (target === 'tools' || target === 'client' || target === 'maintenance' || target === 'files') setSection(target)
+  }, [search])
   const [mapTarget, setMapTarget] = useState('global')
-  const [globalFile, setGlobalFile] = useState<'server' | 'combined' | 'game' | 'engine'>(initialSection === 'advanced' ? 'combined' : 'server')
+  const [mapActions, setMapActions] = useState<HTMLDivElement | null>(null)
+  const mapOnly = mapTarget !== 'global' && (section === 'official' || section === 'advanced')
   const drafts = useRef(new Map<string, SettingsDraft>())
   const [summary, setSummary] = useState<{ changes: SettingsDraft['changes']; ready: boolean }>({ changes: [], ready: false })
   const [reviewOpen, setReviewOpen] = useState(false)
@@ -59,7 +65,7 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
     else drafts.current.delete(id)
     const entries = [...drafts.current.values()]
     const changed = entries.filter(entry => entry.changes.length > 0)
-    const next = { changes: entries.flatMap(entry => entry.changes), ready: entries.length === 2 && (changed.length ? changed : entries).every(entry => entry.ready) }
+    const next = { changes: entries.flatMap(entry => entry.changes), ready: drafts.current.has('official') && drafts.current.has('advanced') && (changed.length ? changed : entries).every(entry => entry.ready) }
     setSummary(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next)
   }, [])
 
@@ -136,7 +142,7 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
         update({ message: `${saved.length ? 'Reviewed settings saved. ' : ''}${result.message} Check Server Overview for readiness.` })
       } else {
         update({ message: managed
-          ? 'Reviewed settings saved. The battlegroup remains stopped; use Review & Apply with Start afterward when ready.'
+          ? 'Reviewed settings saved. The battlegroup remains stopped; use Save settings with Start afterward when ready.'
           : 'Settings saved to files only. DST management is off; deployment remains under your manual control. The battlegroup remains stopped.' })
       }
       try { await forceRefresh() } catch { update({ error: 'The apply sequence finished, but status refresh failed. Check Server Overview for readiness.' }) }
@@ -298,40 +304,17 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
           : 'Stop Battlegroup'
 
   return (
-    <div className={stopMessage || stopError ? '[&_[data-section-nav-id]]:scroll-mt-80' : '[&_[data-section-nav-id]]:scroll-mt-48'} onWheelCapture={event => {
+    <div className={stopMessage || stopError ? 'wr-shell [&_[data-section-nav-id]]:scroll-mt-80' : 'wr-shell [&_[data-section-nav-id]]:scroll-mt-48'} onWheelCapture={event => {
       const input = event.target instanceof Element ? event.target.closest('input[type="number"], input[type="range"]') : null
       if (input instanceof HTMLInputElement && input === document.activeElement
         && input.dataset.settingsFineWheel !== 'true') input.blur()
     }}>
-      <PageHeader
-        title="Server Settings"
-        icon="ServerCog"
-        description="Configure the selected server. Review changes before applying."
-      />
-      <WindowsPerMapSettings target={mapTarget} onTargetChange={setMapTarget} globalFile={globalFile}
-        onGlobalFileChange={file => { setGlobalFile(file); setSection(file === 'server' ? 'official' : 'advanced') }} disabled={applying || reviewOpen} />
-      <div hidden={mapTarget !== 'global'}>
-      <div className="card mb-4 p-4">
-
-        <div className="flex flex-wrap gap-2" aria-label="Settings sections">
-          {(['official', 'client', 'tools', 'maintenance'] as const).map(key => <button key={key} type="button" aria-pressed={section === key} disabled={applying || reviewOpen} className={section === key ? 'btn-primary' : 'btn-secondary'} onClick={() => { setSection(key); if (key === 'official') setGlobalFile('server') }}>{({ official: 'Official server controls', advanced: 'Advanced server controls', client: 'Player compatibility', tools: 'Specialized controls', maintenance: 'Management & recovery' })[key]}</button>)}
-        </div>
-      </div>
-      <div className="mb-4 rounded-lg border border-border bg-surface p-3 text-sm" role="note">
-        {section === 'client' ? <>
-          <strong>This PC's game files only</strong>
-          <p className="mt-1 text-xs text-text-muted">Changes this PC’s game files for every server you play on. Other players’ files stay unchanged.</p>
-        </> : section === 'official' || section === 'advanced' ? <>
-          <strong>Selected server's files</strong>
-          <p className="mt-1 text-xs text-text-muted">Applies to the selected server. Review &amp; Apply shows all file changes before saving.</p>
-        </> : <>
-          <strong>{section === 'tools' ? 'Targets vary by tool' : 'Selected server management'}</strong>
-          <p className="mt-1 text-xs text-text-muted">Each tool shows what it changes before you apply it.</p>
-        </>}
-      </div>
-      <div role="region" aria-label="Settings actions" className="sticky top-16 z-20 mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-base/95 p-3 shadow-lg backdrop-blur-sm">
-          <button className="btn-primary" type="button" disabled={!vmRunning || !summary.ready || applying || reviewOpen || launchingStart || launchingStop || stopRequested || startRequested || tankSetupBusy} onClick={() => void review()}>{applying ? 'Applying settings…' : 'Review & Apply'}{summary.changes.length > 0 ? ` (${summary.changes.length})` : ''}</button>
-          <span className="text-xs text-text-muted">Review changes and choose whether to start afterward. You can keep intentional local differences.</span>
+      <div className="wr-heading flex-wrap" role={mapOnly ? undefined : 'region'} aria-label={mapOnly ? undefined : 'Settings actions'}>
+        <h2>Server Settings</h2>
+        <div ref={setMapActions} hidden={!mapOnly} />
+        {!mapOnly && (
+          <button className="btn-primary" type="button" disabled={!vmRunning || !summary.ready || applying || reviewOpen || launchingStart || launchingStop || stopRequested || startRequested || tankSetupBusy} onClick={() => void review()}>{applying ? 'Applying settings…' : 'Save settings'}{summary.changes.length > 0 ? ` (${summary.changes.length})` : ''}</button>
+        )}
           {stopError && (
             <div className="flex w-full min-w-0 items-start gap-2 rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm text-danger" role="alert">
               <Icon name="AlertCircle" size={14} className="mt-0.5 shrink-0" /><span className="min-w-0 break-words">{stopError}</span>
@@ -343,7 +326,19 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
             </div>
           )}
       </div>
+      <div className="wr-sections" aria-label="Settings sections">
+        {(['official','advanced','client','tools','maintenance','files'] as const).map(key =>
+          <button key={key} type="button" aria-pressed={section === key} disabled={applying || reviewOpen}
+            onClick={() => setSection(key)}>
+            {({ official: 'World Rules', advanced: 'Additional Rules', client: 'Player Compatibility', tools: 'Specialized Controls', maintenance: 'Management & Recovery', files: 'File Tools' })[key]}
+          </button>)}
+      </div>
+      <div>
+      <SettingsApplyContext.Provider value={{ register, review: () => void review(), locked: applying || reviewOpen }}>
+      <fieldset disabled={applying || reviewOpen} className="min-w-0">
       <div hidden={section !== 'maintenance'}>
+        <SettingsTools label="Management & Recovery" items={[
+          { name: 'Battlegroup', hint: 'Start or stop all maps and check their current state.', icon: 'Power', panel: <>
       <div className="card mb-4 flex flex-wrap items-center justify-between gap-3 border-warning/30 p-4">
         <div className="min-w-0">
           <div className="text-sm font-semibold text-text">Manual battlegroup stop</div>
@@ -403,22 +398,42 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
           </button>
         </div>
       </div>
+          </> },
+          { name: 'INI backups', hint: 'Review saved server files and recovery options.', icon: 'Archive', panel: <ServerIniBackups vmRunning={vmRunning} /> },
+          { name: 'Startup sync', hint: 'Choose which settings DST applies at startup.', icon: 'RefreshCw', panel: <StartupSettingsSync onBusyChange={setTankSetupBusy} /> },
+          { name: 'Regis tank', hint: 'Manage tank setup and recovery.', icon: 'Settings', panel: <RegisTankSetup vmRunning={vmRunning} stopped={fullyStopped} onBusyChange={setTankSetupBusy} /> },
+        ]} />
       </div>
-      <SettingsApplyContext.Provider value={{ register, review: () => void review(), locked: applying || reviewOpen }}>
-      <fieldset disabled={applying || reviewOpen} className="min-w-0">
-      <div hidden={section !== 'maintenance'}>
-        <StartupSettingsSync onBusyChange={setTankSetupBusy} />
-        <ServerIniBackups vmRunning={vmRunning} />
-        <RegisTankSetup vmRunning={vmRunning} stopped={fullyStopped} onBusyChange={setTankSetupBusy} />
-      </div>
-      <div hidden={section !== 'official'}>
-      <OfficialRetailServerSettingsCard
-        vmRunning={vmRunning}
-        statusRefreshKey={settingsRefreshKey}
-        onActionStateChange={handleSettingsActionStateChange}
-      />
-      </div>
-      <div hidden={!['client', 'advanced', 'tools'].includes(section)}><GameConfig embedded section={section === 'client' ? 'client' : section === 'tools' ? 'tools' : 'advanced'} fileFilter={section === 'advanced' && (globalFile === 'game' || globalFile === 'engine') ? globalFile : undefined} /></div>
+      <OfficialRetailServerSettingsCard showFile={false} vmRunning={vmRunning}
+        statusRefreshKey={settingsRefreshKey} onActionStateChange={handleSettingsActionStateChange}>
+        {custom => <GameConfig embedded section={section === 'client' ? 'client' : section === 'tools' ? 'tools' : 'advanced'} showFile={section === 'client'}>
+          {game => <>
+            <div hidden={section !== 'official' && section !== 'advanced'}>
+              <WindowsPerMapSettings actions={mapOnly ? mapActions : null} target={mapTarget} onTargetChange={setMapTarget} disabled={applying || reviewOpen}>
+                {map => <GameplaySettings custom={custom} game={game} map={map} world={section === 'official'} onWorld={world => setSection(world ? 'official' : 'advanced')} />}
+              </WindowsPerMapSettings>
+            </div>
+            <div hidden={section !== 'files'}>
+              <SettingsTools label="File Tools" items={[
+                { name: 'Server INI files', hint: 'Initialize, refresh or back up UserGame.ini and UserEngine.ini. View backups and discard unsaved file edits.', icon: 'FileText', panel: game.panels?.files },
+                { name: 'Network and server identity', hint: 'Manage ports, login and the global server display name.', icon: 'Server', panel: <div className="grid gap-3">
+                  {game.schema?.flatMap(group => group.fields.filter(field => ['Network','Server Identity'].includes(group.category) || field.group === 'Server & Session').map(field => game.complex(field)))}
+                </div> },
+                { name: 'Advanced settings', hint: 'Search individual console variables and inspect game defaults.', icon: 'FlaskConical', panel: <button type="button" className="btn-secondary" onClick={() => navigate('/experimental')}>Open Experimental Lab</button> },
+              ]} />
+            </div>
+            <div hidden={section !== 'tools'}>
+              <SettingsTools label="Specialized Controls" items={[
+                { name: 'Base protection', hint: 'Manage base backup protection.', icon: 'Shield', panel: game.panels?.protection },
+                { name: 'Deep Desert PvP', hint: 'Choose which running Deep Desert partitions allow player combat.', icon: 'Swords', panel: game.panels?.pvp },
+                { name: 'Landclaim timer', hint: 'Set the landclaim duration and review the local file change.', icon: 'Timer', panel: game.panels?.timer },
+                { name: 'Server name', hint: 'Set the world name or configure separate sietch display names.', icon: 'Server', panel: <><button type="button" className="btn-secondary mb-3" onClick={() => navigate('/sietches')}>Map instances and sietch names</button>{game.panels?.name}</> },
+                { name: 'Time of day', hint: 'Choose a natural cycle, Dew Harvest or a custom time for each supported map.', icon: 'Sun', panel: game.panels?.time },
+              ]} />
+            </div>
+          </>}
+        </GameConfig>}
+      </OfficialRetailServerSettingsCard>
       </fieldset>
       </SettingsApplyContext.Provider>
       </div>

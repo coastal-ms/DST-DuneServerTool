@@ -343,7 +343,20 @@ def map_snapshot(private, assets, project, partition):
     stamp = revision({"raw": raw, "overridden": overridden})
     active = private / "components" / f"dst-{project}-game-{partition}" / SETTINGS_PATH / FILENAMES["server"]
     pending = (active.read_bytes() != raw.encode("utf-8")) if active.is_file() else overridden
-    return {"raw": raw, "overridden": overridden, "revision": stamp, "pendingRestart": pending}
+    clock = active.parent.parent / ".dst-effective-settings" / "UserGame.ini"
+    # Return only time keys, never unrelated server INI values.
+    clock_ini = None
+    if not clock.parent.is_symlink() and not clock.is_symlink() and clock.is_file():
+        inside = False
+        lines = ["[/Script/DuneSandbox.TimeOfDaySettings]"]
+        for line in clock.read_text(encoding="utf-8-sig").splitlines():
+            key = line.strip().lower()
+            if key.startswith("["):
+                inside = key == "[/script/dunesandbox.timeofdaysettings]"
+            elif inside and key.partition("=")[0].strip() in ("m_starttime", "m_btimeofdayenabled"):
+                lines.append(line)
+        clock_ini = "\n".join(lines)
+    return {"clockIni": clock_ini, "raw": raw, "overridden": overridden, "revision": stamp, "pendingRestart": pending}
 
 
 def map_update(private, assets, project, partition, request):

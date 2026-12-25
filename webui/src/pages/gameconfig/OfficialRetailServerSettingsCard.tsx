@@ -20,7 +20,7 @@ type RetailSettingGuidance = {
 // Reviewed against CubeCoders AMPTemplates aa716232 (including its newer 16-hour backup default).
 // Effect descriptions are DST guidance, not verbatim Funcom documentation.
 export const RETAIL_SETTING_GUIDANCE: Record<string, RetailSettingGuidance> = {
-  DifficultyLevel: { defaultValue: 'Custom', effect: 'DST supports only Custom mode for managed server settings. Difficulty Level is not adjustable here. Other presets can override these values and must be configured manually outside DST.' },
+  DifficultyLevel: { defaultValue: 'Custom', effect: 'Custom uses your individual settings. A difficulty preset may replace individual values when the map starts.' },
   PVPMode: { defaultValue: 'Limited', effect: 'Controls where and under which rules player-versus-player combat is allowed.' },
   GatheringAmount: { defaultValue: '1.000000', effect: 'Higher values yield more resources per gathering action; lower values yield less. Also affects gathering alongside the Advanced hand-mining and vehicle-mining multipliers. DST saves these server settings separately.' },
   CraftingCost: { defaultValue: '1.000000', effect: 'Higher values require more crafting materials; lower values require fewer materials.' },
@@ -50,7 +50,7 @@ export const RETAIL_SETTING_GUIDANCE: Record<string, RetailSettingGuidance> = {
   PlayerShieldDamageAbsorptionMultiplier: { defaultValue: '1.000000', effect: 'Higher values increase damage absorbed by player shields; lower values reduce shield absorption.' },
   NPCShieldDamageAbsorptionMultiplier: { defaultValue: '1.000000', effect: 'Higher values increase damage absorbed by NPC shields; lower values reduce shield absorption.' },
   HeatBuildupRate: { defaultValue: '1.000000', effect: 'Higher values build heat faster; lower values make heat exposure more forgiving.' },
-  ColdBuildupRate: { defaultValue: '1.000000', effect: 'Controls how quickly cold builds up. For the on/off control, open Global Game.ini and search for Polar Sink Cold Survival.' },
+  ColdBuildupRate: { defaultValue: '1.000000', effect: 'Controls how quickly cold builds up. Polar Sink Cold Survival controls whether cold is enabled.' },
   ThirstMultiplier: { defaultValue: '1.000000', effect: 'Higher values increase thirst faster; lower values make hydration more forgiving.' },
   DropEquipmentOnDeath: { defaultValue: 'Default', effect: 'Chooses how much carried equipment is dropped when a player dies.' },
   bAllowDynamicBuildingDamage: { defaultValue: 'True', effect: 'Enabled allows dynamic gameplay damage to affect buildings; disabled prevents that damage.' },
@@ -64,6 +64,7 @@ export const RETAIL_SETTING_GUIDANCE: Record<string, RetailSettingGuidance> = {
   BuildingPieceLimitMultiplier: { defaultValue: '1.000000', effect: 'Higher values allow more building pieces; lower values allow fewer.' },
   bBuildingInfiniteStability: { defaultValue: 'False', effect: 'Enabled enforces building stability limits; disabled gives buildings infinite stability.' },
   BaseBackupToolTimeRestriction: { defaultValue: '16.000000', effect: 'Window in hours after a base was built or last backed up during which its sub-fief console can still be backed up. Higher values allow a longer window. This is not a cooldown between backups.' },
+  m_LandsraadCycleDurationInHoursDedicatedServer: { defaultValue: '168.000000', effect: 'Length of a multiplayer Landsraad cycle in hours. 168 hours is one week.' },
   LandsraadContributionMultiplier: { defaultValue: '1.000000', effect: 'Higher values increase Landsraad contribution gains; lower values reduce them.' },
   LandsraadSpecializationXpMultiplier: { defaultValue: '1.000000', effect: 'Higher values increase Landsraad specialization XP; lower values reduce it.' },
   LandsraadFactionStandingMultiplier: { defaultValue: '1.000000', effect: 'Higher values increase Landsraad faction standing gains; lower values reduce them.' },
@@ -99,7 +100,7 @@ function getDraftValidationError(setting: RetailServerSetting, value: string): s
     : `${setting.label} must be a finite whole integer.`
 }
 
-function NumericSettingControl({
+export function NumericSettingControl({
   setting,
   value,
   disabled,
@@ -208,12 +209,27 @@ function NumericSettingControl({
   )
 }
 
+export type CustomEditor = {
+  defaults?: () => void
+  discard?: () => void
+  dirty: string[]
+  fields: RetailServerSetting[]
+  values: Record<string, string>
+  change: (key: string, value: string) => void
+  busy: boolean
+  error?: string | null
+  refresh: () => void
+}
+
 export function OfficialRetailServerSettingsCard({
+  children, showFile = true,
   vmRunning,
   statusRefreshKey,
   onActionStateChange,
 }: {
   vmRunning: boolean
+  children?: (editor: CustomEditor) => React.ReactNode
+  showFile?: boolean
   statusRefreshKey?: string
   onActionStateChange?: (busy: boolean) => void
 }) {
@@ -381,7 +397,15 @@ export function OfficialRetailServerSettingsCard({
   })
 
   return (
-    <CollapsibleCard
+    <>
+    {children?.({
+      defaults: applyDefaults, discard: () => setValues(Object.fromEntries((state?.settings ?? []).map(f => [f.key, normalizeSettingValue(f, f.value)]))),
+      dirty: Object.keys(updates), fields: state?.settings ?? [], values, busy: loading || saving || !state?.available,
+      error: error || Object.values(draftValidationErrors)[0],
+      refresh: () => void load(),
+      change: (key, value) => setValues(previous => ({ ...previous, [key]: value })),
+    })}
+    {showFile && <CollapsibleCard
       id="gameconfig.officialRetailServerSettings"
       icon="ServerCog"
       iconClassName="text-accent-bright shrink-0"
@@ -533,7 +557,8 @@ export function OfficialRetailServerSettingsCard({
             onChange={(key, value) => setValues(previous => ({ ...previous, [key]: value }))} />
         </>
       )}
-    </CollapsibleCard>
+    </CollapsibleCard>}
+    </>
   )
 }
 

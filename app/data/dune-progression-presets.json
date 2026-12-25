@@ -87,6 +87,14 @@
     "description": "Complete the Lost Harvest journey and its story contracts. Takes effect on next login."
   },
   {
+    "id": "blood_and_ice_complete",
+    "name": "Complete Blood and Ice",
+    "node_count": 79,
+    "nodes": ["DA_SQ_WaterWars"],
+    "contracts": ["DA_CT_PolarCap_Funnel_ElaraWaterWars"],
+    "description": "Complete the Polar Sink campaign from Drip-fed Directions through A Crisis Averted, including Elara’s opening contract. Unlock the Polar Fabricator, Ice Refinery, Isotope Generator and Water Tower. Run again to restore missing building grants. Optional contracts stay available."
+  },
+  {
     "id": "scourge_complete",
     "name": "Complete Scourge",
     "nodes": [],

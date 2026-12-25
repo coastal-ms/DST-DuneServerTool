@@ -1355,6 +1355,19 @@ function Get-DuneSoloNativeSettingsPath {
     return [string]$Profile.settingsPath
 }
 
+function Get-DuneSoloDifficulty {
+    param([string]$Raw, $Values)
+    $profiles = Get-DuneWorldProfiles
+    foreach ($profile in $profiles.Values) {
+        foreach ($key in @($profile.Keys)) {
+            if ($key -notin $script:DuneSoloSettingKeys) { $profile.Remove($key) }
+        }
+    }
+    $difficulty = @{value=[string]$Values['DifficultyLevel']}
+    Read-DuneWorldProfile $Raw $difficulty $Values $profiles
+    return $difficulty
+}
+
 function Read-DuneSoloSettings {
     param([string]$Path = '', [switch]$NativeValues)
 
@@ -1449,11 +1462,17 @@ function Read-DuneSoloSettings {
                 ($landclaimOverrides.Count -ne 1 -or -not $values.ContainsKey($key) -or $effectiveValue -ne [string]$values[$key]))
         }
     }
+    $difficulty = $null
+    if (Get-Command Get-DuneWorldProfiles -ErrorAction SilentlyContinue) {
+        $raw = if (Test-Path -LiteralPath $Path -PathType Leaf) { [IO.File]::ReadAllText($Path) } else { '' }
+        $difficulty = Get-DuneSoloDifficulty $raw $values
+    }
     return @{
         ok = $true
         path = $Path
         exists = (Test-Path -LiteralPath $Path -PathType Leaf)
         section = $script:DuneSoloSection
+        difficulty = $difficulty
         entries = @($entries)
     }
 }
@@ -1475,6 +1494,12 @@ function Set-DuneSoloSettings {
 
     $allowed = @{}
     foreach ($key in $script:DuneSoloSettingKeys) { $allowed[$key] = $true }
+    $choice = $Settings['DifficultyLevel']
+    if ($Settings.ContainsKey('DifficultyLevel') -and $choice -cnotin @('Easy','Medium','Hard','Custom')) {
+        throw 'Choose a supported Solo difficulty.'
+    }
+    $restoring = $choice -ceq 'Custom'
+    $covered = if ($restoring) { (Get-DuneWorldProfiles).Easy } else { @{} }
     $normalized = @{}
     foreach ($key in $Settings.Keys) {
         $name = [string]$key
@@ -1488,6 +1513,8 @@ function Set-DuneSoloSettings {
             $normalized[$name] = ''
             continue
         }
+        if ($name -ceq 'DifficultyLevel') { $normalized[$name]='Custom'; continue }
+        if ($restoring -and $covered.ContainsKey($name) -and $trimmed -eq '') { $normalized[$name]=''; continue }
         if ($script:DuneSoloReadOnlySettingKeys -contains $name) {
             throw "Solo setting $name is controlled by the game and cannot be written by DST."
         }
@@ -1584,6 +1611,35 @@ function Set-DuneSoloSettings {
     }
     $sourceHash = if (Test-Path -LiteralPath $path -PathType Leaf) { (Get-FileHash -LiteralPath $path -Algorithm SHA256 -ErrorAction Stop).Hash } else { '' }
     $lines = if (Test-Path -LiteralPath $path -PathType Leaf) { [IO.File]::ReadAllLines($path) } else { @() }
+    $profileComment = $null
+    if ($choice) {
+        $original = @{}
+        $insideSolo = $false
+        foreach ($line in $lines) {
+            if ($line -match '^\s*\[(.+)\]\s*$') { $insideSolo = $Matches[1] -eq $script:DuneSoloSection }
+            elseif ($insideSolo -and $line -match '^\s*([^;#=]+?)\s*=(.*)$') { $original[$Matches[1].Trim()]=$Matches[2].Trim() }
+        }
+        $difficulty = Get-DuneSoloDifficulty ($lines -join "`n") $original
+        if ($difficulty.profileError) { throw $difficulty.profileError }
+        $savedCustom = $difficulty.customValues
+        if (!$restoring) {
+            if (!$savedCustom) {
+                $savedCustom = @{}
+                foreach ($key in $difficulty.profiles.Easy.Keys) { $savedCustom[$key] = [string]$original[$key] }
+            }
+            foreach ($key in $difficulty.profiles[$choice].Keys) { $normalized[$key]=$difficulty.profiles[$choice][$key] }
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($savedCustom | ConvertTo-Json -Compress)))
+            $profileComment = "; DST-WorldRules-v1=${choice}:$encoded"
+        } elseif ($savedCustom) {
+            foreach ($key in $savedCustom.Keys) {
+                if (!$normalized.ContainsKey($key)) {
+                    if ($savedCustom[$key] -match '[\r\n\x00]') { throw 'Invalid saved Custom entry.' }
+                    $normalized[$key]=$savedCustom[$key]
+                }
+            }
+        }
+        $lines = @($lines | Where-Object { $_ -notmatch $script:DuneProfileComment })
+    }
     $result = New-Object System.Collections.Generic.List[string]
     $inside = $false
     $foundSection = $false
@@ -1593,7 +1649,7 @@ function Set-DuneSoloSettings {
             if ($inside) {
                 foreach ($key in $script:DuneSoloSettingKeys) {
                     if ($normalized.ContainsKey($key) -and -not $written.ContainsKey($key)) {
-                        $result.Add("$key=$($normalized[$key])")
+                        if ($normalized[$key] -ne '') { $result.Add("$key=$($normalized[$key])") }
                         $written[$key] = $true
                     }
                 }
@@ -1606,7 +1662,7 @@ function Set-DuneSoloSettings {
         if ($inside -and $line -match '^\s*([^;#][^=]*?)\s*=') {
             $key = $Matches[1].Trim()
             if ($normalized.ContainsKey($key)) {
-                $result.Add("$key=$($normalized[$key])")
+                if ($normalized[$key] -ne '') { $result.Add("$key=$($normalized[$key])") }
                 $written[$key] = $true
                 continue
             }
@@ -1616,7 +1672,7 @@ function Set-DuneSoloSettings {
     if ($inside) {
         foreach ($key in $script:DuneSoloSettingKeys) {
             if ($normalized.ContainsKey($key) -and -not $written.ContainsKey($key)) {
-                $result.Add("$key=$($normalized[$key])")
+                if ($normalized[$key] -ne '') { $result.Add("$key=$($normalized[$key])") }
                 $written[$key] = $true
             }
         }
@@ -1626,11 +1682,12 @@ function Set-DuneSoloSettings {
         $result.Add("[$script:DuneSoloSection]")
         foreach ($key in $script:DuneSoloSettingKeys) {
             if ($normalized.ContainsKey($key)) {
-                $result.Add("$key=$($normalized[$key])")
+                if ($normalized[$key] -ne '') { $result.Add("$key=$($normalized[$key])") }
             }
         }
     }
 
+    if ($profileComment) { $result.Add($profileComment) }
     $backupRoot = Join-Path (Get-DuneSoloBackupRoot) 'settings'
     New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
     $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmmssfff')

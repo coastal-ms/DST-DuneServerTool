@@ -601,6 +601,24 @@ Describe 'Fuel burning startup override' -Tag 'GameConfig' {
         $args | Should -Contain '-execcmds="Bgd.ServerDisplayName ''Hagga'',dw.FuelBurningMultiplier 50,dw.VehicleHeatMultiplier 0,Dune.GiveDoubleDifficultyLoot 1"'
     }
 
+    It 'allocates distinct map IDs without replacing the existing Deep Desert or changing its bounds' {
+        Mock Get-V6Battlegroup {
+            @{Ns='ns';Name='bg';Bg=('{"metadata":{"resourceVersion":"70"},"spec":{"serverGroup":{"template":{"spec":{"sets":[{"map":"Survival_1","partitions":[1]},{"map":"DeepDesert_1","partitions":[8]}]}}},"database":{"template":{"spec":{"deployment":{"spec":{"worldPartitions":[{"map":"Survival_1","partitions":[{"id":1,"dimension":0}]},{"map":"DeepDesert_1","partitions":[{"id":8,"maxX":5}]}]}}}}}}}' | ConvertFrom-Json)}
+        }
+        Mock _Invoke-V6BgJsonPatch {
+            param($Ip,$Info,$Patches)
+            $script:instancePatches=$Patches
+            @{Success=$true}
+        }
+        $result=Set-V6SietchConfig -Ip '192.0.2.1' -Count 2 -Names @('Main','Second') -DesertCount 2
+        $result.Sietches[1].partitionId | Should -Be 9
+        $append = $script:instancePatches | Where-Object path -like '*/partitions/-'
+        $append.value.id | Should -Be 10
+        $append.value.dimension | Should -Be 1
+        $append.value.maxX | Should -Be 5
+        ($script:instancePatches | Where-Object path -like '*/sets/1/partitions').value | Should -Be @(8,10)
+    }
+
     It 'keeps fuel and vehicle commands when sietch names are changed' {
         Mock Get-V6Battlegroup {
             @{

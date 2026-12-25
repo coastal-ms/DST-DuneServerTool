@@ -30,6 +30,7 @@ export function SoloJourneyCompletion({ disabled, busy, progression, onRun, cate
         <option value="DA_MQ_TheGreatConventionPt2">Complete Act 3</option>
         <option value="DA_MQ_TheGreatConventionPt3">Complete Act 4 — The Great Convention, Part III</option>
         <option value="DA_DLC_LostHarvest">Complete Lost Harvest</option>
+        <option value="blood_and_ice_complete">Complete Blood and Ice</option>
         <option value="scourge_complete">Complete Scourge</option>
         </>}
         {category !== 'story' && <option value="npe">Complete Full Tutorial (NPE)</option>}

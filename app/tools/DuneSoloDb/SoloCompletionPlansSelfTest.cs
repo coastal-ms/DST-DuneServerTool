@@ -14,9 +14,11 @@ internal static partial class Program
         };
         using(var db=OpenWritable(seed)) {
             var id=ReadIdentity(db);
+            ExecuteNonQuery(db,"CREATE TABLE IF NOT EXISTS building_progression_learned_building_sets(character_id INTEGER,learned_building_set TEXT);");
+            ExecuteNonQuery(db,"CREATE TABLE IF NOT EXISTS building_progression_new_buildable_pieces(character_id INTEGER,new_buildable_piece TEXT);");
             foreach(var node in new[]{"DA_FQ_ClimbTheRanks.Rank20_Mission_Atreides","DA_FQ_ClimbTheRanks.Rank20_Mission_Atreides.Child","DA_FQ_ClimbTheRanks.Rank20_Mission_Harkonnen","DA_FQ_ClimbTheRanks.BetrayTheAtreides"})
                 ExecuteNonQuery(db,"INSERT OR REPLACE INTO journey_story_node(character_id,story_node_id,has_pending_reward,complete_condition_state,reveal_condition_state,fail_condition_state,metadata_state,reset_group) VALUES($id,$node,1,jsonb('false'),jsonb('false'),jsonb('{}'),jsonb('{}'),'Default');",("$id",id.CharacterId),("$node",node));
-            foreach(var node in new[]{"DA_MQ_AssassinsHandbook","DA_MQ_AssassinsHandbook.Child","DA_MQ_TheGreatConvention","DA_MQ_TheGreatConvention.Child","DA_MQ_TheGreatConventionOther.Child"})
+            foreach(var node in new[]{"DA_SQ_WaterWars","DA_SQ_WaterWars.TheEnd.Reconvene.TalkToTekna","DA_MQ_AssassinsHandbook","DA_MQ_AssassinsHandbook.Child","DA_MQ_TheGreatConvention","DA_MQ_TheGreatConvention.Child","DA_MQ_TheGreatConventionOther.Child"})
                 ExecuteNonQuery(db,"INSERT OR REPLACE INTO journey_story_node(character_id,story_node_id,has_pending_reward,complete_condition_state,reveal_condition_state,fail_condition_state,metadata_state,reset_group) VALUES($id,$node,1,jsonb('false'),jsonb('false'),jsonb('{}'),jsonb('{}'),'Default');",("$id",id.CharacterId),("$node",node));
             ExecuteNonQuery(db,"INSERT INTO inventories(id,actor_id,inventory_type) VALUES(998201,$pawn,29),(998202,20,29);",("$pawn",id.PawnId));
             ExecuteNonQuery(db,"INSERT INTO items(id,inventory_id,stack_size,position_index,template_id,stats) VALUES(998001,998201,1,0,'ContractItem',jsonb('{\"FContractItemStats\":[0,{\"ContractName\":{\"Name\":\"Halloween_Week3_02\"}}]}')),(998002,998202,1,0,'ContractItem',jsonb('{\"FContractItemStats\":[0,{\"ContractName\":{\"Name\":\"Halloween_Week3_02\"}}]}')); ");
@@ -47,6 +49,25 @@ internal static partial class Program
         if (!File.ReadAllBytes(contractBackup).SequenceEqual(noContracts))
             throw new InvalidOperationException("Faction contract backup changed.");
         File.WriteAllBytes(seed,Unwrap(File.ReadAllBytes(path)).SqliteBytes);
+        var polarPath = Path.Combine(root,"polar.db");
+        File.Copy(path, polarPath);
+        for (var pass = 0; pass < 3; pass++)
+        {
+            UnlockMainQuest(polarPath, Path.Combine(root,$"polar-{pass}.bak"), adapter, catalog, "blood_and_ice_complete");
+            var fixture = Path.Combine(root,$"polar-{pass}.sqlite");
+            File.WriteAllBytes(fixture, Unwrap(File.ReadAllBytes(polarPath)).SqliteBytes);
+            using (var db = OpenWritable(fixture))
+            {
+                var id = ReadIdentity(db);
+                if (ScalarLong(db,"SELECT count(*) FROM building_progression_learned_building_sets WHERE character_id=$id;",("$id",id.CharacterId)) != 4 ||
+                    ScalarLong(db,"SELECT count(*) FROM building_progression_new_buildable_pieces WHERE character_id=$id;",("$id",id.CharacterId)) != (pass == 0 ? 4 : pass == 1 ? 1 : 0))
+                    throw new InvalidOperationException("Polar grant repair or notification preservation failed.");
+                ExecuteNonQuery(db,"DELETE FROM building_progression_new_buildable_pieces;");
+                if (pass == 0) ExecuteNonQuery(db,"DELETE FROM building_progression_learned_building_sets WHERE learned_building_set='IceRefinery_Patent';");
+            }
+            File.Delete(polarPath);
+            WrapSqlite(fixture,polarPath);
+        }
         using var check=OpenWritable(seed);var identity=ReadIdentity(check);
         if (ScalarLong(check, "SELECT COUNT(*) FROM player_tags WHERE character_id=$id AND tag IN ('Completed.DA_CT_Fac_Atre_Rank03_Test','Completed.DA_CT_PolarCap_Funnel_ElaraWaterWars');", ("$id",identity.CharacterId)) != 2
             || ScalarLong(check, "SELECT COUNT(*) FROM player_tags WHERE tag IN ('Completed.DA_CT_Fac_Hark_Rank03_Test','Completed.DA_CT_Fac_Atre_Rank03_Betrayal_Test');") != 0)

@@ -612,7 +612,7 @@ export function MapSpinUp({ embedded = false }: { embedded?: boolean }) {
             <span id="keep-warm-startup-description" className="block mt-1 text-sm text-text-muted">
               Starts optional maps one at a time after Overmap and Hagga are ready, with Deep Desert last.
               DST waits for each map to become game-ready and moves on if an optional map reports a startup error.
-              With sequencing off, Keep Warm maps start as part of normal battlegroup startup.
+              With sequencing off, maps can start in parallel when capacity allows. Memory balancing is a separate setting.
             </span>
           </span>
         </label>
@@ -808,7 +808,7 @@ function SortableMapCard({ map: m, busy, onToggle, onPartySharing, elapsed, load
           <div className="min-w-0">
             <div className="text-sm font-semibold truncate">{m.label}</div>
             <div className="text-xs text-text-dim font-mono truncate">{m.map}</div>
-            {m.map === 'DeepDesert_1' && (m.availablePartitions ?? 1) > 1 && (
+            {m.map.startsWith('DeepDesert_1') && (m.availablePartitions ?? 1) > 1 && (
               <div className="text-[10px] text-warning mt-0.5">
                 {m.availablePartitions} configured partitions
               </div>
@@ -831,7 +831,7 @@ function SortableMapCard({ map: m, busy, onToggle, onPartySharing, elapsed, load
               </span>
             ) : m.enabled && (m.gameReady === false || m.runtimeState === 'running' && m.gameReady !== true) ? (
               <span className="pill-warning">Waiting for game readiness</span>
-            ) : m.map === 'DeepDesert_1' && m.enabled ? (
+            ) : m.map.startsWith('DeepDesert_1') && m.enabled ? (
               <span className={m.gameReady ? 'pill-success' : 'pill-warning'}>
                 {m.gameReady ? 'Ready for travel' : 'Waiting for game readiness'}
               </span>
@@ -850,7 +850,7 @@ function SortableMapCard({ map: m, busy, onToggle, onPartySharing, elapsed, load
           </div>
         </label>
       </div>
-      {m.map === 'DeepDesert_1' && !m.enabled && (
+      {m.map.startsWith('DeepDesert_1') && !m.enabled && (
         <p className="text-xs text-text-dim">If travel stalls, enable keep-warm here and wait for Ready for travel before retrying.</p>
       )}
       {m.supportsPartySharing && (

@@ -66,14 +66,14 @@ export function NextGenMapMemory({ labels }: { labels: Record<string, string> })
   return <CollapsibleCard id="mapSpinUp.nextGenMemory" title="Map memory" icon="Cpu" className="mb-4">
     {snapshot && <div className="space-y-3 p-4">
       <p className="text-sm text-text-muted">{gib(snapshot.availableBytes)} available of {gib(snapshot.totalBytes)} guest RAM. Map startup leaves a {gib(snapshot.reserveBytes)} reserve.</p>
-      <form onSubmit={event => void save(event)} className="flex flex-wrap items-end gap-3">
+      <form onSubmit={event => void save(event)} className="grid grid-cols-1 items-end gap-3 md:grid-cols-[minmax(0,1fr)_minmax(9rem,0.6fr)_auto]">
         <label className="flex flex-col gap-1 text-sm">Map
-          <select value={selectedMap} className="rounded border border-border bg-surface-2 p-2" onChange={event => setMap(event.target.value)}>
+          <select value={selectedMap} className="min-w-0 w-full rounded border border-border bg-surface-2 p-2" onChange={event => setMap(event.target.value)}>
             {sortedMaps.map(entry => <option key={entry.map} value={entry.map}>{labels[entry.map] ?? entry.map}</option>)}
           </select>
         </label>
         <label className="flex flex-col gap-1 text-sm">RAM limit (GiB)
-          <input className="rounded border border-border bg-surface-2 p-2" type="number" min={0.5} max={maximumLimitMiB / mibPerGib}
+          <input className="min-w-0 w-full rounded border border-border bg-surface-2 p-2" type="number" min={0.5} max={maximumLimitMiB / mibPerGib}
             step="any" placeholder={row ? 'Default ' + row.stockMiB / mibPerGib + ' GiB' : 'Default'} value={draft} onChange={event => setDraft(event.target.value)} />
         </label>
         <button type="submit" className="btn-primary" disabled={!valid || busy}>{busy ? 'Saving…' : 'Save memory limit'}</button>

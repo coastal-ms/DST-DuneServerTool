@@ -28,7 +28,7 @@ export function JourneyCompletionChoices({ category, busy, onPreset, onQuest }: 
         const covered = new Set(entries.flatMap(p => p.nodes))
         covered.add('DA_MQ_NPEAutocompleted')
         for (const q of catalog.main_quests ?? []) if (!covered.has(q.id)) list.push({ id: q.id, label: completeLabel(q.name), kind: 'quest' })
-        const order = ['act1_complete', 'act2_complete', 'act3_complete', 'act4_complete', 'lost_harvest_complete']
+        const order = ['act1_complete', 'act2_complete', 'act3_complete', 'act4_complete', 'lost_harvest_complete', 'blood_and_ice_complete']
         list.sort((a, b) => (order.includes(a.id) ? order.indexOf(a.id) : 99) - (order.includes(b.id) ? order.indexOf(b.id) : 99))
       }
       setChoices(list); setSelected(list[0]?.id ?? '')

@@ -7,7 +7,7 @@ afterEach(cleanup)
 it('offers numbered acts, Lost Harvest and Scourge in Story with their exact handlers', () => {
  const onRun = vi.fn()
  render(<SoloJourneyCompletion category="story" disabled={false} busy={false} onRun={onRun} />)
- const expected = ['DA_MQ_FindTheFremen', 'act2_complete', 'DA_MQ_TheGreatConventionPt2', 'DA_MQ_TheGreatConventionPt3', 'DA_DLC_LostHarvest', 'scourge_complete']
+ const expected = ['DA_MQ_FindTheFremen', 'act2_complete', 'DA_MQ_TheGreatConventionPt2', 'DA_MQ_TheGreatConventionPt3', 'DA_DLC_LostHarvest', 'blood_and_ice_complete', 'scourge_complete']
  expect(screen.getAllByRole('option').map(o => (o as HTMLOptionElement).value)).toEqual(expected)
  for (const value of expected) {
   fireEvent.change(screen.getByLabelText('Progression path'), {target: {value}})
