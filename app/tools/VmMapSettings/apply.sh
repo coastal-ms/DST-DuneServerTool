@@ -43,6 +43,44 @@ while IFS= read -r ENTRY; do
     mv "$WORK/next.json" "$WORK/bg.json"
     COUNT=$((COUNT+1))
 done < "$WORK/entries"
+if jq -e '.data["clocks.json"] != null' "$WORK/store.json" >/dev/null; then
+    # Keep the rest of each Game.ini verbatim. Replace only the clock block we own.
+    jq --slurpfile store "$WORK/store.json" '
+      ($store[0].data["clocks.json"] | fromjson) as $c |
+      def minute: type == "number" and floor == . and . >= -1 and . < 1440;
+      def project($time):
+        (.userIniConfig.files["Game.ini"] // "") as $old |
+        ($old | sub("\\n;DST-MapMinute [0-9-]+\\n\\[/Script/DuneSandbox.TimeOfDaySettings\\]\\n(m_StartTime=[0-9.]+\\n)?m_bTimeOfDayEnabled=(True|False)\\n;DST-EndClock\\n$";"")) as $rest |
+        if ($rest | contains(";DST-MapMinute ")) then error("Clock block was edited") else . end |
+        if $time == null then
+          if $old == $rest then .
+          elif $rest != "" then .userIniConfig.files["Game.ini"] = $rest
+          else del(.userIniConfig.files["Game.ini"]) |
+            if .userIniConfig == {mountPath:"/home/dune/server/DuneSandbox/Saved/Config/LinuxServer",files:{}} then del(.userIniConfig) else . end
+          end
+        else
+          .userIniConfig //= {mountPath:"/home/dune/server/DuneSandbox/Saved/Config/LinuxServer",files:{}} |
+          if .userIniConfig.mountPath != "/home/dune/server/DuneSandbox/Saved/Config/LinuxServer"
+            then error("Map uses a different INI mount") else . end |
+          .userIniConfig.files["Game.ini"] = ($rest +
+            "\n;DST-MapMinute \($time)\n[/Script/DuneSandbox.TimeOfDaySettings]\n" +
+            (if $time == -1 then "m_bTimeOfDayEnabled=True\n" else "m_StartTime=\($time / 60)\nm_bTimeOfDayEnabled=False\n" end) +
+            ";DST-EndClock\n")
+        end;
+      if ($c|has("Survival") and has("DeepDesert")) and ([$c.Survival,$c.DeepDesert]|all(. == null or minute)) then . else error("Invalid map clocks") end |
+      .spec.serverGroup.template.spec.sets |= map(
+        ((.map // "")|split("_")[0]) as $family |
+        if ["Survival","DeepDesert","PolarCap"] | index($family) then
+          (if $family == "PolarCap" then -1 else $c[$family] end) as $time |
+          project($time) |
+          if .podSpecs then .podSpecs |= map(if .userIniConfig then project($time) else . end) else . end
+        else . end)
+    ' "$WORK/bg.json" > "$WORK/next.json"
+    if ! jq -e --slurpfile new "$WORK/next.json" '. == $new[0]' "$WORK/bg.json" >/dev/null; then
+        mv "$WORK/next.json" "$WORK/bg.json"
+        COUNT=$((COUNT+1))
+    fi
+fi
 if [ "$COUNT" = 0 ]; then echo DST_MAP_SETTINGS_UNCHANGED=0; exit 0; fi
 if [ "$MODE" = --stopped ]; then
     jq -e '.spec.stop == true' "$WORK/original.json" >/dev/null || { echo 'Battlegroup is not stopped.' >&2; exit 1; }

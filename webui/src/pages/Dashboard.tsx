@@ -14,7 +14,7 @@ import type { BgState, BgGameServer } from '../api/types'
 import { isShellHost, openShellExternal } from '../util/shellBridge'
 import { getLinks, getNextGenWebLink, type DuneLink, type LinksResponse } from '../api/links'
 import { api, ApiError } from '../api/client'
-import { mapLabel } from '../util/mapLabel'
+import { compareGameServers, mapLabel } from '../util/mapLabel'
 import { HealthRefreshControl } from '../components/HealthRefreshControl'
 
 const BG_STYLES: Record<BgState | 'unknown', { cls: string; label: string }> = {
@@ -118,18 +118,8 @@ function GameServerMobileRow({ s, ageLabel }: { s: BgGameServer; ageLabel: strin
   )
 }
 
-const OVERVIEW_MAP_ORDER = new Map([
-  ['overmap', 0],
-  ['survival_1', 1],
-  ['deepdesert_1', 2],
-  ['polarcap_1', 3],
-])
-
 export function GameServerList({ servers, ageLabel = "Age" }: { servers: BgGameServer[]; ageLabel?: string }) {
-  const rank = (map: string) => OVERVIEW_MAP_ORDER.get(map.trim().toLowerCase()) ?? OVERVIEW_MAP_ORDER.size
-  const orderedServers = [...servers].sort((a, b) =>
-    rank(a.map) - rank(b.map) || mapLabel(a.map).localeCompare(mapLabel(b.map), undefined, { numeric: true }),
-  )
+  const orderedServers = [...servers].sort(compareGameServers)
   return (
     <>
       <ul className="md:hidden" data-game-server-layout="stacked">

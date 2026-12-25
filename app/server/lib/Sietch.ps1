@@ -77,6 +77,7 @@ function Get-DuneSietchOverview {
         ns               = $info.Ns
         name             = $info.Name
         sietchCount      = $count
+        desertCount      = [int]$info.DesertCount
         named            = [bool]($names.Keys.Count -gt 0)
         sietches         = @($info.Sietches | ForEach-Object {
             $partId = [int]$_.PartitionId
@@ -140,6 +141,7 @@ function Set-DuneSietchConfig {
     param(
         [Parameter(Mandatory)][int]$Count,
         [string[]]$Names,
+        [int]$DesertCount = 0,
         [bool]$ApplyNames = $false
     )
     $ctx = Get-DuneSietchContext
@@ -155,7 +157,7 @@ function Set-DuneSietchConfig {
         $iniState = Set-DuneSietchGlobalNameOverride -Ip $ctx.vm.ip -CommentOut $useNames
 
         # 2. CRD: set active+max servers to N (+ per-partition names or clear).
-        $res = Set-V6SietchConfig -Ip $ctx.vm.ip -Count $Count -Names $crdNames
+        $res = Set-V6SietchConfig -Ip $ctx.vm.ip -Count $Count -DesertCount $DesertCount -Names $crdNames
         if (-not $res.Success) {
             $why = if ($res.Error) { $res.Error } else { 'the battlegroup rejected the change.' }
             return @{ ok=$false; status=502; message="Apply sietch config failed: $why"; raw=$res.Raw }

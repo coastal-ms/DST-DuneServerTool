@@ -85,15 +85,15 @@ Describe 'Official Retail Server Settings parsing' -Tag 'GameConfig', 'RetailSer
         $updated | Should -Be ([char]0xFEFF + "[$script:RetailSection]`nFiefdomLimit=4")
     }
 
-    It 'covers the complete current 48-key Retail catalogue' {
-        (Get-DuneRetailServerSettingKeyMap).Count | Should -Be 48
+    It 'covers the complete current 49-key Retail catalogue' {
+        (Get-DuneRetailServerSettingKeyMap).Count | Should -Be 49
     }
 
     It 'types all current values and keeps unknown keys read-only' {
         $result = ConvertFrom-DuneRetailServerSettingsRaw -Raw $script:RetailRaw
 
         $result.sectionFound | Should -BeTrue
-        @($result.settings).Count | Should -Be 49
+        @($result.settings).Count | Should -Be 50
         @($result.settings | Where-Object present).Count | Should -Be 7
         ($result.settings | Where-Object key -eq 'FiefdomLimit').type | Should -Be 'int'
         ($result.settings | Where-Object key -eq 'BuildingPieceLimitMultiplier').type | Should -Be 'float'
@@ -151,7 +151,7 @@ this line is malformed
 FiefdomLimit=99
 "@
         $result.sectionFound | Should -BeFalse
-        @($result.settings).Count | Should -Be 48
+        @($result.settings).Count | Should -Be 49
         @($result.settings | Where-Object present).Count | Should -Be 0
         ($result.settings | Where-Object key -eq 'FiefdomLimit').value | Should -BeExactly ''
     }
@@ -163,7 +163,7 @@ FiefdomLimit=99
     ) {
         $result = ConvertFrom-DuneRetailServerSettingsRaw -Raw $Raw
         $supported = @($result.settings | Where-Object supported)
-        $supported.Count | Should -Be 48
+        $supported.Count | Should -Be 49
         @($supported | Where-Object present).Count | Should -Be 0
         @($supported | Where-Object { $_.value -ne '' }).Count | Should -Be 0
         @($supported | Where-Object { $_.displayValue -ne 'Not configured' }).Count | Should -Be 0
@@ -209,24 +209,24 @@ FiefdomLimit=99
         @((ConvertFrom-DuneRetailServerSettingsRaw -Raw $updated).settings | Where-Object present).Count | Should -Be 1
         { ConvertTo-DuneRetailServerSettingsUpdatedRaw -Raw '' -Updates @{ FutureRetailKey = '1' } } |
             Should -Throw '*not editable*'
-        { ConvertTo-DuneRetailServerSettingsUpdatedRaw -Raw '' -Updates @{ DifficultyLevel = 'Medium' } } |
-            Should -Throw '*not editable*'
+        { ConvertTo-DuneRetailServerSettingsUpdatedRaw -Raw '' -Updates @{ DifficultyLevel = 'Invalid' } } |
+            Should -Throw '*Custom*'
     }
 
-    It 'initializes all 48 documented defaults including Custom difficulty from an empty source' {
+    It 'initializes all 49 documented defaults including Custom difficulty from an empty source' {
         $card = Get-Content (Join-Path (Get-DstRepoRoot) 'webui\src\pages\gameconfig\OfficialRetailServerSettingsCard.tsx') -Raw
         $guidance = [regex]::Matches($card, "(?m)^  (\w+): \{ defaultValue: '([^']+)'")
-        $guidance.Count | Should -Be 48
+        $guidance.Count | Should -Be 49
         $updates = @{}
         foreach ($entry in $guidance) {
             $definition = Get-DuneRetailServerSettingDefinition -Key $entry.Groups[1].Value
             $definition | Should -Not -BeNullOrEmpty
             $updates[$entry.Groups[1].Value] = $entry.Groups[2].Value
         }
-        $updates.Count | Should -Be 48
+        $updates.Count | Should -Be 49
         $updated = ConvertTo-DuneRetailServerSettingsUpdatedRaw -Raw '' -Updates $updates
         $parsed = ConvertFrom-DuneRetailServerSettingsRaw -Raw $updated
-        @($parsed.settings | Where-Object present).Count | Should -Be 48
+        @($parsed.settings | Where-Object present).Count | Should -Be 49
         @($parsed.settings | Where-Object { -not $_.valid }).Count | Should -Be 0
         ($parsed.settings | Where-Object key -eq 'DifficultyLevel').value | Should -BeExactly 'Custom'
         ($parsed.settings | Where-Object key -eq 'PVPMode').value | Should -BeExactly 'Limited'
@@ -325,8 +325,8 @@ OtherKey=OtherValue
     It 'rejects unsupported, read-only, and malformed writes' {
         { ConvertTo-DuneRetailServerSettingsUpdatedRaw -Raw $script:RetailRaw -Updates @{ FutureRetailKey = '1' } } |
             Should -Throw '*not editable*'
-        { ConvertTo-DuneRetailServerSettingsUpdatedRaw -Raw $script:RetailRaw -Updates @{ DifficultyLevel = 'Hard' } } |
-            Should -Throw '*not editable*'
+        { ConvertTo-DuneRetailServerSettingsUpdatedRaw -Raw $script:RetailRaw -Updates @{ DifficultyLevel = 'Invalid' } } |
+            Should -Throw '*Custom*'
         { ConvertTo-DuneRetailServerSettingsUpdatedRaw -Raw $script:RetailRaw -Updates @{ FiefdomLimit = '1.5' } } |
             Should -Throw '*invalid int value*'
     }
@@ -374,7 +374,7 @@ Describe 'Official Retail Server Settings discovery' -Tag 'GameConfig', 'RetailS
         $result.target.persistentVolumeClaim | Should -Be 'retail-test-pvc'
         $result.applyBehavior.restartRequired | Should -BeTrue
         $result.writeBehavior.supported | Should -BeTrue
-        @($result.settings).Count | Should -Be $(if ($Empty) { 48 } else { 49 })
+        @($result.settings).Count | Should -Be $(if ($Empty) { 49 } else { 50 })
         @($result.settings | Where-Object present).Count | Should -Be $(if ($Empty) { 0 } else { 7 })
     }
 
@@ -402,7 +402,7 @@ Describe 'Official Retail Server Settings discovery' -Tag 'GameConfig', 'RetailS
         $result = Get-DuneRetailServerSettings -Ip '192.0.2.10'
 
         $result.available | Should -BeTrue
-        @($result.settings).Count | Should -Be 48
+        @($result.settings).Count | Should -Be 49
         @($result.settings | Where-Object present).Count | Should -Be 0
     }
 
@@ -1307,5 +1307,24 @@ Describe 'Official Retail Server Settings writes' -Tag 'GameConfig', 'RetailServ
             -ExpectedRevision (Get-DuneRetailServerSettingsTextSha256 -Value $script:RetailRaw) } |
             Should -Throw '*original operator configuration was restored*'
         Should -Invoke Invoke-V6Ssh -Times 2
+    }
+}
+
+Describe 'World rule profile persistence' {
+    It 'retains independent controls through repeated saved presets and restores Custom' {
+        $raw = "[/Script/DuneSandbox.UserServerCustomSettings]`nDifficultyLevel=Custom`nCraftingCost=1.25`nPVPMode=Full`nm_LandsraadCycleDurationInHoursDedicatedServer=72`nFiefdomLimit=6`nBaseBackupToolTimeRestriction=5`n"
+        foreach ($level in 'Easy','Hard','Medium','Custom') {
+            $raw = ConvertTo-DuneRetailServerSettingsUpdatedRaw -Raw $raw -Updates @{DifficultyLevel=$level}
+            $rules = (ConvertFrom-DuneRetailServerSettingsRaw -Raw $raw).settings
+            $preset = $rules | Where-Object key -eq DifficultyLevel
+            $preset.value | Should -Be $level
+            $preset.profiles.Easy.Count | Should -Be 39
+            $raw | Should -Match 'PVPMode=Full'
+            $raw | Should -Match 'm_LandsraadCycleDurationInHoursDedicatedServer=72'
+            $raw | Should -Match 'FiefdomLimit=6'
+            $raw | Should -Match 'BaseBackupToolTimeRestriction=5'
+        }
+        $raw | Should -Match 'CraftingCost=1.25'
+        $raw | Should -Not -Match 'DST-WorldRules-v1'
     }
 }

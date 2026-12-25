@@ -379,7 +379,7 @@ export function Sidebar({ collapsed, onExpand }: Props) {
                       key={entry.id}
                       className={collapsed
                         ? `${index === 0 ? 'hidden' : 'my-2'} border-t border-accent/55`
-                        : 'mb-1 mt-2 flex items-center gap-2 px-3 text-[10px] font-semibold uppercase tracking-widest text-accent-bright before:h-px before:flex-1 before:bg-accent/55 after:h-px after:flex-1 after:bg-accent/55'}
+                        : 'mb-1 mt-2 flex items-center gap-2 px-3 text-xs font-semibold uppercase tracking-wide text-accent-bright before:h-px before:flex-1 before:bg-accent/55 after:h-px after:flex-1 after:bg-accent/55'}
                     >
                       {!collapsed && entry.label}
                     </li>
@@ -391,9 +391,10 @@ export function Sidebar({ collapsed, onExpand }: Props) {
 
       <div
         className={`${
-          collapsed ? 'px-1.5 py-2' : 'px-4 py-3'
+          collapsed ? 'px-1.5 py-2' : 'px-2 py-3'
         } border-t border-border text-[10px] text-text-dim space-y-2`}
       >
+        <div className={collapsed ? "grid gap-2" : "grid grid-cols-2 gap-1 text-xs"}>
         <a
           href="https://buymeacoffee.com/coastal_dst"
           target="_blank"
@@ -403,7 +404,7 @@ export function Sidebar({ collapsed, onExpand }: Props) {
           className={
             `${collapsed
               ? 'w-full flex items-center justify-center h-8 rounded-md border border-border text-text-dim hover:text-text hover:bg-surface-2/60 transition-colors'
-              : 'w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md border border-border text-text-muted hover:text-text hover:bg-surface-2/60 transition-colors uppercase tracking-widest'
+              : 'w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md border border-border text-text-muted hover:text-text hover:bg-surface-2/60 transition-colors leading-tight'
             } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`
           }
         >
@@ -423,13 +424,14 @@ export function Sidebar({ collapsed, onExpand }: Props) {
             className={
               collapsed
                 ? 'w-full flex items-center justify-center h-8 rounded-md border border-border text-text-dim hover:text-text hover:bg-surface-2/60 transition-colors disabled:opacity-50'
-                : 'w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md border border-border text-text-muted hover:text-text hover:bg-surface-2/60 transition-colors uppercase tracking-widest'
+                : 'w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md border border-border text-text-muted hover:text-text hover:bg-surface-2/60 transition-colors leading-tight'
             }
           >
             <Icon name="ListRestart" size={collapsed ? 14 : 11} />
-            {!collapsed && <span>Customize navigation</span>}
+            {!collapsed && <span>Customize</span>}
           </button>
         )}
+        </div>
         {collapsed && testBuild && (
           <NavLink
             to="/settings"

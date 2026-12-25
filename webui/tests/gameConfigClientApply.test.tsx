@@ -241,14 +241,14 @@ describe('Game Config advanced client compatibility action', () => {
     expect(onChange).toHaveBeenLastCalledWith('(((Name="HaggaBasin"), 9), ((Name="PolarCap_1"), 3), ((Name="DeepDesert"), 8))')
   })
 
-  it('stages Polar Sink for the legacy Deep Desert backup allowlist without writing either file', async () => {
+  it('preserves an explicit Polar Sink exclusion in the Deep Desert backup allowlist without writing either file', async () => {
     const key = '/Script/DuneSandbox.BuildingSettings||m_BaseBackupToolMapRestriction'
     const oldValue = '((Name="HaggaBasin"), (Name="DeepDesert"), (Name="Editor_Default"), (Name="IGW_Test_Small"))'
     const updatedValue = oldValue.slice(0, -1) + ', (Name="PolarCap_1"))'
     vi.mocked(getGameConfig).mockResolvedValue({ ...config, game: fileBundle('game', { [key]: oldValue }) })
     render(<GameConfig />)
-    expect(await screen.findByDisplayValue(updatedValue)).toBeInTheDocument()
-    expect(screen.getByText(/Polar Sink was added to your Deep Desert backup allowlist draft/)).toBeInTheDocument()
+    expect(await screen.findByDisplayValue(oldValue)).toBeInTheDocument()
+    expect(screen.queryByDisplayValue(updatedValue)).toBeNull()
     expect(vi.mocked(api).mock.calls.some(([, request]) => request?.method === 'PUT')).toBe(false)
   })
 

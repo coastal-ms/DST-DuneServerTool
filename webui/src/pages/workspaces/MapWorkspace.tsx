@@ -15,6 +15,8 @@ type MapView = 'atlas' | 'live' | 'lifecycle'
 
 const STATIC_TABS: readonly WorkspaceTab[] = [
   { id: 'atlas', label: 'DD Atlas', to: '/map?view=atlas', icon: 'Map' },
+  { id: 'settings', label: 'Server Settings', to: '/server-settings', icon: 'ServerCog' },
+  { id: 'instances', label: 'Map instances', to: '/sietches', icon: 'Network' },
   { id: 'lifecycle', label: 'Lifecycle', to: '/map?view=lifecycle', icon: 'Power' },
 ]
 

@@ -191,6 +191,7 @@ function Get-V6SietchList {
         Name              = $info.Name
         Sietches          = $list
         SietchCount       = $list.Count
+        DesertCount       = @($worldPartitions | Where-Object map -eq 'DeepDesert_1' | ForEach-Object { $_.partitions }).Count
         MaxPartitionId    = $maxPartitionId
         TotalSets         = $sets.Count
         WorldPartitions   = $worldPartitions.Count
@@ -437,6 +438,7 @@ function Set-V6SietchConfig {
     param(
         [Parameter(Mandatory)][string]$Ip,
         [Parameter(Mandatory)][int]$Count,
+        [int]$DesertCount = 0,
         [string[]]$Names   # $null = clear names; else one per sietch (index 0 = primary)
     )
     if ($Count -lt 1) { throw "Sietch count must be at least 1." }
@@ -535,6 +537,36 @@ function Set-V6SietchConfig {
     }
     $opWp = if ($worldPartitions[$wpIdx].PSObject.Properties['partitions']) { 'replace' } else { 'add' }
     $patches += @{ op = $opWp; path = "$wpPath/partitions"; value = $wpParts }
+
+    if ($DesertCount) {
+        $deserts = @($worldPartitions | Where-Object map -eq 'DeepDesert_1')
+        if ($deserts.Count -ne 1 -or !$deserts[0].partitions) { throw 'Cannot identify the existing Deep Desert.' }
+        $parts = @($deserts[0].partitions)
+        if ($DesertCount -lt $parts.Count -or $DesertCount -gt 6) { throw 'Existing Deep Desert partitions must be retained. Six are supported.' }
+        if ($DesertCount -gt $parts.Count) {
+            $ddIndex = [array]::IndexOf($worldPartitions,$deserts[0])
+            $ddPath = "/spec/database/template/spec/deployment/spec/worldPartitions/$ddIndex/partitions"
+            $dimension = [int](($parts | ForEach-Object { [int]$_.dimension }) | Measure-Object -Maximum).Maximum
+            $newIds = @()
+            $patches = @(@{op='test';path='/metadata/resourceVersion';value=$bg.metadata.resourceVersion}) + $patches
+            for ($i=$parts.Count; $i -lt $DesertCount; $i++) {
+                $copy = $parts[0] | ConvertTo-Json -Depth 20 | ConvertFrom-Json
+                $copy.id = ++$maxGlobalId
+                $dimension++
+                $copy | Add-Member -NotePropertyName dimension -NotePropertyValue $dimension -Force
+                $copy | Add-Member -NotePropertyName disable -NotePropertyValue $false -Force
+                $newIds += $copy.id
+                $patches += @{op='add';path="$ddPath/-";value=$copy}
+            }
+            # Director-managed sets with no explicit IDs stay dynamic.
+            for ($i=0; $i -lt $sets.Count; $i++) {
+                $dd = $sets[$i]
+                if ($dd.map -ne 'DeepDesert_1' -or !$dd.partitions) { continue }
+                if ($parts[0].id -notin $dd.partitions) { continue }
+                $patches += @{op='replace';path="/spec/serverGroup/template/spec/sets/$i/partitions";value=(@($dd.partitions)+$newIds)}
+            }
+        }
+    }
 
     $res = _Invoke-V6BgJsonPatch -Ip $Ip -Info $info -Patches $patches
     if (-not $res.Success) { return @{ Success = $false; Error = $res.Error; Raw = $res.Raw } }

@@ -107,7 +107,8 @@ export function spatialNodes(servers: BgGameServer[], label: (map: string) => st
       layoutId: keyCounts.get(layoutKeys[row]) === 1 ? layoutKeys[row] : undefined,
       title: server.sietchName || (['unknown', 'dungeon', 'story'].includes(kind) ? label(server.map) : LOCATION_VISUALS[kind].label),
       phase: server.phase || 'Unknown',
-      ready: server.ready?.toLowerCase() === 'true' ? 'Ready'
+      ready: /^(stopping|terminating|unloading|starting|restarting|stopped)$/i.test(server.phase ?? '') ? 'Not ready'
+        : server.ready?.toLowerCase() === 'true' ? 'Ready'
         : server.ready?.toLowerCase() === 'false' ? 'Not ready' : 'Unknown',
       players: server.players || 'Unknown',
       age: server.age || 'Unknown',

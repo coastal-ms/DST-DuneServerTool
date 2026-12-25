@@ -16,6 +16,7 @@ export interface SietchOverview {
   ok: boolean
   ns: string
   name: string
+  desertCount?: number
   sietchCount: number
   named?: boolean
   sietches: Sietch[]
@@ -46,11 +47,11 @@ export function getSietches() {
 
 // Bulk configure: set the number of Hagga sietches (1-6), optionally naming each,
 // then clean-restart the battlegroup.
-export function setSietchConfig(count: number, names: string[], applyNames: boolean) {
+export function setSietchConfig(count: number, names: string[], applyNames: boolean, desertCount?: number) {
   return withOnlinePlayerGuard(force =>
     api<SietchMutation>(`/api/sietches/config${force ? '?force=true' : ''}`, {
       method: 'POST',
-      body: JSON.stringify({ count, names, applyNames }),
+      body: JSON.stringify({ count, names, applyNames, desertCount }),
     }),
   )
 }

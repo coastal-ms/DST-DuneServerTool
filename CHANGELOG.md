@@ -13,6 +13,14 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.2]
+
+- Find World Rules, Additional Rules and server tools from the map workspace. Search by rule, review edits and copy player settings by INI file.
+- Preview Relaxed, Survival and Challenging in multiplayer or Solo and restore saved Custom values.
+- Choose separate Hagga Basin and Deep Desert clocks or follow Global. Polar Sink keeps its natural cycle.
+- Name Hagga sietches separately and add Deep Desert instances with individual PvP settings.
+- Complete Blood and Ice and grant its four construction devices in multiplayer and Solo. Optional contracts stay intact.
+
 ## [17.0.1]
 
 - Repair missing map entries on battlegroup start or restart on Kubernetes and Ubuntu, including Polar Sink for Going with the Flow.

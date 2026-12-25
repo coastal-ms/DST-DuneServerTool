@@ -215,7 +215,7 @@ def invoke(action, expected, partition, address, payload=None):
 
     def deep_desert_pvp(status, request=None):
         current = user_ini.snapshot(world.PRIVATE, world.ASSETS, project)
-        template = world.world_template()
+        template = world.installed_template()
         definitions = {row["id"]: row for row in template["partitions"] if row["map"] == "DeepDesert_1"}
         instances = [
             {"partitionId": row["partition"], "map": row["map"], "phase": "Running",
@@ -755,7 +755,7 @@ def invoke(action, expected, partition, address, payload=None):
                     raise ValueError("Sietch configuration could not finish. The safety backup was retained.") from None
                 raise ValueError(str(error) if isinstance(error, ValueError) else "Sietch configuration could not finish.") from None
             return {**identity, "ok": True, "count": desired["count"], "named": bool(desired["names"]),
-                    "backup": backup["path"], "message": "Hagga sietches are configured and the battlegroup is starting."}
+                    "backup": backup["path"], "message": "Map instances are configured and the battlegroup is starting."}
         if action == "images-clean":
             update = update_install.journal()
             if update.get("running") or update.get("recoveryRequired"):

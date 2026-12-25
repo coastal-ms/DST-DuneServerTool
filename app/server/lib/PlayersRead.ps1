@@ -991,6 +991,7 @@ $script:DuneMainQuestOrder = @(
     'DA_MQ_TheGreatConventionPt2',
     'DA_MQ_TheGreatConventionPt3',
     'DA_DLC_LostHarvest'
+    'DA_SQ_WaterWars'
 )
 $script:DuneMainQuestLabels = @{
     DA_MQ_ANewBeginning         = 'A New Beginning'
@@ -1000,13 +1001,14 @@ $script:DuneMainQuestLabels = @{
     DA_MQ_TheGreatConventionPt2 = 'Chapter 3 - The Great Convention (Pt. 2)'
     DA_MQ_TheGreatConventionPt3 = 'The Great Convention — Part III (Act 4)'
     DA_DLC_LostHarvest = 'Lost Harvest'
+    DA_SQ_WaterWars = 'Blood and Ice'
 }
 
 function Get-DuneMainQuestRoots {
     $tags = Get-DuneTagsData
     $counts = @{}
     foreach ($k in $tags.journeyNodeTags.Keys) {
-        if ($k -notlike 'DA_MQ_*' -and $k -ne 'DA_DLC_LostHarvest' -and $k -notlike 'DA_DLC_LostHarvest.*') { continue }
+        if ($k -notlike 'DA_MQ_*' -and $k -ne 'DA_DLC_LostHarvest' -and $k -notlike 'DA_DLC_LostHarvest.*' -and $k -ne 'DA_SQ_WaterWars' -and $k -notlike 'DA_SQ_WaterWars.*') { continue }
         $dot = $k.IndexOf('.')
         $root = if ($dot -gt 0) { $k.Substring(0, $dot) } else { $k }
         if ($counts.ContainsKey($root)) { $counts[$root]++ } else { $counts[$root] = 1 }

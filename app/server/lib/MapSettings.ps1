@@ -171,3 +171,139 @@ function Save-DuneMapSettings {
     if(($Request.inherit -and $fresh.overridden) -or (-not $Request.inherit -and $fresh.raw -cne $raw)){throw 'The saved map file readback differs. Recovery copy retained; refresh before applying.'}
     return Get-DuneMapSettingsPublic $fresh
 }
+
+function Read-DuneMapClocks {
+    param([AllowEmptyString()][string]$Raw)
+    $values = [ordered]@{global=-1; Survival=$null; DeepDesert=$null}
+    $fields = Get-DuneIniEffective -Raw ($Raw.TrimStart([char]0xfeff))
+    $prefix = "$script:DuneGcSecTimeOfDay||"
+    if ($fields["$($prefix)m_bTimeOfDayEnabled"] -in @('False','0')) {
+        $hour = 12.0
+        if ($fields.ContainsKey("$($prefix)m_StartTime")) {
+            $hour = [double]::Parse($fields["$($prefix)m_StartTime"],[Globalization.CultureInfo]::InvariantCulture)
+        }
+        if ($hour -lt 0 -or $hour -ge 24 -or [double]::IsNaN($hour)) { throw 'Invalid clock hour in UserGame.ini.' }
+        $values.global = [Math]::Min(1439,[int][Math]::Round($hour * 60))
+    }
+    foreach ($line in ($Raw.TrimStart([char]0xfeff) -split '\r?\n')) {
+        if ($line -cnotmatch '^;DST-Clock ' -or $line -cmatch '^;DST-Clock PolarCap ') { continue }
+        if ($line -cnotmatch '^;DST-Clock (Survival|DeepDesert) (-1|[0-9]{1,4})$' -or
+            [int]$Matches[2] -gt 1439 -or $null -ne $values[$Matches[1]]) { throw 'Invalid or duplicate DST clock entry.' }
+        $values[$Matches[1]] = [int]$Matches[2]
+    }
+    return $values
+}
+
+function ConvertTo-DuneClockIni {
+    param([string]$Raw, $Clocks)
+    $natural = $Clocks.global -eq -1
+    $hour = ($Clocks.global / 60.0).ToString('0.0#######',[Globalization.CultureInfo]::InvariantCulture)
+    $updates = @(
+        @{file='game'; section=$script:DuneGcSecTimeOfDay; key='m_StartTime'; value=$hour; remove=$natural},
+        @{file='game'; section=$script:DuneGcSecTimeOfDay; key='m_bTimeOfDayEnabled'; value='False'; remove=$natural}
+    )
+    $clean = $Raw.TrimStart([char]0xfeff) -creplace '(?m)^;DST-Clock (Survival|DeepDesert|PolarCap) [^\r\n]*\r?\n?',''
+    $text = $clean
+    if ((Read-DuneMapClocks $clean).global -ne $Clocks.global) {
+        $text = ConvertTo-DuneIniManaged -Raw $clean -Updates $updates -QuotedKeys (Get-DuneGameConfigQuotedKeys)
+    }
+    foreach ($key in @('Survival','DeepDesert')) {
+        if ($null -ne $Clocks[$key]) { $text = ";DST-Clock $key $($Clocks[$key])`n$text" }
+    }
+    if ($Raw.StartsWith([string][char]0xfeff,[StringComparison]::Ordinal)) { $text = [string][char]0xfeff + $text }
+    return $text
+}
+
+function Invoke-DuneMapClocks {
+    param([string]$World,[string]$Ip,$Change)
+    $status = @{Survival='stopped';DeepDesert='stopped'}
+    if ($World) {
+        $snapshot = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action ini-read
+        $raw = [string]$snapshot.files.game
+        $values = Read-DuneMapClocks $raw
+        $identity = $World
+    } else {
+        $bg = Get-V6Battlegroup -Ip $Ip
+        $store = Get-DuneSavedMapSettings -Ip $Ip -Bg $bg
+        $identity = [string]$bg.Bg.metadata.uid
+        $paths = Resolve-DuneTwilightLiveGameConfigTarget -Ip $Ip
+        $values = Read-DuneMapClocks (Read-DuneTwilightLiveGameConfig -Ip $Ip -Path $paths.game)
+        if ($store.data['clocks.json']) {
+            $saved = ConvertFrom-Json -InputObject $store.data['clocks.json']
+            foreach ($key in @('Survival','DeepDesert')) { $values[$key] = $saved.$key }
+        }
+    }
+    $revision = Get-DuneGameConfigTextSha256 -Value ($identity + ($values | ConvertTo-Json -Compress))
+    if ($Change) {
+        if ($Change.revision -cne $revision) { throw 'Clock settings changed. Refresh before saving.' }
+        $next = [ordered]@{}
+        foreach ($key in @('global','Survival','DeepDesert')) {
+            if (!$Change.clocks.ContainsKey($key)) { throw "Missing clock for $key." }
+            $minute = $Change.clocks[$key]
+            if ($null -eq $minute -and $key -ne 'global') { $next[$key]=$null; continue }
+            if (($minute -isnot [int] -and $minute -isnot [long]) -or $minute -lt -1 -or $minute -gt 1439) { throw "Invalid clock for $key." }
+            $next[$key] = [int]$minute
+        }
+        $json = $next | ConvertTo-Json -Compress
+        if ($World) {
+            $text = ConvertTo-DuneClockIni $raw $next
+            if (((Read-DuneMapClocks $text)|ConvertTo-Json -Compress) -cne $json) { throw 'Unable to verify the new clock settings.' }
+            $result = Invoke-DuneNextGenRequest -Action ini-write -ExpectedWorld $World -Payload @{revision=$snapshot.revision;files=@{game=$text}}
+            if ($result.files.game -cne $text) { throw 'Clock save could not be verified.' }
+        } else {
+            $overrides = [ordered]@{Survival=$next.Survival;DeepDesert=$next.DeepDesert} | ConvertTo-Json -Compress
+            Install-DuneMapSettingsApplyHook -Ip $Ip
+            if ($store.exists) {
+                $body = @(@{op='test';path='/metadata/resourceVersion';value=$store.resourceVersion},@{op='add';path='/data/clocks.json';value=$overrides})
+                $cmd = "base64 -d | sudo kubectl patch configmap '$($store.name)' -n '$($bg.Ns)' --type=json --patch-file=/dev/stdin 2>&1"
+            } else {
+                $body = @{apiVersion='v1'; kind='ConfigMap'; metadata=@{name=$store.name;namespace=$bg.Ns};data=@{worldUid=$identity;enabled='true';'clocks.json'=$overrides}}
+                $cmd = 'base64 -d | sudo kubectl create -f /dev/stdin 2>&1'
+            }
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $body -Depth 10 -Compress)))
+            $reply = (Invoke-V6Ssh -Ip $Ip -Cmd $cmd -StdinData $encoded -TimeoutSec 30) -join "`n"
+            if ($reply -notmatch '\b(created|patched)\b') { throw 'Could not save map clocks. Refresh and retry.' }
+            if ($values.global -ne $next.global) {
+                if ($next.global -eq -1) {
+                    $null = Invoke-DuneTwilightLockRestore -Ip $Ip
+                } else {
+                    $hour = ($next.global / 60.0).ToString('0.0#######',[Globalization.CultureInfo]::InvariantCulture)
+                    $null = Invoke-DuneTwilightLockStage -Ip $Ip -Candidate $hour -CustomTime
+                }
+            }
+        }
+        $fresh = Invoke-DuneMapClocks -World $World -Ip $Ip
+        if (($fresh.clocks | ConvertTo-Json -Compress) -cne $json) { throw 'Clock readback differs. Refresh before retrying.' }
+        return $fresh
+    }
+    if ($World) {
+        $maps = (Get-DuneNextGenPreviewStatus -ExpectedWorld $World).maps
+        foreach ($map in $maps) {
+            $key = ([string]$map.map -split '_')[0]
+            if (!$status.ContainsKey($key) -or $map.state -ne 'running' -or $status[$key] -eq 'pending') { continue }
+            try {
+                $active = Invoke-DuneNextGenRequest -Action map-ini-read -ExpectedWorld $World -Partition $map.partition
+                if ($null -eq $active.clockIni) { $status[$key]='unknown'; continue }
+                $expected = if ($null -eq $values[$key]) { $values.global } else { $values[$key] }
+                if ((Read-DuneMapClocks $active.clockIni).global -ne $expected) { $status[$key]='pending' }
+                elseif ($status[$key] -ne 'unknown') { $status[$key]='loaded' }
+            } catch { $status[$key]='unknown' }
+        }
+    } else {
+        foreach ($set in $bg.Bg.spec.serverGroup.template.spec.sets) {
+            $key = ([string]$set.map -split '_')[0]
+            if (!$status.ContainsKey($key) -or $status[$key] -eq 'pending') { continue }
+            $expected = if ($null -eq $values[$key]) { $values.global } else { $values[$key] }
+            $ini = [string]$set.userIniConfig.files.'Game.ini'
+            $running = @($bg.Bg.status.servers | Where-Object {
+                $_.partitionMap -eq $set.map -and $_.phase -in @('Running','Starting','Pending')
+            })
+            if ($bg.Bg.spec.stop -or !$running.Count) { continue }
+            if (($null -ne $values[$key] -and !$ini.Contains(";DST-MapMinute $expected`n")) -or
+                ($null -eq $values[$key] -and $ini.Contains(';DST-MapMinute '))) { $status[$key]='pending' }
+            elseif (@($running | Where-Object { $_.phase -ne 'Running' -or [string]$_.ready -ne 'True' }).Count) { $status[$key]='unknown' }
+            elseif ($status[$key] -ne 'unknown') { $status[$key]='loaded' }
+        }
+    }
+    return @{clocks=$values;revision=$revision;status=$status}
+}

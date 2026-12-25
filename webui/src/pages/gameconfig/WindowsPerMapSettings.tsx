@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, withOnlinePlayerGuard } from '../../api/client'
 import type { RetailServerSetting } from '../../api/types'
@@ -9,7 +10,9 @@ const valuesFrom = (s: Snapshot) => Object.fromEntries(s.fields.map(f => [f.id, 
 const messageOf = (e: unknown) => e instanceof Error ? e.message : String(e)
 const draftKey = (target: string, file: string) => `dst.windows.map-settings.${target}.${file}`
 
-export function WindowsPerMapSettings({ target: selectedTarget, onTargetChange, globalFile = 'server', onGlobalFileChange, disabled = false }: {
+export function WindowsPerMapSettings({ actions, children, target: selectedTarget, onTargetChange, globalFile = 'server', onGlobalFileChange, disabled = false }: {
+  actions?: HTMLDivElement | null
+  children?: (map?: import('./PerMapSettings').MapEditor) => React.ReactNode
   target?: string; onTargetChange?: (target: string) => void; globalFile?: 'server' | 'combined' | 'game' | 'engine';
   onGlobalFileChange?: (file: 'server' | 'combined' | 'game' | 'engine') => void; disabled?: boolean
 } = {}) {
@@ -65,26 +68,36 @@ export function WindowsPerMapSettings({ target: selectedTarget, onTargetChange, 
     } catch (e) { setError(messageOf(e)) }
     finally { setBusy(false) }
   }
+  const saveButton = matches && <button className="btn-primary" disabled={disabled || busy || !dirty || !snapshot.canSave} onClick={() => void save(false)}>{actions ? 'Save settings' : 'Save map overrides'}{dirty ? ` (${Object.keys(changes).length})` : ''}</button>
   return <section className="card mb-4 space-y-4 p-5" aria-label="Server settings scope">
     <div className="flex flex-wrap gap-3">
       <label className="min-w-0 flex-[2_1_18rem]">Map<select className="block w-full min-w-0 rounded border border-border bg-surface px-3 py-2" aria-label="Map settings target" value={target} disabled={busy || disabled} onChange={e => { setTarget(e.target.value); setMessage('') }}><option value="global">Global</option>{targets.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
-      {target === 'global' ? <label className="min-w-0 flex-[1_1_12rem]">Settings file<select aria-label="Global settings file" className="block w-full rounded border border-border bg-surface px-3 py-2" value={globalFile} disabled={disabled} onChange={e => onGlobalFileChange?.(e.target.value as 'server' | 'combined' | 'game' | 'engine')}><option value="server">Custom Server Settings</option><option value="combined">Game.ini + Engine.ini</option><option value="game">Game.ini</option><option value="engine">Engine.ini</option></select></label> : <label className="min-w-0 flex-[1_1_12rem]">Search<input aria-label="Search map settings" className="block w-full rounded border border-border bg-surface px-3 py-2" value={query} onChange={e => setQuery(e.target.value)} /></label>}
+      {!children && (target === 'global' ? <label className="min-w-0 flex-[1_1_12rem]">Settings file<select aria-label="Global settings file" className="block w-full rounded border border-border bg-surface px-3 py-2" value={globalFile} disabled={disabled} onChange={e => onGlobalFileChange?.(e.target.value as 'server' | 'combined' | 'game' | 'engine')}><option value="server">Custom Server Settings</option><option value="combined">Game.ini + Engine.ini</option><option value="game">Game.ini</option><option value="engine">Engine.ini</option></select></label> : <label className="min-w-0 flex-[1_1_12rem]">Search<input aria-label="Search map settings" className="block w-full rounded border border-border bg-surface px-3 py-2" value={query} onChange={e => setQuery(e.target.value)} /></label>)}
     </div>
     {target !== 'global' && <h2 className="text-lg font-semibold">Custom Server Settings</h2>}
     {busy && <p role="status">Loading or saving map settings…</p>}
     {error && <p role="alert" className="text-danger">{error}</p>}
     {message && <p role="status" className="text-success">{message}</p>}
+    {target === 'global' && children?.()}
     {matches && <>
       {snapshot.pendingRestart && <p role="status" className="text-warning">Saved on VM · pending next DST battlegroup restart or scheduled maintenance.</p>}
       <p>{snapshot.overridden
         ? 'This partition uses its own Custom Server Settings file. Later Global changes to that file apply here after you remove the override.'
         : 'This partition inherits Custom Server Settings. Saving a map override creates a separate file for this partition.'} {!snapshot.canSave && snapshot.saveDisabledReason}</p>
-      <RetailServerSettingsRows settings={fields.filter(f => `${f.label} ${f.key} ${f.group}`.toLowerCase().includes(query.toLowerCase()))} values={values} disabled={busy || disabled}
-        onChange={(key, value) => setValues(previous => ({ ...previous, [key]: value }))} />
+      {children ? children({
+        fields, label: targets.find(t => t.id === target)?.label ?? target,
+        values: Object.fromEntries(fields.map(f => [f.key, values[f.id] ?? f.value])),
+        overridden: snapshot.overridden, busy: busy || disabled || !snapshot.canSave,
+        change: (key, value) => {
+          const field = fields.find(f => f.key === key)
+          if (field?.editable) setValues(previous => ({ ...previous, [field.id]: value }))
+        },
+      }) : <RetailServerSettingsRows settings={fields.filter(f => `${f.label} ${f.key} ${f.group}`.toLowerCase().includes(query.toLowerCase()))} values={values} disabled={busy || disabled}
+        onChange={(key, value) => setValues(previous => ({ ...previous, [key]: value }))} />}
       <p className="text-sm text-text-muted" role="status">{!snapshot.canSave ? snapshot.saveDisabledReason : dirty ? 'Save stores this map’s settings without starting or restarting the battlegroup. They apply on the next battlegroup restart or scheduled maintenance through DST.' : 'No unsaved changes.'}</p>
-      <div className="flex flex-wrap gap-2">
+      <div className="sticky bottom-0 z-10 bg-base py-2 flex flex-wrap gap-2">
         <button className="btn-secondary" disabled={busy || disabled} onClick={() => setValues(previous => ({ ...previous, ...Object.fromEntries(fields.filter(f => f.editable && (f.key !== 'PVPMode' || f.present === false) && RETAIL_SETTING_GUIDANCE[f.key]).map(f => [f.key, RETAIL_SETTING_GUIDANCE[f.key].defaultValue])) }))}>Default Settings</button>
-        <button className="btn-primary" disabled={busy || !dirty || !snapshot.canSave} onClick={() => void save(false)}>Save map overrides{dirty ? ` (${Object.keys(changes).length})` : ''}</button>
+        {actions ? createPortal(saveButton, actions) : saveButton}
         <button className="btn-secondary" disabled={busy || !dirty} onClick={() => { setValues(valuesFrom(snapshot)); setError('') }}>Discard changes</button>
         <button className="btn-secondary" disabled={busy || dirty} onClick={() => void load()}>Refresh</button>
         <button className="btn-secondary" disabled={busy || dirty || !snapshot.overridden || !snapshot.canSave} onClick={() => { if (window.confirm('Remove this map’s override for the selected file and inherit inherited settings?')) void save(true) }}>Use Global settings</button>

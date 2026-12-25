@@ -11,6 +11,11 @@ internal static partial class Program
             "DA_CT_Halloween_Week1_01", "DA_CT_Halloween_Week1_02", "DA_CT_Halloween_Week1_03",
             "DA_CT_Halloween_Week2_01", "DA_CT_Halloween_Week2_01_Funnel", "DA_CT_Halloween_Week2_02",
             "DA_CT_Halloween_Week3_01", "DA_CT_Halloween_Week3_01_Funnel", "DA_CT_Halloween_Week3_02" } : Array.Empty<string>();
+        var polar = plan == "blood_and_ice_complete";
+        if (polar) {
+            roots = ["DA_SQ_WaterWars"];
+            contracts = ["DA_CT_PolarCap_Funnel_ElaraWaterWars"];
+        }
         AssertProgressionAdapter(input, ReadSoloAdapter(adapterPath));
         using var document = JsonDocument.Parse(File.ReadAllText(tagsPath));
         var catalog = document.RootElement;
@@ -61,6 +66,48 @@ internal static partial class Program
                     .Distinct(StringComparer.Ordinal).ToArray();
                 var remove = activeContracts.SelectMany(c => Values("contract_remove_tags", c)).Except(tags)
                     .Distinct(StringComparer.Ordinal).ToArray();
+                if (polar) {
+                    tags = [
+                    "Contract.Tracking.Completed.PolarCap_Funnel_ElaraWaterWars",
+                    "Journey.WaterWars.Completed",
+                    "Journey.WaterWars.FabricatorUnlocked",
+                    "Journey.WaterWars.Facility.BrokenDoors",
+                    "Journey.FacilityDungeon.Progression.Completed",
+                    "Journey.WaterWars.LingarsOffice.ShowItems"
+];
+                    remove = [
+                    "Contract.Tracking.Active.PolarCap_Funnel_ElaraWaterWars",
+                    "Journey.FacilityDungeon.Progression.TriggerEndCinematic",
+                    "Journey.WaterWars.Shipwreck.LuvennesNotes1",
+                    "Journey.WaterWars.Crashsite.Clue1",
+                    "Journey.WaterWars.Crashsite.Clue2",
+                    "Journey.WaterWars.Crashsite.Reel",
+                    "Journey.WaterWars.LingarsOffice.AccessCard",
+                    "Journey.WaterWars.LingarsOffice.Reel",
+                    "Journey.WaterWars.LingarsOffice.Document",
+                    "Journey.WaterWars.LingarsOffice.EnteredDoor",
+                    "Journey.WaterWars.Shipwreck.Completed",
+                    "Journey.WaterWars.BewtMansion.Luvenne",
+                    "Journey.WaterWars.Intro.CrashCinematic",
+                    "Journey.WaterWars.NPC.ClairbyHB.Visible",
+                    "Journey.WaterWars.Intro.FindExit.Completed",
+                    "Journey.WaterWars.Tradepost.IntroCine",
+                    "Journey.WaterWars.NPC.ClairbyPC.Visible",
+                    "Journey.WaterWars.NPC.Rami.ShipwreckVisible",
+                    "Journey.WaterWars.Crashsite.CluesVisible",
+                    "Journey.WaterWars.LingarsOffice.NeedPentaKey",
+                    "Journey.WaterWars.NPC.LingarOffice.Visible",
+                    "Journey.WaterWars.BewtMansion.LookingForLuvenne",
+                    "Journey.WaterWars.NPC.Rami.TPInvisible",
+                    "Journey.WaterWars.NPC.MelenaBewt.Visible",
+                    "Journey.WaterWars.BewtMansion.LuvenneCellVisible",
+                    "Journey.WaterWars.NPC.EsopeFacility.Visible",
+                    "Journey.WaterWars.Facility.Active",
+                    "Journey.WaterWars.ContractAvailable",
+                    "Journey.WaterWars.NPC.BewtGuard.TPInvisible"
+];
+                    GrantPolarConstruction(db, identity.CharacterId, identity.PawnId);
+                }
                 var rewards = ReadJourneyRewardState(db); long completed = 0;
                 foreach (var root in roots) {
                     var count = ScalarLong(db, "SELECT COUNT(*) FROM journey_story_node WHERE character_id=$character AND (story_node_id=$root OR substr(story_node_id,1,length($root)+1)=$root||'.');", ("$character", identity.CharacterId), ("$root", root));

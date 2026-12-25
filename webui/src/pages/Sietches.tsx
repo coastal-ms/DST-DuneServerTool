@@ -71,6 +71,7 @@ export function Sietches() {
   const [applying, setApplying] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
+  const [desertCount, setDesertCount] = useState<number>()
   const [count, setCount] = useState(1)
   const [rename, setRename] = useState(false)
   const [names, setNames] = useState<string[]>([])
@@ -82,6 +83,7 @@ export function Sietches() {
       setData(r)
       const c = Math.max(1, Math.min(6, r.sietchCount || 1))
       setCount(c)
+      setDesertCount(r.desertCount || undefined)
       setNames(r.sietches.map(s => s.name ?? ''))
       setRename(Boolean(r.named))
     } catch (e) {
@@ -123,10 +125,10 @@ export function Sietches() {
       ? (nextGen ? '\n\nThe new display names apply to the main sietch and the additional sietches.'
         : '\n\nThe MAIN sietch will also be renamed, and DST will disable the global server-name line in UserEngine.ini.')
       : (count >= 2 ? '\n\nAll shards will use the default Funcom name.' : '')
-    if (!confirm(`Configure ${count} Hagga sietch${count === 1 ? '' : 'es'} and clean-restart the battlegroup?${nameNote}${warn}`)) return
+    if (!confirm(`Configure ${count} Hagga sietch${count === 1 ? '' : 'es'} ${desertCount ? `and ${desertCount} Deep Desert instance(s) ` : ''}and clean-restart the battlegroup?${nameNote}${warn}`)) return
     setApplying(true); setMessage(null); setError(null)
     try {
-      const r = await setSietchConfig(count, applyNames ? names.slice(0, count) : [], applyNames)
+      const r = await setSietchConfig(count, applyNames ? names.slice(0, count) : [], applyNames, desertCount)
       setMessage(r.message ?? 'Applied. Battlegroup restarting — watch Server Overview.')
       setTimeout(() => { void refresh() }, 4000)
     } catch (e) {
@@ -134,7 +136,7 @@ export function Sietches() {
     } finally {
       setApplying(false)
     }
-  }, [data, count, rename, names, exceedsHost, estTotalGB, nextGen, refresh])
+  }, [data, count, desertCount, rename, names, exceedsHost, estTotalGB, nextGen, refresh])
 
   // Already running >1 sietch? Skip the experimental gate — the user has clearly
   // been here before, and re-typing "I UNDERSTAND" every visit is just noise.
@@ -185,7 +187,7 @@ export function Sietches() {
             <SummaryTile label="VM RAM" value={data.vmRamGB > 0 ? `${data.vmRamGB} GB` : '—'} icon="Cpu" />
             <SummaryTile label="Host RAM" value={data.hostRamGB > 0 ? `${data.hostRamGB} GB` : '—'} icon="Server" />
             <SummaryTile
-              label={`RAM for ${count}`}
+              label={`Hagga RAM for ${count}`}
               value={`~${estTotalGB} GB`}
               icon="TrendingUp"
               tone={exceedsHost ? 'text-danger' : 'text-text'}
@@ -220,7 +222,7 @@ export function Sietches() {
           {/* Configure */}
           <section className="card p-5 max-w-2xl">
             <h2 className="text-sm font-semibold uppercase tracking-wider text-text-muted mb-4 flex items-center gap-2">
-              <Icon name="Settings2" size={14} className="text-accent" /> Configure Hagga sietches
+              <Icon name="Settings2" size={14} className="text-accent" /> Configure map instances
             </h2>
 
             <label className="block text-xs uppercase tracking-wider text-text-dim mb-1">Number of Hagga sietches (1–6)</label>
@@ -231,6 +233,16 @@ export function Sietches() {
             />
             <p className="text-xs text-text-dim mb-4">Sets both the active and max Hagga servers. Each shard is a separate Hagga Basin world (~{data.ramPerSietchGB} GB RAM).</p>
 
+            {!!data?.desertCount && (
+              <label className="block mt-4 text-sm font-semibold">
+                Deep Desert instances
+                <select className="input ml-3" value={desertCount} disabled={applying || loading}
+                  onChange={event => setDesertCount(Number(event.target.value))}>
+                  {Array.from({ length: 7 - data.desertCount }, (_, i) => i + data.desertCount!).map(n => <option key={n}>{n}</option>)}
+                </select>
+                <span className="block text-xs font-normal text-text-muted mt-1">Existing partitions are retained. Start instances in Maps &amp; memory, then choose PvP or PvE under Server Settings → Specialized Controls → Deep Desert PvP.</span>
+              </label>
+            )}
             {count >= 2 && (
               <label className="flex items-start gap-2 text-sm text-text mb-3 cursor-pointer select-none">
                 <input type="checkbox" checked={rename} disabled={applying || loading} onChange={e => setRename(e.target.checked)} className="accent-accent mt-0.5 disabled:opacity-50" />
