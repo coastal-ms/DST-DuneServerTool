@@ -26,6 +26,19 @@ Describe 'Solo companion isolation and launch' {
         { Open-DuneSoloLiveMap } | Should -Throw '*Enter the Deep Desert*'
         Should -Invoke Start-Process -Times 0
     }
+    It 'opens a dated snapshot through the verified companion while away' {
+        Mock Get-DuneSoloLiveMapReady { @{url='http://127.0.0.1:12345/?key=abcdefghijklmnopqrstuvwxyz123456'} }
+        Mock Invoke-RestMethod { @{status='Last snapshot';capturedAt=1700000000} }
+        Mock Start-Process {}
+        (Get-DuneSoloLiveMapStatus).available | Should -BeTrue
+        (Get-DuneSoloLiveMapStatus).status | Should -Be 'Last snapshot'
+        (Open-DuneSoloLiveMap).ok | Should -BeTrue
+        Should -Invoke Start-Process -Times 1
+    }
+    It 'keeps the map disabled until the first Deep Desert capture' {
+        Test-DuneSoloLiveMapViewable @{status='Waiting for Deep Desert'} | Should -BeFalse
+        Test-DuneSoloLiveMapViewable @{status='Last snapshot';capturedAt=0} | Should -BeFalse
+    }
     It 'opens the verified local map when the mod is live' {
         Mock Get-DuneSoloLiveMapReady { @{url='http://127.0.0.1:12345/?key=abcdefghijklmnopqrstuvwxyz123456'} }
         Mock Invoke-RestMethod { @{status='Live'} }

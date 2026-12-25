@@ -1,11 +1,11 @@
 {
-  "copyright": "Game artwork \u00a9 Funcom",
-  "source": "Deep Desert terrain extracted and rendered locally from installed game assets. Static Hagga background supplied by Coastal for free use; bundled locally.",
+  "copyright": "Game artwork © Funcom",
+  "source": "Deep Desert terrain extracted and rendered locally from installed game assets. Hagga Basin from Dune: Awakening Community Wiki with a Coastal-supplied fallback. See individual source credits.",
   "game_build": "25936403",
   "files": [
     {
       "file": "dd-layout-0.webp",
-      "sha256": "bd7e95e060c297701eea54a09ecbdf7a51c5430709da7a4a3b3e5f2b0cfe61fd",
+      "sha256": "a0b75bae542ad59207e48bf685a6e464e6439b9d7d8c0f38afd4de9ff6c81a8f",
       "source": "Funcom BP_WorldMap_Meshes_DeepDesert_Layout_0, base layout and referenced UIMap meshes",
       "dimensions": [
         4096,
@@ -14,7 +14,7 @@
     },
     {
       "file": "dd-layout-1.webp",
-      "sha256": "8fec0ff974733fc67abbf2b671a0c575d7c28f6ad1d0e9a2dc45975539191962",
+      "sha256": "d7b79e676303a014706513358392ed6ff9900fa7c6ece20060f36c85602522df",
       "source": "Funcom BP_WorldMap_Meshes_DeepDesert_Layout_1, base layout and referenced UIMap meshes",
       "dimensions": [
         4096,
@@ -23,7 +23,7 @@
     },
     {
       "file": "dd-layout-2.webp",
-      "sha256": "2015b36fd4b00c132f55f46b5b616eb9a37b9a5075a5d1e58d5254c7bb259699",
+      "sha256": "7d39831290d6f9681b5ff7fa2b2e9b261defc40a15d43d54655ad19615424b51",
       "source": "Funcom BP_WorldMap_Meshes_DeepDesert_Layout_2, base layout and referenced UIMap meshes",
       "dimensions": [
         4096,
@@ -32,7 +32,7 @@
     },
     {
       "file": "dd-layout-3.webp",
-      "sha256": "8bbc7a046304949c0e278ea9878d90901ff54a2dede8953f1362b9f4b7616978",
+      "sha256": "9cac82813ad0becd3e3b604004586a20d0e57a5ff9fa1043f5c8020794e69be4",
       "source": "Funcom BP_WorldMap_Meshes_DeepDesert_Layout_3, base layout and referenced UIMap meshes",
       "dimensions": [
         4096,
@@ -41,7 +41,7 @@
     },
     {
       "file": "dd-layout-4.webp",
-      "sha256": "29b9f838b27d6f99538dd9de4661ccc277c6f702aa8af4e133e92721fcadf1c0",
+      "sha256": "c68a811ee7687838cd25d436cb272486003e5f460b8414150e6e7aa8b23f989a",
       "source": "Funcom BP_WorldMap_Meshes_DeepDesert_Layout_4, base layout and referenced UIMap meshes",
       "dimensions": [
         4096,
@@ -50,7 +50,7 @@
     },
     {
       "file": "dd-layout-5.webp",
-      "sha256": "28012578081e40b011c63a2eb8e759a701159b8e5913e0cd92e0d98e74dafed7",
+      "sha256": "bcaa73d9dd5f6bf3c816ea9625309a3c0d5174aefd8cb8bcc09b0b11cf2befcc",
       "source": "Funcom BP_WorldMap_Meshes_DeepDesert_Layout_5, base layout and referenced UIMap meshes",
       "dimensions": [
         4096,
@@ -59,7 +59,7 @@
     },
     {
       "file": "dd-layout-6.webp",
-      "sha256": "00af231f0858b46149009a9159d79da0b40baca11ce154b991cbf0975aeb56a8",
+      "sha256": "dab1e1faaa4b9700eca78ee2fc7d26c27e06a7577e2c9834861a547ff7912c53",
       "source": "Funcom BP_WorldMap_Meshes_DeepDesert_Layout_6, base layout and referenced UIMap meshes",
       "dimensions": [
         4096,
@@ -68,7 +68,7 @@
     },
     {
       "file": "dd-layout-7.webp",
-      "sha256": "c9628fed52a7fa75966335af37762c056c0e4283a90600e6b5abb5b99df1eabb",
+      "sha256": "448ac7bc6bc902af8ba0ac69999d41c2608583bf4e4ca3e9c7eecca1a622879f",
       "source": "Funcom BP_WorldMap_Meshes_DeepDesert_Layout_7, base layout and referenced UIMap meshes",
       "dimensions": [
         4096,
@@ -77,7 +77,7 @@
     },
     {
       "file": "dd-layout-8.webp",
-      "sha256": "2f3926fd6b18546ff6c8b08809232a5f9509a5a5c298aade20dd957f7333dbcf",
+      "sha256": "e0052fa038d9251c73c608eff6a9da0cb12bac9e5a9afbeecb326bb3d975c592",
       "source": "Funcom BP_WorldMap_Meshes_DeepDesert_Layout_8, base layout and referenced UIMap meshes",
       "dimensions": [
         4096,
@@ -86,7 +86,7 @@
     },
     {
       "file": "dd-layout-9.webp",
-      "sha256": "459c5cad8268f925dd9b3c5638ab200b2cb902338e23107c1058e78d29f35bd3",
+      "sha256": "b6edc1328795c3300233408d0a11495352a743401c130eb642f92e92766917bd",
       "source": "Funcom BP_WorldMap_Meshes_DeepDesert_Layout_9, base layout and referenced UIMap meshes",
       "dimensions": [
         4096,
@@ -95,7 +95,7 @@
     },
     {
       "file": "dd-layout-10.webp",
-      "sha256": "203a5a697bfb16656d71b9deba1f094349622fa59acecc266860a587e5df54b9",
+      "sha256": "987fcf584c62a66bcf3c80e70f531c6d80adf9fc98eb308e63c927ec07a585ad",
       "source": "Funcom BP_WorldMap_Meshes_DeepDesert_Layout_10, base layout and referenced UIMap meshes",
       "dimensions": [
         4096,
@@ -104,7 +104,7 @@
     },
     {
       "file": "dd-layout-11.webp",
-      "sha256": "085beb53ab8edf2338452db64effecaf2fa2192eb686535389d315f7c7c084ab",
+      "sha256": "bfe83ab8ba41714b3cd7dd86b91012c8b7b35d33c34d368c1382d9e896937178",
       "source": "Funcom BP_WorldMap_Meshes_DeepDesert_Layout_11, base layout and referenced UIMap meshes",
       "dimensions": [
         4096,
@@ -122,11 +122,11 @@
     },
     {
       "file": "polar-sink-relief.webp",
-      "sha256": "74ab58800990e23f906166074799329d2218f1dc52708381660778f69ebb266b",
-      "source": "DST shaded relief based on elevation samples from the PolarCap_1 cartography landscape tiles in client build 26983797. WorldMapLayer XY bounds are -2032 to +2032 meters.",
+      "sha256": "571910114a210fea7e34e0cd68cd098a4dc81afab419570d286d33fd30f76fea",
+      "source": "DST 8K terrain rendered at 2x from 109 PolarCap_1 landscape, rock, ice and landmark meshes. Uses the supplied PolarSinkMap color reference and tundra bedrock, moss and ice materials from client build 27483329. Bounds +/-2032 metres. Positive world Y points down.",
       "dimensions": [
-        1024,
-        1024
+        8192,
+        8192
       ]
     },
     {
@@ -136,6 +136,18 @@
       "dimensions": [
         1623,
         1118
+      ]
+    },
+    {
+      "file": "hagga-basin-8k.webp",
+      "sha256": "d2c8cd0bd32137638c71bdd844d6ce8032624b3b79448d055ed27f8e3b2ca48d",
+      "source": "Hagga Basin, Dune: Awakening Community Wiki, Sorahawk and contributors, 20 September 2026. Unmodified. Game artwork © Funcom.",
+      "url": "https://media.awakening.wiki/wiki/4/43/Hagga_Basin.webp",
+      "history": "https://awakening.wiki/File:Hagga_Basin.webp",
+      "license": "Wiki content CC BY-NC-SA 4.0 unless otherwise noted. https://creativecommons.org/licenses/by-nc-sa/4.0/",
+      "dimensions": [
+        8192,
+        8192
       ]
     }
   ]

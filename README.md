@@ -28,7 +28,16 @@ NextGen is a stable hosting backend in DST 17.0.0. You can keep using your Kuber
 
 [DST Docker](https://github.com/coastal-ms/DST-Docker) has its own installer for Linux and WSL.
 
-**Windows requirements:** Windows 10 or 11, PowerShell 7 and Microsoft Edge WebView2 Runtime. Follow the [install guide](https://duneservertool.com/install) for prerequisites and setup.
+**Windows requirements** include Windows 10 or 11, PowerShell 7, Microsoft Edge WebView2 Runtime and the x64 .NET 10 Desktop Runtime for builds that request it. See the [install guide](https://duneservertool.com/install).
+
+### Dotnet runtime
+
+If DST Setup asks for the **.NET 10 Desktop Runtime (Windows x64)**, allow the Microsoft download. Setup skips it when a compatible version is installed. Browser-only clients do not need this runtime.
+
+If the download fails, [download the x64 Desktop Runtime directly from Microsoft](https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe) or choose **.NET Desktop Runtime → Windows → x64** on [Microsoft’s .NET 10 page](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Choose the latest stable 10.0 patch, at least 10.0.10. You can download it on another PC and copy it to the DST host.
+
+Run the Microsoft installer on the DST host, restart if prompted, then retry DST Setup. If the check still fails, run `dotnet --list-runtimes` in PowerShell and share the Microsoft.WindowsDesktop.App and Microsoft.NETCore.App version lines with support. See the [Discord FAQ](https://discord.com/channels/1517599283757453333/1585919561272795268) for troubleshooting.
+
 
 ## What you can do
 

@@ -7,6 +7,25 @@ beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} disconne
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('local atlas development bridge', () => {
+  it('reserves the workspace tabs and toolbar above the map when resizing', async () => {
+    vi.stubGlobal('innerHeight', 900)
+    const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.hasAttribute('data-app-scroll-container')) return new DOMRect(0, 80, 1200, 820)
+      return new DOMRect(0, 184 - (this.closest('main')?.scrollTop ?? 0), 1200, 0)
+    })
+    try {
+      render(<main data-app-scroll-container=""><nav>Live state</nav><LocalAtlasPreview url="/api/v1/maps/atlas/view?embedded=1" /></main>)
+      const frame = screen.getByTitle('Own-server live atlas')
+      expect(frame).toHaveStyle({ height: '696px' })
+      frame.closest('main')!.scrollTop = 40
+      vi.stubGlobal('innerHeight', 700)
+      fireEvent.resize(window)
+      await waitFor(() => expect(frame).toHaveStyle({ height: '496px' }))
+    } finally {
+      bounds.mockRestore()
+    }
+  })
+
   it('fits the scroll viewport from first render and resizes only with the viewport', async () => {
     vi.stubGlobal('innerHeight', 1000)
     let scrollTop = 0

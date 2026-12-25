@@ -256,23 +256,14 @@ local function mesh_points(component,row,out)
     end
 end
 local function capture()
-    local world,reason,pawn=solo_world()
-    local polar=world and world:lower()=="polarcap_1"
+    local world,reason=solo_world()
     local out={schema=1,capturedAt=os.time(),world=world or "",status=reason or "",items={},oreSources={},counts={},limits={},readOnly=true}
-    if not polar and (not world or not world:lower():find("deepdesert",1,true)) then
-        out.status=reason or "Waiting for Deep Desert or Polar Sink"
+    if not world or not world:lower():find("deepdesert",1,true) then
+        out.status=reason or "Waiting for Deep Desert"
         write("runtime.json",out);report(out.status .. " (world=" .. out.world .. ")");return
     end
     out.status="observing"
-    if polar then
-        local loc=safe(function() return pawn:K2_GetActorLocation() end)
-        if loc then out.items[1]={id="local-player",kind="player",name="You",location={x=loc.X,y=loc.Y,z=loc.Z}} end
-    end
-    local observed=polar and {
-        {"ResourceNodeSpawner","ore"}, {"HarvestableInstancedMeshActor","ore"},
-        {"BP_PolarStorm_C","storm"},
-    } or classes
-    for _,spec in ipairs(observed) do
+    for _,spec in ipairs(classes) do
         local list=safe(function() return FindAllOf(spec[1]) end) or {}
         out.counts[spec[1]]=#list
         local kept=0

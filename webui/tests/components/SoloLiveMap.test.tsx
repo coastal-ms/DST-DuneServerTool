@@ -6,12 +6,19 @@ import { api } from '../../src/api/client'
 vi.mock('../../src/api/client', () => ({ api: vi.fn() }))
 afterEach(() => { cleanup(); vi.resetAllMocks() })
 
-it('keeps opening disabled until the local mod has a current DD frame', async () => {
+it('keeps opening disabled before the first Deep Desert capture', async () => {
   vi.mocked(api).mockResolvedValue({ available: false, status: 'Waiting for Deep Desert' })
   render(<SoloLiveMap connectionToken="solo-one" />)
   await screen.findByText('Waiting for Deep Desert')
   expect(screen.getByRole('button', { name: 'Open Solo Live Map' })).toBeDisabled()
   expect(api).toHaveBeenCalledWith('/api/solo/live-map')
+})
+
+it('offers the last snapshot while away without implying live capture', async () => {
+  vi.mocked(api).mockResolvedValue({ available: true, status: 'Last snapshot' })
+  render(<SoloLiveMap connectionToken="solo-one" />)
+  await screen.findByText(/last snapshot until you return/i)
+  expect(screen.getByRole('button', { name: 'Open Solo Live Map' })).toBeEnabled()
 })
 
 it('opens through the local API and reports launch failures', async () => {

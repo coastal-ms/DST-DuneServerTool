@@ -73,6 +73,13 @@ class SoloMapTests(unittest.TestCase):
                     server.create_server(args)
                 listener.assert_called_once()
 
+    def test_solo_tile_reader_is_limited_to_seed_eleven(self):
+        packs = ROOT.parents[2] / 'atlas-tiles'
+        for coords in [(0, 0, 0), (6, 63, 63), (6, 30, 60)]:
+            self.assertEqual(server.solo_tile(packs, *coords)[8:12], b'WEBP')
+        for coords in [(0, 1, 0), (6, 0, 64), (7, 0, 0), (1, -1, 0)]:
+            self.assertIsNone(server.solo_tile(packs, *coords))
+
     def test_clean_solo_terrain_uses_permanent_layout_and_preserves_override(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -105,24 +112,6 @@ class SoloMapTests(unittest.TestCase):
     def observed(self, result):
         return [i for i in result['items'] if i.get('source') not in ('solo-reference', 'seed-reference')]
 
-    def test_polar_capture_requires_the_current_world_and_launch(self):
-        items = [
-            self.item('player', 'local'),
-            self.item('ore', 'ice', source='instance', oreType='glacialice'),
-            self.item('ore', 'spawner', source='spawner'),
-            self.item('storm', 'blizzard'),
-            self.item('worm', 'desert-worm'),
-        ]
-        self.frame(items, world='PolarCap_1')
-        snapshot = server.polar_snapshot(self.root, 'launch-one')
-        self.assertEqual(snapshot['status'], 'Live')
-        self.assertEqual([item['id'] for item in snapshot['items']], ['local', 'ice', 'blizzard'])
-        self.assertFalse(server.polar_snapshot(self.root, 'another-launch')['items'])
-        self.frame(items, world='PolarCap_1', capturedAt=self.now - 30)
-        self.assertFalse(server.polar_snapshot(self.root, 'launch-one')['items'])
-        self.frame(items)
-        self.assertFalse(server.polar_snapshot(self.root, 'launch-one')['items'])
-
     def test_completed_storm_pass_survives_travel_expiry_restart_and_is_replaced(self):
         self.frame([self.item('storm', 'first', zones=[{'warning': True}])])
         self.state.snapshot()
@@ -137,8 +126,8 @@ class SoloMapTests(unittest.TestCase):
         self.assertEqual(done[0]['points'][-1]['x'], 1000)
         self.assertTrue(done[0]['profile']['zones'])
         with patch.object(server.time, 'time', return_value=self.now + 3600):
-            self.assertEqual(len(server.visible_state(self.state.saved, 'Capture paused')['stormPasses']), 1)
-            self.assertEqual(server.visible_state(self.state.saved, 'Capture paused')['tracks'], [])
+            self.assertEqual(len(server.visible_state(self.state.saved, 'Last snapshot')['stormPasses']), 1)
+            self.assertEqual(server.visible_state(self.state.saved, 'Last snapshot')['tracks'], [])
         restarted = server.MapState(self.root, 'launch-two')
         self.now += .1
         self.frame([self.item('storm', 'second')], launchId='launch-two')
@@ -171,7 +160,7 @@ class SoloMapTests(unittest.TestCase):
         self.assertEqual(ore['location']['x'], 10)
         self.assertFalse(ore['currentlyObserved'])
         new = server.MapState(self.root, 'launch-two')
-        self.assertEqual(new.snapshot()['status'], 'Capture paused')
+        self.assertEqual(new.snapshot()['status'], 'Last snapshot')
         self.frame([], launchId='launch-two', capturedAt=self.now + .1)
         restored = self.observed(new.snapshot())
         self.assertEqual(len(restored), 1)
@@ -180,13 +169,28 @@ class SoloMapTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as other:
             self.assertEqual(self.observed(server.MapState(Path(other), 'launch-two').snapshot()), [])
 
+    def test_saved_survey_opens_outside_desert_and_resumes_live_on_return(self):
+        self.frame([self.item('worm')])
+        self.state.snapshot()
+        restored = server.MapState(self.root, 'launch-two')
+        self.now += 1
+        self.frame([], world='Survival_1', status='Waiting for Deep Desert')
+        self.assertEqual(restored.snapshot()['status'], 'Last snapshot')
+        self.frame([], launchId='launch-two', world='Survival_1', status='Waiting for Deep Desert')
+        self.assertEqual(restored.snapshot()['status'], 'Last snapshot')
+        self.assertEqual(restored.snapshot()['items'][0]['kind'], 'worm')
+        with patch.object(server.time, 'time', return_value=self.now + 12):
+            self.assertEqual(restored.snapshot()['status'], 'Last snapshot')
+        self.frame([], launchId='launch-two', status='observing')
+        self.assertEqual(restored.snapshot()['status'], 'Live')
+
     def test_logout_truncated_feed_and_old_frames_hold_snapshot(self):
         self.frame([self.item('worm')])
         self.state.snapshot()
-        for frame in ({'world': 'HaggaBasin'}, {'launchId': 'wrong'}, {'capturedAt': 1}):
+        for frame in ({'world': 'PolarCap_1'}, {'world': 'HaggaBasin'}, {'launchId': 'wrong'}, {'capturedAt': 1}):
             self.frame([], **frame)
             result = self.state.snapshot()
-            self.assertEqual(result['status'], 'Capture paused')
+            self.assertEqual(result['status'], 'Last snapshot')
             self.assertEqual(result['items'][0]['kind'], 'worm')
         (self.root / 'runtime.json').write_text('{')
         self.assertEqual(self.state.snapshot()['items'][0]['kind'], 'worm')
@@ -262,7 +266,7 @@ class SoloMapTests(unittest.TestCase):
         state = {'items': [], 'tracks': [{'id': 'v', 'kind': 'vehicle', 'points': [
             {'x': 1, 'y': 1, 'at': self.now}, {'x': 2, 'y': 2, 'at': self.now + 3}]}]}
         with patch.object(server.time, 'time', return_value=self.now + 604):
-            self.assertEqual(server.visible_state(state, 'Capture paused')['tracks'], [])
+            self.assertEqual(server.visible_state(state, 'Last snapshot')['tracks'], [])
 
     def test_movement_after_an_expired_trail_starts_from_the_current_position(self):
         self.frame([self.item('vehicle', worldPlaced=True)])
@@ -329,7 +333,13 @@ class SoloMapPreferencesTests(unittest.TestCase):
                 connection.close()
 
         try:
+            for endpoint in ('/polar-terrain.webp?', '/state?region=PolarCap_1&', '/state?region=HaggaBasin&'):
+                self.assertEqual(request('GET', endpoint + 'key=' + key)[0], 404)
             path = '/preferences?key=' + key
+            self.assertEqual(request('GET', '/tiles/0/0/0.webp?key=wrong')[0], 403)
+            self.assertEqual(request('GET', '/tiles/0/0/0.webp?key=' + key)[1][8:12], b'WEBP')
+            self.assertEqual(request('GET', '/tiles/6/64/0.webp?key=' + key)[0], 404)
+            self.assertEqual(request('GET', '/tiles/10/0/0/0.webp?key=' + key)[0], 404)
             self.assertEqual(request('GET', path), (200, b'null'))
             value = {'schema': 1, 'layers': []}
             status, body = request('POST', path, value, Origin=f'http://127.0.0.1:{port}')

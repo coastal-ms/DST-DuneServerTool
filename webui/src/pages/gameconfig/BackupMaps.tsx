@@ -17,7 +17,7 @@ function parseList(value: string) {
 export function BackupMaps({ row, undo }: { row: Control; undo: () => void }) {
   const entries = parseList(row.value || row.base)
   const original = parseList(row.saved || row.base)
-  if (!entries) return <p role="alert">This list uses an unfamiliar format. Review the INI value under File details before changing it.</p>
+  if (!entries) return <p role="alert">This list uses an unfamiliar format. Review the INI value under Advanced backup settings before changing it.</p>
   const enabled = (id: string) => entries.some(entry => entry.id === id.toLowerCase())
   function setMap(id: string, on: boolean) {
     if (!entries || enabled(id) === on) return

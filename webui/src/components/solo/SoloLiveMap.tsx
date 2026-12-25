@@ -30,6 +30,7 @@ export function SoloLiveMap({ connectionToken }: { connectionToken: string }) {
   }
   return <div className="mb-4 flex flex-wrap items-center gap-3">
     <button className="btn btn-primary" disabled={!state.available || busy} onClick={() => void open()}>Open Solo Live Map</button>
+    {state.available && state.status === 'Last snapshot' && <span className="text-sm text-text-dim">Showing the last snapshot until you return to Deep Desert</span>}
     {!state.available && <span className="text-sm text-text-dim">{state.status}</span>}
     {error && <span role="alert" className="text-sm text-red-400">{error}</span>}
   </div>

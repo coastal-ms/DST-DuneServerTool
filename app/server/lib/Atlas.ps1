@@ -198,6 +198,7 @@ function Test-DuneAtlasPendingProcess {
 function Test-DuneAtlasProxyPath {
     param([string]$Method, [string]$Path)
     if ($Method -eq 'POST') { return $Path -in @('/preferences','/refresh','/live/start','/live/stop','/viewer') }
+    if ($Method -eq 'GET' -and $Path.StartsWith('/tiles/')) { return $null -ne (Get-DuneAtlasTileAddress $Path) }
     return ($Method -eq 'GET' -and ($Path -in @('/','/state','/preferences','/marker-icons','/pois','/gathering','/gathering/HaggaBasin','/gathering/PolarCap_1') -or
         $Path -cmatch '^/gathering/(DeepDesert|HaggaBasin|PolarCap_1)/[A-Za-z]+$' -or
         $Path -cmatch '^/bases/[0-9]{1,20}\.(svg|json)$' -or
@@ -389,10 +390,105 @@ function Write-DuneNextGenAtlasResponse {
     }
 }
 
+function Write-DuneAtlasViewer {
+    param($Response, [switch]$Hagga, [switch]$Polar)
+    # Collectors can outlive a DST upgrade. Only the host owns the browser UI.
+    try {
+        $root = Join-Path (Resolve-DuneAtlasAppDirectory $script:AppDir) 'tools\DuneAtlas'
+        $manifest = [IO.File]::ReadAllText((Join-Path $root 'manifest.json')) | ConvertFrom-Json
+        $name = if ($Hagga) { 'icons/hagga-basin-8k.webp' } elseif ($Polar) { 'icons/polar-sink-relief.webp' } else { 'index.html' }
+        $bytes = [IO.File]::ReadAllBytes((Join-Path $root $name))
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { $hash = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') }
+        finally { $sha.Dispose() }
+        if ($manifest.schemaVersion -ne 1 -or $hash -ine $manifest.files.$name) {
+            throw 'Invalid map viewer.'
+        }
+    } catch {
+        Write-DuneError -Response $Response -Status 503 -Message 'The installed map viewer is missing or damaged.'
+        return
+    }
+    $Response.StatusCode = 200
+    $Response.ContentType = if ($Hagga -or $Polar) { 'image/webp' } else { 'text/html; charset=utf-8' }
+    $Response.Headers['Cache-Control'] = 'no-store'
+    $Response.Headers['Referrer-Policy'] = 'no-referrer'
+    $Response.Headers['X-Content-Type-Options'] = 'nosniff'
+    $Response.ContentLength64 = $bytes.Length
+    try { $Response.OutputStream.Write($bytes,0,$bytes.Length) }
+    finally { $Response.OutputStream.Close() }
+}
+
+function Get-DuneAtlasTileAddress {
+    param([string]$Path)
+    if ($Path -cnotmatch '^/tiles/(polar|dd/(?:[0-9]|1[01]))/([0-6])/([0-9]|[1-6][0-9])/([0-9]|[1-6][0-9])[.]webp\z') { return }
+    $n = 1 -shl [int]$Matches[2]
+    $x = [int]$Matches[3]
+    $y = [int]$Matches[4]
+    if ($x -ge $n -or $y -ge $n) { return }
+    $layout = if ($Matches[1] -eq 'polar') { -1 } else { [int]$Matches[1].Substring(3) }
+    @{ seed=$layout; index=(($n*$n-1)/3 + $y*$n + $x) }
+}
+
+function Write-DuneAtlasTile {
+    param($Response, $Address)
+    # The pack index contains 1+4+...+4096 offset/length pairs. The guest
+    # does not need the packs and browser requests never contain file paths.
+    try {
+        $app = Resolve-DuneAtlasAppDirectory $script:AppDir
+        $pack = if ($Address.seed -eq -1) { 'polar.dstmap' } else { "dd-$($Address.seed).dstmap" }
+        $file = Join-Path $app "resources\atlas-tiles\$pack"
+        $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($file))
+        try {
+            if ($reader.ReadUInt32() -ne 0x32545344 -or $reader.ReadInt32() -ne $Address.seed) { throw 'Invalid tile pack.' }
+            $reader.BaseStream.Position = 8 + 8*$Address.index
+            $offset = $reader.ReadInt32()
+            $length = $reader.ReadInt32()
+            $start = 43696
+            if ($offset -band 0x40000000) {
+                $reader.Dispose()
+                $reader = [IO.BinaryReader]::new([IO.File]::OpenRead((Join-Path $app 'resources\atlas-tiles\shared.dstmap')))
+                if ([Text.Encoding]::ASCII.GetString($reader.ReadBytes(8)) -cne 'DST2SHRD') { throw 'Invalid shared pack.' }
+                $offset -= 0x40000000
+                $start = 8
+            }
+            if ($offset -lt $start -or $length -lt 20 -or $length -gt 262144 -or $offset+$length -gt $reader.BaseStream.Length) { throw 'Invalid tile range.' }
+            $reader.BaseStream.Position = $offset
+            $bytes = $reader.ReadBytes($length)
+            if ($bytes.Length -ne $length -or [Text.Encoding]::ASCII.GetString($bytes,8,4) -cne 'WEBP') { throw 'Invalid WebP.' }
+        } finally { $reader.Dispose() }
+    } catch {
+        Write-DuneError -Response $Response -Status 503 -Message 'Map tile unavailable.'
+        return
+    }
+    $Response.StatusCode = 200
+    $Response.ContentType = 'image/webp'
+    $Response.Headers['Cache-Control'] = 'private, max-age=3600'
+    $Response.Headers['X-Content-Type-Options'] = 'nosniff'
+    $Response.ContentLength64 = $bytes.Length
+    try { $Response.OutputStream.Write($bytes,0,$bytes.Length) }
+    finally { $Response.OutputStream.Close() }
+}
+
 function Invoke-DuneAtlasProxy {
     param($Request, $Response, [string]$Path, [string]$Method, $Body, $Principal)
     if (-not (Test-DuneAtlasProxyPath -Method $Method -Path $Path)) {
         Write-DuneError -Response $Response -Status 404 -Message 'Unknown map resource.'
+        return
+    }
+    if ($Path.StartsWith('/tiles/')) {
+        Write-DuneAtlasTile -Response $Response -Address (Get-DuneAtlasTileAddress $Path)
+        return
+    }
+    if ($Path -eq '/') {
+        Write-DuneAtlasViewer -Response $Response
+        return
+    }
+    if ($Path -ceq '/icons/hagga-basin-8k.webp') {
+        Write-DuneAtlasViewer -Response $Response -Hagga
+        return
+    }
+    if ($Path -ceq '/icons/polar-sink-relief.webp') {
+        Write-DuneAtlasViewer -Response $Response -Polar
         return
     }
     $world = Get-DuneSelectedNextGenWorld $Request

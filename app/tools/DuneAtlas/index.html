@@ -27,8 +27,7 @@ button:disabled{opacity:.45;cursor:wait}button:active:not(:disabled){transform:t
  .panel-close{display:block;position:sticky;top:0;margin-left:auto;min-height:44px;padding:8px 16px;z-index:1;background:var(--atlas-surface2)}
  .panel label{min-height:44px}.panel input[type=checkbox]{width:20px;height:20px;flex:none}.panel select{max-width:100%;min-height:44px}
  .zoom{top:94px;right:8px;gap:5px}.zoom button{min-width:44px;min-height:44px;padding:6px 10px;font-size:14px}
- #infoRail{display:none;top:auto;bottom:42px;left:8px;right:8px;width:auto;max-height:150px;gap:6px;z-index:4}
- #infoRail:has(#stormNotice:not([hidden])),#infoRail:has(#inspect[style*="block"]){display:flex}
+ #infoRail{top:auto;bottom:42px;left:8px;right:8px;width:auto;max-height:150px;gap:6px;z-index:4;pointer-events:none}
  #infoRail #stormNotice,#infoRail #inspect{padding:9px 12px;font-size:11px;line-height:1.5;max-height:140px;overflow:auto}
  #infoRail img{max-height:100px;object-fit:contain}
  footer{bottom:8px;left:8px;right:8px;gap:0}footer span:first-child{display:none}footer span:last-child{display:block;padding:5px 8px;font-size:10px;max-width:100%}
@@ -69,22 +68,289 @@ body:not(.expanded-map) .zoom{top:var(--atlas-actions-top,94px)}
 body.expanded-map .zoom{top:96px}
 body:not(.expanded-map) #infoRail{top:max(150px,calc(var(--atlas-actions-top,94px) + 54px))}
 body.expanded-map #infoRail{top:150px}
-/* In the embedded desktop view, use the spare right column for notices. */
-@media(min-width:651px) and (min-height:501px),(min-width:1001px){
- body.embedded:not(.expanded-map) #infoRail{bottom:16px;max-height:calc(100dvh - max(150px,calc(var(--atlas-actions-top,94px) + 54px)) - 16px);overflow:auto}
- body.embedded:not(.expanded-map) #infoRail #stormNotice{position:static;width:260px;max-width:100%;max-height:none;flex-shrink:0}
- body.embedded.map-side-rail:not(.expanded-map) .zoom{left:var(--atlas-map-right);right:auto;top:var(--atlas-map-top)}
- body.embedded.map-side-rail:not(.expanded-map) #infoRail{left:var(--atlas-map-right);right:auto;top:calc(var(--atlas-map-top) + 44px);max-height:calc(100dvh - var(--atlas-map-top) - 60px)}
- body.embedded.map-side-rail:not(.expanded-map) #infoRail #stormNotice{margin-left:0}
-
-}
 #playerLayer[hidden]{display:none!important}
+
+/* Atlas instruments use the portal palette, including custom light themes. */
+body {
+ --gold:var(--atlas-accentBright);
+ --edge:color-mix(in srgb,var(--gold) 23%,var(--atlas-border));
+ --glass:color-mix(in srgb,var(--atlas-surface) 96%,transparent);
+ --wash:color-mix(in srgb,var(--gold) 11%,var(--atlas-surface));
+ background:radial-gradient(ellipse at 50% 44%,var(--wash),var(--atlas-base) 76%);
+}
+#landscape {position:absolute;inset:0;pointer-events:none}
+#mapStage {position:absolute;inset:0;overflow:hidden;z-index:1}
+#map {position:relative}
+button,select {border-radius:7px;font-size:13px;font-weight:550}
+button svg, label svg {vertical-align:middle;flex:none}
+button svg {margin-right:4px}
+button[aria-pressed=true],#layers[aria-expanded=true] {
+ background:var(--wash);color:var(--gold);border-color:color-mix(in srgb,var(--gold) 55%,var(--atlas-border))
+}
+#panel {
+ padding:0 12px 12px;background:var(--glass);border-color:var(--edge);
+ scrollbar-width:thin;scrollbar-color:var(--atlas-bright) transparent;
+}
+#panel .switcher {
+ position:sticky;top:0;display:flex;gap:4px;padding:11px 0;background:var(--atlas-surface);
+ border-bottom:1px solid var(--atlas-border);z-index:2
+}
+.switcher button {flex:1;padding:7px 4px}
+#panel h2,#feedSettings h2 {
+ font-size:10px;letter-spacing:1.65px;text-transform:uppercase;
+ color:var(--gold);margin:15px 6px 6px
+}
+#panel label,#feedSettings label {
+ font-size:13px;display:flex;align-items:center;gap:9px;
+ padding:7px 6px;min-height:34px;border-radius:6px;cursor:pointer
+}
+#panel label:hover,#feedSettings label:hover {background:var(--wash)}
+#panel label:has(:checked) {color:var(--atlas-text)}
+#panel label:not(:has(:checked)) {color:var(--atlas-muted)}
+#panel input[type=checkbox],#keepViewerLive {
+ flex:none;width:16px;height:16px;margin:0;accent-color:var(--gold);cursor:pointer
+}
+#panel label span:not(#stormLayerName) {
+ margin-left:auto;font:12px ui-monospace,monospace;color:var(--atlas-muted);
+ background:var(--atlas-surface2);padding:2px 5px;border-radius:4px
+}
+#panel label span#stormLayerName {margin:0;font:inherit;color:inherit}
+#observed label i {margin:0 4px;flex:none}
+#observed label:has([data-layer^=spice]) i {margin:0 3px}
+#observed label:has([data-layer=spice-medium]) i {margin:0 4.5px}
+#observed label:has([data-layer=spice-small]) i {margin:0 5.5px}
+#flourLegend {width:18px;object-fit:contain}
+#poiSearch {width:100%;padding:10px;border:1px solid var(--atlas-bright);border-radius:6px;background:var(--atlas-base);color:inherit}
+#poiChoices {margin-top:8px;font-size:13px;color:var(--atlas-muted)}
+#feedSettings {border-top:1px solid var(--edge);margin-top:10px}
+#feedSettings select {width:100%;padding:8px}
+#feedSettings p {font-size:12px;color:var(--atlas-muted)}
+.feed-actions {display:flex;gap:6px;margin:8px 0}
+.feed-actions button {flex:1;padding:8px 4px}
+#infoRail #feedSettings {background:var(--glass);border:1px solid var(--edge);border-radius:10px;padding:0 14px 10px;margin:0;flex:none;pointer-events:auto}
+#infoRail #feedSettings h2 {margin-left:0}
+#infoRail #feedSettings label {padding-left:0}
+#infoRail #inspect {flex-shrink:0}
+#status.ok .dot {box-shadow:0 0 9px var(--atlas-success)}
+#status {font-weight:500}
+#region {font-weight:650;color:var(--atlas-text)}
+.zoom {padding:4px;background:var(--glass);border:1px solid var(--edge);border-radius:10px}
+.zoom button {font-size:12px;padding:6px 8px}
+#plus,#minus {font-size:17px;line-height:1}
+#readout {display:flex;align-items:center;gap:14px;white-space:nowrap;font:12px ui-monospace,monospace}
+#scaleValue {color:var(--gold)}
+#readout #sector {color:var(--atlas-muted);padding:0;border:0;background:none}
+#updateCard {pointer-events:auto;overflow-wrap:anywhere}
+#age b.stale {color:var(--atlas-warning)}
+#age b {font-weight:500}
+body:not(.expanded-map) footer {z-index:2;
+ bottom:0;left:0;right:0;justify-content:space-between;align-items:center;
+ background:var(--glass);border-top:1px solid var(--edge);padding:0 16px;min-height:36px;font-size:12px
+}
+body:not(.expanded-map) footer #updateCard {padding:6px 0;max-width:100%;background:none;border:0}
+footer,#fullScreen {z-index:2}
+body.expanded-map #readout {display:none}
+@media(min-width:651px) and (min-height:501px),(min-width:1001px){
+ body:not(.expanded-map):not(.map-only) header {inset:0 0 auto;background:var(--glass);padding:10px 14px;border-bottom:1px solid var(--edge);gap:8px}
+ body:not(.expanded-map) header .brand {display:none}
+ body:not(.expanded-map):not(.map-only) header #region {order:-1;font-size:16px;padding:7px 12px;background:var(--wash);border-color:var(--edge)}
+ body:not(.expanded-map) #status {background:none;border:0;margin:0 auto 0 0;padding:5px 8px}
+ body:not(.expanded-map) #panel {top:var(--atlas-actions-top,70px);bottom:var(--rail-bottom,48px);left:12px;width:clamp(232px,21vw,286px)}
+ body:not(.expanded-map) .zoom {right:12px}
+ body:not(.expanded-map).map-side-rail .zoom {left:auto;right:12px;top:var(--atlas-actions-top);width:270px;justify-content:space-between}
+ body:not(.expanded-map).map-side-rail #infoRail {
+  left:auto;right:12px;width:270px;top:calc(var(--atlas-actions-top) + 54px);
+  bottom:var(--rail-bottom,48px);max-height:none;overflow:auto;scrollbar-width:thin;pointer-events:auto
+ }
+ body:not(.expanded-map).map-side-rail #infoRail #stormNotice {position:static;width:100%;max-height:none;flex:none}
+ body:not(.expanded-map).map-side-rail #infoRail #inspect {max-height:none}
+}
+@media(max-width:850px) {
+ header button svg {display:none}
+ body:not(.expanded-map) header #region {font-size:13px;padding:7px}
+ body:not(.expanded-map) header button {padding:7px}
+}
+@media(max-width:650px),(max-width:1000px) and (max-height:500px){
+ #readout {display:none}
+ body:not(.expanded-map) footer {justify-content:center;padding:0 6px}
+ body:not(.expanded-map) #panel {top:var(--atlas-actions-top);bottom:var(--rail-bottom,48px)}
+ body:not(.expanded-map) .zoom {right:6px;gap:3px}
+ #panel label,#feedSettings label,.switcher button {min-height:44px}
+ #panel input[type=checkbox],#keepViewerLive {width:20px;height:20px}
+ .zoom button {padding:4px 6px}
+}
+@media(max-width:370px){.zoom button{min-width:38px}#age{gap:4px 10px}}
+
+.scene {display:none}
+#infoRail .scene {
+ display:flex;align-items:end;position:relative;isolation:isolate;
+ height:106px;margin:0 -14px;overflow:hidden;border-radius:9px 9px 0 0
+}
+#horizon {position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+#regionName {font-size:20px;letter-spacing:.02em;padding:12px 14px;color:#fff4dc;text-shadow:0 1px 4px #281300}
+#panel label input[type=checkbox] {
+ order:2;appearance:none;height:16px;width:28px;border-radius:12px;
+ border:1px solid var(--atlas-bright);background:var(--atlas-base);position:relative
+}
+#panel label input:before {
+ content:'';position:absolute;top:2px;left:2px;width:10px;height:10px;
+ border-radius:50%;background:var(--atlas-muted)
+}
+#panel label input:checked {background:var(--gold);border-color:var(--gold)}
+#panel label input:checked:before {left:14px;background:#201409}
+#panel label:has([data-layer=grid]) input,#panel #keepViewerLive {margin-left:auto}
+#panel label:has(input:focus-visible) {outline:2px solid var(--gold)}
+#observed label,#poiChoices label {gap:7px}
+#observed label + label {border-top:1px solid color-mix(in srgb,var(--atlas-border) 42%,transparent)}
+#panel .initial-loading {padding:0!important}
+#panel {bottom:auto;max-height:calc(100dvh - var(--atlas-actions-top,70px) - var(--rail-bottom,48px))}
+body:not(.expanded-map) #panel {height:fit-content}
+body:not(.expanded-map) .zoom {z-index:3}
+body:not(.expanded-map) #infoRail {z-index:4}
+body:not(.expanded-map):not(.map-side-rail) #infoRail {top:calc(var(--atlas-actions-top,94px) + 58px)}
+@media(min-width:651px) and (max-width:740px){
+ body:not(.expanded-map) header #pop {padding:6px 4px}
+ body:not(.expanded-map) #status {font-size:11px}
+}
+@media(max-width:500px){
+ body.expanded-map header {right:112px}
+ body.expanded-map .zoom {top:110px}
+ body.expanded-map #infoRail {top:172px}
+ body.expanded-map footer {max-width:calc(100vw - 16px);bottom:42px}
+ body.expanded-map .status {max-width:calc(100vw - 16px)}
+}
+body:has(#panel:not([hidden])) button[aria-label="Screen keep-awake status"] {left:auto!important;right:8px}
+@media(max-width:650px),(max-width:1000px) and (max-height:500px) {
+ body:has(#panel:not([hidden])) button[aria-label="Screen keep-awake status"] {display:none}
+}
+body.expanded-map #panel {max-height:calc(100dvh - 100px)}
+body.expanded-map #infoRail {z-index:4}
+
+@media(max-width:650px),(max-width:1000px) and (max-height:500px) {
+ body:not(.expanded-map) #status {grid-row:2}
+ body:not(.expanded-map) #region {grid-column:2;grid-row:1}
+ body:not(.expanded-map) #layers {grid-column:1;grid-row:1}
+ body:not(.expanded-map) #panel .switcher button {min-width:0}
+ body:not(.expanded-map) #panel #closeLayers {flex:.65}
+ body:not(.expanded-map) #expandMap {grid-column:3;grid-row:1}
+ body:not(.expanded-map) #panel {z-index:6;max-height:calc(100dvh - var(--atlas-actions-top,96px) - var(--rail-bottom,48px))}
+ body:not(.expanded-map) #infoRail {top:calc(var(--atlas-actions-top,94px) + 58px);max-height:calc(100dvh - var(--atlas-actions-top,94px) - 106px)}
+}
+@media(max-height:560px) {
+ #infoRail .scene {height:68px}
+ #infoRail #feedSettings h2 {margin-top:8px}
+}
+
+/* Keep the live controls in reach while inspecting a marker. */
+body.map-side-rail:not(.expanded-map) #infoRail.inspecting .scene {display:none}
+body.map-side-rail:not(.expanded-map) #infoRail.inspecting #inspect {
+ flex:0 1 auto;min-height:112px;overflow:auto;padding:10px 12px;scrollbar-width:thin;
+}
+#infoRail.inspecting .details-heading {align-items:center;gap:4px}
+#infoRail.inspecting .details-heading strong {overflow-wrap:anywhere}
+#infoRail.inspecting .details-back {padding:3px 6px;min-height:34px;margin:0;font-size:12px}
+#infoRail.inspecting .details-heading button {flex:none}
+#infoRail.inspecting .details-preview {display:block;width:100%;height:clamp(70px,15dvh,144px);margin:4px 0}
+#infoRail.inspecting .details-text {font-size:12px;line-height:1.4}
+#infoRail.inspecting .details-data {margin-top:5px}
+#infoRail.inspecting #feedSettings h2 {margin:8px 0}
+#infoRail.inspecting #feedSettings label {min-height:30px}
+@media(max-height:650px) {
+ body.map-side-rail #infoRail.inspecting .details-preview {float:right;width:40%;height:80px}
+}
 </style>
-<div id="viewerIdle" hidden role="status"><span>Map paused after 1 hour of inactivity</span> <button id="resumeViewer">Resume live map</button></div><canvas id="map" aria-label="Interactive read-only server map"></canvas>
-<header><div class="brand"><b>DST / LIVE MAP</b><small>SERVER MAP</small></div><button id="layers" aria-expanded="true">☷ Layers</button><select id="region" aria-label="Region"><option value="DeepDesert">Deep Desert</option><option value="HaggaBasin">Hagga Basin</option><option value="PolarCap_1">Polar Sink</option></select><button id="pop">↗ Pop out</button><button id="expandMap" aria-label="Expand map to full screen">⛶ Expand</button><div class="status" id="status"><i class="dot"></i>Connecting to database</div></header>
-<aside class="panel" id="panel" aria-label="Map layers"><button class="panel-close" id="closeLayers">Done</button><div id="collectionControls" style="margin-bottom:18px"><label for="refreshSpeed" style="display:block;margin:10px 0">Live refresh</label><select id="refreshSpeed" aria-label="Live refresh speed"><option value="3">3 seconds (default)</option><option value="1">1 second</option><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option></select><strong id="collectionMode" hidden>Snapshot</strong><p id="collectionTime" hidden></p><p id="regionCoverage" hidden></p><p id="collectionWarning" hidden role="status" style="color:#e5bb70"></p><p id="terrainStatus" hidden>Waiting for server layout…</p><div style="display:flex;gap:6px"><button id="refreshSnapshot">Refresh</button><button id="toggleLive">Start live</button></div></div><label><input type="checkbox" id="keepViewerLive">Keep this map live</label><h2>SERVER OBSERVATIONS</h2><label><input type="checkbox" data-layer="vehicles">Vehicles<span id="vehiclesCount">—</span></label><label><input type="checkbox" data-layer="bases" checked>Bases<span id="basesCount">—</span></label><span id="eventsCount" hidden></span><label><input type="checkbox" data-layer="spice-large" checked><i style="display:inline-block;width:12px;height:12px;transform:rotate(45deg);background:#dc72ff;border:1px solid #ffe3ff"></i>Large spice<span id="spiceLargeCount">-</span></label><label><input type="checkbox" data-layer="spice-medium"><i style="display:inline-block;width:9px;height:9px;transform:rotate(45deg);background:#dc72ff;border:1px solid #ffe3ff"></i>Medium spice<span id="spiceMediumCount">-</span></label><label><input type="checkbox" data-layer="spice-small"><i style="display:inline-block;width:7px;height:7px;transform:rotate(45deg);background:#dc72ff;border:1px solid #ffe3ff"></i>Small spice<span id="spiceSmallCount">-</span></label><label><input type="checkbox" data-layer="flour"><img id="flourLegend" alt="" width="24" height="16" style="object-fit:contain">Flour sand<span id="flourCount">-</span></label><label id="playerLayer" hidden><input type="checkbox" data-layer="players" checked><i style="width:8px;height:8px;border-radius:50%;background:#45a9ff;display:inline-block"></i> Online players <span id="playersCount">—</span></label><label><input type="checkbox" data-layer="worms" checked><i style="display:inline-block;width:10px;height:10px;background:#ffa24d;border:1px solid #14202a;border-radius:5px"></i>Worms<span id="wormsCount">-</span></label><label><input type="checkbox" data-layer="storms" checked><span id="stormLayerName">Storm area &amp; route</span><span id="stormsCount">-</span></label><div id="stormTiming" hidden style="font-size:11px;line-height:1.5;color:var(--atlas-muted);margin:0 0 8px 26px"></div><label><input type="checkbox" data-layer="history" checked>Last two storm trails<span id="historyCount">0</span></label><p id="recordedStormStarts" hidden style="font-size:11px;margin:0 0 8px 26px"></p><hr><h2>MAP POINTS OF INTEREST</h2><input id="poiSearch" type="search" aria-label="Find a map point category" placeholder="Find a category…" style="width:100%;padding:8px;background:var(--atlas-surface2);border:1px solid var(--atlas-border);border-radius:6px;color:inherit"><div id="poiChoices"></div><hr><label><input type="checkbox" data-layer="grid" checked>Sector grid</label><span id="research" hidden></span></aside>
-<aside id="infoRail"><section id="stormNotice" hidden aria-label="Storm status"><div id="stormSummary">Storm</div><div id="stormDetails"></div><div id="stormNext" hidden></div></section><div id="inspect"></div></aside><div class="zoom"><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">&minus;</button><button id="fit" aria-label="Fit map">Fit</button><button id="fitStorm" aria-label="Show storm">Storm</button></div><div class="tip" id="tip"></div>
-<footer><div id="updateCard"><span id="age" aria-label="Map update status">Waiting for first database read</span><div id="collectionFeedback" role="alert" hidden></div></div></footer>
+<div id="viewerIdle" hidden role="status"><span>Map paused after 1 hour of inactivity</span> <button id="resumeViewer">Resume live map</button></div><div id="mapStage"><canvas id="map" aria-label="Interactive read-only server map"></canvas></div><canvas id="landscape" aria-hidden="true"></canvas>
+<header>
+<div class="brand">
+<b>DST / LIVE MAP</b>
+<small>SERVER MAP</small>
+</div>
+<button id="layers" aria-expanded="true">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
+<path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/>
+</svg> Layers</button>
+<select id="region" aria-label="Region">
+<option value="DeepDesert">Deep Desert</option>
+<option value="HaggaBasin">Hagga Basin</option>
+<option value="PolarCap_1">Polar Sink</option>
+</select>
+<div class="status" id="status">
+<i class="dot">
+</i>Connecting to database</div>
+<button id="pop">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
+<path d="M14 3H21V10M21 3L11 13M10 5H4V20H19V14"/>
+</svg> Pop out</button>
+<button id="expandMap" aria-label="Expand map to full screen">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
+<path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/>
+</svg> Expand</button>
+</header>
+<aside class="panel" id="panel" aria-label="Map layers">
+ <div class="switcher">
+  <button id="observations" aria-pressed="true" aria-controls="observed">Live layers</button>
+  <button id="locations" aria-pressed="false" aria-controls="places">Places</button>
+  <button class="panel-close" id="closeLayers">Done</button>
+ </div>
+ <section id="observed">
+  <h2>Activity</h2>
+  <label id="playerLayer" hidden><input type="checkbox" data-layer="players" checked><i style="width:8px;height:8px;border-radius:50%;background:#45a9ff;display:inline-block"></i> Online players <span id="playersCount">—</span></label>
+  <label><input type="checkbox" data-layer="vehicles"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 16V10L6 5H18L21 10V16H3ZM6 16V19M18 16V19M4 10H20M7 13H8M16 13H17"/></svg>Vehicles<span id="vehiclesCount">—</span></label>
+  <label><input type="checkbox" data-layer="bases" checked><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M2 10L12 3L22 10M5 9V21H19V9M10 21V14H14V21"/></svg>Bases<span id="basesCount">—</span></label>
+  <label><input type="checkbox" data-layer="worms" checked><i style="display:inline-block;width:10px;height:10px;background:#ffa24d;border:1px solid #14202a;border-radius:5px"></i>Worms<span id="wormsCount">-</span></label>
+  <span id="eventsCount" hidden></span>
+  <h2 id="resourceHeading">Resources</h2>
+  <label><input type="checkbox" data-layer="spice-large" checked><i style="display:inline-block;width:12px;height:12px;transform:rotate(45deg);background:#dc72ff;border:1px solid #ffe3ff"></i>Large spice<span id="spiceLargeCount">-</span></label>
+  <label><input type="checkbox" data-layer="spice-medium"><i style="display:inline-block;width:9px;height:9px;transform:rotate(45deg);background:#dc72ff;border:1px solid #ffe3ff"></i>Medium spice<span id="spiceMediumCount">-</span></label>
+  <label><input type="checkbox" data-layer="spice-small"><i style="display:inline-block;width:7px;height:7px;transform:rotate(45deg);background:#dc72ff;border:1px solid #ffe3ff"></i>Small spice<span id="spiceSmallCount">-</span></label>
+  <label><input type="checkbox" data-layer="flour"><img id="flourLegend" alt="" width="24" height="16" style="object-fit:contain">Flour sand<span id="flourCount">-</span></label>
+  <h2>Weather &amp; grid</h2>
+  <label><input type="checkbox" data-layer="storms" checked><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M2 8H12Q17 8 16 5Q15 2 12 4M2 12H19Q23 12 21 9M3 16H13Q18 16 16 20Q14 22 12 20"/></svg><span id="stormLayerName">Storm area &amp; route</span><span id="stormsCount">-</span></label>
+  <label><input type="checkbox" data-layer="history" checked><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M4 5V10H9M4 10A8 8 0 1 1 5 17M12 7V12L15 15"/></svg>Last two storm trails<span id="historyCount">0</span></label>
+  <label><input type="checkbox" data-layer="grid" checked><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 3H21V21H3ZM9 3V21M15 3V21M3 9H21M3 15H21"/></svg>Sector grid</label>
+  <div id="stormTiming" hidden style="font-size:11px;line-height:1.5;color:var(--atlas-muted);margin:0 0 8px 26px"></div>
+  <p id="recordedStormStarts" hidden style="font-size:11px;margin:0 0 8px 26px"></p>
+ </section>
+ <section id="places" hidden>
+  <h2>Points of interest</h2>
+  <input id="poiSearch" type="search" aria-label="Find a map point category" placeholder="Find a category…">
+  <div id="poiChoices"></div>
+ </section>
+ <section id="feedSettings">
+  <div class="scene">
+   <canvas id="horizon" width="540" height="212" aria-hidden="true"></canvas>
+   <strong id="regionName"></strong>
+  </div>
+  <h2>Map updates</h2>
+  <div id="collectionControls">
+   <label for="refreshSpeed">Live refresh</label>
+   <select id="refreshSpeed" aria-label="Live refresh speed">
+    <option value="3">3 seconds (default)</option>
+    <option value="1">1 second</option>
+    <option value="5">5 seconds</option>
+    <option value="10">10 seconds</option>
+    <option value="30">30 seconds</option>
+    <option value="60">1 minute</option>
+   </select>
+   <strong id="collectionMode" hidden>Snapshot</strong>
+   <p id="collectionTime" hidden></p>
+   <p id="regionCoverage" hidden></p>
+   <p id="collectionWarning" hidden role="status" style="color:#e5bb70"></p>
+   <p id="terrainStatus" hidden>Waiting for server layout…</p>
+   <div class="feed-actions">
+    <button id="refreshSnapshot">Refresh</button>
+    <button id="toggleLive">Start live</button>
+   </div>
+   </div>
+   <label>
+   <input type="checkbox" id="keepViewerLive">Keep this map live</label>
+ </section>
+ <span id="research" hidden></span>
+</aside>
+<aside id="infoRail"><section id="stormNotice" hidden aria-label="Storm status"><div id="stormSummary">Storm</div><div id="stormDetails"></div><div id="stormNext" hidden></div></section><div id="inspect"></div></aside><div class="zoom">
+<button id="nativeZoom" hidden title="Show original map detail" aria-label="Zoom to native map resolution">1:1</button>
+<button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">&minus;</button><button id="fit" aria-label="Fit map">Fit</button><button id="fitStorm" aria-label="Show storm">Storm</button></div><div class="tip" id="tip"></div>
+<footer><div id="readout"><b id="scaleValue">100%</b><span id="sector"></span></div><div id="updateCard"><span id="age" aria-label="Map update status">Waiting for first database read</span><div id="collectionFeedback" role="alert" hidden></div></div></footer>
 <button id="fullScreen" aria-label="Toggle full screen" title="Full screen · double-click map">⛶</button><script>
 class MapViewerIdle {
  constructor(now=()=>Date.now(),limit=3600000){this.now=now;this.limit=limit;this.lastActivity=now();this.paused=false;this.keepLive=false}
@@ -97,7 +363,7 @@ const viewerIdle=new MapViewerIdle(),viewerRequests=new Set(),viewerId=crypto.ra
 // Existing account cookies identify signed-in users; this only covers legacy browser access.
 if(!document.cookie.split(';').some(v=>/^\s*dst-atlas-browser=[a-f0-9]{32}$/.test(v))){const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');document.cookie='dst-atlas-browser='+id+'; Path=/; Max-Age=31536000; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');}
 const key=new URLSearchParams(location.search).get('key'),proxyView=location.pathname==='/api/v1/maps/atlas/view';function resourceUrl(path){if(proxyView){const url=new URL('/api/v1/maps/atlas/resource',location.origin);url.searchParams.set('path',path);const token=new URLSearchParams(location.search).get('t');if(token)url.searchParams.set('t',token);return url.pathname+url.search}return path+'?key='+encodeURIComponent(key)}const apiCache=new Map(),api=async p=>{if(viewerIdle.paused)throw new DOMException('Viewer paused','AbortError');const abort=new AbortController();viewerRequests.add(abort);const timer=setTimeout(()=>abort.abort(),15000);try{const previous=apiCache.get(p),r=await fetch(resourceUrl(p),{signal:abort.signal,cache:'no-store',headers:{'X-DST-Atlas-Viewer':viewerId,...(previous?.etag?{'If-None-Match':previous.etag}:{})}});if(r.status===304&&previous)return previous.value;if(!r.ok)throw Error('HTTP '+r.status);const value=await r.json();if(viewerIdle.paused)throw new DOMException('Viewer paused','AbortError');apiCache.set(p,{etag:r.headers.get('ETag'),value});return value}finally{clearTimeout(timer);viewerRequests.delete(abort)}};
-const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),region=document.querySelector('#region'),enabled=new Set(['players','storms','worms','spice-large','grid','history','bases']);let state=null,zoom=1,pan={x:0,y:0},drag=null,markers=[],layout={},hoverGroup=null,groups=[],lastPointer=null;
+const canvas=document.querySelector('#map'),ctx=canvas.getContext('2d'),region=document.querySelector('#region'),enabled=new Set(['players','storms','worms','spice-large','grid','history','bases']);let state=null,zoom=1,pan={x:0,y:0},drag=null,markers=[],layout={},hoverGroup=null,groups=[],lastPointer=null;
 const gameIconUrls=new Map();const poiColors={lab:'#80b3db',cave:'#ea823f',wreck:'#c2db79',encounter:'#c2db79',trainer:'#ba9aff',mentat:'#ba9aff',bene:'#ba9aff',swordmaster:'#ba9aff',planetologist:'#ba9aff',contact:'#dca2e8',taxi:'#73ded4',survey:'#9ce3b4',trade:'#e5cc74',sietch:'#d3b78a',landmark:'#f15a29',intel:'#8bc7ff',drumsand:'#efac63',quicksand:'#e18b70',enemy:'#f17f7a',ore:'#b2c8df',plant:'#98cf86',saguaro:'#81c9a1',scrap:'#b5c4d1',fuel:'#e6ca6b',azurite:'#eeac79',bauxite:'#c2d4ed',dolomite:'#bbc0ca',erythrite:'#e99cda',jasmium:'#9adba6',magnetite:'#b3cadc',stravidium:'#c6dd9f',titanium:'#c6dd9f',basalt:'#b2a7c0',rhyolite:'#dfb5a0'};
 function colorGameIcon(img,name){const color=poiColors[name.slice(5)];if(!color)return img;const art=document.createElement('canvas');art.width=img.naturalWidth;art.height=img.naturalHeight;const ac=art.getContext('2d');ac.drawImage(img,0,0);const pixels=ac.getImageData(0,0,art.width,art.height),rgb=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));for(let i=0;i<pixels.data.length;i+=4){const light=Math.max(pixels.data[i],pixels.data[i+1],pixels.data[i+2])/255;for(let c=0;c<3;c++)pixels.data[i+c]=Math.round(rgb[c]*light)}ac.putImageData(pixels,0,0);const url=art.toDataURL('image/png');gameIconUrls.set(name,url);for(const el of document.querySelectorAll('[data-poi-icon]'))if(el.dataset.poiIcon===name)el.src=url;return art}
 let refreshSeconds=3;const iconCache=new Map();const iconNames=["game-cave", "game-lab", "game-wreck", "game-encounter", "game-trainer", "game-mentat", "game-bene", "game-swordmaster", "game-planetologist", "game-contact", "game-taxi", "game-survey", "game-trade", "game-sietch", "game-landmark", "game-intel", "game-drumsand", "game-quicksand", "game-enemy", "game-ore", "game-plant", "game-saguaro", "game-scrap", "game-fuel", "game-azurite", "game-bauxite", "game-dolomite", "game-erythrite", "game-jasmium", "game-magnetite", "game-stravidium", "game-titanium", "game-basalt", "game-rhyolite"].concat(['flour-sand-v1','spice-marker','live-worm','vehicle-sandbike','vehicle-treadwheel','vehicle-buggy','vehicle-sandcrawler','vehicle-scout','vehicle-assault','vehicle-carrier','plane','truck','car-front','bike','container','house','worm','gem','radar','mountain','flag','ship','wind']);function colorVehicleIcon(img){const c=document.createElement('canvas');c.width=96;c.height=96;const g=c.getContext('2d'),scale=Math.min(84/img.naturalWidth,84/img.naturalHeight),w=img.naturalWidth*scale,h=img.naturalHeight*scale,mask=document.createElement('canvas');mask.width=96;mask.height=96;const m=mask.getContext('2d');m.drawImage(img,(96-w)/2,(96-h)/2,w,h);m.globalCompositeOperation='source-in';for(const [radius,color] of [[5,'#f3dfb3'],[3,'#21160f']]){m.fillStyle=color;m.fillRect(0,0,96,96);for(let i=0;i<16;i++){const a=i*Math.PI/8;g.drawImage(mask,Math.cos(a)*radius,Math.sin(a)*radius)}}g.drawImage(img,(96-w)/2,(96-h)/2,w,h);return c}
@@ -188,6 +454,7 @@ function mapGathering(region){return region==='DeepDesert'?'/gathering':'/gather
 async function readGathering(){return Object.fromEntries(await Promise.all(Object.keys(mapSpecs).map(async map=>[map,await api(mapGathering(map)).catch(()=>null)])))}
 function updatePolarLayers(){
  const polar=isPolar();
+ document.querySelector("#resourceHeading").hidden=polar;
  for(const checkbox of document.querySelectorAll('[data-layer=worms],[data-layer=history],[data-layer^=spice-],[data-layer=flour]')){
   checkbox.closest('label').style.display=polar?'none':'';
  }
@@ -198,28 +465,93 @@ function observationAvailable(frame,maxAge){if(!frame)return false;const capture
 function isOwnedMapVehicle(vehicle){return vehicle.playerOwned===true&&!['VehicleBackup','VehicleRecovery','Travel'].includes(vehicle.state)}
 function liveVehicle(p){const f=regionFeed();if(!observationAvailable(f,12000)||!regionReady())return null;return (f.vehicles||[]).find(v=>p.entityIds?.includes(v.entityId))||null}
 function point(x,y){const {span,origin}=currentMap();return {u:(x-origin)/span,v:(y-origin)/span}}
-function stormGeometry(storm, damagingOnly=false){if(!storm.rotation||!storm.scale||storm.rotation.some(v=>!Number.isFinite(v))||storm.scale.some(v=>!Number.isFinite(v)||v<=0)||Math.abs(storm.rotation[0])>.001||Math.abs(storm.rotation[2])>.001)return [];const a=storm.rotation[1]*Math.PI/180,c=Math.cos(a),sn=Math.sin(a);return (storm.zones||[]).filter(z=>z.damaging||(!damagingOnly&&z.warning)).map(z=>{const ox=z.offset[0]*storm.scale[0],oy=z.offset[1]*storm.scale[1],pos=point(storm.location[0]+ox*c-oy*sn,storm.location[1]+ox*sn+oy*c);return {u:pos.u,v:pos.v,rx:z.lengthMeters*50*Math.abs(storm.scale[0])/currentMap().span,ry:z.widthMeters*50*Math.abs(storm.scale[1])/currentMap().span,a:a+(z.rotation[1]||0)*Math.PI/180,warning:z.warning}}).filter(z=>z.rx>0&&z.ry>0)}
+function stormGeometry(storm, damagingOnly=false, includeWeather=false){if(!storm.rotation||!storm.scale||storm.rotation.some(v=>!Number.isFinite(v))||storm.scale.some(v=>!Number.isFinite(v)||v<=0)||Math.abs(storm.rotation[0])>.001||Math.abs(storm.rotation[2])>.001)return [];const a=storm.rotation[1]*Math.PI/180,c=Math.cos(a),sn=Math.sin(a);return (storm.zones||[]).filter(z=>z.damaging||(!damagingOnly&&(z.warning||includeWeather))).map(z=>{const ox=z.offset[0]*storm.scale[0],oy=z.offset[1]*storm.scale[1],pos=point(storm.location[0]+ox*c-oy*sn,storm.location[1]+ox*sn+oy*c);return {u:pos.u,v:pos.v,rx:z.lengthMeters*50*Math.abs(storm.scale[0])/currentMap().span,ry:z.widthMeters*50*Math.abs(storm.scale[1])/currentMap().span,a:a+(z.rotation[1]||0)*Math.PI/180,warning:z.warning}}).filter(z=>z.rx>0&&z.ry>0)}
 function stormHull(ellipses,delta={u:0,v:0}){const points=[];for(const e of ellipses)for(const shift of [{u:0,v:0},delta])for(let i=0;i<32;i++){const a=i*Math.PI/16,c=Math.cos(e.a),sn=Math.sin(e.a),dx=e.rx*Math.cos(a),dy=e.ry*Math.sin(a);points.push({u:e.u+shift.u+dx*c-dy*sn,v:e.v+shift.v+dx*sn+dy*c})}points.sort((a,b)=>a.u-b.u||a.v-b.v);const cross=(o,a,b)=>(a.u-o.u)*(b.v-o.v)-(a.v-o.v)*(b.u-o.u),half=values=>{const result=[];for(const p of values){while(result.length>1&&cross(result.at(-2),result.at(-1),p)<=0)result.pop();result.push(p)}return result};if(points.length<3)return points;const lower=half(points),upper=half([...points].reverse());return [...lower.slice(0,-1),...upper.slice(0,-1)]}
-function drawStormCloud(ellipses,delta,x,y,size){const shape=points=>{ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(x+p.u*size,y+p.v*size):ctx.moveTo(x+p.u*size,y+p.v*size));ctx.closePath()};if(!ellipses.length)return;ctx.save();shape(stormHull(ellipses,delta));ctx.fillStyle='#e5edf51a';ctx.fill();ctx.strokeStyle='#f3eee2a0';ctx.lineWidth=1.25;ctx.stroke();shape(stormHull(ellipses));ctx.fillStyle='#e5edf52b';ctx.fill();ctx.restore()}
-function haggaStormFootprint(trail, profile) {
-  const first=trail[0], last=trail.at(-1);
-  const start=point(...first.location), end=point(...last.location);
-  const travel={u:end.u-start.u,v:end.v-start.v};
-  // Sweep each damaging zone separately so gaps between zones stay clear.
-  return stormGeometry({...first,...profile},true).map(zone=>stormHull([zone],travel));
+function activeStormGeometry(storm,feed,profiles,polar){
+ const profile=feed.pid!=null&&feed.startTime!=null?profiles?.[feed.pid+':'+feed.startTime+':'+storm.id]:null;
+ const zones=storm.zones?.length?storm.zones:profile?.zones;
+ if(!zones?.length)return [];
+ const measured={...storm,zones,rotation:storm.rotation??profile?.rotation,scale:storm.scale??profile?.scale};
+ // Blizzard components may describe weather without sandstorm damage flags.
+ return stormGeometry(measured,false,polar&&!zones.some(z=>z.warning||z.damaging));
+}
+function stormStroke(color,width){
+ ctx.strokeStyle='#102439bb';ctx.lineWidth=width+2.2;ctx.stroke();
+ ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+}
+function drawStormCloud(ellipses,delta,x,y,size){
+ if(!ellipses.length)return;
+ function outline(points,fill,color,width,dash){
+  ctx.beginPath();
+  points.forEach((p,i)=>i?ctx.lineTo(x+p.u*size,y+p.v*size):ctx.moveTo(x+p.u*size,y+p.v*size));
+  ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.setLineDash(dash);stormStroke(color,width);
+ }
+ ctx.save();ctx.lineJoin='round';
+ outline(stormHull(ellipses,delta),'#b9e5ff22','#bceeff',1.6,[9,5]);
+ outline(stormHull(ellipses),'#e5edf52b','#fff1bd',2,[]);
+ ctx.restore();
+}
+function drawActiveRoute(position,finish,x,y,size,hasWidth){
+ ctx.save();ctx.lineCap='round';
+ ctx.beginPath();ctx.moveTo(x+position.u*size,y+position.v*size);ctx.lineTo(x+finish.u*size,y+finish.v*size);
+ // A fixed screen-space casing marks a route with no measured area.
+ if(!hasWidth){stormStroke('#c5edff',7);ctx.strokeStyle='#213343';ctx.lineWidth=4.5;ctx.stroke()}
+ stormStroke('#ffca6b',1.8);
+ ctx.translate(x+finish.u*size,y+finish.v*size);
+ ctx.rotate(Math.atan2(finish.v-position.v,finish.u-position.u));
+ ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-10,-5);ctx.lineTo(-10,5);ctx.closePath();
+ ctx.fillStyle='#ffca6b';ctx.fill();ctx.restore();
+}
+function recordedStormZones(trail,profile,extent){
+  if(!extent)return [];
+  return stormGeometry({...trail[0],...profile},true).map(e=>({...e,u:e.u+extent.shift.u,v:e.v+extent.shift.v}));
 }
 
-function drawHaggaStormFootprint(trail, profile, x, y, size) {
-  const footprints=haggaStormFootprint(trail,profile);
-  // The map clip is already active. Keep the exact edge of a glancing pass.
+// Project each damaging ellipse onto the pass normal. Sampling its rim can
+// miss the furthest point when a zone is rotated relative to the track.
+function recordedStormEdges(zones,{start,end}){
+  const dx=end.u-start.u,dy=end.v-start.v,length=Math.hypot(dx,dy);
+  if(!length)return [];
+  const nx=-dy/length,ny=dx/length;
+  let low=Infinity,high=-Infinity;
+  for(const e of zones){
+    const c=Math.cos(e.a),s=Math.sin(e.a);
+    const center=(e.u-start.u)*nx+(e.v-start.v)*ny;
+    const radius=Math.hypot(e.rx*(nx*c+ny*s),e.ry*(ny*c-nx*s));
+    low=Math.min(low,center-radius);
+    high=Math.max(high,center+radius);
+  }
+  if(!(high>low))return [];
+  return [low,high].map(d=>[start,end].map(p=>({u:p.u+d*nx,v:p.v+d*ny})));
+}
+
+function drawRecordedStorm(trail,profile,x,y,size,fill){
+  const extent=stormTrailExtent(trail),zones=recordedStormZones(trail,profile,extent);
+  if(!zones.length)return;
+  // Preserve gaps in the fill without outlining interior bands.
+  const footprints=zones.map(zone=>stormHull([zone],extent.delta));
   ctx.save();
-  ctx.fillStyle='#9ec9dd99';
   ctx.beginPath();
   for(const footprint of footprints){
     footprint.forEach((p,i)=>i?ctx.lineTo(x+p.u*size,y+p.v*size):ctx.moveTo(x+p.u*size,y+p.v*size));
     ctx.closePath();
   }
+  ctx.fillStyle=fill;
   ctx.fill();
+  ctx.beginPath();
+  for(const [a,b] of recordedStormEdges(zones,extent)){
+    ctx.moveTo(x+a.u*size,y+a.v*size);
+    ctx.lineTo(x+b.u*size,y+b.v*size);
+  }
+  ctx.lineWidth=1.45;
+  ctx.strokeStyle='#583316';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x+extent.start.u*size,y+extent.start.v*size);
+  ctx.lineTo(x+extent.end.u*size,y+extent.end.v*size);
+  ctx.setLineDash([7,6]);
+  ctx.lineWidth=1.15;
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -228,6 +560,36 @@ function drawHaggaStormFootprint(trail, profile, x, y, size) {
 function stormTrailExtent(trail){if(!trail.length)return null;const first=trail[0],a=point(...first.location),last=point(...trail.at(-1).location);let du=last.u-a.u,dv=last.v-a.v;if(Math.hypot(du,dv)<1e-9){if(!first.start||!first.finish)return null;const start=point(...first.start),finish=point(...first.finish);du=finish.u-start.u;dv=finish.v-start.v}const length=Math.hypot(du,dv);if(!Number.isFinite(length)||length<1e-9)return null;const u=du/length,v=dv/length,distances=[[0,0],[0,1],[1,0],[1,1]].map(([x,y])=>(x-a.u)*u+(y-a.v)*v),lo=Math.min(...distances),hi=Math.max(...distances);return {start:{u:a.u+lo*u,v:a.v+lo*v},end:{u:a.u+hi*u,v:a.v+hi*v},shift:{u:lo*u,v:lo*v},delta:{u:(hi-lo)*u,v:(hi-lo)*v}}}
 
 function coverage(ellipses,delta={u:0,v:0}){let count=0;const sectors=new Set(),N=90;for(let row=0;row<N;row++)for(let col=0;col<N;col++){const u=(col+.5)/N,v=(row+.5)/N;if(ellipses.some(e=>{const c=Math.cos(e.a),sn=Math.sin(e.a),px=((u-e.u)*c+(v-e.v)*sn)/e.rx,py=(-(u-e.u)*sn+(v-e.v)*c)/e.ry,dx=(delta.u*c+delta.v*sn)/e.rx,dy=(-delta.u*sn+delta.v*c)/e.ry,t=Math.max(0,Math.min(1,(px*dx+py*dy)/(dx*dx+dy*dy||1)));return (px-t*dx)**2+(py-t*dy)**2<=1})){count++;sectors.add('IHGFEDCBA'[Math.floor(row/10)]+(Math.floor(col/10)+1))}}return {percent:100*count/N/N,sectors:[...sectors]}}
+// Match native and saved POIs once. Preserve the first saved match in
+// source order, including points within 100 units across cell boundaries.
+function mergeMapPoints(nativePoints,savedPoints){
+ if(!nativePoints.length)return savedPoints;
+ if(!savedPoints.length)return nativePoints;
+ const buckets=new Map(),used=new Set();
+ const cell=(type,x,y)=>type+'|'+x+'|'+y;
+ savedPoints.forEach((p,index)=>{
+  const key=cell(p.type,Math.floor(p.location.x/100),Math.floor(p.location.y/100));
+  if(!buckets.has(key))buckets.set(key,[]);
+  buckets.get(key).push(index);
+ });
+ const result=nativePoints.map(n=>{
+  const x=Math.floor(n.location.x/100),y=Math.floor(n.location.y/100);
+  let first=Infinity;
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+   const bucket=buckets.get(cell(n.type,x+i,y+j));
+   if(!bucket)continue;
+   for(const index of bucket){
+    const p=savedPoints[index];
+    if(Math.hypot(n.location.x-p.location.x,n.location.y-p.location.y)<100){
+     used.add(index);
+     first=Math.min(first,index);
+    }
+   }
+  }
+  return first===Infinity?n:{...savedPoints[first],...n};
+ });
+ return result.concat(savedPoints.filter((_,i)=>!used.has(i)));
+}
 // Map interaction geometry: shared by wheel zoom, drag and viewport fitting.
 function mapCompactBounds(width,height,headerBottom,footerHeight){const top=Math.ceil(headerBottom+8),bottom=Math.max(footerHeight+16,32);return {left:8,top,width:Math.max(80,width-16),height:Math.max(80,height-top-bottom)}}
 function mapDockedBounds(width,height,headerBottom,footerHeight,panelRight){const left=panelRight>0?Math.ceil(panelRight+8):8,top=Math.ceil(headerBottom+12),bottom=Math.max(footerHeight+24,32),side=Math.max(32,Math.min(width-left-8,height-top-bottom));return {left,top,width:side,height:side}}
@@ -239,9 +601,154 @@ function hitMapMarker(markers,vp,x,y){
  for(let i=markers.length-1;i>=0;i--){const marker=markers[i];if(Math.hypot(marker.x-x,marker.y-y)<(marker.hitRadius||13))return marker}
 }
 // End map interaction geometry.
-function viewBounds(){if(embeddedExpanded)return {left:0,top:0,width:innerWidth,height:innerHeight};if(mapOnly)return {left:0,top:0,width:innerWidth,height:innerHeight};if(innerWidth<=650||(innerWidth<=1000&&innerHeight<=500)){return mapCompactBounds(innerWidth,innerHeight,document.querySelector('header').getBoundingClientRect().bottom,document.querySelector('footer').getBoundingClientRect().height)}const panel=document.querySelector('#panel');return mapDockedBounds(innerWidth,innerHeight,document.querySelector('header').getBoundingClientRect().bottom,document.querySelector('footer').getBoundingClientRect().height,panel.hidden?0:panel.getBoundingClientRect().right)}
+
+// Use a cached landscape behind the interactive plane. It only changes with
+// the window, palette or region, never with live position updates.
+const scenery = document.querySelector('#landscape');
+const feedSettings = document.querySelector('#feedSettings');
+const infoRail = document.querySelector('#infoRail');
+const layerPanel = document.querySelector('#panel');
+const sector = document.querySelector('#sector');
+let sceneryKey = '';
+// Draw a small regional illustration independently of the surveyed map data.
+function drawHorizon() {
+ const surface = document.querySelector('#horizon');
+ const brush = surface.getContext('2d');
+ const ice = isPolar();
+ const basin = region.value === 'HaggaBasin';
+ const sky = brush.createLinearGradient(0,0,0,212);
+ sky.addColorStop(0,ice?'#122443':'#592939');
+ sky.addColorStop(.5,ice?'#54a5c1':'#ea8040');
+ sky.addColorStop(1,ice?'#e3ffff':'#fff192');
+ brush.fillStyle=sky;
+ brush.fillRect(0,0,540,212);
+ brush.fillStyle=ice?'#e0ffff':'#ffecac';
+ brush.shadowColor=ice?'#78e7ff':'#ffb747';
+ brush.shadowBlur=30;
+ brush.beginPath();
+ brush.arc(366,89,49,0,Math.PI*2);
+ brush.fill();
+ brush.shadowBlur=0;
+ const colors=ice?['#6a9db6','#427491','#224668','#162f4a','#0b1727']
+  :['#bd6035','#98412a','#6c3024','#432022','#20131a'];
+ colors.forEach((color,i)=>{
+  brush.fillStyle=color;
+  brush.beginPath();
+  brush.moveTo(0,212);
+  for(let x=0;x<=540;x++){
+   const ridge=18*Math.sin(x/87+i*3.5)+9*Math.cos(x/43+i);
+   const rock=ice ? 30*Math.abs(Math.sin(x/49+i))+7*Math.sin(x/6)
+    : basin ? 34*Math.tanh(6*Math.sin(x/57+i))+4*Math.sin(x/3)
+    : 3*Math.sin(x/25+i);
+   brush.lineTo(x,106+i*20+ridge+(i<3?rock:0));
+  }
+  brush.lineTo(540,212);
+  brush.fill();
+ });
+ const shade=brush.createLinearGradient(0,108,0,212);
+ shade.addColorStop(0,'transparent');
+ shade.addColorStop(1,'#0c0909cf');
+ brush.fillStyle=shade;
+ brush.fillRect(0,108,540,104);
+ document.querySelector('#regionName').textContent=currentMap().label;
+}
+function drawLandscape(width, height, dpr) {
+ const palette = getComputedStyle(document.documentElement);
+ const ink = palette.getPropertyValue('--atlas-accentBright').trim();
+ const key = [width, height, dpr, region.value, ink].join('/');
+ if (key === sceneryKey) return;
+ sceneryKey = key;
+ drawHorizon();
+ resizeMapCanvas(scenery, width, height, dpr);
+ const pen = scenery.getContext('2d');
+ pen.setTransform(dpr, 0, 0, dpr, 0, 0);
+ pen.clearRect(0, 0, width, height);
+ if (mapOnly) return;
+ const polar = isPolar();
+ pen.strokeStyle = pen.fillStyle = polar ? '#86d9ff' : ink;
+ pen.globalAlpha = .15;
+ for (let x = 0; x < width; x += 24) {
+  for (let y = 0; y < height; y += 24) pen.fillRect(x, y, 1, 1);
+ }
+ // Contours fan out from a shifting crest, like the ridges of windblown sand.
+ for (let i = 0; i < 66; i++) {
+  pen.beginPath();
+  const depth = i / 66;
+  for (let x = 0; x <= width + 5; x += 5) {
+   const u = x / width;
+   const ridge = Math.sin(8*u + depth*3) * .085 + Math.sin(16*u - depth*4) * .035;
+   const y = height * (.52 + .62*depth + ridge + (polar ? .025*Math.sin(53*u) : 0));
+   pen.lineTo(x, y);
+  }
+  pen.globalAlpha = .06 + depth * .16;
+  pen.stroke();
+ }
+}
+
+for (const button of document.querySelectorAll('.switcher [aria-controls]')) {
+ button.onclick = () => {
+  for (const choice of document.querySelectorAll('.switcher [aria-controls]')) {
+   choice.setAttribute('aria-pressed', String(choice === button));
+   document.getElementById(choice.getAttribute('aria-controls')).hidden = choice !== button;
+  }
+  layerPanel.scrollTop = 0;
+ };
+}
+const nativeZoom=document.querySelector('#nativeZoom');
+function polarPixels(){
+ if(proxyView && !desertTiles.get("/tiles/polar/0/0/0.webp")?.retry)return 16384;
+ const img=terrainImages.get(polarMap);
+ return img?.naturalWidth===1623?1118:img?.naturalWidth||8192;
+}
+function zoomLimit(){
+ if(isPolar())return Math.max(1,polarPixels()/((layout?.baseSize||1)*(devicePixelRatio||1)));
+ return region.value==='DeepDesert' && proxyView ? 80 : region.value==='HaggaBasin' ? 40 : 8;
+}
+function centerZoom(requested){
+ const next=Math.max(.5,Math.min(zoomLimit(),requested));
+ if(layout?.viewport){
+  const vp=layout.viewport;
+  pan=mapZoomPan(layout,layout.size/layout.baseSize,next,{x:vp.left+vp.width/2,y:vp.top+vp.height/2});
+ }
+ zoom=next;
+ draw();
+}
+nativeZoom.onclick=()=>{
+ const width=region.value==='DeepDesert'?16384:isPolar()?polarPixels():terrainImages.get('HaggaBasin')?.naturalWidth;
+ if(width && layout?.baseSize)centerZoom(width/(layout.baseSize*(devicePixelRatio||1)));
+};
+function mapPointer(event) {
+ return {x:event.clientX,y:event.clientY};
+}
+function showSector(point) {
+ const {x,y,size,viewport} = layout;
+ const column = Math.floor((point.x-x)*9/size);
+ const row = Math.floor((point.y-y)*9/size);
+ sector.textContent = !isPolar() && viewport && mapViewportContains(viewport,point.x,point.y)
+  && row>=0 && row<9 && column>=0 && column<9 ? 'Sector ' + 'IHGFEDCBA'[row] + (column+1) : '';
+}
+
+function viewBounds() {
+ if (embeddedExpanded || mapOnly) return {left:0,top:0,width:innerWidth,height:innerHeight};
+ const headerBottom = document.querySelector('header').getBoundingClientRect().bottom;
+ const footerHeight = document.querySelector('footer').getBoundingClientRect().height;
+ document.documentElement.style.setProperty('--rail-bottom', Math.ceil(footerHeight+10)+'px');
+ const compact = innerWidth<=650 || (innerWidth<=1000 && innerHeight<=500);
+ const panelRight = compact || layerPanel.hidden ? 0 : layerPanel.getBoundingClientRect().right;
+ const wide = !compact && innerWidth - panelRight >= 690;
+ document.body.classList.toggle('map-side-rail',wide);
+ const destination = wide ? infoRail : layerPanel;
+ if (feedSettings.parentElement !== destination) destination.append(feedSettings);
+ if (compact) return mapCompactBounds(innerWidth,innerHeight,headerBottom+58,footerHeight);
+ const available = innerWidth - (wide ? 286 : 0);
+ const bounds = mapDockedBounds(available,innerHeight,headerBottom+(wide?0:50),footerHeight,panelRight);
+ bounds.availableWidth = available - bounds.left - 24;
+ bounds.left += Math.max(0,(available-bounds.left-8-bounds.width)/2);
+ bounds.top += Math.max(0,(innerHeight-footerHeight-12-bounds.top-bounds.height)/2);
+ return bounds;
+}
 const gatheringCache=new Map(),gatheringLoading=new Set();let gatheringRevision=0;
-async function refreshGathering(){try{window.gatheringManifests=await readGathering();window.gatheringManifest=window.gatheringManifests.DeepDesert;gatheringRevision++;draw()}catch{window.gatheringManifests={};window.gatheringManifest=null;gatheringRevision++}finally{setTimeout(refreshGathering,60000)}}
+
 async function ensureGathering(kind){const map=region.value,manifest=window.gatheringManifests?.[map],cacheKey=map+':'+kind;if(!manifest?.counts?.[kind]||gatheringLoading.has(cacheKey))return;const cached=gatheringCache.get(cacheKey);if(cached?.version===manifest.version)return;gatheringLoading.add(cacheKey);try{const data=await api('/gathering/'+map+'/'+encodeURIComponent(kind));if(data.version!==window.gatheringManifests?.[map]?.version){const latest=await api(mapGathering(map));window.gatheringManifests[map]=latest;if(map==='DeepDesert')window.gatheringManifest=latest;if(data.version!==latest.version)throw Error('Gathering version changed during load')}gatheringCache.set(cacheKey,{version:data.version,items:data.points.map(([id,x,y,z])=>({id,type:kind,map,location:{x,y,z},source:'server mesh instance'}))});gatheringRevision++}catch{window.gatheringManifests[map]=null;gatheringRevision++}finally{gatheringLoading.delete(cacheKey);draw()}}
 function resourceIcon(type){const n=type.toLowerCase();for(const kind of ['azurite','bauxite','dolomite','erythrite','jasmium','magnetite','stravidium','titanium','basalt','rhyolite'])if(n.includes(kind))return 'game-'+kind;return n.includes('saguaro')?'game-saguaro':/plant|primrose|cistanche|bush/.test(n)?'game-plant':n.includes('fuel')?'game-fuel':n.includes('scrap')?'game-scrap':'game-ore'}
 const poiWorldNames={"NPCS_AND_WORLD/WORLD_MAP_FILTER_TRAINER":"Trainer","NPCS_AND_WORLD/WORLD_MAP_FILTER_TAX_COLLECTOR":"Tax Collector","NPCS_AND_WORLD/WORLD_MAP_FILTER_VENDOR":"Vendor","NPCS_AND_WORLD/WORLD_MAP_FILTER_CHARACTERS":"Characters","NPCS_AND_WORLD/WORLD_MAP_FILTER_HAZARDS":"Hazards","NPCS_AND_WORLD/WORLD_MAP_FILTER_SANDSTORM":"Sandstorm","NPCS_AND_WORLD/WORLD_MAP_FILTER_CONTRACTS":"Contracts","NPCS_AND_WORLD/WORLD_MAP_FILTER_EVENTS_HAZARDS":"Events/ Hazards","NPCS_AND_WORLD/WORLD_MAP_FILTER_LOCATION_TRADING_POST":"Tradeposts","NPCS_AND_WORLD/WORLD_MAP_FILTER_LOCATIONS_FORTRESSES":"Fortresses","NPCS_AND_WORLD/WORLD_MAP_FILTER_LOCATIONS_OUTPOSTS":"Outposts","NPCS_AND_WORLD/WORLD_MAP_FILTER_LOCATIONS_CAMPS":"Camps","NPCS_AND_WORLD/WORLD_MAP_FILTER_LOCATIONS_SHIPWRECKS":"Shipwrecks","NPCS_AND_WORLD/WORLD_MAP_FILTER_LOCATIONS_ECOLABS":"Imperial Testing Stations","NPCS_AND_WORLD/WORLD_MAP_FILTER_LOCATIONS_CAVES":"Caves","NPCS_AND_WORLD/WORLD_MAP_FILTER_LOCATIONS_LANDMARKS":"Landmarks","NPCS_AND_WORLD/WORLD_MAP_FILTER_LOCATIONS":"Locations","NPCS_AND_WORLD/WORLD_MAP_FILTER_RESOURCS_FLOUR_SAND":"Flour Sand","NPCS_AND_WORLD/WORLD_MAP_FILTER_RESOURCES_CRYSTALS":"Crystals","NPCS_AND_WORLD/WORLD_MAP_FILTER_RESOURCES_SPICE_FIELD":"Spice Field","NPCS_AND_WORLD/WORLD_MAP_FILTER_RESOURCES_FOLIAGE":"Foliage","NPCS_AND_WORLD/WORLD_MAP_FILTER_RESOURCES_SALVAGEABLE":"Salvageable","NPCS_AND_WORLD/WORLD_MAP_FILTER_RESOURCES_ORES":"Ores","NPCS_AND_WORLD/WORLD_MAP_FILTER_RESOURCES":"Resources","NPCS_AND_WORLD/WORLD_MAP_FILTER_VEHICLES_ORNITHOPTER_TRANSPORT":"Carrier Ornithopter","NPCS_AND_WORLD/WORLD_MAP_FILTER_VEHICLES_ORNITHOPTER":"Ornithopter","NPCS_AND_WORLD/WORLD_MAP_FILTER_VEHICLES_SPICE_HARVESTER":"Harvester","NPCS_AND_WORLD/WORLD_MAP_FILTER_VEHICLES_TANK":"Tank","NPCS_AND_WORLD/WORLD_MAP_FILTER_VEHICLES_BUGGY":"Buggy","NPCS_AND_WORLD/WORLD_MAP_FILTER_VEHICLES_SANDBIKE":"Sandbike","NPCS_AND_WORLD/WORLD_MAP_FILTER_VEHICLES":"Vehicles","NPCS_AND_WORLD/WORLD_MAP_FILTER_PARTY_MEMBER":"Party Member","NPCS_AND_WORLD/WORLD_MAP_FILTER_OBJECTIVE":"Objective","NPCS_AND_WORLD/WORLD_MAP_FILTER_HOME_BASE":"Home Base","NPCS_AND_WORLD/WORLD_MAP_FILTER_PERSONAL":"Personal","NPCS_AND_WORLD/WORLD_MAP_MARKER_VEHICLES_ORNITHOPTER_TRANSPORT":"Carrier Ornithopter","NPCS_AND_WORLD/WORLD_MAP_MARKER_VEHICLES_TANK":"Tank","NPCS_AND_WORLD/WORLD_MAP_MARKER_VEHICLES_ORNITHOPTER_LIGHT":"Scout Ornithopter","NPCS_AND_WORLD/WORLD_MAP_MARKER_VEHICLES_SPICE_HARVESTER":"Spice Harvester","NPCS_AND_WORLD/WORLD_MAP_MARKER_VEHICLES_BUGGY":"Sand Buggy","NPCS_AND_WORLD/WORLD_MAP_MARKER_VEHICLES_SANDBIKE":"Sand Bike","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_FLOUR_SAND":"Flour Sand","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_SALVAGE_DURALUMINUM":"Salvaged Duraluminum?","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_SALVAGE_STEEL":"Salvaged Steel?","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_SALVAGE_SUSPENSOR_TECH":"Salvaged Holtzman Components?","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_SALVAGE_MECHANISM":"Salvaged Mechanism?","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_SALVAGE_METAL":"Salvaged Metal","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_FUEL_CELL":"Fuel Cell","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_ERYTHRITE_CRYSTAL":"Erythrite Crystal","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_JASMIUM_CRYSTAL":"Jasmium Crystal","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_CARBON_ORE":"Carbon Ore","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_ALUMINUM_ORE":"Aluminum Ore","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_IRON_ORE":"Iron Ore","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_COPPER_ORE":"Copper Ore","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_BASALT_STONE":"Basalt Stone","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_PUMICE_STONE":"Pumice Stone","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_GRANITE_STONE":"Granite Stone","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_SALVAGE":"Salvage","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_PRIMROSE_FIELD":"Primrose Field","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_BRITTLE_BUSH":"Brittle Bush","NPCS_AND_WORLD/WORLD_MAP_MARKER_UNKNOWN":"Unknown","NPCS_AND_WORLD/WORLD_MAP_MARKER_SURVIVAL_VENDOR":"Water Seller","NPCS_AND_WORLD/WORLD_MAP_MARKER_CONTRACT":"Contract","NPCS_AND_WORLD/WORLD_MAP_MARKER_PERSONAL_MARKER":"Waypoint","NPCS_AND_WORLD/WORLD_MAP_MARKER_SPICE_VENDOR":"Spice Merchant","NPCS_AND_WORLD/WORLD_MAP_MARKER_VEHICLE_VENDOR":"Vehicle Vendor","NPCS_AND_WORLD/WORLD_MAP_MARKER_OTHER_PLAYER":"Blood","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_VENDOR":"Scrap Trader","NPCS_AND_WORLD/WORLD_MAP_MARKER_WEAPONS_VENDOR":"Weapons Merchant","NPCS_AND_WORLD/WORLD_MAP_MARKER_OBJECTIVE":"Objective","NPCS_AND_WORLD/WORLD_MAP_MARKER_STRUCTURE_VENDOR":"Base Vendor","NPCS_AND_WORLD/WORLD_MAP_MARKER_LANDSRAAD_VENDOR":"Landsraad Vendor","NPCS_AND_WORLD/WORLD_MAP_MARKER_HOME_BASE":"Home Base","NPCS_AND_WORLD/WORLD_MAP_MARKER_BARKEEP_VENDOR":"Barkeep","NPCS_AND_WORLD/WORLD_MAP_MARKER_ATREIDES_VENDOR":"Atreides Vendor","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_ECO_LAB":"Imperial Testing Station","NPCS_AND_WORLD/WORLD_MAP_MARKER_HARKONNEN_VENDOR":"Harkonnen Vendor","NPCS_AND_WORLD/WORLD_MAP_MARKER_CHOAM_EXCHANGE":"CHOAM Exchange","NPCS_AND_WORLD/WORLD_MAP_MARKER_IMPERIAL_CONSULATE":"Imperial Consulate","NPCS_AND_WORLD/WORLD_MAP_MARKER_SALUSAN_BULL":"Salusan Bull","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_SPICE_FIELD":"Spice Field","NPCS_AND_WORLD/WORLD_MAP_MARKER_HANNIVARS":"Hannivar's","NPCS_AND_WORLD/WORLD_MAP_MARKER_TAXI_SERVICE":"Taxi Service","NPCS_AND_WORLD/WORLD_MAP_MARKER_MYSTERIOUS_STRANGER":"Myserious Stranger","NPCS_AND_WORLD/WORLD_MAP_MARKER_SANDSTORM":"Sandstorm","NPCS_AND_WORLD/WORLD_MAP_MARKER_BANK":"Guild Bank","NPCS_AND_WORLD/WORLD_MAP_MARKER_LEVEL_EXIT":"Exit","NPCS_AND_WORLD/WORLD_MAP_MARKER_ENCOUNTER":"Encounter","NPCS_AND_WORLD/WORLD_MAP_MARKER_TRAINER":"Trainer","NPCS_AND_WORLD/WORLD_MAP_MARKER_TAX_COLLECTOR":"Tax Collector","NPCS_AND_WORLD/WORLD_MAP_MARKER_VENDOR":"Vendor","NPCS_AND_WORLD/WORLD_MAP_MARKER_DEFEAT_LOCATION":"Defeat Location","NPCS_AND_WORLD/WORLD_MAP_MARKER_DEATH_LOCATION":"Death Location","NPCS_AND_WORLD/WORLD_MAP_MARKER_SPIRE_KEEP":"Spire Keep","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESIDENCY_COURTYARD":"Residency Courtyard","NPCS_AND_WORLD/WORLD_MAP_MARKER_DEPLOYABLE_THUMPER":"Thumper","NPCS_AND_WORLD/WORLD_MAP_MARKER_HAZARD_POISON":"Poison","NPCS_AND_WORLD/WORLD_MAP_MARKER_HAZARD_FIRE":"Fire","NPCS_AND_WORLD/WORLD_MAP_MARKER_HAZARD_RADIATION":"Radiation","NPCS_AND_WORLD/WORLD_MAP_MARKER_HAZARD_DRUMSAND":"Drumsand","NPCS_AND_WORLD/WORLD_MAP_MARKER_HAZARD_QUICKSAND":"Quicksand","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_FORTRESS_HARKONNEN":"Harkonnen Fortress","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_FORTRESS_ATREIDES":"Atreides Fortress","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEPLOYABLE":"Deployable","NPCS_AND_WORLD/WORLD_MAP_MARKER_DEPLOYABLE_SEISMIC_PROBE":"Seismic Probe","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_SIETCH":"Sietch","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_CAMP":"Enemy Camp","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_OUTPOST":"Enemy Outpost","NPCS_AND_WORLD/WORLD_MAP_MARKER_SOCIAL_PLAYER":"Party Member","NPCS_AND_WORLD/WORLD_MAP_MARKER_SANDWORM_BREACH":"Sandworm Breach","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_TRADING_POST":"Tradepost","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_SHIPWRECK":"Shipwreck","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_CAVE":"Cave","NPCS_AND_WORLD/WORLD_MAP_MARKER_DEPLOYABLE_RESPAWN_BEACON":"Respawn Beacon","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESPAWN_DEFAULT":"Checkpoint Respawn","NPCS_AND_WORLD/WORLD_MAP_MARKER_CONTRACTBOARD":"Contract Board","NPCS_AND_WORLD/WORLD_MAP_MARKER_HEATSOURCE":"Heat Source","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_HandOfKhidr":"Hand of Khidr","NPCS_AND_WORLD/WORLD_MAP_MARKER_CHECKPOINT_TRADEPOST":"Tradepost","NPCS_AND_WORLD/WORLD_MAP_MARKER_CHECKPOINT_ENTRYPOINT":"Entry Point","NPCS_AND_WORLD/WORLD_MAP_MARKER_ENEMY_LOCATION":"Enemy Location","NPCS_AND_WORLD/WORLD_MAP_MARKER_PING":"Ping Marker","NPCS_AND_WORLD/WORLD_MAP_MARKER_Sietch_Tarl":"Sietch Tarl","NPCS_AND_WORLD/NPCS_AND_WORLD/WORLD_MAP_LOCATION_MITHRA_BRIDGE_ENTRY":"Mithra Bridge Entry","NPCS_AND_WORLD/NPCS_AND_WORLD/WORLD_MAP_LOCATION_MITHRA_ENGINE_ENTRY":"Mithra Engine Entry","NPCS_AND_WORLD/NPCS_AND_WORLD/WORLD_MAP_LOCATION_FORGOTTEN_TESTING_STATION":"Forgotten Testing Station","NPCS_AND_WORLD/WORLD_MAP_FILTER_DOWNED_PARTY_MEMBER":"Downed Party Member","NPCS_AND_WORLD/WORLD_MAP_MARKER_Sheol_Harkonnen_Camp":"Harkonnen Camp","NPCS_AND_WORLD/WORLD_MAP_MARKER_Sheol_Atreides_Camp":"Atreides Camp","NPCS_AND_WORLD/WORLD_MAP_FILTER_VEHICLES_TREADWHEEL":"Treadwheel","NPCS_AND_WORLD/WORLD_MAP_MARKER_VEHICLES_TREADWHEEL":"Treadwheel","NPCS_AND_WORLD/WORLD_MAP_FILTER_DEAD_PARTY_MEMBER":"Dead Party Member","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermilliusGap_KirabCamp":"Kirab Camp","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasin_Cave20":"Shaded Heaven","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasin_Cave19":"Vents of Eifrit","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_CaveAltar5":"The Hidden Test","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermilliusGap_CaveAltar2":"The Deep Struggle","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermilliusGap_CaveAltar4":"The Hollow Hammer","NPCS_AND_WORLD/WORLD_MAP_LOCATION_MITHRA":"Wreck of the Mithra","NPCS_AND_WORLD/WORLD_MAP_LOCATION_RECUSTOMIZER_ARRAKEEN":"Shaffat's Clinic","NPCS_AND_WORLD/WORLD_MAP_LOCATION_RECUSTOMIZER_HARKO":"Phrakk's Clinic","NPCS_AND_WORLD/WORLD_MAP_MARKER_CHECKPOINT_PLAYER_START":"Player Start","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_MiningRig6":"Northwest Ironworks","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Outpost11":"The View","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Outpost12":"The Aegis","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Outpost13":"Passage of Artemis","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_PyonVillage1":"Stonestep Village","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_PyonVillage2":"Rockwarren Village","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_PyonVillage3":"Mendek's Shithole","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_PyonVillage4":"Windsong","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_FortressHarkonnen":"Riftwatch","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Cave7":"The Recess","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Cave8":"Cave 8","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Cave9":"Cave 9","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Outpost15":"Outpost 15","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Outpost16":"Outpost 16","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Outpost17":"Outpost 17","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Cave11":"Cave 11","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Cave12":"Cave 12","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Shipwreck3":"Shipwreck 3","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave21":"Cave 21","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave22":"Cave 22","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave23":"Cave 23","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave24":"Cave 24","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave25":"Cave 25","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave26":"Cave 26","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost19":"Outpost 19","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost20":"Outpost 20","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost21":"Outpost 21","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Cave19":"Vents of Eifrit","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Cave20":"The Stash","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_PoI1":"Mirzabah's Head","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_PoI2":"Table of the Gods","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_PoI3":"The Anomaly","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_PoI1":"Kaleff's Monument","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_PoI2":"Drugrunner's Rise","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_MiningRig1":"Northwest Ironworks","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_MiningRig2":"Southeast Ironworks","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_MiningRig3":"Southeast Ironworks","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_MiningRig4":"Southwest Ironworks","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_MiningRig5":"Southwest Ironworks","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_PoI1":"The Weeping Chasm","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_ImperialTestingStation1":"Imperial Testing Station No. 23","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_ImperialTestingStation2":"Imperial Testing Station No. 29","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Shipwreck1":"Wreck of the Kytheria","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_MiningGallery1":"CHOAM Mineral Extraction Facility #1","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_MiningGallery2":"CHOAM Mineral Extraction Facility #2","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_MiningGallery3":"CHOAM Mineral Extraction Facility #3","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_MiningGallery4":"CHOAM Mineral Extraction Facility #4","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_MiningGallery5":"CHOAM Mineral Extraction Facility #5","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_MiningGallery6":"CHOAM Mineral Extraction Facility #6","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_MiningGallery7":"CHOAM Mineral Extraction Facility #7","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Cave1":"Serron's Ass","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Cave2":"The Gasp","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Cave3":"Stepstone Cavern","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Cave4":"Riftrun Passage","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Cave5":"Solitary ","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Cave6":"Callie's Breakthrough","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Outpost1":"Northeast Bunker","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Outpost2":"Southwest Bunker","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Outpost3":"Vowbreaker Gate","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Outpost4":"The Spiral","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Outpost5":"Abernath's Descent","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Outpost6":"The Stairway","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Outpost7":"Barracks #47","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Outpost8":"Arctus Cavern","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Outpost9":"Northern Bunker","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Outpost10":"Dayside","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_CaveAltar":"The Red Maw","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_WesternShieldWall_CaveAltar":"Stoneheart Cave","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_TITANIUM_ORE":"Titanium Ore","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_STRAVIDIUM_MASS":"Stravidium Mass","NPCS_AND_WORLD/WORLD_MAP_MARKER_CONTROL":"Control Point","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Shieldwall_Outpost14":"The Keep","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_ECOLAB":"Buried Testing Station","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_CAVE":"Forgotten Cave ","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_SHIPWRECK":"Unrecovered Shipwreck","NPCS_AND_WORLD/WORLD_MAP_MARKER_HOUSE_REPRESENTATIVE":"House Representative","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESOURCE_SAGUARO_SEED":"Agave Seeds","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOOT_CONTAINER":"Loot Container","NPCS_AND_WORLD/WORLD_MAP_MARKER_BURIED_TREASURE":"?","NPCS_AND_WORLD/WORLD_MAP_MARKER_LORE":"Lore","NPCS_AND_WORLD/WORLD_MAP_MARKER_INTEL":"Intel","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Shieldwall_Outpost15":"Eastern Comms","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Shieldwall_Outpost16":"Western Comms","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_MysaTarill":"Mysa Tarill","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_MysaTarill02":"Ruined Landing Pad","NPCS_AND_WORLD/WORLD_MAP_LOCATION__DEEP_DESERT_DISCOVERY":"Execution Wall","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Arrakeen_Jackal_Alley":"Abandoned Arrakeen alley","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Gluttons_Dining_Room":"The Glutton's dining room","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_Paranoids_Contemplation_Chamber":"The Paranoid's Contemplation Chamber","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_Saguaro_Tree":"Kynes's Promise","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave5_Hidden_Eyrie":"Hidden Eyrie","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_PinnacleStation":"Pinnacle Station","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Mouth":"Fangs of Maraqeb","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_Cave_10":"The Sardaukar Promise","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_Cave_09":"The Last Post","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_Cave_08":"Sand and Madness","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_Cave_07":"Shishakli's Saddle","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_Cave_06":"Indara's Cradle","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_Cave_05":"Among the Stones","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_Cave_04":"Hanuman's Grotto","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_Cave_03":"The Endless Wait","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_Cave_02":"The Watchway","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_Cave_01":"The Duke's Latrine","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_ShipWreck_10":"Wreck of the Stasanor","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_ShipWreck_09":"Wreck of the Orsippus","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_ShipWreck_08":"Wreck of the Proxenus","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_ShipWreck_07":"Wreck of the Xenophon","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_ShipWreck_06":"Wreck of the Dioedas","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_ShipWreck_05":"Wreck of the Cycliadas","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_ShipWreck_04":"Wreck of the Archidamas III","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_ShipWreck_03":"Wreck of the Hyperbatas","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_ShipWreck_02":"Wreck of the Eumenes","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_ShipWreck_01":"Wreck of the Hicetas","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_ECOLAB_013":"Imperial Testing Station No. 37","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_ECOLAB_003":"Imperial Testing Station No. 185","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_ECOLAB_005":"Imperial Testing Station No. 148","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_ECOLAB_023":"Imperial Testing Station No. 93","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_ECOLAB_MaasKharetBronze":"Imperial Testing Station No. 186","NPCS_AND_WORLD/WORLD_MAP_MARKER_LOCATION_DEEP_DESERT_Shield_Wall_ECOLAB_SandFlyBronze":"Imperial Testing Station No. 217","NPCS_AND_WORLD/WORLD_MAP_LOCATION_BEASTS_BEND":"Beast's Bend","NPCS_AND_WORLD/WORLD_MAP_LOCATION_HARKO_TERMINUS_NORTH":"Harko Terminus North","NPCS_AND_WORLD/WORLD_MAP_LOCATION_THE_BARONS_EYE":"The Baron's Eye","NPCS_AND_WORLD/WORLD_MAP_LOCATION_HANNIVARS":"Hannivar's","NPCS_AND_WORLD/WORLD_MAP_LOCATION_NEW_COURT_WAY":"New Court Way","NPCS_AND_WORLD/WORLD_MAP_LOCATION_HARKO_TERMINUS_SOUTH":"Harko Terminus South","NPCS_AND_WORLD/WORLD_MAP_LOCATION_IMPERIAL_CONSULATE":"Imperial Consulate","NPCS_AND_WORLD/WORLD_MAP_LOCATION_RESIDENCY_APPROACH":"Residency Approach","NPCS_AND_WORLD/WORLD_MAP_LOCATION_THE_SALUSAN_BULL":"The Salusan Bull","NPCS_AND_WORLD/WORLD_MAP_LOCATION_CHOAM_EXCHANGE":"CHOAM Exchange","NPCS_AND_WORLD/WORLD_MAP_LOCATION_LANDSRAAD_SERVICES":"Landsraad Services","NPCS_AND_WORLD/WORLD_MAP_LOCATION_THE_WARRENS":"The Warrens","NPCS_AND_WORLD/WORLD_MAP_LOCATION_DUNCANS_DOJO":"Duncan's Dojo","NPCS_AND_WORLD/WORLD_MAP_LOCATION_CENTRAL_PLAZA":"Central Plaza","NPCS_AND_WORLD/WORLD_MAP_LOCATION_ARRAKEEN_DEPOT":"Arrakeen Depot","NPCS_AND_WORLD/WORLD_MAP_LOCATION_SPIRE_KEEP_TERMINUS":"Spire Keep Terminus","NPCS_AND_WORLD/WORLD_MAP_LOCATION_NEO_CARTHAG_OUTSKIRTS":"Neo-Carthag Outskirts","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Outpost17":"Weather Top","NPCS_AND_WORLD/WORLD_MAP_LOCATION_HaggaBasinSouth_ChinarasCamp":"Chinara's Camp","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaRift_Outpost11":"Rift Hideout","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_HarkoBase1":"The Beast's Claw","NPCS_AND_WORLD/WORLD_MAP_MARKER_VEHICLES_ORNITHOPTER":"Ornithopter","NPCS_AND_WORLD/WORLD_MAP_MARKER_VEHICLES_ORNITHOPTER_ASSAULT":"Assault Ornithopter","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Jabal_Eifrit_Swordmaster_Trainer":"Seron Varlin","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Hagga_Basin_South_Trooper_Trainer":"Kara Valk","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Hagga_Rift_Mentat_Trainer":"Zayn de Witte","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Shieldwall_Bene_Gesserit_Trainer":"Jocasta Cleo","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Sheol_Wreck_Of_The_Ourea":"Wreck of the Delphis (Aft)","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Sheol_Wreck_Of_The_Ourea (Fore)":"Wreck of the Delphis (Fore)","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Sheol_Wreck_Of_The_Tartarus":"Wreck of the Euporia","NPCS_AND_WORLD/WORLD_MAP_MARKER_CHECKPOINT":"Checkpoint","NPCS_AND_WORLD/WORLD_MAP_MARKER_RESPAWN_VEHICLE":"Vehicle Respawn","NPCS_AND_WORLD/WORLD_MAP_MARKER_QUARTERMASTER":"Quartermaster","NPCS_AND_WORLD//WORLD_MAP_MARKER_LANDSRAADVENDOR":"Landsraad Vendor","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_TradingPost1":"Griffin's Reach Tradepost","NPCS_AND_WORLD/WORLD_MAP_MARKER_EXPLORATION_POINT":"Exploration Point","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_ExplorationPoint1":"Kaleff's Monument","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Sheol_CaveAltar":"Shaitan's Grotto","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Sheol_Cave2":"Limbo","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Sheol_Cave3":"Lust","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Sheol_Cave4":"Greed","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Sheol_Cave5":"Wrath","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Sheol_Cave6":"Dis","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Sheol_Shipwreck1":"Wreck of the Ourea","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Sheol_Shipwreck2":"Wreck of the Ourea (Aft Section)","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Sheol_Shipwreck3":"Wreck of the Ourea (Forward Section)","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Sheol_Shipwreck4":"Wreck of the Tartarus ","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Sheol_Shipwreck5":"Wreck of the Tartarus","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Sheol_Shipwreck6":"Wreck of the Leto","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Sheol_FortressHarkonnen":"Edge of Acheron","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_Outpost1":"Taqwa's Watch","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_Outpost2":"Shaitan's Respite","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_Outpost3":"House of Ilm","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_Outpost4":"House of Fiqh","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_Outpost5":"Imperial Testing Station No. 163","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_Outpost6":"Imperial Testing Station No. 71","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_Cave6":"Wormsight Spire","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_Cave7":"Cave 7","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_Cave1":"Khala Cavern","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_Cave2":"The Fable","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_Cave3":"Musky Cave","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_Cave4":"Batigh Grotto","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_Cave5":"Deep Whisper ","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_Oodham_TradingPost1":"The Crossroads Tradepost","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Cave1":"Tuek's Drop","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Outpost1":"Ironwatch","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Outpost2":"The Nest","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Cave2":"Skip's Tryst","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Shipwreck1":"Wreck of the Limos","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Outpost3":"Southern Comms","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_FortressAtreides":"Helius Gate","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Cave3":"The Trap","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Outpost4":"Shield Wall Command","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Outpost5":"Mysa Overwatch","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Cave4":"Sirr'asraar Vault","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Cave5":"Stoneheart Cave","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Cave7":"Sietch Ta'lab","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Outpost6":"Engineer's Gate","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Outpost7":"Miner's Gate","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Outpost8":"Mason's Gate","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Cave8":"Sentinel City","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_ImperialTestingStation1":"Imperial Testing Station No. 142","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_ImperialTestingStation2":"Imperial Testing Station No. 60","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Outpost9":"The Depot","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Shipwreck2":"Wreck of the Alecto","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Outpost10":"Keif's Triumph","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_Cave6":"Shadrath's Tomb","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_ShieldWall_ImperialTestingStation3":"Imperial Testing Station No. 17","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_ImperialTestingStation1":"Imperial Testing Station No. 2","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Shipwreck1":"Wreck of the Alcyon","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_TradePost1":"Griffin's Reach Tradepost","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Outpost1":"Broken Stone Station","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Outpost2":"Sim's Jackpot","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Outpost3":"Threeway Outpost","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Outpost4":"Dewgap Gateway","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Outpost5":"The Scrape","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Outpost6":"Breaker Station","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Outpost7":"Hollow Arches","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Outpost8":"Keyhole Rock","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_CaveAltar":"Mihna Cavern","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Cave2":"Old Griffin Hideaway","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Cave3":"The Shortway","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Cave4":"The Backway","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Cave5":"Shamal Tunnel","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Cave6":"Selaya Cave","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Cave7":"Traitor's Grotto","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Cave8":"Aren's Refuge","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Cave9":"Southwatch Shelter","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Cave10":"Eastern Safeway","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Cave11":"Western Safeway","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Cave12":"The Twist","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Cave13":"Edgeway Cavern","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Cave14":"Wali Hole","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Cave15":"Breaker Hideaway","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Cave16":"Kaleff's Stand","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Cave17":"Outer Safeway","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_HaggaBasinSouth_Cave18":"Cave of Ghosts","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_ImperialTestingStation1":"Imperial Testing Station No. 197","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost1":"Menol's Folly","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave1":"Menol's Pocket","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost2":"Flatrock Outpost","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave2":"The Tip","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave3":"Coils of the Wyrm","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_CaveAltar1":"Cave of the Lost Pilgrim","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_ImperialTestingStation2":"Imperial Testing Station No. 13","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost3":"Miner's Watch","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave5":"Lost Eyrie","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost4":"Quarterhouse","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost5":"Northwest Ironworks","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Shipwreck1":"The Wreck of the Pallas","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost6":"Dead Man's Depot","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave6":"Acky's Recess","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave7":"The Eye","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost7":"Salan's Refuge","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost8":"The Squat","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave8":"Olef's Cellar","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost9":"The Roost","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave9":"Iri's Haunt","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost10":"Westview","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave10":"The Pustule","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave11":"Veiled Cleft","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost11":"Mendia's Gate","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost12":"Southview","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave12":"The Stash","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost13":"Eastview","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave13":"The Nest","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave14":"Suk Alusus ","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Shipwreck2":"The Wreck of the Actaeon","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost14":"Scav's Hope","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave15":"Zein Grotto","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost15":"Aren's Post","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave16":"Waymarker Hole","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Tradingpost1":"The Anvil","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave17":"Smuggler's Bolthole","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave18":"Tyg's Insurance","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave19":"Ghanima Cavern","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost16":"Slaver's Regret","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Cave20":"Fila's Hideaway","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost17":"The Bulwark","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_ImperialTestingStation3":"Imperial Testing Station No. 10","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_VermiliusGap_Outpost18":"Way Out East","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_ImperialTestingStation1":"Imperial Testing Station No. 76","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_ImperialTestingStation2":"Imperial Testing Station No. 117","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_ImperialTestingStation3":"Imperial Testing Station No. 63","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_CaveAltar":"Devil's Eye Cavern","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Shipwreck1":"Wreck of the Tisiphone","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Outpost1":"Khidr's Shadow","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Outpost2":"Piter's Net","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Outpost3":"Chattel Passage","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Outpost4":"Kant's Tower","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Outpost5":"The Slant","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Outpost6":"World's End","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Outpost7":"Darkwood Depot","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Outpost8":"Runaway Station","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Outpost9":"The Sweep","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Outpost10":"Chains of Karak","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Outpost11":"Farhold","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Outpost12":"Kel's Splinter","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Outpost13":"Eastern Jumble","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Outpost14":"The Cells","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Cave2":"Poison Hollow","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Cave3":"Whispering Cavern","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Cave4":"The Dustpan","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Cave5":"Seb's Pit","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Cave6":"Farhold Storage","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Cave7":"Kel's Fallback","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Cave8":"Beneath the Jumble","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Cave9":"Duskwraith Hideaway","NPCS_AND_WORLD/WORLD_MAP_LOCATION_Survival_JabbalEifrit_Cave10":"Sandtide Grotto","NPCS_AND_WORLD/WORLD_MAP_MARKER_HAZARD_ELECTRICITY":"Electricity"};
@@ -260,7 +767,7 @@ function recordedStormTrails(frames,feed,active,map){const trails=new Map();for(
 function encounterVisible(p,now=observationNow()){if(p.type!=='SmallShipwreckSite')return true;const captured=Date.parse(p.encounterObservedAt),remaining=Number(p.encounterRemainingSeconds);return Number.isFinite(captured)&&Number.isFinite(remaining)&&remaining>0&&now>=captured-5000&&now<captured+remaining*1000}
 function mapPoiCatalog(){const candidate=window.gatheringManifests?.[region.value],age=observationNow()-Date.parse(candidate?.capturedAt);const gathering=candidate?.map===region.value&&age>=-5000&&age<1200000?candidate:null;const cacheKey=region.value+'|'+state?.snapshot?.observedAt+'|'+JSON.stringify(window.nativePois?.sources)+'|'+gatheringRevision;if(window.poiCatalogCache?.key===cacheKey&&observationNow()<window.poiCatalogCache.expiresAt)return window.poiCatalogCache.catalog;
 const nativePoints=(window.nativePois?.items||[]).filter(p=>p.map===region.value&&encounterVisible(p));const savedPoints=(state?.snapshot?.locations||[]).filter(p=>p.map===region.value&&encounterVisible(p));
-const locations=[...nativePoints.map(n=>({...savedPoints.find(p=>n.type===p.type&&Math.hypot(n.location.x-p.location.x,n.location.y-p.location.y)<100),...n})),...savedPoints.filter(p=>!nativePoints.some(n=>n.type===p.type&&Math.hypot(n.location.x-p.location.x,n.location.y-p.location.y)<100))];
+const locations=mergeMapPoints(nativePoints,savedPoints);
 const poiGroups=[
  ['stations','Testing stations',p=>p.type==='Ecolab','game-lab'],
  ['caves','Caves',p=>p.type==='Cave'||p.type==='PolarCave','game-cave'],
@@ -296,24 +803,209 @@ function activeResourceFields(native,snapshot,map,now=Date.now()){
 }
 function resourceRemainingText(p,raw){if(raw==null)return 'Remaining '+(p.type.includes('Flour')?'flour sand':'spice sand')+': unavailable';if(/Spice_(Small|Medium|Large)$/.test(p.type))return 'Remaining spice sand: ~'+Math.floor(raw/10).toLocaleString()+'\nBase yield before harvesting bonuses';return Number.isFinite(p.totalValue)&&p.totalValue>0?'Flour sand remaining: '+Math.min(100,Math.round(raw/p.totalValue*100))+'%':'Remaining flour sand: unavailable'}
 function markerSize(p,z){if(p.type==='players')return 1.05*Math.max(6,Math.min(12,8*Math.sqrt(Math.max(.2,z))));const scale=Math.sqrt(Math.max(.2,z));if(p.iconName==='flour-sand-v1')return Math.max(20,Math.min(40,32*scale));const baseArt=p.iconName.startsWith('base-'),vehicle=p.type==='vehicles'||p.iconName.startsWith('vehicle-'),spice=p.details?.resourceType;const base=baseArt?32:vehicle?26:spice?spice.includes('Large')?30:spice.includes('Medium')?17:12:p.type==='worms'?33:p.iconName.startsWith('game-')?18:14,max=baseArt||vehicle?48:spice?44:p.type==='worms'?42:26,min=baseArt||vehicle?12:spice?5:p.type==='worms'?12:7;return Math.max(min,Math.min(max,base*scale))}
+// Local host packs only. Standalone collector views keep the bundled 4K map.
+const desertTiles=new Map();
+let tilesInFlight=0;
+function tileRoot(seed){
+ return seed===null?'/tiles/polar/':'/tiles/dd/'+seed+'/';
+}
+function visibleDesertTiles(seed,x,y,size,vp,dpr){
+ const level=Math.max(0,Math.min(6,Math.ceil(Math.log2(size*dpr/256))));
+ const count=2**level,side=size/count;
+ const tiles=[];
+ const col=Math.max(0,Math.floor((vp.left-x)/side));
+ const row=Math.max(0,Math.floor((vp.top-y)/side));
+ const right=Math.min(count,Math.ceil((vp.left+vp.width-x)/side));
+ const bottom=Math.min(count,Math.ceil((vp.top+vp.height-y)/side));
+ const cx=(col+right)/2,cy=(row+bottom)/2;
+ for(let j=row;j<bottom;j++)for(let i=col;i<right;i++){
+  tiles.push({i,j,level,path:tileRoot(seed)+level+'/'+i+'/'+j+'.webp',
+   priority:(i+.5-cx)**2+(j+.5-cy)**2});
+ }
+ return tiles.sort((a,b)=>a.priority-b.priority);
+}
+function loadDesertTile(path){
+ const img=new Image(),entry={img,loaded:false};
+ desertTiles.set(path,entry);
+ tilesInFlight++;
+ img.fetchPriority='low';
+ img.decoding='async';
+ img.onload=img.onerror=()=>{
+  entry.loaded=img.naturalWidth===256 && img.naturalHeight===256;
+  if(!entry.loaded)entry.retry=Date.now()+30000;
+  tilesInFlight--;
+  draw();
+ };
+ img.src=resourceUrl(path);
+}
+function drawDesertTiles(seed,x,y,size,vp,dpr){
+ const tiles=visibleDesertTiles(seed,x,y,size,vp,dpr);
+ if(!tiles.length)return false;
+ const overview=tileRoot(seed)+'0/0/0.webp';
+ const now=Date.now();
+ let drawn=false;
+ function use(path){
+  const entry=desertTiles.get(path);
+  if(entry){
+   desertTiles.delete(path);
+   if(entry.retry<=now)return;
+   desertTiles.set(path,entry);
+  }
+  return entry;
+ }
+ const base=use(overview);
+ if(!base && tilesInFlight<4)loadDesertTile(overview);
+ if(base?.retry)return false;
+ if(base?.loaded){
+  ctx.drawImage(base.img,x,y,size,size);
+  drawn=true;
+ }
+ const snap=value=>Math.round(value*dpr)/dpr;
+ for(const tile of tiles){
+  const {i,j,level,path}=tile;
+  if(level===0)break;
+  const entry=use(path);
+  if(!entry && tilesInFlight<4)loadDesertTile(path);
+  // Reuse the nearest cached ancestor during zoom and on network errors.
+  const span=size/(2**level);
+  for(let z=level;z>0;z--){
+   const factor=2**(level-z);
+   const source=z===level?entry:desertTiles.get(tileRoot(seed)+z+'/'+Math.floor(i/factor)+'/'+Math.floor(j/factor)+'.webp');
+   if(!source?.loaded)continue;
+   const left=snap(x+i*span),top=snap(y+j*span),pixels=256/factor;
+   ctx.drawImage(source.img,(i%factor)*pixels,(j%factor)*pixels,pixels,pixels,
+    left,top,snap(x+(i+1)*span)-left,snap(y+(j+1)*span)-top);
+   break;
+  }
+ }
+ // Keep all visible tiles, plus a small allowance for panning and zooming.
+ const limit=Math.max(96,tiles.length+16);
+ for(const [key,value] of desertTiles){
+  if(desertTiles.size<=limit)break;
+  if(value.loaded||value.retry)desertTiles.delete(key);
+ }
+ const status=document.querySelector('#terrainStatus');
+ status.hidden=drawn;
+ if(!drawn)status.textContent=seed===null?'Loading Polar Sink terrain…':'Loading Deep Desert terrain…';
+ return true;
+}
 const terrainImages=new Map(),terrainAttempts=new Map();
-function loadMapBackground(){const status=document.querySelector('#terrainStatus'),map=region.value,seed=state?.snapshot?.seeds?.[map];if(map==='DeepDesert'&&(!Number.isInteger(seed)||seed<0||seed>11)){status.hidden=false;status.textContent='Waiting for server layout…';return null}const id=map==='DeepDesert'?map+':'+seed:map,loaded=terrainImages.get(id),label=map==='DeepDesert'?'Terrain layout '+seed:isPolar()?'Polar Sink terrain':'Hagga terrain',basename=map==='DeepDesert'?'dd-layout-'+seed:isPolar()?'polar-sink-relief':'hagga-background-v1';status.hidden=!!loaded;status.textContent=terrainAttempts.get(id)==='failed'?'Terrain unavailable; retrying…':label+' · loading';if(!terrainAttempts.has(id)){terrainAttempts.set(id,'loading');const img=new Image();img.onload=()=>{terrainImages.set(id,img);terrainAttempts.set(id,'loaded');draw()};let png=false,coastal=isPolar();img.onerror=()=>{if(coastal){coastal=false;img.src=resourceUrl('/icons/'+basename+'.webp');return}if(!png){png=true;img.src=resourceUrl('/icons/'+basename+'.png');return}terrainAttempts.set(id,'failed');setTimeout(()=>{if(terrainAttempts.get(id)==='failed'){terrainAttempts.delete(id);draw()}},30000);draw()};img.src=resourceUrl(coastal?'/icons/polar-sink-coastal.png':'/icons/'+basename+'.webp')}return loaded||null}
+function loadMapBackground(){const status=document.querySelector('#terrainStatus'),map=region.value,seed=state?.snapshot?.seeds?.[map];if(map==='DeepDesert'&&(!Number.isInteger(seed)||seed<0||seed>11)){status.hidden=false;status.textContent='Waiting for server layout…';return null}const id=map==='DeepDesert'?map+':'+seed:map,loaded=terrainImages.get(id),label=map==='DeepDesert'?'Terrain layout '+seed:isPolar()?'Polar Sink terrain':'Hagga terrain',basename=map==='DeepDesert'?'dd-layout-'+seed:isPolar()?'polar-sink-relief':'hagga-basin-8k';status.hidden=!!loaded;
+if(map==='HaggaBasin' && loaded && loaded.naturalWidth!==8192){
+ status.hidden=false;
+ status.textContent='8K terrain unavailable. Showing standard map.';
+}else status.textContent=terrainAttempts.get(id)==='failed'?'Terrain unavailable; retrying…':label+' · loading';if(!terrainAttempts.has(id)){terrainAttempts.set(id,'loading');const img=new Image();img.onload=()=>{terrainImages.set(id,img);terrainAttempts.set(id,'loaded');draw()};let png=false,coastal=isPolar(),fallback=false;
+img.onerror=()=>{
+ if(map==='HaggaBasin'&&!fallback){
+  fallback=true;
+  img.src=resourceUrl('/icons/hagga-background-v1.webp');
+  return;
+ }
+ if(coastal){coastal=false;png=true;img.src=resourceUrl('/icons/polar-sink-coastal.png');return}if(!png){png=true;img.src=resourceUrl('/icons/'+(fallback?'hagga-background-v1':basename)+'.png');return}terrainAttempts.set(id,'failed');setTimeout(()=>{if(terrainAttempts.get(id)==='failed'){terrainAttempts.delete(id);draw()}},30000);draw()};img.src=resourceUrl('/icons/'+basename+'.webp')}return loaded||null}
 // Register the rectangular Hagga render against the game's square map layer.
 // Keep actors and sector coordinates in the game's world space.
-function drawTerrain(image,x,y,size){if(isPolar()&&image.naturalWidth===1623&&image.naturalHeight===1118){ctx.drawImage(image,253,0,1118,1118,x,y,size,size);return}if(region.value!=='HaggaBasin'||image.naturalWidth!==3803||image.naturalHeight!==4096){ctx.drawImage(image,x,y,size,size);return}const a=.9822593329832834,b=.004728815631994518,tx=13.567172209707378,ty=87.06340759756377,det=a*a+b*b;ctx.save();ctx.translate(x,y);ctx.scale(size/1228,size/1228);ctx.transform(a/det,-b/det,b/det,a/det,(-a*tx-b*ty)/det,(b*tx-a*ty)/det);ctx.drawImage(image,0,0,1228,1228*image.naturalHeight/image.naturalWidth);ctx.restore()}
+function drawTerrain(image,x,y,size,ctx){
+ if(region.value==='HaggaBasin' && image.naturalWidth===8192){
+  // Keep the native shadow detail. Sample just the visible source rectangle
+  // without allocating a canvas at the zoomed size.
+  const vp=layout.viewport;
+  const left=Math.max(x,vp.left),top=Math.max(y,vp.top);
+  const width=Math.min(x+size,vp.left+vp.width)-left;
+  const height=Math.min(y+size,vp.top+vp.height)-top;
+  const ratio=image.naturalWidth/size;
+  if(width>0 && height>0)ctx.drawImage(image,(left-x)*ratio,(top-y)*ratio,width*ratio,height*ratio,left,top,width,height);
+  return;
+ }
+ if(isPolar()&&image.naturalWidth===1623&&image.naturalHeight===1118){ctx.drawImage(image,253,0,1118,1118,x,y,size,size);return}if(region.value!=='HaggaBasin'||image.naturalWidth!==3803||image.naturalHeight!==4096){ctx.drawImage(image,x,y,size,size);return}const a=.9822593329832834,b=.004728815631994518,tx=13.567172209707378,ty=87.06340759756377,det=a*a+b*b;ctx.save();ctx.translate(x,y);ctx.scale(size/1228,size/1228);ctx.transform(a/det,-b/det,b/det,a/det,(-a*tx-b*ty)/det,(b*tx-a*ty)/det);ctx.drawImage(image,0,0,1228,1228*image.naturalHeight/image.naturalWidth);ctx.restore()}
+// Position smoothing is display-only. Keep observations, timestamps and trails intact.
+function createMarkerMotion(maxDuration){
+  let scope,frame=0,tracks=new Map(),seen=new Set(),now,stamp,live;
+  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')??{matches:false};
+  function stop(){
+    cancelAnimationFrame(frame);frame=0;tracks.clear();seen.clear();
+  }
+  function begin(key,time,available){
+    cancelAnimationFrame(frame);frame=0;
+    live=available && !document.hidden && !reduced.matches && Number.isFinite(time);
+    if(!live||scope!==key)tracks.clear();
+    scope=key;stamp=time;now=performance.now();seen.clear();
+  }
+  function position(t,clock){
+    const u=t.duration?Math.min(1,Math.max(0,(clock-t.start)/t.duration)):1;
+    // Ease a turn or a stop without extrapolating beyond the latest fix.
+    const f=u+(t.ease||0)*u*(1-u);
+    return [t.x+(t.tx-t.x)*f,t.y+(t.ty-t.y)*f];
+  }
+  function observe(kind,id,x,y){
+    if(!live||id==null||id===''||!Number.isFinite(x)||!Number.isFinite(y))return null;
+    const key=kind+':'+id;
+    seen.add(key);
+    let t=tracks.get(key);
+    if(t&&stamp===t.time&&x===t.tx&&y===t.ty)return t;
+    const elapsed=t?stamp-t.time:0;
+    const dx=t?x-t.tx:0,dy=t?y-t.ty:0,distance=Math.hypot(dx,dy);
+    // Unreal world units are centimetres. Discard discontinuities after
+    // missed samples, teleports and respawns rather than crossing the map.
+    const maxSpeed={player:12000,vehicle:18000,worm:30000,storm:60000}[kind];
+    if(!t||elapsed<=0||elapsed>6500||now-t.start>7000||distance>Math.max(5000,maxSpeed*elapsed/1000)){
+      t={x,y,tx:x,ty:y,time:stamp,start:now,duration:0};
+    }else{
+      const [px,py]=position(t,now);
+      const speed=distance/elapsed;
+      const alignment=distance&&t.speed?(dx*t.vx+dy*t.vy)/(distance*t.speed):0;
+      const duration=distance?Math.min(maxDuration,Math.max(100,elapsed)):180;
+      t={x:px,y:py,tx:x,ty:y,time:stamp,start:now,duration,
+         vx:dx/elapsed,vy:dy/elapsed,speed,ease:distance?Math.max(0,-alignment)*.5:1};
+      if(px===x&&py===y)t.duration=0;
+    }
+    tracks.set(key,t);
+    return t;
+  }
+  function moving(clock){
+    for(const t of tracks.values())if(t.start+t.duration>clock)return true;
+    return false;
+  }
+  function animate(paint,valid,visible=true){
+    for(const key of tracks.keys())if(!seen.has(key))tracks.delete(key);
+    if(!visible||!moving(now))return;
+    let last=now;
+    function tick(clock){
+      frame=0;
+      if(document.hidden||!valid()){stop();return}
+      const more=!reduced.matches&&moving(clock);
+      if(!more||clock-last>=30){paint(more?clock:Infinity);last=clock}
+      if(more)frame=requestAnimationFrame(tick);
+    }
+    frame=requestAnimationFrame(tick);
+  }
+  document.addEventListener('visibilitychange',stop);
+  return {begin,observe,position,animate,stop};
+}
+const markerMotion=createMarkerMotion(800);
+let motionBackground;
 function resizeMapCanvas(target,w,h,dpr){const width=Math.round(w*dpr),height=Math.round(h*dpr);if(target.width!==width)target.width=width;if(target.height!==height)target.height=height;}
 let drawFrame=0;function draw(){if(drawFrame)return;drawFrame=requestAnimationFrame(()=>{drawFrame=0;if(document.hidden||(typeof viewerIdle!=='undefined'&&viewerIdle.paused))return;paintMap()})}
-function paintMap(){updatePolarLayers();renderStormTiming();publishSelection();const dpr=devicePixelRatio||1,w=innerWidth,h=innerHeight;resizeMapCanvas(canvas,w,h,dpr);ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--atlas-base').trim()||'#0c0a09';ctx.fillRect(0,0,w,h);const vp=viewBounds(),compact=innerWidth<=650||(innerWidth<=1000&&innerHeight<=500),baseSize=Math.max(32,Math.min(vp.width,vp.height)-(embeddedExpanded?0:compact?16:mapOnly?24:16)),size=baseSize*zoom;pan=mapClampedPan(vp,size,pan);const x=vp.left+(vp.width-size)/2+pan.x,y=vp.top+(vp.height-size)/2+pan.y;layout={x,y,size,viewport:vp};const railRight=vp.left+(vp.width+baseSize)/2,railTop=vp.top+(vp.height-baseSize)/2;document.body.classList.toggle('map-side-rail',!mapOnly&&!embeddedExpanded&&!compact&&w-railRight>=352);document.documentElement.style.setProperty('--atlas-map-right',Math.ceil(railRight+16)+'px');document.documentElement.style.setProperty('--atlas-map-top',Math.ceil(railTop)+'px');ctx.save();ctx.beginPath();ctx.rect(vp.left,vp.top,vp.width,vp.height);ctx.clip();ctx.save();ctx.beginPath();ctx.rect(x,y,size,size);ctx.clip();const background=loadMapBackground();if(background){drawTerrain(background,x,y,size);if(!isPolar()){ctx.fillStyle='#76502e38';ctx.fillRect(x,y,size,size)}}else if(isPolar()){ctx.fillStyle='#1c3548';ctx.fillRect(x,y,size,size)}else{const g=ctx.createLinearGradient(x,y,x+size,y+size);g.addColorStop(0,'#70502f');g.addColorStop(.6,'#af7d43');g.addColorStop(1,'#79502d');ctx.fillStyle=g;ctx.fillRect(x,y,size,size);ctx.fillStyle='#e5bf7c08';for(let i=0;i<170;i++){const a=((i*713)%997)/997,b=((i*317)%991)/991;ctx.beginPath();ctx.ellipse(x+a*size,y+b*size,size*.05,size*.002,-.4,0,7);ctx.fill()}
+function paintMap(){
+ const seed=state?.snapshot?.seeds?.DeepDesert;
+ const tiled=proxyView && (isPolar() || (region.value==='DeepDesert' && Number.isInteger(seed) && seed>=0 && seed<12));
+ nativeZoom.hidden=!tiled && region.value!=='HaggaBasin' && !isPolar();
+ nativeZoom.disabled=!tiled && !terrainImages.has(region.value);
+ updatePolarLayers();renderStormTiming();publishSelection();const dpr=devicePixelRatio||1,w=innerWidth,h=innerHeight;resizeMapCanvas(canvas,w,h,dpr);ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);drawLandscape(w,h,dpr);const vp=viewBounds(),compact=innerWidth<=650||(innerWidth<=1000&&innerHeight<=500),baseSize=Math.max(32,Math.min(vp.width,vp.height)-(embeddedExpanded?0:compact?16:mapOnly?24:16)),size=isPolar()?Math.min(baseSize*zoom,Math.max(baseSize,polarPixels()/dpr)):baseSize*zoom;if(isPolar())zoom=size/baseSize;pan=mapClampedPan(vp,size,pan);const x=vp.left+(vp.width-size)/2+pan.x,y=vp.top+(vp.height-size)/2+pan.y;layout={x,y,size,baseSize,viewport:vp};const scaleLabel=document.querySelector('#scaleValue'),scaleText=Math.round(zoom*100)+'%';if(scaleLabel.textContent!==scaleText)scaleLabel.textContent=scaleText;ctx.save();ctx.beginPath();ctx.rect(vp.left,vp.top,vp.width,vp.height);ctx.clip();ctx.save();ctx.beginPath();ctx.rect(x,y,size,size);ctx.clip();const useTiles=tiled && drawDesertTiles(isPolar()?null:seed,x,y,size,vp,dpr);const background=useTiles?null:loadMapBackground();if(useTiles){/* terrain drawn above */}else if(background){drawTerrain(background,x,y,size,ctx);if(region.value==='DeepDesert'){ctx.fillStyle='#76502e38';ctx.fillRect(x,y,size,size)}}else if(isPolar()){ctx.fillStyle='#1c3548';ctx.fillRect(x,y,size,size)}else{const g=ctx.createLinearGradient(x,y,x+size,y+size);g.addColorStop(0,'#70502f');g.addColorStop(.6,'#af7d43');g.addColorStop(1,'#79502d');ctx.fillStyle=g;ctx.fillRect(x,y,size,size);ctx.fillStyle='#e5bf7c08';for(let i=0;i<170;i++){const a=((i*713)%997)/997,b=((i*317)%991)/991;ctx.beginPath();ctx.ellipse(x+a*size,y+b*size,size*.05,size*.002,-.4,0,7);ctx.fill()}
 }
 const gridInput=document.querySelector('[data-layer=grid]');gridInput.disabled=false;gridInput.title='Show or hide sector grid';
-if(enabled.has('grid')){ctx.strokeStyle=isPolar()?'#9dcce64d':'#f8e3ba35';ctx.lineWidth=1;for(let i=0;i<=9;i++){let p=i*size/9;ctx.beginPath();ctx.moveTo(x+p,y);ctx.lineTo(x+p,y+size);ctx.moveTo(x,y+p);ctx.lineTo(x+size,y+p);ctx.stroke()}ctx.fillStyle='#fff2d4bb';ctx.font='11px system-ui';if(!isPolar())for(let r=0;r<9;r++)for(let c=0;c<9;c++)ctx.fillText('IHGFEDCBA'[r]+(c+1),x+c*size/9+6,y+r*size/9+16)}
-markers=[];const pending=[];const add=(u,v,label,type,shape='circle',iconName='flag',details=null)=>{if(!Number.isFinite(u)||!Number.isFinite(v)||u<0||u>1||v<0||v>1)return;pending.push({x:x+u*size,y:y+v*size,label,type,iconName,details})};
+if(enabled.has('grid')){ctx.strokeStyle=isPolar()?'#9dcce64d':'#f8e3ba35';ctx.lineWidth=1;for(let i=0;i<=9;i++){let p=i*size/9;ctx.beginPath();ctx.moveTo(x+p,y);ctx.lineTo(x+p,y+size);ctx.moveTo(x,y+p);ctx.lineTo(x+size,y+p);ctx.stroke()}ctx.save();ctx.shadowColor='#261503';ctx.shadowBlur=3;ctx.fillStyle='#fff2d4';ctx.font='600 11px system-ui';if(!isPolar())for(let r=0;r<9;r++)for(let c=0;c<9;c++)ctx.fillText('IHGFEDCBA'[r]+(c+1),x+c*size/9+6,y+r*size/9+16);ctx.restore()}
+const feed=regionFeed(),frameState=state;
+const freshMotion=state?.live&&state.connected!==false&&regionReady()&&observationAvailable(feed,12000);
+markerMotion.begin([region.value,seed,feed?.pid,feed?.startTime].join('|'),Date.parse(feed?.capturedAt),freshMotion);
+const movingMarkers=[],activeClouds=[];
+markers=[];const pending=[];const add=(u,v,label,type,shape='circle',iconName='flag',details=null,motion=null)=>{if(!Number.isFinite(u)||!Number.isFinite(v)||u<0||u>1||v<0||v>1)return;const marker={x:x+u*size,y:y+v*size,label,type,iconName,details};
+pending.push(marker);if(motion)movingMarkers.push({marker,motion})};
 const choices=document.querySelector('#poiChoices'),catalog=mapPoiCatalog();
 const signature=region.value+catalog.map(g=>g.id+':'+g.count).join('|');
 if(choices.dataset.signature!==signature){choices.dataset.signature=signature;choices.replaceChildren();for(const g of catalog){const label=document.createElement('label'),check=document.createElement('input'),count=document.createElement('span');check.type='checkbox';check.checked=enabled.has('poi:'+g.id);check.onchange=()=>{check.checked?enabled.add('poi:'+g.id):enabled.delete('poi:'+g.id);draw()};count.textContent=g.count.toLocaleString()+(g.referenceAreas?.length?' + '+g.referenceAreas.length+' areas':'');count.title=g.nativeKind?'Current-world gathering points':'Map marker locations';const icon=document.createElement('img');icon.dataset.poiIcon=g.icon;if(gameIconUrls.has(g.icon))icon.src=gameIconUrls.get(g.icon);icon.alt='';icon.width=18;icon.height=18;icon.style.cssText='object-fit:contain;filter:drop-shadow(0 1px 2px #000)';label.append(check,icon,document.createTextNode(g.label),count);label.style.display=g.label.toLowerCase().includes(document.querySelector('#poiSearch').value.toLowerCase())?'flex':'none';choices.append(label)}if(!catalog.length)choices.textContent='No classified saved points for this map yet.';}
 const drawnPoi=new Set();for(const g of catalog)if(enabled.has('poi:'+g.id)){for(const area of g.referenceAreas||[])add(area.u,area.v,g.label+' deposit area · '+area.sector+'\nSeed reference · approximate location\n','locations','circle',g.icon);if(g.nativeKind&&!g.loaded){ensureGathering(g.nativeKind);continue}if(g.id.startsWith('resource:')){const bins=new Map(),cell=80;for(const p of g.items){const pos=point(p.location.x,p.location.y),px=x+pos.u*size,py=y+pos.v*size;if(px<vp.left-16||px>vp.left+vp.width+16||py<vp.top-16||py>vp.top+vp.height+16)continue;const k=Math.floor(pos.u*size/cell)+':'+Math.floor(pos.v*size/cell);let bin=bins.get(k);if(!bin){bin={u:0,v:0,count:0};bins.set(k,bin)}bin.u+=pos.u;bin.v+=pos.v;bin.count++}for(const bin of bins.values())add(bin.u/bin.count,bin.v/bin.count,g.label+'\n'+bin.count.toLocaleString()+(bin.count===1?' gathering point':' nearby gathering points · zoom in to separate')+'\n'+(g.nativeKind?'Current-world gathering points · captured '+g.capturedAt:'Saved server locations')+'\n','locations','circle',g.icon,{gatheringCount:bin.count});continue}for(const p of g.items){if(drawnPoi.has(p.id))continue;drawnPoi.add(p.id);const pos=point(p.location.x,p.location.y);add(pos.u,pos.v,(poiDisplayName(p)||g.label)+'\n'+(poiDisplayName(p)?g.label+'\n':'')+(p.encounterRemainingSeconds!=null?'Server encounter timer at last read: '+Math.floor(p.encounterRemainingSeconds/60)+'m '+Math.floor(p.encounterRemainingSeconds%60)+'s\nObserved '+p.encounterObservedAt+'\n':p.source?'Current world actor':'Saved server location'),'locations','circle',poiIcon(p,g.icon))}}
 
-for(const layer of ['events','vehicles','bases']){const rows=(state?.snapshot?.[layer]||[]).filter(v=>v.map===region.value&&(layer!=='vehicles'||isOwnedMapVehicle(v)));document.querySelector('#'+layer+'Count').textContent=rows.length;if(!enabled.has(layer))continue;for(const p of rows){const live=layer==='vehicles'?liveVehicle(p):null,loc=live?{x:live.location[0],y:live.location[1],z:live.location[2]}:p.location||p,pos=point(loc.x,loc.y),model=layer==='bases'?state?.baseModels?.models?.[p.id]:null,name=model?.name||p.class?.split('/').pop().split('.')[0].replace('BP_','').replaceAll('_',' ')||(layer==='events'?'Event '+p.event_type:'Base '+p.id);let label=name+'\n'+(p.id?'ID '+p.id+'\n':'')+'X '+Math.round(loc.x)+' · Y '+Math.round(loc.y)+(p.fuel!=null?'\nSaved fuel '+Number(p.fuel).toFixed(1):'')+(p.universe_time?'\n'+p.universe_time:'');if(layer==='vehicles')label+='\n'+(live?(state.live?'Live position ':'Snapshot position ')+regionFeed().capturedAt:'Saved position');if(model)label+='\n'+(model.claimCells!=null?model.claimCells+' cells staked\n':'')+model.pieceCount.toLocaleString()+' pieces · '+model.placeableCount+' placeables\n';add(pos.u,pos.v,label,layer,'circle',layer==='vehicles'?vehicleIcon(p.class):model?'base-'+p.id:layer==='bases'?'house':'radar',layer==='vehicles'?{title:name.replace(/ CHOAM/gi,''),sector:'IHGFEDCBA'[Math.min(8,Math.max(0,Math.floor(pos.v*9)))]+(Math.min(8,Math.max(0,Math.floor(pos.u*9)))+1),identity:p.id,fuel:p.fuel,fuelCapacity:p.fuelCapacity,positionLive:!!live&&!!state.live,positionSnapshot:!!live&&!state.live,positionCapturedAt:live?regionFeed().capturedAt:null}:model?{baseId:p.id,model}:null)}}
+for(const layer of ['events','vehicles','bases']){const rows=(state?.snapshot?.[layer]||[]).filter(v=>v.map===region.value&&(layer!=='vehicles'||isOwnedMapVehicle(v)));document.querySelector('#'+layer+'Count').textContent=rows.length;if(!enabled.has(layer))continue;for(const p of rows){const live=layer==='vehicles'?liveVehicle(p):null,loc=live?{x:live.location[0],y:live.location[1],z:live.location[2]}:p.location||p,pos=point(loc.x,loc.y),model=layer==='bases'?state?.baseModels?.models?.[p.id]:null,name=model?.name||p.class?.split('/').pop().split('.')[0].replace('BP_','').replaceAll('_',' ')||(layer==='events'?'Event '+p.event_type:'Base '+p.id);let label=name+'\n'+(p.id?'ID '+p.id+'\n':'')+'X '+Math.round(loc.x)+' · Y '+Math.round(loc.y)+(p.fuel!=null?'\nSaved fuel '+Number(p.fuel).toFixed(1):'')+(p.universe_time?'\n'+p.universe_time:'');if(layer==='vehicles')label+='\n'+(live?(state.live?'Live position ':'Snapshot position ')+regionFeed().capturedAt:'Saved position');if(model)label+='\n'+(model.claimCells!=null?model.claimCells+' cells staked\n':'')+model.pieceCount.toLocaleString()+' pieces · '+model.placeableCount+' placeables\n';add(pos.u,pos.v,label,layer,'circle',layer==='vehicles'?vehicleIcon(p.class):model?'base-'+p.id:layer==='bases'?'house':'radar',layer==='vehicles'?{title:name.replace(/ CHOAM/gi,''),sector:'IHGFEDCBA'[Math.min(8,Math.max(0,Math.floor(pos.v*9)))]+(Math.min(8,Math.max(0,Math.floor(pos.u*9)))+1),identity:p.id,fuel:p.fuel,fuelCapacity:p.fuelCapacity,positionLive:!!live&&!!state.live,positionSnapshot:!!live&&!state.live,positionCapturedAt:live?regionFeed().capturedAt:null}:model?{baseId:p.id,model}:null,live?markerMotion.observe('vehicle',p.id??live.entityId,loc.x,loc.y):null)}}
 
 const native=regionNative(),fresh=observationAvailable(native,180000)&&regionReady();const resources=fresh&&!isPolar()?activeResourceFields(native,state.snapshot,region.value,observationNow()):[];
 for(const size of ['Large','Medium','Small'])renderLayerCount('spice'+size+'Count',fresh,resources.filter(p=>spiceLayer(p.type)==='spice-'+size.toLowerCase()).length);renderLayerCount('flourCount',fresh,resources.filter(p=>p.type.includes('Flour')).length);
@@ -324,38 +1016,87 @@ document.querySelector('#playerLayer').hidden=!playerAllowed;
 const rosterFresh=Number.isFinite(Date.parse(state?.snapshot?.observedAt))&&Date.now()-Date.parse(state.snapshot.observedAt)<30000,onlineIds=new Set((state?.snapshot?.players||[]).filter(p=>p.map===region.value&&p.dimension===0).map(p=>String(p.entityId)));
 const onlinePlayers=playerAllowed&&state?.live&&regionReady()&&rosterFresh&&observationAvailable(playerFeed,12000)?(playerFeed.players||[]).filter(p=>onlineIds.has(String(p.entityId))):[];
 renderLayerCount('playersCount',!!playerFresh&&rosterFresh,onlineIds.size);
-if(playerAllowed&&enabled.has('players'))for(const p of onlinePlayers){const pos=point(...p.location);add(pos.u,pos.v,p.name+'\nOnline player · observed '+playerFeed.capturedAt,'players','circle','player-dot')}
+if(playerAllowed&&enabled.has('players'))for(const p of onlinePlayers){const pos=point(...p.location);add(pos.u,pos.v,p.name+'\nOnline player · observed '+playerFeed.capturedAt,'players','circle','player-dot',null,markerMotion.observe('player',p.entityId,...p.location))}
 const wormFeed=regionFeed(),wormFresh=observationAvailable(wormFeed,12000)&&regionReady(),worms=wormFresh?wormFeed.items:[];renderLayerCount('wormsCount',wormFresh,worms.length);
-const namedWormIds=[...new Set(worms.map(p=>String(p.id)))].filter(id=>id!=='50').sort(),wormNames=new Map([['50','Hawk'],...['Fargen','Coastal','Duke'].map((name,i)=>[namedWormIds[i],name]).filter(([id])=>id!==undefined),['20','Vosper']]);if(!isPolar()&&enabled.has('worms'))for(const p of worms){const pos=point(p.location[0],p.location[1]);add(pos.u,pos.v,(wormNames.get(String(p.id))||'Worm '+p.id)+'\nServer observation '+wormFeed.capturedAt+'\nX '+Math.round(p.location[0])+' · Y '+Math.round(p.location[1]),'worms','circle','live-worm')}
+const namedWormIds=[...new Set(worms.map(p=>String(p.id)))].filter(id=>id!=='50').sort(),wormNames=new Map([['50','Hawk'],...['Fargen','Coastal','Duke'].map((name,i)=>[namedWormIds[i],name]).filter(([id])=>id!==undefined),['20','Vosper']]);if(!isPolar()&&enabled.has('worms'))for(const p of worms){const pos=point(p.location[0],p.location[1]);add(pos.u,pos.v,(wormNames.get(String(p.id))||'Worm '+p.id)+'\nServer observation '+wormFeed.capturedAt+'\nX '+Math.round(p.location[0])+' · Y '+Math.round(p.location[1]),'worms','circle','live-worm',null,markerMotion.observe('worm',p.id,...p.location))}
 const storms=wormFresh?(wormFeed.storms||[]):[];renderLayerCount('stormsCount',wormFresh,storms.length);const stormReports=[];
-if(enabled.has('storms'))for(const storm of storms){const start=point(storm.start[0],storm.start[1]),finish=point(storm.finish[0],storm.finish[1]),position=point(storm.location[0],storm.location[1]),ellipses=stormGeometry(storm),delta={u:finish.u-position.u,v:finish.v-position.v};
-drawStormCloud(ellipses,delta,x,y,size);
-add(position.u,position.v,(isPolar()?'Blizzard ':state.live?'Observed storm ':'Snapshot storm ')+storm.id+'\nPosition observed '+wormFeed.capturedAt,'storms','circle','wind');stormReports.push('Observed '+new Date(wormFeed.capturedAt).toLocaleTimeString())}
+if(enabled.has('storms'))for(const storm of storms){
+const finish=point(...storm.finish),position=point(...storm.location),ellipses=activeStormGeometry(storm,wormFeed,state.stormProfiles,isPolar());
+const motion=markerMotion.observe('storm',storm.id,...storm.location);
+activeClouds.push({position,finish,ellipses,motion});
+add(position.u,position.v,(isPolar()?'Blizzard ':state.live?'Observed storm ':'Snapshot storm ')+storm.id+'\nPosition observed '+wormFeed.capturedAt,'storms','circle','wind',null,motion);stormReports.push('Observed '+new Date(wormFeed.capturedAt).toLocaleTimeString()+(ellipses.length?'':' · Route only (width unavailable)'))}
 const notice=document.querySelector('#stormNotice');notice.hidden=!enabled.has('storms')||!storms.length;document.querySelector('#stormSummary').textContent=isPolar()?(storms.length===1?'Active blizzard':storms.length+' active blizzards'):storms.length===1?'Active storm':storms.length?storms.length+' active storms':'Storm';document.querySelector('#stormDetails').textContent=stormReports.join('\n\n');
-const layerOrder={resources:0,locations:1,events:1,bases:2,vehicles:3,storms:4,worms:5};pending.sort((a,b)=>(layerOrder[a.type]??1)-(layerOrder[b.type]??1));const visibleTrails=recordedStormTrails(state?.stormHistory||[],wormFeed,storms,region.value).filter(([k,trail])=>stormGeometry({...trail[0],...state?.stormProfiles?.[k]}).length).slice(-2);document.querySelector('#historyCount').textContent=visibleTrails.length;renderRecordedStormStarts();if(!isPolar()&&enabled.has('history')){const historyReports=[];for(const [k,trail] of visibleTrails){const profile=state?.stormProfiles?.[k],first=trail[0],last=trail.at(-1);
-if(region.value==='HaggaBasin'){
-  drawHaggaStormFootprint(trail,profile,x,y,size);
-}else{
-  const extent=stormTrailExtent(trail),ellipses=stormGeometry({...first,...profile}).map(e=>({...e,u:e.u+(extent?.shift.u||0),v:e.v+(extent?.shift.v||0)}));
-  drawStormCloud(ellipses,extent?.delta||{u:0,v:0},x,y,size);
-}
+const layerOrder={resources:0,locations:1,events:1,bases:2,vehicles:3,storms:4,worms:5};pending.sort((a,b)=>(layerOrder[a.type]??1)-(layerOrder[b.type]??1));const visibleTrails=recordedStormTrails(state?.stormHistory||[],wormFeed,storms,region.value).filter(([k,trail])=>stormGeometry({...trail[0],...state?.stormProfiles?.[k]},true).length).slice(-2);document.querySelector('#historyCount').textContent=visibleTrails.length;renderRecordedStormStarts();if(!isPolar()&&enabled.has('history')){const historyReports=[];for(const [k,trail] of visibleTrails){const profile=state?.stormProfiles?.[k],last=trail.at(-1);
+drawRecordedStorm(trail,profile,x,y,size,region.value==='HaggaBasin'?'#9ec9dd2e':'rgba(229,237,245,.056)');
 historyReports.push('Last seen '+Math.max(0,Math.floor((Date.now()-Date.parse(last.observedAt))/60000))+' min ago')}if(!storms.length&&historyReports.length){notice.hidden=false;document.querySelector('#stormSummary').textContent='Recorded storm trails';document.querySelector('#stormDetails').textContent=visibleTrails.slice().reverse().map(([,trail])=>'Observed '+new Date(trail.at(-1).observedAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+' · '+Math.max(0,Math.floor((Date.now()-Date.parse(trail.at(-1).observedAt))/60000))+' min ago').join('\n')}}
 
 if(enabled.has('storms')&&!document.querySelector('#stormNext').hidden)notice.hidden=false;
+// Cache the terrain and history once per normal map draw, never per frame.
+const clock=performance.now();
+const movingVisible=movingMarkers.some(({motion})=>motion.start+motion.duration>clock)||activeClouds.some(({motion})=>motion&&motion.start+motion.duration>clock);
+if(movingVisible){
+  motionBackground??=document.createElement('canvas');
+  resizeMapCanvas(motionBackground,w,h,dpr);
+  const backing=motionBackground.getContext('2d');
+  backing.clearRect(0,0,canvas.width,canvas.height);
+  backing.drawImage(canvas,0,0);
+}
+function paintPositions(time){
+  markers=[];
+  for(const {marker,motion} of movingMarkers){
+    const pos=point(...markerMotion.position(motion,time));
+    marker.x=x+pos.u*size;marker.y=y+pos.v*size;
+  }
+  for(const {position,finish,ellipses,motion} of activeClouds){
+    const at=motion?point(...markerMotion.position(motion,time)):position;
+    const zones=ellipses.map(e=>({...e,u:e.u+at.u-position.u,v:e.v+at.v-position.v}));
+    drawStormCloud(zones,{u:finish.u-at.u,v:finish.v-at.v},x,y,size);
+    drawActiveRoute(at,finish,x,y,size,zones.length>0);
+  }
 const playerMarkers=pending.filter(p=>p.type==='players'&&mapViewportContains(vp,p.x,p.y));
 groups=[];for(const p of pending){if(p.type==='players'||!mapViewportContains(vp,p.x,p.y))continue;const g=['vehicles','bases'].includes(p.type)?groups.find(g=>g.clusterable&&Math.hypot(g.x-p.x,g.y-p.y)<Math.min(48,30+Math.log2(Math.max(1,zoom))*5)):null;if(g)g.items.push(p);else groups.push({x:p.x,y:p.y,items:[p],clusterable:['vehicles','bases'].includes(p.type)})}
-const paint=(p,large=false)=>{const baseArt=p.iconName.startsWith('base-'),art=baseArt||p.type==='vehicles'||p.iconName.startsWith('vehicle-'),spiceSize=p.details?.resourceType?.includes('Large')?26:p.details?.resourceType?.includes('Medium')?17:12,sz=large?(art?48:p.details?.flour?36:28):markerSize(p,zoom),img=iconCache.get(p.iconName)||(baseArt?iconCache.get('house'):null);if(p.type==='players'){ctx.save();ctx.beginPath();ctx.arc(p.x,p.y,sz/2,0,Math.PI*2);ctx.fillStyle='#45a9ff';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='#0b2340';ctx.stroke();ctx.restore()}else if(img){ctx.save();ctx.shadowColor='#000';ctx.shadowBlur=art?5:p.iconName.startsWith('game-')?4:2;const height=p.details?.flour?sz*img.naturalHeight/img.naturalWidth:baseArt?sz*.75:sz;ctx.drawImage(img,p.x-sz/2,p.y-height/2,sz,height);ctx.restore()}if(p.details?.gatheringCount>1){ctx.fillStyle='#13252bea';ctx.beginPath();ctx.arc(p.x+9,p.y-8,9,0,Math.PI*2);ctx.fill();ctx.fillStyle='#e9ce92';ctx.font='bold 9px system-ui';ctx.textAlign='center';const n=p.details.gatheringCount;ctx.fillText(n>=1000?(n/1000).toFixed(1)+'k':String(n),p.x+9,p.y-5);ctx.textAlign='start'}markers.push({...p,hitRadius:p.details?.gatheringCount>1?22:sz/2+3})};
+const isSelectedBase=p=>p.type==='bases'&&selectedBase!==null&&(p.details?.baseId??p.label)===selectedBase;
+const paint=(p,large=false)=>{
+ if(isSelectedBase(p)){
+  ctx.save();ctx.beginPath();ctx.arc(p.x,p.y,large?29:22,0,Math.PI*2);
+  ctx.fillStyle='#160e09c9';ctx.fill();ctx.lineWidth=5;ctx.strokeStyle='#1a1109';ctx.stroke();
+  ctx.lineWidth=2.5;ctx.strokeStyle='#ffcc61';ctx.stroke();ctx.restore();
+ }
+ const baseArt=p.iconName.startsWith('base-'),art=baseArt||p.type==='vehicles'||p.iconName.startsWith('vehicle-'),spiceSize=p.details?.resourceType?.includes('Large')?26:p.details?.resourceType?.includes('Medium')?17:12,sz=large?(art?48:p.details?.flour?36:28):markerSize(p,zoom),img=iconCache.get(p.iconName)||(baseArt?iconCache.get('house'):null);if(p.type==='players'){ctx.save();ctx.beginPath();ctx.arc(p.x,p.y,sz/2,0,Math.PI*2);ctx.fillStyle='#45a9ff';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='#0b2340';ctx.stroke();ctx.restore()}else if(img){ctx.save();ctx.shadowColor='#000';ctx.shadowBlur=art?5:p.iconName.startsWith('game-')?4:2;const height=p.details?.flour?sz*img.naturalHeight/img.naturalWidth:baseArt?sz*.75:sz;ctx.drawImage(img,p.x-sz/2,p.y-height/2,sz,height);ctx.restore()}if(p.details?.gatheringCount>1){ctx.fillStyle='#13252bea';ctx.beginPath();ctx.arc(p.x+9,p.y-8,9,0,Math.PI*2);ctx.fill();ctx.fillStyle='#e9ce92';ctx.font='bold 9px system-ui';ctx.textAlign='center';const n=p.details.gatheringCount;ctx.fillText(n>=1000?(n/1000).toFixed(1)+'k':String(n),p.x+9,p.y-5);ctx.textAlign='start'}markers.push({...p,hitRadius:p.details?.gatheringCount>1?22:sz/2+3})};
 ctx.restore();
-groups.sort((a,b)=>Math.max(...a.items.map(p=>layerOrder[p.type]??1))-Math.max(...b.items.map(p=>layerOrder[p.type]??1)));for(const g of groups){g.items.sort((a,b)=>(layerOrder[b.type]??1)-(layerOrder[a.type]??1));g.key=g.items.map(p=>p.type+':'+(p.details?.identity||p.details?.baseId||p.label)).sort().join('|');if(g.items.length===1){paint(g.items[0]);continue}const expanded=hoverGroup===g.key,center={...g.items[0],x:g.x,y:g.y,label:g.items.length+' nearby markers\n'+g.items.map(p=>p.label.split('\n')[0]).join('\n'),group:g.key,cluster:true};if(expanded)markers.push({...center,hitRadius:14,clusterAnchor:true});else paint(center);const badgeX=g.x+(expanded?0:9),badgeY=g.y+(expanded?0:-10);ctx.fillStyle='#e7cf96';ctx.beginPath();ctx.arc(badgeX,badgeY,expanded?10:8,0,Math.PI*2);ctx.fill();ctx.fillStyle='#10212b';ctx.font='bold 10px system-ui';ctx.textAlign='center';ctx.fillText(g.items.length,badgeX,badgeY+3);ctx.textAlign='start';if(expanded){const radius=Math.max(48,g.items.length*8);for(let i=0;i<g.items.length;i++){const a=i/g.items.length*Math.PI*2-Math.PI/2,p={...g.items[i],x:Math.max(vp.left+28,Math.min(vp.left+vp.width-28,g.x+Math.cos(a)*radius)),y:Math.max(vp.top+28,Math.min(vp.top+vp.height-28,g.y+Math.sin(a)*radius)),group:g.key};ctx.strokeStyle='#d7bd7c88';ctx.beginPath();ctx.moveTo(g.x,g.y);ctx.lineTo(p.x,p.y);ctx.stroke();paint(p,true)}}}
-// Keep real storm paths visible outside the playable square as well.
-const outsidePaths=[];if(region.value!=='HaggaBasin'&&enabled.has('history'))for(const [k,trail] of visibleTrails){if(storms.some(s=>k===wormFeed.pid+':'+wormFeed.startTime+':'+s.id))continue;const extent=stormTrailExtent(trail);if(extent)outsidePaths.push({points:[extent.start,extent.end],normalized:true,color:'#9ec9dd'});}if(enabled.has('storms'))for(const storm of storms)outsidePaths.push({points:[storm.location,storm.finish],color:'#f5bf60'});
-for(const path of outsidePaths){ctx.save();ctx.strokeStyle=path.color;ctx.lineWidth=2;ctx.beginPath();path.points.forEach((p,i)=>{const q=path.normalized?p:point(p[0],p[1]);i?ctx.lineTo(x+q.u*size,y+q.v*size):ctx.moveTo(x+q.u*size,y+q.v*size)});ctx.stroke();const last=path.normalized?path.points.at(-1):point(...path.points.at(-1)),prev=path.normalized?path.points[Math.max(0,path.points.length-2)]:point(...path.points[Math.max(0,path.points.length-2)]),angle=Math.atan2(last.v-prev.v,last.u-prev.u);ctx.translate(x+last.u*size,y+last.v*size);ctx.rotate(angle);ctx.fillStyle=path.color;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-10,-5);ctx.lineTo(-10,5);ctx.closePath();ctx.fill();ctx.restore()}
+groups.sort((a,b)=>Math.max(...a.items.map(p=>layerOrder[p.type]??1))-Math.max(...b.items.map(p=>layerOrder[p.type]??1)));for(const g of groups){g.items.sort((a,b)=>(layerOrder[b.type]??1)-(layerOrder[a.type]??1));g.key=g.items.map(p=>p.type+':'+(p.details?.identity||p.details?.baseId||p.label)).sort().join('|');if(g.items.length===1){paint(g.items[0]);continue}const active=g.items.find(isSelectedBase),expanded=hoverGroup===g.key,center={...(active||g.items[0]),x:active?.x??g.x,y:active?.y??g.y,label:g.items.length+' nearby markers\n'+g.items.map(p=>p.label.split('\n')[0]).join('\n'),group:g.key,cluster:true};if(expanded)markers.push({...center,hitRadius:14,clusterAnchor:true});else paint(center);const badgeX=expanded?g.x:center.x+9,badgeY=expanded?g.y:center.y-10;ctx.fillStyle='#e7cf96';ctx.beginPath();ctx.arc(badgeX,badgeY,expanded?10:8,0,Math.PI*2);ctx.fill();ctx.fillStyle='#10212b';ctx.font='bold 10px system-ui';ctx.textAlign='center';ctx.fillText(g.items.length,badgeX,badgeY+3);ctx.textAlign='start';if(expanded){const radius=Math.max(48,g.items.length*8);for(let i=0;i<g.items.length;i++){const a=i/g.items.length*Math.PI*2-Math.PI/2,p={...g.items[i],x:Math.max(vp.left+28,Math.min(vp.left+vp.width-28,g.x+Math.cos(a)*radius)),y:Math.max(vp.top+28,Math.min(vp.top+vp.height-28,g.y+Math.sin(a)*radius)),group:g.key};ctx.strokeStyle='#d7bd7c88';ctx.beginPath();ctx.moveTo(g.x,g.y);ctx.lineTo(p.x,p.y);ctx.stroke();paint(p,true)}}}
 // Player dots and their hit targets stay above every map observation.
 for(const p of playerMarkers)paint(p);
-ctx.strokeStyle='#e6c88a65';ctx.strokeRect(x,y,size,size);ctx.fillStyle='#8fa2ac';ctx.font='11px system-ui';ctx.fillText(currentMap().label.toUpperCase(),x,y-12);ctx.restore()}
+ctx.strokeStyle='#e6c88a99';
+ ctx.strokeRect(x,y,size,size);
+ if (!mapOnly && !embeddedExpanded) {
+  ctx.strokeStyle=isPolar()?'#a0e1ff':'#ffcc79';
+  ctx.lineWidth=2;
+  for (const [dx,dy] of [[1,1],[-1,1],[1,-1],[-1,-1]]) {
+   const cx = dx>0 ? x-4 : x+size+4, cy = dy>0 ? y-4 : y+size+4;
+   ctx.beginPath();
+   ctx.moveTo(cx+dx*18,cy);
+   ctx.lineTo(cx,cy);
+   ctx.lineTo(cx,cy+dy*18);
+   ctx.stroke();
+  }
+ }
+ ctx.restore()
+}
+paintPositions(clock);
+markerMotion.animate(time=>{
+  ctx.save();
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(motionBackground,0,0);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.beginPath();ctx.rect(vp.left,vp.top,vp.width,vp.height);ctx.clip();
+  ctx.save();ctx.beginPath();ctx.rect(x,y,size,size);ctx.clip();
+  paintPositions(time);
+},()=>!viewerIdle.paused&&state===frameState&&state.live&&regionFeed()===feed&&observationAvailable(feed,12000),movingVisible);
+}
 const baseArtVersions=new Map();function loadBaseArt(){if(!enabled.has('bases'))return;for(const model of Object.values(state?.baseModels?.models||{})){if(model.map!==region.value)continue;const name='base-'+model.id,version=model.artVersion||state.baseModels.observedAt;if(baseArtVersions.get(name)===version)continue;baseArtVersions.set(name,version);const img=new Image();img.onload=()=>{iconCache.set(name,img);draw()};img.onerror=()=>baseArtVersions.delete(name);img.src=resourceUrl('/bases/'+model.id+'.svg')+'&v='+encodeURIComponent(version)}}
-async function refreshPois(){try{window.nativePois=await api('/pois');draw()}catch{window.nativePois=null}finally{setTimeout(refreshPois,60000)}}
-refreshPois();refreshGathering();document.querySelector('#refreshSpeed').onchange=async()=>{if(state?.canControlTiming===false)return;refreshSeconds=Number(document.querySelector('#refreshSpeed').value);publishSelection(true);await selectionWrites;void refresh();};
+document.querySelector('#refreshSpeed').onchange=async()=>{if(state?.canControlTiming===false)return;refreshSeconds=Number(document.querySelector('#refreshSpeed').value);publishSelection(true);await selectionWrites;void refresh();};
 let pendingAction=null,collectionError='';function renderCollectionControls(){const owner=state?.canControlCollection!==false;document.querySelector('#collectionControls').hidden=!owner&&state?.canStartCollection!==true;const speed=document.querySelector('#refreshSpeed');speed.disabled=state?.canControlTiming===false;speed.title=speed.disabled?'Only the local owner can change map timing':'';if(state?.refreshSeconds){refreshSeconds=state.refreshSeconds;speed.value=String(refreshSeconds)}const busy=!!pendingAction,starting=pendingAction==='/live/start',stopping=pendingAction==='/live/stop';document.querySelector('#collectionMode').textContent=starting?'Starting live…':stopping?'Stopping live…':state?.stopping?'Stopping live…':state?.refreshing?'Refreshing snapshot…':state?.live?'Live':'Snapshot';const live=document.querySelector('#toggleLive'),refresh=document.querySelector('#refreshSnapshot');live.textContent=starting?'Starting…':stopping?'Stopping…':state?.refreshing?'Cancel refresh':state?.live?'Stop live':(state?.activity||[]).includes('gathering')?'Cancel resource read':'Start live';live.hidden=!owner&&!!state?.live;refresh.hidden=!owner;if(!owner&&!starting)live.textContent='Start live';live.disabled=busy||!!state?.stopping;refresh.textContent=pendingAction==='/refresh'?'Requesting…':'Refresh';refresh.disabled=busy||!!state?.live||!!state?.refreshing||!!state?.stopping;refresh.title=state?.refreshing?'A snapshot is already being collected':state?.live?'Stop live updates to refresh a snapshot':'';document.querySelector('#collectionControls').setAttribute('aria-busy',String(busy||!!state?.refreshing||!!state?.stopping));const feedback=document.querySelector('#collectionFeedback');feedback.textContent=state?.refreshError||collectionError;feedback.hidden=!feedback.textContent;}
 function stormTimingGuide(current,map,now=Date.now()){
  const native=current?.[mapSpecs[map]?.native],schedule=native?.stormSchedule;if(!schedule)return null;
@@ -397,7 +1138,9 @@ function liveReadProgress(current,map,elapsed=0,now=Date.now()){
 }
 let liveWait=null;
 function positionMapActions(){const header=document.querySelector('header');if(header&&!document.body.classList.contains('expanded-map'))document.documentElement.style.setProperty('--atlas-actions-top',Math.ceil(header.getBoundingClientRect().bottom+10)+'px');}
-new ResizeObserver(positionMapActions).observe(document.querySelector('header'));
+const chromeObserver = new ResizeObserver(() => { positionMapActions(); draw(); });
+chromeObserver.observe(document.querySelector('header'));
+chromeObserver.observe(document.querySelector('footer'));
 window.addEventListener('resize',positionMapActions);
 function renderFeedAge(){
  const age=document.querySelector('#age');if(!state?.live){liveWait=null;age.classList.remove('delayed');age.textContent=state?.frozenAt?'Snapshot · '+new Date(state.frozenAt).toLocaleString():'Snapshot · not captured';return;}
@@ -414,10 +1157,31 @@ function renderFeedAge(){
   liveWait=null;const e=document.querySelector('#status');e.setAttribute('aria-busy','false');e.classList.toggle('ok',!!state.connected);e.replaceChildren();const dot=document.createElement('i');dot.className='dot';e.append(dot,document.createTextNode(state.connected?'Live feed connected':'Live feed unavailable'));
  }
 }
-async function updateState(){try{const wasRefreshing=state?.refreshing,previousState=state;state=await api('/state');renderFeedAge();renderStormTiming();if(state===previousState){renderCollectionControls();return}renderCollectionControls();draw();await restoreServerSelections();if(wasRefreshing&&!state.refreshing)void refreshSupplemental();renderCollectionControls();document.querySelector('#collectionTime').textContent=state.live?'Continuous read-only updates':state.frozenAt?'Captured '+new Date(state.frozenAt).toLocaleString():'No snapshot yet';if(state.gatheringUpdatedAt!==previousState?.gatheringUpdatedAt)void refreshSupplemental();loadBaseArt();const world=state.snapshot?.servers?.find(v=>v.map===currentMap().server),worldReady=!!world?.alive&&!!world?.ready,recovering=state.live&&(!worldReady||!!state[currentMap().nativeError]);document.querySelector('#regionCoverage').textContent='';document.querySelector('#collectionWarning').textContent=state.live&&!worldReady?currentMap().label+' server is not ready. Live layers will return when it is running.':recovering?'Recovering live layers after a server restart. Saved locations remain available.':'';const e=document.querySelector('#status');e.classList.toggle('ok',state.live&&state.connected&&!recovering);e.replaceChildren();const dot=document.createElement('i');dot.className='dot';e.append(dot,document.createTextNode(state.live?(state.connected?(recovering?'Live layers recovering':'Live feed connected'):'Live feed unavailable'):'Snapshot mode'));renderFeedAge();const s=state.snapshot,n=(s?.spice||[]).filter(v=>v.map===region.value).length;document.querySelector('#research').textContent=n+' saved resource records. '+(regionReady()?'':'This region is not ready; live resource markers are hidden. ')+'Resource readings update separately from moving positions.';draw();if(lastPointer&&!drag)canvas.onpointermove(lastPointer)}catch{if(typeof viewerIdle!=='undefined'&&viewerIdle.paused)return;document.querySelector('#status').textContent='Local collector unavailable'}}
-let supplementalRefresh=null;
-function refreshSupplemental(){if(supplementalRefresh)return supplementalRefresh;supplementalRefresh=(async()=>{try{const [pois,gathering]=await Promise.all([api('/pois'),readGathering()]);window.nativePois=pois;window.gatheringManifests=gathering;gatheringRevision++;draw()}catch{}finally{supplementalRefresh=null}})();return supplementalRefresh}
+async function updateState(){try{const wasRefreshing=state?.refreshing,previousState=state;state=await api('/state');renderFeedAge();renderStormTiming();if(state===previousState){renderCollectionControls();return}renderCollectionControls();draw();await restoreServerSelections();if(wasRefreshing&&!state.refreshing)void refreshSupplemental();renderCollectionControls();document.querySelector('#collectionTime').textContent=state.live?'Continuous read-only updates':state.frozenAt?'Captured '+new Date(state.frozenAt).toLocaleString():'No snapshot yet';if(!supplementalStarted || (previousState && state.gatheringUpdatedAt!==previousState.gatheringUpdatedAt))void refreshSupplemental();loadBaseArt();const world=state.snapshot?.servers?.find(v=>v.map===currentMap().server),worldReady=!!world?.alive&&!!world?.ready,recovering=state.live&&(!worldReady||!!state[currentMap().nativeError]);document.querySelector('#regionCoverage').textContent='';document.querySelector('#collectionWarning').textContent=state.live&&!worldReady?currentMap().label+' server is not ready. Live layers will return when it is running.':recovering?'Recovering live layers after a server restart. Saved locations remain available.':'';const e=document.querySelector('#status');e.classList.toggle('ok',state.live&&state.connected&&!recovering);e.replaceChildren();const dot=document.createElement('i');dot.className='dot';e.append(dot,document.createTextNode(state.live?(state.connected?(recovering?'Live layers recovering':'Live feed connected'):'Live feed unavailable'):'Snapshot mode'));renderFeedAge();const s=state.snapshot,n=(s?.spice||[]).filter(v=>v.map===region.value).length;document.querySelector('#research').textContent=n+' saved resource records. '+(regionReady()?'':'This region is not ready; live resource markers are hidden. ')+'Resource readings update separately from moving positions.';draw();if(lastPointer&&!drag)canvas.onpointermove(lastPointer)}catch{if(typeof markerMotion!=='undefined')markerMotion.stop();if(typeof viewerIdle!=='undefined'&&viewerIdle.paused)return;document.querySelector('#status').textContent='Local collector unavailable'}}
+let supplementalRefresh=null,supplementalStarted=false;
+function refreshSupplemental(){
+ if(supplementalRefresh)return supplementalRefresh;
+ supplementalStarted=true;
+ // POIs can be displayed as soon as they arrive. A slow gathering
+ // manifest must not hold up the map, or discard a successful POI read.
+ const points=api('/pois').then(pois=>{
+  if(window.nativePois!==pois){window.nativePois=pois;window.poiCatalogCache=null;draw()}
+ },()=>{window.nativePois=null;window.poiCatalogCache=null;draw()});
+ const materials=readGathering().then(gathering=>{
+  window.gatheringManifests=gathering;
+  window.gatheringManifest=gathering.DeepDesert;
+  gatheringRevision++;
+  draw();
+ });
+ supplementalRefresh=Promise.allSettled([points,materials]).finally(()=>{supplementalRefresh=null});
+ return supplementalRefresh;
+}
 let refreshTimer=null,refreshInFlight=false;async function refresh(){clearTimeout(refreshTimer);if(viewerIdle.paused||refreshInFlight)return;const started=performance.now();refreshInFlight=true;try{await updateState()}finally{refreshInFlight=false;if(!viewerIdle.paused)refreshTimer=setTimeout(refresh,Math.max(100,1000-(performance.now()-started)))}}
+async function pollSupplemental(){
+ if(!viewerIdle.paused)await refreshSupplemental();
+ setTimeout(pollSupplemental,60000);
+}
+pollSupplemental();
 function releaseViewer(){void fetch(resourceUrl('/viewer'),{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','X-DST-Atlas-Viewer':viewerId},body:JSON.stringify({active:false})}).catch(()=>{})}
 function setViewerPaused(paused){viewerIdle.paused=paused;document.querySelector('#viewerIdle').hidden=!paused;if(paused){clearTimeout(refreshTimer);for(const request of viewerRequests)request.abort();releaseViewer()}document.dispatchEvent(new Event('dst-atlas-screen-sync'));if(window.parent!==window)window.parent.postMessage({type:'dst-atlas-viewer-paused',paused},'*')}
 function resumeViewer(){viewerIdle.resume();setViewerPaused(false);publishSelection(true);void refresh();draw()}
@@ -434,13 +1198,24 @@ async function collectionAction(path,payload={}){if(pendingAction)return;pending
 document.querySelector('#toggleLive').onclick=()=>{void collectionAction(state?.canControlCollection===false?'/live/start':state?.live||state?.refreshing||(state?.activity||[]).includes('gathering')?'/live/stop':'/live/start')};document.querySelector('#refreshSnapshot').onclick=()=>{void collectionAction('/refresh',{gathering:[...enabled].some(k=>k.startsWith('poi:resource:'))})};
 
 document.querySelector('#poiSearch').oninput=e=>{for(const label of document.querySelectorAll('#poiChoices label'))label.style.display=label.textContent.toLowerCase().includes(e.target.value.toLowerCase())?'flex':'none'};
-document.querySelectorAll('[data-layer]').forEach(el=>el.onchange=()=>{el.checked?enabled.add(el.dataset.layer):enabled.delete(el.dataset.layer);draw()});function setLayersOpen(open){document.querySelector('#panel').hidden=!open;document.querySelector('#layers').setAttribute('aria-expanded',String(open));draw()}document.querySelector('#layers').onclick=()=>setLayersOpen(document.querySelector('#panel').hidden);document.querySelector('#closeLayers').onclick=()=>{setLayersOpen(false);document.querySelector('#layers').focus()};region.onchange=()=>{if(selectedRegion!==region.value)applyRegionLayers(region.value);renderFeedAge();pan={x:0,y:0};zoom=1;hoverGroup=null;lastPointer=null;document.querySelector('#tip').style.display='none';document.querySelector('#inspect').style.display='none';loadBaseArt();draw()};document.querySelector('#pop').onclick=()=>{publishSelection();const url=new URL(location.href);url.searchParams.set('view','map');window.open(url.href,'dst-live-atlas','popup=yes,width=1100,height=850,resizable=yes,scrollbars=no')};document.querySelector('#plus').onclick=()=>{zoom=Math.min(8,zoom*1.25);draw()};document.querySelector('#minus').onclick=()=>{zoom=Math.max(.5,zoom/1.25);draw()};document.querySelector('#fitStorm').onclick=()=>{enabled.add('storms');document.querySelector('[data-layer=storms]').checked=true;if(!isPolar()&&!(regionFeed()?.storms||[]).length){enabled.add('history');document.querySelector('[data-layer=history]').checked=true;}draw()};document.querySelector('#fit').onclick=()=>{pan={x:0,y:0};zoom=1;draw()};canvas.onwheel=e=>{e.preventDefault();const next=Math.max(.5,Math.min(8,zoom*(e.deltaY<0?1.1:1/1.1)));if(layout)pan=mapZoomPan(layout,zoom,next,{x:e.clientX,y:e.clientY});zoom=next;draw()};canvas.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,pan:{...pan}};canvas.setPointerCapture(e.pointerId)};canvas.onpointerup=()=>drag=null;
-canvas.onpointermove=e=>{lastPointer={clientX:e.clientX,clientY:e.clientY};if(drag){pan.x=drag.pan.x+e.clientX-drag.x;pan.y=drag.pan.y+e.clientY-drag.y;draw();return}const hit=hitMapMarker(markers,layout?.viewport,e.clientX,e.clientY);let next=hit?.group||null;if(!next&&hoverGroup&&layout&&mapViewportContains(layout.viewport,e.clientX,e.clientY)){const g=groups.find(g=>g.key===hoverGroup);if(g&&Math.hypot(g.x-e.clientX,g.y-e.clientY)<Math.max(68,g.items.length*8+24))next=hoverGroup}if(next!==hoverGroup){hoverGroup=next;draw()}const m=hit,tip=document.querySelector('#tip');tip.style.display=m?'block':'none';if(m){tip.replaceChildren();if(m.details?.baseId&&!m.label.includes(' nearby markers')){const title=document.createElement('strong');title.textContent=m.details.model.name;const img=document.createElement('img');img.width=264;img.height=198;img.style.cssText='display:block;object-fit:contain';img.src=resourceUrl('/bases/'+m.details.baseId+'.svg');const stats=document.createElement('div');stats.textContent=(m.details.model.claimCells!=null?m.details.model.claimCells+' cells staked\n':'')+m.details.model.pieceCount.toLocaleString()+' pieces · '+m.details.model.placeableCount+' placeables\n';tip.append(title,stats)}else if(m.details?.title&&!m.label.includes(' nearby markers')){const title=document.createElement('div');title.style.cssText='font-weight:700;letter-spacing:.6px;color:#e0c08a';title.textContent=m.details.title;const sector=document.createElement('span');sector.style.cssText='float:right;margin-left:22px;color:#91a6af';sector.textContent=m.details.sector;title.append(sector);tip.append(title);const fuel=document.createElement('div');fuel.style.cssText='margin-top:6px;color:#f4b36e';fuel.textContent=m.details.fuel!=null&&m.details.fuelCapacity>0&&m.details.fuel<=m.details.fuelCapacity*1.001?'Fuel '+Math.round(100*m.details.fuel/m.details.fuelCapacity)+'% · saved':'Fuel percentage unavailable';tip.append(fuel);const position=document.createElement('div');position.style.cssText='margin-top:5px;color:#91a6af';position.textContent=m.details.positionLive?'Position: live server observation':m.details.positionSnapshot?'Position: snapshot server observation':'Position: saved database';tip.append(position)}else tip.textContent=m.label;const group=m.group&&groups.find(g=>g.key===m.group),gap=48,tw=tip.offsetWidth,th=tip.offsetHeight,exclusion=group?Math.max(48,group.items.length*8)+30:gap;let tx=group?group.x+exclusion+gap:e.clientX+gap,ty=e.clientY-th-36;if(tx+tw>innerWidth-16)tx=(group?group.x-exclusion:e.clientX)-gap-tw;if(tx<16){tx=Math.max(16,Math.min(innerWidth-tw-16,e.clientX-tw/2));ty=(group?group.y-exclusion:e.clientY)-th-gap;if(ty<16)ty=(group?group.y+exclusion:e.clientY)+gap}tip.style.left=Math.max(16,Math.min(tx,innerWidth-tw-16))+'px';tip.style.top=Math.max(16,Math.min(ty,innerHeight-th-16))+'px'}};canvas.onpointerleave=()=>{lastPointer=null;hoverGroup=null;document.querySelector('#tip').style.display='none';draw()};function detailsPanel(title){
+document.querySelectorAll('[data-layer]').forEach(el=>el.onchange=()=>{el.checked?enabled.add(el.dataset.layer):enabled.delete(el.dataset.layer);draw()});function setLayersOpen(open){document.querySelector('#panel').hidden=!open;document.querySelector('#layers').setAttribute('aria-expanded',String(open));draw()}document.querySelector('#layers').onclick=()=>setLayersOpen(document.querySelector('#panel').hidden);document.querySelector('#closeLayers').onclick=()=>{setLayersOpen(false);document.querySelector('#layers').focus()};region.onchange=()=>{if(selectedRegion!==region.value)applyRegionLayers(region.value);renderFeedAge();pan={x:0,y:0};zoom=1;hoverGroup=null;lastPointer=null;document.querySelector('#tip').style.display='none';loadBaseArt();closeDetails()};document.querySelector('#pop').onclick=()=>{publishSelection();const url=new URL(location.href);url.searchParams.set('view','map');window.open(url.href,'dst-live-atlas','popup=yes,width=1100,height=850,resizable=yes,scrollbars=no')};document.querySelector('#plus').onclick=()=>{centerZoom(zoom*1.25)};document.querySelector('#minus').onclick=()=>{centerZoom(zoom/1.25)};document.querySelector('#fitStorm').onclick=()=>{enabled.add('storms');document.querySelector('[data-layer=storms]').checked=true;if(!isPolar()&&!(regionFeed()?.storms||[]).length){enabled.add('history');document.querySelector('[data-layer=history]').checked=true;}draw()};document.querySelector('#fit').onclick=()=>{pan={x:0,y:0};zoom=1;draw()};canvas.onwheel=e=>{e.preventDefault();const next=Math.max(.5,Math.min(zoomLimit(),zoom*(e.deltaY<0?1.1:1/1.1)));if(layout)pan=mapZoomPan(layout,zoom,next,mapPointer(e));zoom=next;draw()};canvas.onpointerdown=e=>{drag={...mapPointer(e),pan:{...pan}};canvas.setPointerCapture(e.pointerId)};canvas.onpointercancel=canvas.onpointerup=()=>drag=null;
+canvas.onpointermove=e=>{const point=mapPointer(e);showSector(point);lastPointer={clientX:e.clientX,clientY:e.clientY};if(drag){pan.x=drag.pan.x+point.x-drag.x;pan.y=drag.pan.y+point.y-drag.y;draw();return}const hit=hitMapMarker(markers,layout?.viewport,point.x,point.y);let next=hit?.group||null;if(!next&&hoverGroup&&layout&&mapViewportContains(layout.viewport,point.x,point.y)){const g=groups.find(g=>g.key===hoverGroup);if(g&&Math.hypot(g.x-point.x,g.y-point.y)<Math.max(68,g.items.length*8+24))next=hoverGroup}if(next!==hoverGroup){hoverGroup=next;draw()}const m=hit,tip=document.querySelector('#tip');tip.style.display=m?'block':'none';if(m){tip.replaceChildren();if(m.details?.baseId&&!m.label.includes(' nearby markers')){const title=document.createElement('strong');title.textContent=m.details.model.name;const img=document.createElement('img');img.width=264;img.height=198;img.style.cssText='display:block;object-fit:contain';img.src=resourceUrl('/bases/'+m.details.baseId+'.svg');const stats=document.createElement('div');stats.textContent=(m.details.model.claimCells!=null?m.details.model.claimCells+' cells staked\n':'')+m.details.model.pieceCount.toLocaleString()+' pieces · '+m.details.model.placeableCount+' placeables\n';tip.append(title,stats)}else if(m.details?.title&&!m.label.includes(' nearby markers')){const title=document.createElement('div');title.style.cssText='font-weight:700;letter-spacing:.6px;color:#e0c08a';title.textContent=m.details.title;const sector=document.createElement('span');sector.style.cssText='float:right;margin-left:22px;color:#91a6af';sector.textContent=m.details.sector;title.append(sector);tip.append(title);const fuel=document.createElement('div');fuel.style.cssText='margin-top:6px;color:#f4b36e';fuel.textContent=m.details.fuel!=null&&m.details.fuelCapacity>0&&m.details.fuel<=m.details.fuelCapacity*1.001?'Fuel '+Math.round(100*m.details.fuel/m.details.fuelCapacity)+'% · saved':'Fuel percentage unavailable';tip.append(fuel);const position=document.createElement('div');position.style.cssText='margin-top:5px;color:#91a6af';position.textContent=m.details.positionLive?'Position: live server observation':m.details.positionSnapshot?'Position: snapshot server observation':'Position: saved database';tip.append(position)}else tip.textContent=m.label;const group=m.group&&groups.find(g=>g.key===m.group),gap=48,tw=tip.offsetWidth,th=tip.offsetHeight,exclusion=group?Math.max(48,group.items.length*8)+30:gap;let tx=group?group.x+exclusion+gap:e.clientX+gap,ty=e.clientY-th-36;if(tx+tw>innerWidth-16)tx=(group?group.x-exclusion:e.clientX)-gap-tw;if(tx<16){tx=Math.max(16,Math.min(innerWidth-tw-16,e.clientX-tw/2));ty=(group?group.y-exclusion:e.clientY)-th-gap;if(ty<16)ty=(group?group.y+exclusion:e.clientY)+gap}tip.style.left=Math.max(16,Math.min(tx,innerWidth-tw-16))+'px';tip.style.top=Math.max(16,Math.min(ty,innerHeight-th-16))+'px'}};canvas.onpointerleave=()=>{sector.textContent="";lastPointer=null;hoverGroup=null;document.querySelector('#tip').style.display='none';draw()};let selectedBase=null;
+function closeDetails(){
+ selectedBase=null;
+ infoRail.classList.remove('inspecting');
+ document.querySelector('#inspect').style.display='none';
+ infoRail.scrollTop=0;
+ draw();
+}
+function detailsPanel(title){
+ selectedBase=null;
+ infoRail.classList.add('inspecting');
  const el=document.querySelector('#inspect');el.replaceChildren();el.style.display='block';
+ el.parentElement.scrollTop=0;el.scrollTop=0;hoverGroup=null;
  const heading=document.createElement('div');heading.className='details-heading';
  const name=document.createElement('strong');name.textContent=title;
- const close=document.createElement('button');close.textContent='×';close.setAttribute('aria-label','Close details');close.onclick=()=>{el.style.display='none'};
- heading.append(name,close);el.append(heading);return el;
+ const close=document.createElement('button');close.textContent='×';close.setAttribute('aria-label','Close details');close.onclick=closeDetails;
+ heading.append(name,close);el.append(heading);requestAnimationFrame(draw);return el;
 }
 function showNearbyMarkers(items){
  const el=detailsPanel(items.length+' nearby markers'),list=document.createElement('div');list.className='nearby-list';
@@ -451,14 +1226,15 @@ function showNearbyMarkers(items){
 }
 function showMarkerDetails(marker,nearby){
  const lines=marker.label.split('\n'),el=detailsPanel(lines.shift());
- if(nearby?.length>1){const back=document.createElement('button');back.className='details-back';back.textContent='← Nearby markers';back.onclick=()=>showNearbyMarkers(nearby);el.append(back)}
+ if(nearby?.length>1){const back=document.createElement('button');back.className='details-back';back.textContent='← Nearby';back.setAttribute('aria-label','Nearby markers');back.onclick=()=>showNearbyMarkers(nearby);el.querySelector('.details-heading').insertBefore(back,el.querySelector('.details-heading button'))}
+ if(marker.type==='bases')selectedBase=marker.details?.baseId??marker.label;
  if(marker.details?.baseId){const img=document.createElement('img');img.className='details-preview';img.src=resourceUrl('/bases/'+marker.details.baseId+'.svg');img.alt=marker.details.model?.name||'Base';img.onerror=()=>img.remove();el.append(img)}
  const text=document.createElement('div');text.className='details-text';text.textContent=lines.join('\n');el.append(text);
  if(marker.details?.baseId){const data=document.createElement('a');data.textContent='Base data';data.href=resourceUrl('/bases/'+marker.details.baseId+'.json');data.download='base-'+marker.details.baseId+'.json';data.className='details-data';el.append(data)}
 }
-canvas.onclick=e=>{document.querySelector('#tip').style.display='none';const marker=hitMapMarker(markers,layout?.viewport,e.clientX,e.clientY);if(!marker){document.querySelector('#inspect').style.display='none';return}const nearby=marker.group&&groups.find(g=>g.key===marker.group)?.items;if(marker.cluster&&nearby)showNearbyMarkers(nearby);else showMarkerDetails(marker,nearby)};async function toggleFullScreen(){pan={x:0,y:0};zoom=1;draw();if(window.parent!==window){window.parent.postMessage({type:'dst-atlas-toggle-expand'},'*');draw();return}try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen()}catch{}draw()}
+canvas.onclick=e=>{const point=mapPointer(e);document.querySelector('#tip').style.display='none';const marker=hitMapMarker(markers,layout?.viewport,point.x,point.y);if(!marker){closeDetails();return}const nearby=marker.group&&groups.find(g=>g.key===marker.group)?.items;if(marker.cluster&&nearby)showNearbyMarkers(nearby);else showMarkerDetails(marker,nearby)};async function toggleFullScreen(){pan={x:0,y:0};zoom=1;draw();if(window.parent!==window){window.parent.postMessage({type:'dst-atlas-toggle-expand'},'*');draw();return}try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen()}catch{}draw()}
 let embeddedExpanded=false,layersBeforeExpand=true;
-window.addEventListener('message',event=>{if(event.source!==parent||event.data?.type!=='dst-atlas-expanded'||typeof event.data.expanded!=='boolean')return;if(event.data.expanded&&!embeddedExpanded){layersBeforeExpand=!document.querySelector('#panel').hidden;setLayersOpen(false)}else if(!event.data.expanded&&embeddedExpanded){setLayersOpen(layersBeforeExpand)}embeddedExpanded=event.data.expanded;document.body.classList.toggle('expanded-map',embeddedExpanded);const button=document.querySelector('#expandMap');button.textContent=embeddedExpanded?'⛶ Restore':'⛶ Expand';button.setAttribute('aria-label',embeddedExpanded?'Restore map size':'Expand map to full screen');button.setAttribute('aria-pressed',String(embeddedExpanded));pan={x:0,y:0};zoom=1;draw()});
+window.addEventListener('message',event=>{if(event.source!==parent||event.data?.type!=='dst-atlas-expanded'||typeof event.data.expanded!=='boolean')return;if(event.data.expanded&&!embeddedExpanded){layerPanel.append(feedSettings);layersBeforeExpand=!document.querySelector('#panel').hidden;setLayersOpen(false)}else if(!event.data.expanded&&embeddedExpanded){setLayersOpen(layersBeforeExpand)}embeddedExpanded=event.data.expanded;document.body.classList.toggle('expanded-map',embeddedExpanded);const button=document.querySelector('#expandMap');button.setAttribute('aria-label',embeddedExpanded?'Restore map size':'Expand map to full screen');button.setAttribute('aria-pressed',String(embeddedExpanded));pan={x:0,y:0};zoom=1;draw()});
 window.addEventListener('keydown',event=>{if(event.key==='Escape'&&embeddedExpanded){parent.postMessage({type:'dst-atlas-collapse'},'*')}});
 document.addEventListener('fullscreenchange',()=>{pan={x:0,y:0};zoom=1;document.querySelector('#fullScreen').setAttribute('aria-pressed',String(!!document.fullscreenElement));draw()});document.querySelector('#fullScreen').onclick=toggleFullScreen;document.querySelector('#expandMap').onclick=toggleFullScreen;canvas.ondblclick=()=>{if(mapOnly)toggleFullScreen()};const phoneLayout=matchMedia('(max-width:650px),(max-width:1000px) and (max-height:500px)');phoneLayout.addEventListener('change',e=>setLayersOpen(!e.matches));window.onresize=draw;window.addEventListener('pageshow',draw);window.addEventListener('focus',draw);if(phoneLayout.matches){document.querySelector('#panel').hidden=true;document.querySelector('#layers').setAttribute('aria-expanded','false')}receiveSelection(true);refresh();draw();
 </script>

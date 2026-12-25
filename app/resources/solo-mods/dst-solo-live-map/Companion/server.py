@@ -12,6 +12,7 @@ import os
 import re
 import secrets
 import sqlite3
+import struct
 import zlib
 import threading
 import time
@@ -23,7 +24,6 @@ sys.path.insert(0, str(ROOT))
 import atlas_assets
 import vehicle_fuel
 
-POLAR_MAP = 'PolarCap_1'
 KINDS = {'spice', 'ore', 'crash', 'storm', 'vehicle', 'worm'}
 TRAIL_SECONDS = 600
 MAP_LAYERS = ('spice-large', 'spice-medium', 'spice-small', 'ore-titanium',
@@ -155,7 +155,7 @@ class MapState:
             saved_ore = catalog.get('items', [])
             self.saved['items'] = [i for i in self.saved.get('items', []) if i.get('kind') != 'ore'] + saved_ore
             self.saved['scannedOreAreas'] = catalog.get('scannedOreAreas', [])
-        self.saved['status'] = 'Capture paused' if self.saved.get('capturedAt') else 'Waiting for Deep Desert'
+        self.saved['status'] = 'Last snapshot' if self.saved.get('capturedAt') else 'Waiting for Deep Desert'
 
     @staticmethod
     def read(path):
@@ -177,7 +177,10 @@ class MapState:
                     or not math.isfinite(frame['capturedAt'])
                     or frame['capturedAt'] > time.time() + 5
                     or time.time() - frame['capturedAt'] > 10):
-                return visible_state(previous, 'Capture paused' if previous.get('capturedAt') else 'Waiting for Deep Desert')
+                stamp = previous.get('capturedAt')
+                if type(stamp) in (int, float) and 0 < stamp <= time.time() + 5:
+                    return visible_state(previous, 'Last snapshot')
+                return visible_state(previous, 'Waiting for Deep Desert')
             if previous.get('launchId') == self.launch and previous.get('capturedAt', 0) >= frame['capturedAt']:
                 return visible_state(previous, 'Live')
             items = []
@@ -277,26 +280,6 @@ class MapState:
             return visible_state(self.saved, 'Live')
 
 
-def polar_snapshot(data, launch):
-    frame = MapState.read(data / 'runtime.json')
-    result = {'world': POLAR_MAP, 'status': 'Waiting for Polar Sink', 'items': [], 'tracks': []}
-    if not frame or str(frame.get('world', '')).lower() != POLAR_MAP.lower() or frame.get('launchId') != launch:
-        return result
-    captured_at = frame.get('capturedAt')
-    if type(captured_at) not in (int, float) or not math.isfinite(captured_at) or not -5 <= time.time() - captured_at <= 10:
-        return result
-    items = frame.get('items')
-    if not isinstance(items, list):
-        return result
-    result.update(status='Live', capturedAt=captured_at, items=[
-        item for item in items[:30000]
-        if isinstance(item, dict) and position(item.get('location'))
-        and (item.get('kind') in ('player', 'storm')
-             or item.get('kind') == 'ore' and item.get('source') == 'instance')
-    ])
-    return result
-
-
 def terrain_path(preferred, assets):
     # Solo's permanent Deep Desert uses layout 11. Keep an existing override.
     if preferred.is_file():
@@ -304,7 +287,46 @@ def terrain_path(preferred, assets):
     return atlas_assets.icon_path('dd-layout-11.webp', assets, ROOT / 'icons')
 
 
+def solo_tile(folder, level, x, y):
+    """Read only seed 11 from the same indexed packs as the Windows viewer."""
+    if not 0 <= level <= 6:
+        return None
+    side = 1 << level
+    if not (0 <= x < side and 0 <= y < side):
+        return None
+    index = (side * side - 1) // 3 + y * side + x
+    try:
+        with (folder / 'dd-11.dstmap').open('rb') as pack:
+            if pack.read(8) != struct.pack('<4sI', b'DST2', 11):
+                return None
+            pack.seek(8 + index * 8)
+            offset, size = struct.unpack('<II', pack.read(8))
+            if not 20 <= size <= 262144:
+                return None
+            if offset & 0x40000000:
+                offset -= 0x40000000
+                with (folder / 'shared.dstmap').open('rb') as shared:
+                    if shared.read(8) != b'DST2SHRD' or offset < 8:
+                        return None
+                    shared.seek(offset)
+                    data = shared.read(size)
+            else:
+                if offset < 8 + 5461 * 8:
+                    return None
+                pack.seek(offset)
+                data = pack.read(size)
+        if len(data) == size and data[:4] == b'RIFF' and data[8:12] == b'WEBP':
+            return data
+    except (OSError, struct.error):
+        return None
+
+
 def create_server(args):
+    # Installed under Mods, with the bundled copy under resources/solo-mods.
+    base = ROOT.parents[2]
+    tiles = (base if base.name == 'resources' else base / 'resources') / 'atlas-tiles'
+    tiled = not args.terrain.is_file() and all((tiles / name).is_file()
+                                               for name in ('dd-11.dstmap', 'shared.dstmap'))
     state = MapState(args.data, args.launch)
     preferences = MapPreferences(args.data)
     key = secrets.token_urlsafe(32)
@@ -360,19 +382,28 @@ def create_server(args):
                 return
             if url.path == '/':
                 body, mime = (ROOT / 'index.html').read_bytes(), 'text/html; charset=utf-8'
+                if tiled:
+                    body = body.replace(b'data-tiled="no"', b'data-tiled="yes"', 1)
+            elif tiled and (tile := re.fullmatch(r'/tiles/([0-6])/([0-9]{1,2})/([0-9]{1,2})[.]webp', url.path)):
+                body, mime = solo_tile(tiles, *map(int, tile.groups())), 'image/webp'
+                if body is None:
+                    self.send_error(404)
+                    return
             elif url.path == '/preferences':
                 body, mime = json.dumps(preferences.load()).encode(), 'application/json'
             elif url.path == '/state':
                 region = parse_qs(url.query).get('region', [''])[0]
-                snapshot = polar_snapshot(args.data, args.launch) if region == POLAR_MAP else state.snapshot()
+                if region not in ('', 'DeepDesert'):
+                    self.send_error(404)
+                    return
+                snapshot = state.snapshot()
                 body, mime = json.dumps(snapshot).encode(), 'application/json'
             elif url.path == '/health':
                 body, mime = json.dumps({'launchId': args.launch, 'pid': os.getpid()}).encode(), 'application/json'
             elif url.path == '/icons':
                 body, mime = icon_body, 'application/json'
-            elif url.path in ('/terrain.webp', '/polar-terrain.webp'):
-                terrain = (terrain_path(args.terrain, args.assets) if url.path == '/terrain.webp' else
-                           atlas_assets.icon_path('polar-sink-relief.webp', args.assets, ROOT / 'icons'))
+            elif url.path == '/terrain.webp':
+                terrain = terrain_path(args.terrain, args.assets)
                 if terrain is None:
                     self.send_error(404)
                     return

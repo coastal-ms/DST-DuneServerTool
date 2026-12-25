@@ -13,6 +13,16 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.3]
+
+- Zoom into the new 8K Hagga Basin map with a 1:1 detail view. Browse layers and places separately on desktop and mobile.
+- Keep Database and Positions update times visible when resizing the map window.
+- Explore all twelve Deep Desert layouts at up to 16K detail. The viewer loads tiles as you pan and zoom.
+- Zoom to 1:1 in the included Solo Live Map add-on using the permanent Deep Desert layout, seed 11.
+- Explore Polar Sink at 16K in Live state. Solo Live Map shows your last Deep Desert snapshot while away and resumes live updates when you return.
+- See points of interest sooner as the remaining map data loads.
+- DST now shares the Windows x64 .NET 10 Desktop Runtime. Setup offers to download it when needed and provides manual installation instructions if the download fails.
+
 ## [17.0.2]
 
 - Find World Rules, Additional Rules and server tools from the map workspace. Search by rule, review edits and copy player settings by INI file.

@@ -472,7 +472,7 @@ export type GameplayEditor = {
   complex: (field: GameConfigField, compact?: boolean) => React.ReactNode
 }
 
-export function GameConfig({ children, fileFilter, showFile = true, mode = 'standard', embedded = false, section = 'advanced' }: { fileFilter?: 'game' | 'engine'; children?: (editor: GameplayEditor) => React.ReactNode; showFile?: boolean; mode?: 'standard' | 'experimental'; embedded?: boolean; section?: 'advanced' | 'client' | 'tools' } = {}) {
+export function GameConfig({ children, playerFile, fileFilter, showFile = true, mode = 'standard', embedded = false, section = 'advanced' }: { playerFile?: 'Game.ini' | 'Engine.ini'; fileFilter?: 'game' | 'engine'; children?: (editor: GameplayEditor) => React.ReactNode; showFile?: boolean; mode?: 'standard' | 'experimental'; embedded?: boolean; section?: 'advanced' | 'client' | 'tools' } = {}) {
   const contextual = useCommandDeck()
   const Guidance = contextual ? 'details' : 'div'
   const experimentalPage = mode === 'experimental'
@@ -1601,7 +1601,7 @@ export function GameConfig({ children, fileFilter, showFile = true, mode = 'stan
       </div>
 
       <div hidden={embedded && section !== 'client'}>
-      {embedded && section === 'client' && <PlayerInstructions entries={playerEntries} ready={loadState === 'ready' && cfg !== null} />}
+      {embedded && section === 'client' && <PlayerInstructions initialFile={playerFile} entries={playerEntries} ready={loadState === 'ready' && cfg !== null} />}
       {!localViewer && <p className="card p-4 text-sm text-text-muted">Player compatibility applies to each player’s own PC. Open DST locally to review that PC’s files. Applying server settings does not change player files.</p>}
       {localViewer && (
         <>
