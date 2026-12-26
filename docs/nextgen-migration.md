@@ -37,6 +37,26 @@ Use this guide if you already run a self-hosted world in **DST Windows** or **DS
 
 ## FAQ
 
+### What advantage does NextGen have over Kubernetes?
+
+**NextGen can run more maps with the same amount of RAM.** Say your VM has 40 GB of RAM and you’re running Overmap, Hagga Basin and Deep Desert. Why might Polar Sink refuse to start when the VM still shows free memory?
+
+**On Kubernetes**, the scheduler counts the full amount of RAM each map’s pod requests, even when the map is using less. Those three requests can leave too little room for Polar Sink. The unused RAM still shows up as free in the VM, but Kubernetes has already counted it toward the other maps.
+
+**On NextGen**, open **DD Atlas → Lifecycle**, enable **Share available guest RAM between maps** and select **Save memory policy**. NextGen checks available RAM against a smaller startup estimate. That can let Polar Sink start alongside the other three maps on the same 40 GB VM. Each map keeps its own memory limit.
+
+**What did we see on our live NextGen server?** During development, we had 11 game servers running and ready, including Polar Sink and five Testing Stations. With one player online, **30.9 GiB of 62.4 GiB was still available**. Several maps had just started. These screenshots show the headroom at that moment. Measuring the difference would require the same workload on Kubernetes.
+
+![All 11 game servers running and ready, with one player in Hagga Basin](img/nextgen-game-servers.png)
+
+![Map memory showing 30.9 GiB available out of 62.4 GiB of guest RAM and a 2.0 GiB startup reserve](img/nextgen-map-memory.png)
+
+Leave room for busy periods. If several maps need more memory at once, the VM can still run out of RAM.
+
+**Which maps should I keep running?** Use **Keep Warm** for maps your group visits often. Leave less popular supported maps on demand to save RAM until someone visits. The first player may wait while the map starts.
+
+**If your Kubernetes server runs well, there’s no need to switch.** Both options support local and LAN Hyper-V hosts. NextGen is worth considering if you want to balance memory use against travel times. Switching alone doesn’t guarantee lower CPU usage or better game performance.
+
 ### What moves with my world?
 
 The move restores the gameplay database and reuses the original Battlegroup ID. The database contains your saved characters, progression, items, bases, structures, blueprints, and vehicles as of the backup. The wizard validates the archive and checks that the restore preserves character identities and record counts for bases, building pieces, vehicles, and inventory items. Check important characters and possessions in game before reopening to everyone.
