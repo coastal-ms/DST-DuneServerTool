@@ -89,8 +89,9 @@ const base = import.meta.env.BASE_URL;
                 for VM requirements and map controls.
               </li>
               <li>
-                <strong class="text-dune-text">Kubernetes.</strong> Continue
-                with your existing Kubernetes server or use the wizard to set one up.
+                <strong class="text-dune-text">Kubernetes.</strong> The wizard can
+                <a class="text-dune-accent underline underline-offset-4" href="#kubernetes-setup">deploy a new Funcom Kubernetes VM</a>
+                on this PC or another Hyper-V host on your LAN. You can also connect to an existing VM.
               </li>
             </ul>
           </div>
@@ -158,12 +159,18 @@ const base = import.meta.env.BASE_URL;
       save; do not assume an older or custom format is supported.
     </p>
 
-    <h2 class="text-2xl font-semibold mb-4">Kubernetes on a separate Hyper-V host</h2>
+    <h2 id="kubernetes-setup" class="text-2xl font-semibold mb-4 scroll-mt-24">Set up a Kubernetes VM</h2>
+    <h3 class="text-lg font-semibold mb-2">On this PC</h3>
+    <p class="text-dune-muted leading-relaxed mb-6">
+      In the Setup Wizard, choose <strong class="text-dune-text">No — set one up for me</strong>.
+      At the install step, select <strong class="text-dune-text">Run initial-setup</strong>.
+      DST launches Funcom's installer to import and start the Kubernetes VM on this PC.
+    </p>
+    <h3 class="text-lg font-semibold mb-2">On a separate Hyper-V host</h3>
     <p class="text-dune-muted leading-relaxed mb-4">
-      The Setup Wizard's <strong class="text-dune-text">Hyper-V over LAN</strong> option manages
-      (and can remotely install) the Dune VM on a <strong class="text-dune-text">separate
-      Hyper-V host</strong> on your local network — e.g. a headless server in
-      another room. It's also reachable later from <strong class="text-dune-text">Settings
+      In the Setup Wizard, choose <strong class="text-dune-text">Hyper-V over LAN</strong>
+      to install or connect to a VM on another Hyper-V host on your network.
+      You can also reach these controls from <strong class="text-dune-text">Settings
       → Hyper-V over LAN</strong>.
     </p>
     <ul class="space-y-3 text-dune-muted leading-relaxed mb-4">
@@ -178,12 +185,12 @@ const base = import.meta.env.BASE_URL;
         on the host if none exists).
       </li>
       <li>
-        <strong class="text-dune-text">Existing VM or remote install</strong> —
-        point DST at a host that already has a <span class="font-mono">dune-awakening</span>{" "}
-        VM, or let DST provision one: it connects over PowerShell Remoting,
-        downloads the server image on the host with SteamCMD (anonymous, no
-        Steam login), and imports/starts the VM on a drive and switch you
-        choose.
+        <strong class="text-dune-text">Install or connect</strong> —
+        for a new VM, download the <strong class="text-dune-text">Dune: Awakening Self-Hosted Server</strong>
+        in Steam on the PC running DST, then select <strong class="text-dune-text">Install VM on host</strong>
+        at the install step. DST transfers and verifies the image on the remote host, then imports and starts
+        the VM using the drive and switch you select. If the host already has a
+        <span class="font-mono">dune-awakening</span> VM, you can connect to it instead.
       </li>
       <li>
         <strong class="text-dune-text">Saved credential &amp; security</strong> —
