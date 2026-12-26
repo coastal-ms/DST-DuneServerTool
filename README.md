@@ -22,7 +22,12 @@ By **Coastal** · Discord **@allcoast**
 | --- | --- |
 | **Solo only** | A supported local Retail Solo save. No VM or server setup required. |
 | **Self-Hosted + Solo · NextGen** | Funcom self-hosting credentials and a supported Hyper-V host on this PC or your LAN. Use the setup wizard to create or move a world. |
-| **Self-Hosted + Solo · Kubernetes** | An existing Funcom Kubernetes VM on a local or reachable LAN Hyper-V host and its SSH key. |
+| **Self-Hosted + Solo · Kubernetes** | A supported Hyper-V host on this PC or your LAN. Use the Setup Wizard to deploy a new Funcom Kubernetes VM or connect to an existing one. |
+
+To deploy a new Kubernetes VM, open the **Setup Wizard** and choose the option for your host.
+
+- **On this PC:** Choose **No — set one up for me**, then select **Run initial-setup** at the install step. DST launches Funcom’s installer to import and start the VM.
+- **On another Hyper-V host:** Choose **Hyper-V over LAN**, then select **Install VM on host** at the install step. DST transfers the Funcom Self-Hosted Server image from this PC and imports and starts the VM on the remote host.
 
 NextGen is a stable hosting backend in DST 17.0.0. You can keep using your Kubernetes server or follow the [migration guide](docs/nextgen-migration.md) to move your world to NextGen with its original Battlegroup ID. Both server backends include the same Solo tools.
 
@@ -77,7 +82,7 @@ Follow the [DST 17 walkthrough](https://duneservertool.com/features) from setup 
 
 ![DST 17 Setup Wizard with the available install paths, including Set up NextGen](docs/img/setup-choices.png)
 
-Create a NextGen world on this PC or a LAN Hyper-V host, move a world and keep its Battlegroup ID, or continue using a Kubernetes server.
+Create a new NextGen or Kubernetes server on this PC or a LAN Hyper-V host, move an existing world to NextGen and keep its Battlegroup ID, or connect to an existing server.
 </details>
 
 <details>
