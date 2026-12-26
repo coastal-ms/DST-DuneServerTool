@@ -29,7 +29,7 @@ To deploy a new Kubernetes VM, open the **Setup Wizard** and choose the option f
 - **On this PC:** Choose **No — set one up for me**, then select **Run initial-setup** at the install step. DST launches Funcom’s installer to import and start the VM.
 - **On another Hyper-V host:** Choose **Hyper-V over LAN**, then select **Install VM on host** at the install step. DST transfers the Funcom Self-Hosted Server image from this PC and imports and starts the VM on the remote host.
 
-NextGen is a stable hosting backend in DST 17.0.0. You can keep using your Kubernetes server or follow the [migration guide](docs/nextgen-migration.md) to move your world to NextGen with its original Battlegroup ID. Both server backends include the same Solo tools.
+NextGen has been a stable hosting option since DST 17.0.0. You can keep using your Kubernetes server or follow the [migration guide](docs/nextgen-migration.md) to move your world to NextGen with its original Battlegroup ID. Both server backends include the same Solo tools.
 
 [DST Docker](https://github.com/coastal-ms/DST-Docker) has its own installer for Linux and WSL.
 
@@ -60,6 +60,8 @@ Run the Microsoft installer on the DST host, restart if prompted, then retry DST
 Browse the [website and feature tour](https://duneservertool.com/) for more.
 
 ## NextGen map hosting on Hyper-V
+
+[What advantage does NextGen have over Kubernetes?](docs/nextgen-migration.md#what-advantage-does-nextgen-have-over-kubernetes)
 
 NextGen runs the Dune: Awakening game server in an Ubuntu VM on Hyper-V. Open **DD Atlas → Lifecycle** to see available guest RAM, startup reserve and memory use by map. Enable **Share available guest RAM between maps** to let more maps start while keeping individual RAM limits. Use **Keep Warm** for frequently visited maps and let supported optional maps start when players travel to them.
 
