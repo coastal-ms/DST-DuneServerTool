@@ -13,6 +13,14 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.4]
+
+- Change a World Rule on one map while other rules continue to follow Global. Existing map copies are backed up and compared once. Use Global clears a single override or resets the selected map.
+- Apply custom base backup times per map on NextGen and Kubernetes. Explicit seconds settings still take priority.
+- Keep Atlas loaded across navigation, remember refresh timing and switch screen wake on or off. Resource fields and live positions can load independently.
+- Disable live maps from Settings without stopping the game. Viewers share collection within a 5% VM CPU budget for Atlas workers.
+- Reduce repeated NextGen Director checks and keep File Browser accessible during restarts.
+
 ## [17.0.3]
 
 - Zoom into the new 8K Hagga Basin map with a 1:1 detail view. Browse layers and places separately on desktop and mobile.

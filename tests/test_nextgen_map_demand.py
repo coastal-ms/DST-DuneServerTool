@@ -115,6 +115,19 @@ class MapDemandTests(unittest.TestCase):
         self.rows[partition]["state"]="running" if action=="demand-start" else "exited"
         return {"ok":True}
 
+    def test_repeated_scale_skips_heavy_status_but_real_change_rechecks_players(self):
+        self.rows[19].update(state="running", gameReady=True, players=1, observedAt=time.time(),
+                             heartbeatEmpty=False, databaseEmpty=False)
+        self.demand.read_status = Mock(side_effect=self.status)
+        self.demand.status = Mock(side_effect=self.status)
+        for _ in range(5):
+            self.assertEqual(self.demand.update(self.resource, change([19]))["spec"]["partitions"], [19])
+        self.demand.status.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "occupied"):
+            self.demand.update(self.resource, change([]))
+        self.demand.status.assert_called_once()
+        self.assertFalse(self.demand.activity)
+
     def test_repeated_travel_launches_one_container_and_exposes_pending(self):
         self.assertEqual(self.demand.read(self.resource)["spec"]["partitions"],[])
         for _ in range(2):

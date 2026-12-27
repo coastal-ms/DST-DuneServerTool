@@ -1,4 +1,5 @@
 """Authoritative INIs staged for the next start of an isolated NextGen world."""
+from decimal import Decimal, InvalidOperation
 import base64
 import hashlib
 import io
@@ -168,6 +169,10 @@ def update(private, assets, project, request):
             raise ValueError("A NextGen INI file is too large or contains invalid text.")
     files = {**current["files"], **changed}
     backup = None
+    if files["server"] != current["files"]["server"]:
+        for path in private.glob("user-ini-map-*.ini"):
+            if re.fullmatch(r"user-ini-map-[1-9][0-9]*\.ini", path.name):
+                map_rules(path, current["files"]["server"], migrate=True)
     if files != current["files"]:
         backup = save_backup(private, current)
         if file_browser_settings_enabled(private):
@@ -311,6 +316,100 @@ def ini_backups(private, operation, request=None):
     return {"filename": "DST-server-INI-backups.zip", "base64": base64.b64encode(buffer.getvalue()).decode("ascii")}
 
 
+WORLD_SECTION = '[/Script/DuneSandbox.UserServerCustomSettings]'
+MAP_HEADER = '; DST-MapOverrides-v1'
+PRESET = '; DST-WorldRules-v1='
+
+
+def world_lines(raw):
+    """Yield the original line and its case-insensitive World Rule key, if any."""
+    active = False
+    for line in raw.splitlines(keepends=True):
+        text = line.lstrip('\ufeff').strip()
+        if text.startswith('['):
+            active = text.lower() == WORLD_SECTION.lower()
+        match = re.match(r'([A-Za-z_][A-Za-z_0-9]*)\s*=', text) if active else None
+        yield line, match[1].lower() if match else None
+
+
+def assignments(raw):
+    return {key: line for line, key in world_lines(raw) if key}
+
+
+def is_override_file(raw):
+    # An unfinished review from an earlier preview still contains copied rules.
+    lines = raw.lstrip('\ufeff').splitlines()
+    return bool(lines and lines[0] == MAP_HEADER and not any(
+        line.startswith('; DST-Review-v1=') for line in lines))
+
+
+def map_delta(raw, baseline, existing=()):
+    """Compare a legacy copy to Global, or a map edit to its own previous view."""
+    previous = assignments(baseline)
+    def value(line):
+        text = line.split('=', 1)[1].split(';', 1)[0].strip()
+        if text.lower() in ('true', 'false'):
+            return text.lower()
+        if re.fullmatch(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?', text):
+            try:
+                return Decimal(text)
+            except InvalidOperation:
+                pass
+        return text
+
+    overrides = []
+    for key, line in assignments(raw).items():
+        # A missing assignment is an explicit clear. An existing assignment
+        # remains local even when Global temporarily takes the same value.
+        if key in existing or key not in previous or value(line) != value(previous[key]):
+            overrides.append(line.rstrip('\r\n'))
+    profile = next((line for line in raw.splitlines() if line.startswith(PRESET)), None)
+    if overrides and profile and (existing or profile not in baseline.splitlines()):
+        overrides.append(profile)
+    return '\n'.join([MAP_HEADER, WORLD_SECTION, *overrides, '']) if overrides else ''
+
+
+def merge_rules(defaults, delta):
+    if not delta:
+        return defaults
+    local = assignments(delta)
+    output = []
+    found = False
+    for line, key in world_lines(defaults):
+        if line.startswith(PRESET) or key in local:
+            continue
+        output.append(line)
+        if not found and line.lstrip('\ufeff').strip().lower() == WORLD_SECTION.lower():
+            found = True
+            output[-1] = line.rstrip('\r\n') + '\n'
+            output.extend(item.rstrip('\r\n')+'\n' for item in local.values())
+    if not found:
+        output.extend(['\n', WORLD_SECTION+'\n', *(line.rstrip('\r\n')+'\n' for line in local.values())])
+    output.extend(line+'\n' for line in delta.splitlines() if line.startswith(PRESET))
+    return ''.join(output)
+
+
+def map_rules(path, baseline, migrate=False):
+    if not path.is_file():
+        return ""
+    original = path.read_bytes()
+    raw = original.decode("utf-8")
+    if is_override_file(raw):
+        return raw
+    delta = map_delta(raw, baseline)
+    if migrate:
+        backup = path.with_name(f"{path.stem}-{hashlib.sha256(original).hexdigest()}.backup.ini")
+        if not backup.exists():
+            atomic_write(backup, raw)
+        if backup.read_bytes() != original or path.read_bytes() != original:
+            raise ValueError("Map changed while backing up original settings.")
+        if delta:
+            atomic_write(path, delta)
+        else:
+            path.unlink()
+    return delta
+
+
 def configure_map(private, container, defaults):
     """Refresh stopped containers' existing bind mounts and seed new ones."""
     shared = file_browser_settings_enabled(private)
@@ -328,7 +427,8 @@ def configure_map(private, container, defaults):
     elif path.is_file():
         files.update({FILENAMES[key]: value for key, value in json.loads(path.read_text(encoding="utf-8")).items()})
     if managed and override.is_file():
-        files[FILENAMES["server"]] = override.read_bytes().decode("utf-8")
+        baseline = files.get(FILENAMES["server"], "")
+        files[FILENAMES["server"]] = merge_rules(baseline, map_rules(override, baseline, migrate=True))
     installed = private / "components" / container / SETTINGS_PATH
     if installed.is_dir():
         for name, text in files.items():
@@ -338,9 +438,11 @@ def configure_map(private, container, defaults):
 
 def map_snapshot(private, assets, project, partition):
     override = private / f"user-ini-map-{partition}.ini"
-    overridden = override.is_file()
-    raw = override.read_bytes().decode("utf-8") if overridden else read_files(private, assets, project)["server"]
-    stamp = revision({"raw": raw, "overridden": overridden})
+    baseline = read_files(private, assets, project)["server"]
+    delta = map_rules(override, baseline)
+    overridden = bool(delta)
+    raw = merge_rules(baseline, delta)
+    stamp = revision({"raw": raw, "delta": delta, "global": baseline})
     active = private / "components" / f"dst-{project}-game-{partition}" / SETTINGS_PATH / FILENAMES["server"]
     pending = (active.read_bytes() != raw.encode("utf-8")) if active.is_file() else overridden
     clock = active.parent.parent / ".dst-effective-settings" / "UserGame.ini"
@@ -356,7 +458,7 @@ def map_snapshot(private, assets, project, partition):
             elif inside and key.partition("=")[0].strip() in ("m_starttime", "m_btimeofdayenabled"):
                 lines.append(line)
         clock_ini = "\n".join(lines)
-    return {"clockIni": clock_ini, "raw": raw, "overridden": overridden, "revision": stamp, "pendingRestart": pending}
+    return {"clockIni": clock_ini, "globalRaw": baseline, "overrideKeys": list(assignments(delta)), "raw": raw, "overridden": overridden, "revision": stamp, "pendingRestart": pending}
 
 
 def map_update(private, assets, project, partition, request):
@@ -369,13 +471,16 @@ def map_update(private, assets, project, partition, request):
     if value is not None and (not isinstance(value, str) or "\0" in value or len(value.encode("utf-8")) > MAX_FILE_BYTES):
         raise ValueError("The map INI is too large or contains invalid text.")
     override = private / f"user-ini-map-{partition}.ini"
-    if current["overridden"] and current["raw"] != value:
+    original = map_rules(override, current["globalRaw"], migrate=True)
+    if value is not None:
+        value = map_delta(value, current["raw"], current["overrideKeys"]) or None
+    if original and original != value:
         before = private / f"user-ini-map-{partition}-{current['revision']}.backup.ini"
         if not before.exists():
-            atomic_write(before, current["raw"])
+            atomic_write(before, original)
     if value is None:
         override.unlink(missing_ok=True)
-    elif not current["overridden"] or current["raw"] != value:
+    elif original != value:
         global_file = private / "user-ini.json"
         if not global_file.exists():
             atomic_write(global_file, json.dumps(read_files(private, assets, project), ensure_ascii=False))

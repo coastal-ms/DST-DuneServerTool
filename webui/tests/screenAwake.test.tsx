@@ -1,5 +1,6 @@
+import { LocalAtlasPreview } from '../src/pages/workspaces/LocalAtlasPreview'
 import React from 'react'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useScreenAwake } from '../src/hooks/useScreenAwake'
 
@@ -104,4 +105,29 @@ describe('visible map screen wake lock',()=> {
     act(()=>window.dispatchEvent(new Event('focus')))
     await waitFor(()=>expect(request).toHaveBeenCalledTimes(2))
   })
+})
+
+it('lets the viewer release and resume the portal lock independently of live updates', async () => {
+  const first=sentinel(), second=sentinel()
+  const request=vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(second)
+  Object.defineProperty(navigator,'wakeLock',{configurable:true,value:{request}})
+  const url='/api/v1/maps/atlas/view?embedded=1'
+  const view=render(<LocalAtlasPreview url={url}/>)
+  const frame=screen.getByTitle('Own-server live atlas')
+  await screen.findByText('Screen keep-awake active')
+  fireEvent.click(screen.getByRole('button',{name:'Allow screen sleep'}))
+  expect(first.release).toHaveBeenCalledOnce()
+  fireEvent.pointerDown(document)
+  fireEvent.focus(window)
+  view.rerender(<LocalAtlasPreview visible={false} url={url}/>)
+  view.rerender(<LocalAtlasPreview url={url}/>)
+  expect(screen.getByText('Screen sleep allowed')).toBeInTheDocument()
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(screen.getByTitle('Own-server live atlas')).toBe(frame)
+  view.unmount()
+  render(<LocalAtlasPreview url={url}/>)
+  fireEvent.click(screen.getByRole('button',{name:'Keep screen awake'}))
+  await screen.findByText('Screen keep-awake active')
+  expect(request).toHaveBeenCalledTimes(2)
+  sessionStorage.removeItem('dst-atlas-screen-awake')
 })

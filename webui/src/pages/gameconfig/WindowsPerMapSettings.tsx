@@ -1,3 +1,4 @@
+import type { RuleFilter } from './PerMapSettings'
 import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, withOnlinePlayerGuard } from '../../api/client'
@@ -23,6 +24,12 @@ export function WindowsPerMapSettings({ actions, children, target: selectedTarge
   const file = 'server'
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
   const [values, setValues] = useState<Record<string, string>>({})
+  // The rule editor unmounts during a partition read. Keep only the view
+  // choice here, never the previous partition's comparison results.
+  const [ruleFilter, setRuleFilter] = useState<RuleFilter>('all')
+  useEffect(() => {
+    setRuleFilter(previous => target !== 'global' && previous === 'different' ? previous : 'all')
+  }, [target])
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -82,10 +89,10 @@ export function WindowsPerMapSettings({ actions, children, target: selectedTarge
     {matches && <>
       {snapshot.pendingRestart && <p role="status" className="text-warning">Saved on VM · pending next DST battlegroup restart or scheduled maintenance.</p>}
       <p>{snapshot.overridden
-        ? 'This partition uses its own Custom Server Settings file. Later Global changes to that file apply here after you remove the override.'
-        : 'This partition inherits Custom Server Settings. Saving a map override creates a separate file for this partition.'} {!snapshot.canSave && snapshot.saveDisabledReason}</p>
+        ? 'Only rules marked Map override stay local. Other rules follow Global.'
+        : 'This partition inherits Custom Server Settings. Only the settings you change stay local.'} {!snapshot.canSave && snapshot.saveDisabledReason}</p>
       {children ? children({
-        fields, label: targets.find(t => t.id === target)?.label ?? target,
+        fields, ruleFilter, setRuleFilter, label: targets.find(t => t.id === target)?.label ?? target,
         values: Object.fromEntries(fields.map(f => [f.key, values[f.id] ?? f.value])),
         overridden: snapshot.overridden, busy: busy || disabled || !snapshot.canSave,
         change: (key, value) => {
@@ -100,7 +107,7 @@ export function WindowsPerMapSettings({ actions, children, target: selectedTarge
         {actions ? createPortal(saveButton, actions) : saveButton}
         <button className="btn-secondary" disabled={busy || !dirty} onClick={() => { setValues(valuesFrom(snapshot)); setError('') }}>Discard changes</button>
         <button className="btn-secondary" disabled={busy || dirty} onClick={() => void load()}>Refresh</button>
-        <button className="btn-secondary" disabled={busy || dirty || !snapshot.overridden || !snapshot.canSave} onClick={() => { if (window.confirm('Remove this map’s override for the selected file and inherit inherited settings?')) void save(true) }}>Use Global settings</button>
+        <button className="btn-secondary" disabled={busy || dirty || !snapshot.overridden || !snapshot.canSave} onClick={() => { if (window.confirm('Remove all World Rule overrides for this map and follow Global?')) void save(true) }}>Use Global settings</button>
       </div>
       <details><summary>View saved map INI</summary><textarea aria-label="Saved map INI" readOnly className="min-w-0 max-w-full rounded border border-border bg-surface px-3 py-2 text-text focus:outline-none focus:ring-2 focus:ring-accent h-48 w-full font-mono" value={snapshot.raw} /></details>
     </>}

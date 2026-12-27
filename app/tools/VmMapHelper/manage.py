@@ -27,7 +27,11 @@ def ssh(config, command, data=None, timeout=120):
 
 
 def install(config):
-    paths = prepare(config)
+    # One pod contains every region and all reader subprocesses.
+    cores = int(ssh(config, "grep -c '^cpu[0-9]' /proc/stat").strip())
+    if cores < 1:
+        raise ValueError('Cannot measure VM CPU capacity.')
+    paths = prepare({**config, 'guestCpus': cores})
     archive = Path(paths['package'])
     revision = hashlib.sha256(archive.read_bytes()).hexdigest()[:20]
     release = BASE + '/releases/' + revision
@@ -114,7 +118,7 @@ def control(config):
     # Host-only management keeps local collection controls out of the public
     # browser login, including when that browser belongs to an owner.
     value = config['control']
-    if value.get('action') not in ('start', 'stop', 'refresh', 'preferences', 'status'):
+    if value.get('action') not in ('start', 'stop', 'refresh', 'preferences', 'status', 'enable', 'disable'):
         raise ValueError('Invalid collection control')
     code = """import json,sys,urllib.request,urllib.error
 from pathlib import Path
@@ -125,10 +129,11 @@ def status():
  return {'ok':True,**current}
 if v['action']=='status':
  print(json.dumps(status()));sys.exit(0)
-paths={'start':'/live/start','stop':'/live/stop','refresh':'/refresh','preferences':'/preferences'}
+paths={'enable':'/live/start','disable':'/live/stop','start':'/live/start','stop':'/live/stop','refresh':'/refresh','preferences':'/preferences'}
 p=paths[v['action']]
 url=ready['url'].replace('/?key=',p+'?key=')
 payload=v.get('preferences',{}) if v['action']=='preferences' else {}
+if v['action'] in ('disable','enable'):payload={'mapsDisabled':v['action']=='disable'}
 if v['action']=='preferences':
  with urllib.request.urlopen(ready['url'].replace('/?key=','/preferences?key='),timeout=5) as r:existing=json.load(r)
  if not existing:raise ValueError('Open the map before changing its refresh interval')

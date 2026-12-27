@@ -17,14 +17,25 @@ def load(root):
         return True
 
 
-def save(root, enabled):
+def disabled(root):
+    try:
+        path = Path(root) / 'live-v1.json'
+        if path.stat().st_size <= 1024:
+            value = json.loads(path.read_text(encoding='utf-8'))
+            return isinstance(value, dict) and value.get('mapsDisabled') is True
+    except (OSError, ValueError):
+        pass
+    return False
+
+
+def save(root, enabled, *, disabled=False):
     if type(enabled) is not bool:
         raise ValueError('Invalid Live preference')
     path = Path(root) / 'live-v1.json'
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(f'live-v1.{os.getpid()}.{secrets.token_hex(8)}.tmp')
     try:
-        temp.write_text(json.dumps({'enabled': enabled}), encoding='utf-8')
+        temp.write_text(json.dumps({'enabled': enabled, **({'mapsDisabled': True} if disabled else {})}), encoding='utf-8')
         temp.replace(path)
     finally:
         temp.unlink(missing_ok=True)

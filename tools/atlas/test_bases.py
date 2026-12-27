@@ -1,5 +1,6 @@
 """Base output survives runtime replacement; synthetic bases only."""
 from pathlib import Path
+from atlas_fixture import stage_server
 import importlib.util,json,tempfile,unittest,sys,shutil,os,threading,urllib.request
 from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[2]/'app/tools/DuneAtlas'
@@ -11,7 +12,7 @@ class BaseTests(unittest.TestCase):
  def test_new_runtime_serves_persisted_base_image_and_full_json(self):
   with tempfile.TemporaryDirectory() as f:
    root=Path(f);shared=root/'snapshots';runtime=root/'runtime';runtime.mkdir();renderer.build(self.source(),shared)
-   shutil.copyfile(ROOT/'server.py',runtime/'server.py')
+   stage_server(ROOT,runtime)
    with patch.dict(os.environ,{'DST_ATLAS_APP_ROOT':str(runtime),'DST_ATLAS_SNAPSHOT_ROOT':str(shared),'DST_ATLAS_PREFERENCES_ROOT':str(root/'preferences')}):
     spec=importlib.util.spec_from_file_location('base_service',runtime/'server.py');service=importlib.util.module_from_spec(spec);spec.loader.exec_module(service)
    self.assertEqual(service.state['baseModels']['models']['101']['pieceCount'],1)
@@ -31,7 +32,7 @@ class BaseTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as f:
    root=Path(f);legacy=root/'runtimes'/'old';legacy.mkdir(parents=True);current=root/'runtimes'/'new';current.mkdir();shared=root/'snapshots'
    (legacy/'base-models-query.json').write_text(json.dumps({'rows':[[json.dumps(self.source())]]}),encoding='utf-8')
-   for name in ['server.py','base-miniatures.py']:shutil.copyfile(ROOT/name,current/name)
+   stage_server(ROOT,current);shutil.copyfile(ROOT/'base-miniatures.py',current/'base-miniatures.py')
    with patch.dict(os.environ,{'DST_ATLAS_APP_ROOT':str(current),'DST_ATLAS_SNAPSHOT_ROOT':str(shared),'DST_ATLAS_PREFERENCES_ROOT':str(root/'preferences')}):
     spec=importlib.util.spec_from_file_location('base_upgrade_service',current/'server.py');service=importlib.util.module_from_spec(spec);spec.loader.exec_module(service)
    self.assertEqual(service.state['baseModels']['models']['101']['name'],'Test Base')

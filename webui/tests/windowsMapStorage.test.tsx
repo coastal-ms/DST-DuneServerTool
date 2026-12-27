@@ -1,3 +1,4 @@
+import { GameplaySettings } from '../src/pages/gameconfig/GameplaySettings'
 import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,6 +17,73 @@ describe('Partition settings selection', () => {
       if (path === '/api/map-settings') return { targets }
       return snapshot(new URL('http://local' + path).searchParams.get('target')!)
     })
+  })
+  it('previews the saved Global value and submits only removal on Deep Desert', async () => {
+    const target = 'world:1:8'
+    const base = snapshot(target)
+    const water = { ...base.fields[0], key:'WaterExtractionRate', id:'WaterExtractionRate', label:'Water extraction speed', globalValue:'7', value:'5', mapOverride:true }
+    const other = { ...base.fields[0], value:'0.4', mapOverride:true }
+    let sent: { updates: Record<string,string> } | undefined
+    vi.mocked(api).mockImplementation(async (path, options) => {
+      if (path === '/api/map-settings' && !options) return { targets }
+      if (options?.method === 'PUT') sent = JSON.parse(options.body as string)
+      return { ...base, overridden:true, fields:[sent ? {...water, value:'7', mapOverride:false} : water, other] }
+    })
+    render(<WindowsPerMapSettings target={target}>{map => <GameplaySettings map={map}
+      custom={{fields:[], values:{WaterExtractionRate:'9'}, busy:false, dirty:[], refresh:vi.fn(), change:vi.fn()}}
+      game={{schema:[], values:{}, originals:{}, dirty:[], refresh:vi.fn(), complex:()=>null, ready:true, error:null, change:vi.fn()}} />}</WindowsPerMapSettings>)
+    fireEvent.click(await screen.findByText('Building'))
+    const box = () => screen.getByRole('spinbutton',{name:'Water extraction speed'})
+    fireEvent.click(box())
+    expect(box()).toHaveValue(5)
+    fireEvent.click(screen.getByText('Use Global'))
+    expect(box()).toHaveValue(7)
+    expect(screen.getByRole('slider',{name:'Water extraction speed slider'})).toHaveValue('7')
+    expect(screen.getByText(/Before · 5.00 → Global · 7.00/)).toBeVisible()
+    fireEvent.click(screen.getByText('Undo'))
+    expect(box()).toHaveValue(5)
+    fireEvent.click(screen.getByText('Default · 1.00'))
+    expect(box()).toHaveValue(1)
+    fireEvent.click(screen.getByText('Use Global'))
+    fireEvent.click(screen.getByText('Save map overrides (1)'))
+    await screen.findByText(/Map settings saved on the VM/)
+    expect(sent).toMatchObject({target, inherit:false, updates:{WaterExtractionRate:''}})
+    expect(sent?.updates).toEqual({WaterExtractionRate:''})
+    expect(box()).toHaveValue(7)
+    expect(screen.queryByText('Use Global')).toBeNull()
+  })
+  it('keeps the differences view scoped to the selected partition across dropdown changes', async () => {
+    const choices = [...targets, {id:'world:2:38',label:'Polar Sink — partition 38'}]
+    vi.mocked(api).mockImplementation(async path => {
+      if (path === '/api/map-settings') return { targets:choices }
+      const target = new URL('http://local' + path).searchParams.get('target')!
+      const base = snapshot(target)
+      const rule = (key:string, globalValue:string, value:string) =>
+        ({...base.fields[0],key,id:key,label:key,mapOverride:true,globalValue,value})
+      return {...base,targets:choices,overridden:true,fields:[
+        rule('WaterExtractionRate','7',target === 'world:1:8' ? '5' : '7'),
+        rule('CraftingCost','1',target === 'world:1:21' ? '0.4' : '1.00'),
+        rule('GatheringAmount','1',target === 'world:2:38' ? '2' : '1'),
+      ]}
+    })
+    render(<WindowsPerMapSettings>{map => <GameplaySettings map={map} world
+      custom={{fields:[],values:{},busy:false,dirty:[],refresh:vi.fn(),change:vi.fn()}}
+      game={{schema:[],values:{},originals:{},dirty:[],refresh:vi.fn(),complex:()=>null,ready:true,error:null,change:vi.fn()}} />}</WindowsPerMapSettings>)
+    await screen.findByRole('option',{name:/Polar Sink/})
+    const choose = (value:string) => fireEvent.change(screen.getByLabelText('Map settings target'),{target:{value}})
+    choose('world:1:8')
+    fireEvent.click(await screen.findByText('Different from Global (1)'))
+    for (const [id,name] of [['world:1:8','Water extraction speed'],['world:1:21','Crafting cost'],['world:2:38','Mining efficiency']]) {
+      if (id !== 'world:1:8') choose(id)
+      expect(await screen.findByRole('spinbutton',{name})).toBeVisible()
+      expect(screen.getAllByRole('spinbutton')).toHaveLength(1)
+      expect(screen.getByText('Different from Global (1)')).toHaveAttribute('aria-pressed','true')
+    }
+    choose('world:0:1')
+    expect(await screen.findByText('All rules on this map match Global.')).toBeVisible()
+    choose('global')
+    expect(screen.queryByText(/Different from Global/)).toBeNull()
+    expect(vi.mocked(api).mock.calls.every(([,opts])=>!opts?.method)).toBe(true)
   })
   it('defaults to Global with Game and Engine options and exposes only Custom settings for each partition', async () => {
     render(<WindowsPerMapSettings />)

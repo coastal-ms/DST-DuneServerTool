@@ -1,5 +1,8 @@
 BeforeAll {
     . "$PSScriptRoot/_TestHelpers.ps1"
+    Import-DstLib 'RetailServerSettings.ps1'
+    Import-DstLib 'GameConfig.ps1'
+    Import-DstLib 'MapSettings.ps1'
     Import-DstLib 'NextGenPreview.ps1'
     Import-DstLib 'NextGenGameConfig.ps1'
 }
@@ -13,6 +16,16 @@ Describe 'NextGen map override eligibility' {
             @{partition=39;map='CB_Story_DestroyedZanovar'}
         )} }
         Mock Invoke-DuneNextGenRequest { throw 'Unexpected guest access' }
+    }
+    It 'returns the current parent value alongside a local Deep Desert override' {
+        Mock Invoke-DuneNextGenRequest {
+            $header="[/Script/DuneSandbox.UserServerCustomSettings]`n"
+            @{raw=$header+'WaterExtractionRate=5';globalRaw=$header+'WaterExtractionRate=7';overrideKeys=@('WaterExtractionRate');overridden=$true;revision='abc';pendingRestart=$false}
+        }
+        $field=(Get-DuneNextGenMapSettings -World test -Target 'test:8').fields|Where-Object key -eq WaterExtractionRate
+        $field.value|Should -Be '5'
+        $field.globalValue|Should -Be '7'
+        $field.mapOverride|Should -BeTrue
     }
     It 'lists only buildable instances with distinct partition IDs' {
         (Get-DuneNextGenMapSettings -World test).targets.id | Should -Be @('test:1','test:8','test:17','test:21','test:38')

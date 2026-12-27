@@ -424,6 +424,19 @@ def invoke(action, expected, partition, address, payload=None):
                 defaults[file] = output.read_text(encoding="utf-8-sig")
         return {**identity, **user_ini.snapshot(world.PRIVATE, world.ASSETS, project),
                 "defaults": defaults, "source": "Hagga Basin"}
+    # Browser relays share a dedicated lock. They never start or stop a game.
+    if action == "web-link":
+        with (world.PRIVATE / "web-link.lock").open("a") as relay_lock:
+            fcntl.flock(relay_lock, fcntl.LOCK_EX)
+            if not isinstance(payload, dict) or payload.keys() != {"tool", "client"} or payload.get("tool") not in ("fileBrowser", "director") or not isinstance(payload.get("client"), str):
+                raise ValueError("Select a NextGen web interface.")
+            if payload["tool"] == "director":
+                if not report()["directorRunning"]:
+                    raise ValueError("Start the NextGen battlegroup before opening Director.")
+                port = profile["gamePortBase"] + 1000
+            else:
+                port = web_tools.start_file_browser(world, project, template)
+            return {**identity, **web_tools.create_link(payload["tool"], address, payload["client"], port)}
     with (world.PRIVATE / "control.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -470,16 +483,6 @@ def invoke(action, expected, partition, address, payload=None):
         if action == "operator-access":
             operator_access.activate()
             return {**identity, "ok": True}
-        if action == "web-link":
-            if not isinstance(payload, dict) or payload.keys() != {"tool", "client"} or payload.get("tool") not in ("fileBrowser", "director") or not isinstance(payload.get("client"), str):
-                raise ValueError("Select a NextGen web interface.")
-            if payload["tool"] == "director":
-                if not report()["directorRunning"]:
-                    raise ValueError("Start the NextGen battlegroup before opening Director.")
-                port = profile["gamePortBase"] + 1000
-            else:
-                port = web_tools.start_file_browser(world, project, template)
-            return {**identity, **web_tools.create_link(payload["tool"], address, payload["client"], port)}
         if action == "db-query":
             return {**identity, "query": world_backup.database_query(services[-1], payload)}
         if action == "player-give-item":

@@ -9,13 +9,20 @@ class WormReader:
   self.module=None;self.identity=None
  def read(self,native,player_roster=None,player_enabled=False):
   ROOT=self.root
-  context=json.loads((ROOT/'runtime-context.json').read_text())
+  # Reuse the validated context until the observer replaces it.
+  path=ROOT/'runtime-context.json'
+  stamp=path.stat()
+  version=(stamp.st_ino,stamp.st_mtime_ns,stamp.st_size)
+  if getattr(self,'version',None)!=version:
+   self.context=json.loads(path.read_text())
+   self.version=version
+  context=self.context
   identity=(context['pid'],context['startTime'])
   if native['pid']!=context['pid'] or str(native.get('startTime'))!=str(context['startTime']):raise ValueError('Waiting for matching runtime snapshot')
   if self.identity!=identity:
    spec=importlib.util.spec_from_file_location('worm_memory',ROOT/'inspect-reflection.py');self.module=importlib.util.module_from_spec(spec);spec.loader.exec_module(self.module);self.identity=identity
   m=self.module;m.cache.clear()
-  system=None if ROOT.name=='polar' else next(s for s in native['systems'] if s['name']=='SandwormSubsystem');worms=system.get('worms',[]) if system else []
+  system=None if ROOT.name=='polar' else next((s for s in native.get('systems',[]) if s['name']=='SandwormSubsystem'),None);worms=system.get('worms',[]) if system else []
   if system and not worms and system['territories']['count']:raise ValueError('Waiting for live worm identities')
   storms=native.get('storms',[]);vehicles=native.get('vehicles',[])
   started=datetime.datetime.now(datetime.timezone.utc).isoformat()

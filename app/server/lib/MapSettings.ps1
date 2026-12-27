@@ -10,12 +10,72 @@ function Copy-DuneMapSettingsValue {
     if($Value -is [Collections.IEnumerable]){return ,@(foreach($item in $Value){Copy-DuneMapSettingsValue $item})}
     $out=@{};foreach($property in $Value.PSObject.Properties){$out[$property.Name]=Copy-DuneMapSettingsValue $property.Value};return $out
 }
+function Get-DuneRuleLines([string]$Raw) {
+    $items=@{};$inside=$false
+    foreach($line in ($Raw.TrimStart([char]0xfeff) -split "\r?\n")){
+        if($line -match '^\s*\['){$inside=$line.Trim() -eq '[/Script/DuneSandbox.UserServerCustomSettings]'}
+        if($inside -and $line -match '^\s*([a-z_][a-z0-9_]*)\s*='){$items[$Matches[1]]=$line}
+    }
+    return $items
+}
+function Get-DuneRuleDifference([string]$Raw,[string]$Baseline,[string[]]$Existing) {
+    $before=Get-DuneRuleLines $Baseline
+    $now=Get-DuneRuleLines $Raw
+    foreach($key in $now.Keys){
+        if($key -in $Existing -or !$before.ContainsKey($key)){$key;continue}
+        $a=($now[$key].Split('=',2)[1].Split(';')[0]).Trim()
+        $b=($before[$key].Split('=',2)[1].Split(';')[0]).Trim()
+        if($a -ceq $b -or ($a -in 'true','false' -and $a -eq $b)){continue}
+        $x=$y=0D
+        if([decimal]::TryParse($a,'Float',[cultureinfo]::InvariantCulture,[ref]$x) -and [decimal]::TryParse($b,'Float',[cultureinfo]::InvariantCulture,[ref]$y) -and $x -eq $y){continue}
+        $key
+    }
+}
+function Merge-DuneRuleLines([string]$Baseline,[string]$Raw,[string[]]$Keys) {
+    if(!$Keys.Count){return $Baseline}
+    $local=Get-DuneRuleLines $Raw
+    $left=@{}
+    foreach($key in $Keys){
+        if(!$local.ContainsKey($key)){throw "Missing saved map rule $key."}
+        $left[$key]=$local[$key]
+    }
+    $inside=$false;$found=$false
+    $lines=[Collections.Generic.List[string]]::new()
+    foreach($line in ($Baseline -split "\r?\n")){
+        if($line.TrimStart([char]0xfeff) -match '^\s*\['){
+            if($inside){foreach($key in @($left.Keys)){$lines.Add($left[$key]);$left.Remove($key)}}
+            $inside=$line.TrimStart([char]0xfeff).Trim() -eq '[/Script/DuneSandbox.UserServerCustomSettings]'
+            if($inside){$found=$true}
+        }
+        if($inside -and $line -match '^\s*([a-z_][a-z0-9_]*)\s*=' -and $Matches[1] -in $Keys){
+            $key=$Matches[1];if($left.ContainsKey($key)){$lines.Add($left[$key]);$left.Remove($key)}
+        }else{$lines.Add($line)}
+    }
+    if(!$found){$lines.Add('[/Script/DuneSandbox.UserServerCustomSettings]')}
+    foreach($key in ($left.Keys|Sort-Object)){$lines.Add($left[$key])}
+    return ($lines -join $(if($Baseline.Contains("`r`n")){"`r`n"}else{"`n"}))
+}
+
+function Sync-DuneMapRuleCopies([string]$Ip,$Bg) {
+    if(!$Bg.Bg.spec.serverGroup.template.spec.sets){return}
+    $store=Get-DuneSavedMapSettings -Ip $Ip -Bg $Bg
+    foreach($t in (Get-DuneMapSettingsSnapshot -Ip $Ip).targets){
+        $key="partition-$($t.partition).json"
+        $pods=$Bg.Bg.spec.serverGroup.template.spec.sets[$t.setIndex].podSpecs
+        if(!$store.data.ContainsKey($key) -and !@($pods | Where-Object {$_.index -eq $t.partition -and $_.userIniConfig.files.'ServerCustomSettings.ini'}).Count){continue}
+        $row=Get-DuneMapSettingsSnapshot -Ip $Ip -Target $t.id
+        if(!$row.needsProjection){continue}
+        if($row.saved -and $row.appliedHash -notin @($row.saved.baseAppliedHash,$row.savedHash)){throw 'Map changed outside DST. Review before updating.'}
+        $null=Save-DuneMapSettings -Ip $Ip -Request @{target=$t.id;file='server';revision=$row.revision;updates=@{};inherit=!$row.overridden} -Project
+    }
+}
+
 function Get-DuneMapSettingsFields {
     param([string]$File,[AllowEmptyString()][string]$Raw)
     if($File -ne 'server'){throw 'Game.ini and Engine.ini are available only under Global settings.'}
     return @((ConvertFrom-DuneRetailServerSettingsRaw -Raw $Raw).settings | ForEach-Object {
         $field=Copy-DuneRetailServerSettingsMap $_;$field.id=$field.key
-        if($field.key -cne 'SandwormConsequences' -and $field.key -match '(?i)sandworm|coriolis|season|wipe'){$field.editable=$false}
+        if($field.key -match '(?i)coriolis|season|wipe'){$field.editable=$false}
         $field
     })
 }
@@ -54,7 +114,15 @@ function Sync-DuneSavedMapSettingsForStartup {
     param([string]$Ip)
     if(-not (Test-DuneConfigurationInjectionEnabled)){return @{skipped=$true}}
     $bg=Get-V6Battlegroup -Ip $Ip;$store=Get-DuneSavedMapSettings -Ip $Ip -Bg $bg
-    if(-not $store.exists){return @{skipped=$true}}
+    if($bg.Bg.spec.serverGroup.template.spec.sets){
+        Sync-DuneMapRuleCopies $Ip $bg
+        $store=Get-DuneSavedMapSettings -Ip $Ip -Bg $bg
+    }
+    if(-not $store.exists){
+        $spec=$bg.Bg.spec.serverGroup.template.spec
+        if([string]$spec.global.userIniConfig.files.'ServerCustomSettings.ini' -notmatch 'BaseBackupToolTimeRestriction' -and
+           !@($spec.sets | Where-Object { $_.userIniConfig.files.'Game.ini' -match ';DST-Backup' }).Count){return @{skipped=$true}}
+    }
     # The VM helper compares saved and active files before enforcing the stopped
     # guard for a real write. An unchanged record must not abort an already-live BG.
     Set-DuneSavedMapSettingsEnabled -Ip $Ip -Enabled $true
@@ -128,28 +196,55 @@ function Get-DuneMapSettingsSnapshot {
         $pending=$desiredHash -cne $appliedHash
         $overridden=-not $saved.inherit;$raw=if($saved.inherit){$inheritedRaw}else{[string]$saved.raw}
     }
-    $revision=Get-DuneGameConfigTextSha256 -Value (@([string]$bg.Bg.metadata.uid,($bg.Bg.spec|ConvertTo-Json -Depth 100 -Compress),$Target,$File,$overridden,$raw,[string]$store.resourceVersion)|ConvertTo-Json -Compress)
-    return @{targets=$targets;target=$Target;file=$File;raw=$raw;revision=$revision;overridden=$overridden;fields=@(Get-DuneMapSettingsFields -File $File -Raw $raw);
+    $keys=@()
+    if($overridden){
+        $keys=if($saved -and $saved.ContainsKey('overrideKeys')){@($saved.overrideKeys)}else{@(Get-DuneRuleDifference $raw $inheritedRaw)}
+        $keys=@($keys|Where-Object {$_})
+    }
+    $parentHash=Get-DuneGameConfigTextSha256 -Value $inheritedRaw
+    $needsProjection=($overridden -and (!$saved -or $saved.parentHash -ne $parentHash))
+    if($needsProjection){$raw=Merge-DuneRuleLines $inheritedRaw $raw $keys}
+    $overridden=$keys.Count -gt 0
+    $fields=@(Get-DuneMapSettingsFields -File $File -Raw $raw)
+    Set-DuneMapRuleSources -Fields $fields -Keys $keys -GlobalRaw $inheritedRaw
+    $revision=Get-DuneGameConfigTextSha256 -Value (@($parentHash,[string]$bg.Bg.metadata.uid,($bg.Bg.spec|ConvertTo-Json -Depth 100 -Compress),$Target,$File,$overridden,$raw,[string]$store.resourceVersion)|ConvertTo-Json -Compress)
+    return @{targets=$targets;target=$Target;file=$File;raw=$raw;revision=$revision;overridden=$overridden;fields=$fields;overrideKeys=$keys;parentHash=$parentHash;inheritedRaw=$inheritedRaw;needsProjection=$needsProjection;savedHash=$desiredHash;
         canSave=[bool](Test-DuneConfigurationInjectionEnabled);saveDisabledReason='Configuration management is off. Enable it in Management & recovery before saving.';restartRequired=$pending;pendingRestart=$pending;store=$store;saved=$saved;appliedHash=$appliedHash;bg=$bg;index=$selected.setIndex;map=$selected.map;partition=$selected.partition;pods=$pods;pod=$pod;podIndex=$podIndexes;ini=$ini}
+}
+function Set-DuneMapRuleSources {
+    param($Fields, $Keys, [AllowEmptyString()][string]$GlobalRaw)
+    $globalValues = @{}
+    foreach ($rule in (Get-DuneMapSettingsFields -File server -Raw $GlobalRaw)) {
+        $globalValues[$rule.key] = [string]$rule.value
+    }
+    foreach ($field in $Fields) {
+        $field.mapOverride = $field.key -in $Keys
+        $field.globalValue = [string]$globalValues[$field.key]
+    }
 }
 function Get-DuneMapSettingsPublic {
     param([hashtable]$Snapshot)
     $result=@{};foreach($key in 'targets','target','file','raw','revision','overridden','fields','canSave','saveDisabledReason','restartRequired','pendingRestart'){if($Snapshot.ContainsKey($key)){$result[$key]=$Snapshot[$key]}};return $result
 }
 function Save-DuneMapSettings {
-    param([string]$Ip,[hashtable]$Request)
+    param([string]$Ip,[hashtable]$Request,[switch]$Project)
     if($Request.file -cne 'server' -or $Request.target -isnot [string] -or $Request.inherit -isnot [bool] -or
         $Request.updates -isnot [hashtable] -or $Request.revision -notmatch '^[a-f0-9]{64}$'){throw 'Review the map, settings group and current revision.'}
     if(-not (Test-DuneConfigurationInjectionEnabled)){throw 'Enable managed server settings before saving per-map overrides.'}
     $current=Get-DuneMapSettingsSnapshot -Ip $Ip -Target $Request.target -File $Request.file
     if($current.revision -cne $Request.revision){throw 'Map settings changed since loading. Refresh and review before saving.'}
-    if($Request.inherit -and -not $current.overridden){return Get-DuneMapSettingsPublic $current}
-    if(-not $Request.inherit){
+    if(!$Project -and $Request.inherit -and !$current.needsProjection -and -not $current.overridden){return Get-DuneMapSettingsPublic $current}
+    $keys=@()
+    if($Project){$raw=$current.raw;$keys=$current.overrideKeys}
+    elseif(-not $Request.inherit){
         foreach($id in $Request.updates.Keys){if(@($current.fields|Where-Object {$_.id -ceq $id -and $_.editable}).Count -ne 1){throw 'This setting requires its existing global or specialized editor.'}}
         $raw=ConvertTo-DuneRetailServerSettingsUpdatedRaw -Raw $current.raw -Updates $Request.updates
         if($raw -ceq $current.raw){return Get-DuneMapSettingsPublic $current}
+        $keys=@(Get-DuneRuleDifference $raw $current.raw $current.overrideKeys)
+        if(!$keys.Count){$Request.inherit=$true}
+        elseif($Request.updates.Values -contains ''){$raw=Merge-DuneRuleLines $current.inheritedRaw $raw $keys}
     }
-    $entry=@{schema=1;worldUid=[string]$current.bg.Bg.metadata.uid;map=$current.map;partition=$current.partition;inherit=$Request.inherit;raw=if($Request.inherit){''}else{$raw};baseAppliedHash=$current.appliedHash}
+    $entry=@{schema=1;overrideKeys=@($keys);parentHash=$current.parentHash;worldUid=[string]$current.bg.Bg.metadata.uid;map=$current.map;partition=$current.partition;inherit=$Request.inherit;raw=if($Request.inherit){''}else{$raw};baseAppliedHash=$current.appliedHash}
     $dir=Join-Path (Get-DuneGameConfigClientBackupRoot) 'Map Settings';[void][IO.Directory]::CreateDirectory($dir)
     $backup=Join-Path $dir (([guid]::NewGuid().ToString('N'))+'.json')
     $before=@{namespace=$current.bg.Ns;battlegroup=$current.bg.Name;target=$Request.target;userIniConfig=$current.ini;previousSaved=$current.saved;requestedSaved=$entry;at=[datetime]::UtcNow.ToString('o')}|ConvertTo-Json -Depth 100

@@ -127,6 +127,37 @@ if [ -f "$effective/UserServerCustomSettings.ini" ]; then
 else
     rm -f "$runtime/ServerCustomSettings.ini"
 fi
+# A restored base can still use BuildingSettings' seven-day default. Mirror a
+# custom map duration into the private game snapshot unless the operator set
+# a seconds override. Leave Funcom's stock 16-hour template alone.
+custom="$effective/UserServerCustomSettings.ini"
+if [ -n "$family" ] && [ -f "$custom" ]; then
+    seconds=$(LC_ALL=C awk '
+        {
+            line=tolower($0)
+            sub(/^\357\273\277/, "", line)
+            sub(/[;#].*$/, "", line)
+            gsub(/^[ \t]+|[ \t\r]+$/, "", line)
+            if (line ~ /^\[/) active=(line=="[/script/dunesandbox.userservercustomsettings]")
+            if (!active) next
+            if (line ~ /^difficultylevel[ \t]*=/) custom=(line ~ /= *custom$/)
+            if (line ~ /^basebackuptooltimerestriction[ \t]*=/) {
+                sub(/^[^=]*=[ \t]*/, "", line)
+                hours=line
+            }
+        }
+        END {
+            if (custom && hours ~ /^([0-9]+([.][0-9]*)?|[.][0-9]+)$/ &&
+                hours+0 != 16 && hours*3600 <= 2147483647)
+                printf "%.0f", int(hours*3600+0.5)
+        }
+    ' "$custom")
+    if [ -n "$seconds" ] &&
+        ! grep -Eiq '^[[:space:]]*m_BaseBackupToolTimeRestrictionInSeconds[[:space:]]*=' "$ini" 2>/dev/null &&
+        ! grep -Eiq '^[[:space:]]*dw\.OverrideBaseBackupToolTimeRestrictionInSeconds[[:space:]]*=' "$effective/UserEngine.ini" 2>/dev/null; then
+        printf '\n[/Script/DuneSandbox.BuildingSettings]\nm_BaseBackupToolTimeRestrictionInSeconds=%s\n' "$seconds" >> "$ini"
+    fi
+fi
 if [ -L "$settings/.dst-startup-exec-commands" ]; then
     echo 'The startup settings projection needs review.' >&2
     exit 1

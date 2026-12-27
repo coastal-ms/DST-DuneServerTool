@@ -246,6 +246,17 @@ class Demand:
                 raise ValueError("Unsupported map scaling field.")
             overrides[field] = change["value"]
         name = self.resources[resource[len(SCALES):]]
+        # The Director repeats the current scale even without travel. A no-op
+        # needs only container state. Never make a change from this snapshot.
+        if self.read_status is not self.status:
+            summary = self.read_status()
+            if summary["gatewayRunning"]:
+                with self.changed:
+                    scale = self.scale(name, {row["partition"]: row for row in summary["maps"]})
+                    if all(type(value) is type(scale["spec"][field]) and value == scale["spec"][field]
+                           for field, value in overrides.items()) and all(
+                               type(partition) is int for partition in overrides.get("partitions", [])):
+                        return scale
         status = self.status()
         if not status["gatewayRunning"]:
             raise ValueError("This battlegroup is not accepting map demand.")
@@ -410,10 +421,20 @@ def main():
             return invoke(action, partition)
         except ValueError as exc:
             return {"error": str(exc)}
+    # Collapse a burst of Director GETs into one Podman listing. Changes use
+    # invoke("status") and the lifecycle worker rechecks under its own lock.
+    last_listing = None
+    listing_lock = threading.Lock()
+
     def read_status():
+        nonlocal last_listing
+        with listing_lock:
+            if last_listing is None or time.monotonic() - last_listing[0] >= 0.25:
+                listing = world.container_states()
+                last_listing = time.monotonic(), listing
+            containers = last_listing[1]
         # The Director polls the scale list every second. Only an actual scale
         # request needs full game heartbeats and occupancy validation.
-        containers = world.container_states()
         def state(role):
             return containers.get(f"dst-{project}-{role}", ("not-created", 0))[0]
         return {"gatewayRunning": state("gateway") == "running", "postgresRunning": state("postgres") == "running",

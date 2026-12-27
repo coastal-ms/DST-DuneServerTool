@@ -199,7 +199,7 @@ function Test-DuneAtlasProxyPath {
     param([string]$Method, [string]$Path)
     if ($Method -eq 'POST') { return $Path -in @('/preferences','/refresh','/live/start','/live/stop','/viewer') }
     if ($Method -eq 'GET' -and $Path.StartsWith('/tiles/')) { return $null -ne (Get-DuneAtlasTileAddress $Path) }
-    return ($Method -eq 'GET' -and ($Path -in @('/','/state','/preferences','/marker-icons','/pois','/gathering','/gathering/HaggaBasin','/gathering/PolarCap_1') -or
+    return ($Method -eq 'GET' -and ($Path -in @('/','/state','/positions','/tracks','/preferences','/marker-icons','/pois','/gathering','/gathering/HaggaBasin','/gathering/PolarCap_1') -or
         $Path -cmatch '^/gathering/(DeepDesert|HaggaBasin|PolarCap_1)/[A-Za-z]+$' -or
         $Path -cmatch '^/bases/[0-9]{1,20}\.(svg|json)$' -or
         $Path -cmatch '^/icons/[a-z0-9-]+\.(svg|png|webp)$'))
@@ -313,6 +313,8 @@ function Set-DuneNextGenAtlasCollection {
     $state = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action atlas-status
     if (-not $state.available) { throw 'The VM-hosted Live Map is not ready.' }
     $path = switch ($Action) {
+        'enable' {'/live/start'}
+        'disable' {'/live/stop'}
         'start' {'/live/start'}
         'stop' {'/live/stop'}
         'refresh' {'/refresh'}
@@ -321,6 +323,7 @@ function Set-DuneNextGenAtlasCollection {
         default {throw 'Invalid map collection action.'}
     }
     $body = @{}
+    if ($Action -in 'enable','disable') { $body.mapsDisabled=($Action -eq 'disable') }
     if ($Action -eq 'preferences') {
         $value = [int]$Preferences.refreshSeconds
         if ($value -notin @(1,3,5,10,30,60)) { throw 'Choose a supported map refresh interval.' }
@@ -640,4 +643,19 @@ function Start-DuneAtlasSession {
         }
         return @{ available=$false; reasonCode='startup-pending' }
     } finally { $ownedProcess.Dispose() }
+}
+
+# Called only by the paired desktop after its management bundle has verified.
+function Sync-DuneNextGenAtlas {
+    param([Parameter(Mandatory)][string]$World)
+    Invoke-WithDuneLock -Name "nextgen-atlas-$World" -Script {
+        $current = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action atlas-status
+        if ($current.enabled -ne $true) { return }
+        if ($current.updateAvailable -or $current.reasonCode -eq 'package-unavailable') {
+            $current = Install-DuneNextGenAtlas -World $World
+        }
+        if (-not $current.enabled -or $current.phase -ne 'ready' -or $current.updateAvailable) {
+            throw 'The VM map helper update has not verified yet.'
+        }
+    }
 }

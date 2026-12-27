@@ -22,7 +22,7 @@ const SpatialFrame = lazy(() => import('./SpatialFrame'))
 // because that's how the user navigates back out of the immersive view.
 const IMMERSIVE_ROUTES = new Set<string>([])
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({ children, retainedMap }: { children: ReactNode; retainedMap?: ReactNode }) {
   const mainRef = useRef<HTMLElement | null>(null)
   const { canAccessOwnerSurfaces } = usePortalAccess()
   const soloOnly = useSoloInstallation()
@@ -30,6 +30,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const deckSidebar = useSidebarCollapsed('dst.deck.sidebar.collapsed', true)
   const { pathname } = useLocation()
   const search = useSearch()
+  const retainedMapVisible = !!retainedMap && pathname === '/map'
   const liveMap = pathname === '/map' && new URLSearchParams(search).get('view') === 'live'
   const playerWorkspace = pathname === '/players' || (pathname === '/gameplay' && new URLSearchParams(search).get('view') === 'players')
   const immersive = IMMERSIVE_ROUTES.has(pathname)
@@ -71,14 +72,24 @@ export function AppShell({ children }: { children: ReactNode }) {
             data-app-scroll-host={commandDeck && !spatialHome ? '' : undefined}
             className={`flex-1 min-h-0 min-w-0 max-w-full overflow-x-hidden ${commandDeck && !spatialHome ? 'overflow-y-hidden' : 'overflow-y-auto'} overscroll-y-contain`}>
             <div className={commandDeck ? 'w-full min-w-0' : `w-full min-w-0 ${pathname === '/map' || pathname === '/server-settings' || playerWorkspace ? 'max-w-none' : 'max-w-7xl mx-auto'} px-3 ${liveMap || playerWorkspace ? 'py-2' : 'pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:py-6'} sm:px-4 md:px-6`}>
-              {commandDeck && !spatialHome
+              {!retainedMapVisible && (commandDeck && !spatialHome
                 ? <Suspense fallback={<div role="status" className="p-6">Opening workspace...</div>}>
                     <SpatialFrame tools>
-                      <SectionJumpNav containerRef={mainRef} />
+                      {<SectionJumpNav containerRef={mainRef} />}
                       {children}
                     </SpatialFrame>
                   </Suspense>
-                : <>{pathname !== '/' && <SectionJumpNav containerRef={mainRef} />}{children}</>}
+                : <>{pathname !== '/' && <SectionJumpNav containerRef={mainRef} />}{children}</>)}
+              {retainedMap && <div hidden={!retainedMapVisible}>
+                {commandDeck
+                  ? <Suspense fallback={<div role="status" className="p-6">Opening workspace...</div>}>
+                      <SpatialFrame tools visible={retainedMapVisible}>
+                        {retainedMapVisible && <SectionJumpNav containerRef={mainRef} />}
+                        {retainedMap}
+                      </SpatialFrame>
+                    </Suspense>
+                  : <>{retainedMapVisible && <SectionJumpNav containerRef={mainRef} />}{retainedMap}</>}
+              </div>}
             </div>
           </main>
         </div>

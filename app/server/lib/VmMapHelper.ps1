@@ -72,6 +72,7 @@ function Set-DuneVmMapCollection {
     $config=ConvertTo-DunePortalHashtable ([IO.File]::ReadAllText((Join-Path (Get-DuneVmMapDirectory) 'configuration.json')) | ConvertFrom-Json)
     $config.control=@{action=$Action;preferences=$Preferences}
     $result=Invoke-DuneVmMapTool -Action control -Configuration $config -TimeoutSeconds 30
+    $state.mapsDisabled=[bool]$result.mapsDisabled
     $state.live=[bool]$result.live
     $state.refreshSeconds=[int]$result.refreshSeconds
     $state.refreshing=[bool]$result.refreshing
@@ -98,9 +99,11 @@ function Get-DuneVmMapConfiguration {
 }
 
 function Start-DuneVmMapSetup {
-    param([switch]$Remove)
+    param([switch]$Remove,[switch]$Automatic)
     return Invoke-WithDuneLock -Name 'vm-map-setup' -Script {
         $state = Get-DuneVmMapState
+        if ($Automatic -and (-not $state.enabled -or $state.phase -eq 'removing' -or
+                ($state.phase -eq 'ready' -and $state.packageHash -eq (Get-DuneVmMapPackageHash)))) { return $state }
         if ($state.workerId) {
             try {
                 $running = Get-Process -Id ([int]$state.workerId) -ErrorAction Stop
@@ -151,7 +154,7 @@ function Resume-DuneVmMapSetup {
     $manifest=Join-Path $script:AppDir 'tools\VmMapHelper\manifest.json'
     if ($state.phase -eq 'ready' -and (Test-Path -LiteralPath $manifest) -and
         $state.packageHash -eq (Get-DuneVmMapPackageHash)) { return }
-    try { [void](Start-DuneVmMapSetup) }
+    try { [void](Start-DuneVmMapSetup -Automatic) }
     catch { $state.phase='error'; $state.error=$_.Exception.Message; Save-DuneVmMapState $state }
 }
 

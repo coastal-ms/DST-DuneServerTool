@@ -34,17 +34,29 @@ export const localAtlasPreviewUrl = import.meta.env.DEV && import.meta.env.MODE 
   ? getLocalAtlasPreviewUrl(true, import.meta.env.VITE_LOCAL_ATLAS_URL)
   : null
 
-export function LocalAtlasPreview({ url }: { url: string }) {
+export function LocalAtlasPreview({ url, visible = true }: { url: string; visible?: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const toolbar = useRef<HTMLDivElement>(null)
   const [height, setHeight] = useState<number | null>(null)
   const [expanded, setExpanded] = useState(false)
   const [viewerPaused, setViewerPaused] = useState(false)
-  const awake = useScreenAwake(!viewerPaused)
+  const [keepAwake, setKeepAwake] = useState(() => {
+    try { return sessionStorage.getItem('dst-atlas-screen-awake') !== 'off' } catch { return true }
+  })
+  const awake = useScreenAwake(visible && !viewerPaused && keepAwake)
+  const changeAwake = () => {
+    if (awake === 'unavailable') {
+      window.dispatchEvent(new Event('dst-screen-awake-retry'))
+      return
+    }
+    setKeepAwake(!keepAwake)
+    try { sessionStorage.setItem('dst-atlas-screen-awake', keepAwake ? 'off' : 'on') } catch { /* Storage is optional. */ }
+  }
   useEffect(() => {
+    if (!visible) return
     window.dispatchEvent(new CustomEvent('dst-map-viewer-paused', {detail:viewerPaused}))
     return () => { window.dispatchEvent(new CustomEvent('dst-map-viewer-paused', {detail:false})) }
-  }, [viewerPaused])
+  }, [viewerPaused, visible])
   useEffect(() => {
     const origin = new URL(url, window.location.href).origin
     const receive = (event: MessageEvent) => {
@@ -59,13 +71,17 @@ export function LocalAtlasPreview({ url }: { url: string }) {
   }, [url])
   useEffect(() => {
     frame.current?.contentWindow?.postMessage({type:'dst-atlas-expanded', expanded}, new URL(url, window.location.href).origin)
-    if (!expanded) return
+    if (!expanded || !visible) return
     const previous = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setExpanded(false) }
     window.addEventListener('keydown', escape)
     return () => { document.body.style.overflow = previous; window.removeEventListener('keydown', escape) }
-  }, [expanded, url])
+  }, [expanded, url, visible])
+  const syncVisibility = useCallback(() => {
+    frame.current?.contentWindow?.postMessage({type:'dst-atlas-visibility', visible}, new URL(url, window.location.href).origin)
+  }, [url, visible])
+  useEffect(syncVisibility, [syncVisibility])
   const syncTheme = useCallback(() => {
     const style = getComputedStyle(document.documentElement)
     const tokens = Object.fromEntries(TOKEN_KEYS.map(key => [key, style.getPropertyValue(key).trim()]))
@@ -79,7 +95,7 @@ export function LocalAtlasPreview({ url }: { url: string }) {
   }, [syncTheme])
   useLayoutEffect(() => {
     const iframe = frame.current
-    if (expanded || !iframe) return
+    if (!visible || expanded || !iframe) return
     const start = iframe.closest('[data-atlas-viewport-start]')
     const scroll = iframe.closest('[data-app-scroll-container], [data-app-scroll-host]')
     const docks = iframe.closest('.spatial-workspace')?.querySelectorAll('.spatial-bottom, .spatial-dock')
@@ -118,22 +134,21 @@ export function LocalAtlasPreview({ url }: { url: string }) {
       window.removeEventListener('focus', schedule)
       window.removeEventListener('pageshow', schedule)
     }
-  }, [expanded])
-  useEffect(() => {
-    frame.current?.closest('[data-atlas-viewport-start]')?.scrollIntoView?.({ block: 'start' })
-  }, [])
+  }, [expanded, url, visible])
   return (
     <div data-map-expanded={expanded} className={expanded ? 'fixed inset-0 z-[65000] flex flex-col bg-base' : ''}>
       <div ref={toolbar} className={expanded ? 'absolute right-2 top-2 z-10 flex flex-col items-end gap-1' : 'mb-1 flex flex-wrap items-center justify-end gap-2'}>
         <div className="flex flex-wrap items-center justify-end gap-2">
-        <span role="status" className="text-xs text-text-muted">{viewerPaused ? 'Live map paused' : awake === 'active' ? 'Screen keep-awake active' : awake === 'unavailable' ? 'Screen keep-awake unavailable' : 'Keeping screen awake…'}</span>
-        {!viewerPaused && <button type="button" disabled={awake === 'requesting'} className="btn-secondary text-sm" onClick={() => window.dispatchEvent(new Event('dst-screen-awake-retry'))}>{awake === 'unavailable' ? 'Retry keep-awake' : 'Keep screen awake'}</button>}
+        <span role="status" className="text-xs text-text-muted">{viewerPaused ? 'Live map paused' : !keepAwake ? 'Screen sleep allowed' : awake === 'active' ? 'Screen keep-awake active' : awake === 'unavailable' ? 'Screen keep-awake unavailable' : 'Keeping screen awake…'}</span>
+        {!viewerPaused && <button type="button" data-screen-awake aria-pressed={awake === 'active'} className="btn-secondary text-sm" onClick={changeAwake}>
+          {!keepAwake ? 'Keep screen awake' : awake === 'unavailable' ? 'Retry keep-awake' : 'Allow screen sleep'}
+        </button>}
         </div>
         {expanded && <button type="button" className="btn-secondary text-sm" onClick={() => setExpanded(false)}>Restore map</button>}
       </div>
       <iframe
       ref={frame}
-      onLoad={syncTheme}
+      onLoad={() => { syncTheme(); syncVisibility() }}
       title="Own-server live atlas"
       src={url}
       allow="fullscreen"

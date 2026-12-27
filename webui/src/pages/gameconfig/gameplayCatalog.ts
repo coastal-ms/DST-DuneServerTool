@@ -9,6 +9,8 @@ export type Control = {
   category: string
   help: string
   value: string
+  globalValue?: string
+  inheriting?: boolean
   saved: string
   base: string
   type: string
@@ -57,13 +59,18 @@ export function buildControls(custom: CustomEditor, game: GameplayEditor, map?: 
     const guide = RETAIL_SETTING_GUIDANCE[item.key]
     const value = (map ?? custom).values[item.key] ?? item.value
     const dirty = map ? value !== item.value : custom.dirty.includes(item.key)
+    // An empty map edit removes the assignment. Preview the parent from the
+    // same revision without ever writing its value into the local draft.
+    const globalValue = map ? ('globalValue' in item ? item.globalValue : undefined)
+      ?? custom.fields.find(f => f.key === item.key)?.value : undefined
+    const inheriting = !!map && dirty && value === ''
     rows.push({
       key: item.key, label: item.label, category: category(item.key, item.group),
       type: item.type, inverted: item.inverted, options: item.options,
       min: item.key === 'm_LandsraadCycleDurationInHoursDedicatedServer' ? 0 : 'min' in item ? item.min : undefined, max: 'max' in item ? item.max : undefined,
-      value, saved: item.value, dirty, base: guide?.defaultValue ?? '', help: guide?.effect ?? '',
+      value: inheriting ? globalValue ?? '' : value, globalValue, inheriting, saved: item.value, dirty, base: guide?.defaultValue ?? '', help: guide?.effect ?? '',
       file: 'UserServerCustomSettings.ini', disabled: (map ?? custom).busy || !item.editable,
-      source: !map ? 'Global rule' : map.overridden ? map.label + ' copy' : 'From Global',
+      source: !map ? 'Global rule' : (dirty ? !!value : 'mapOverride' in item && item.mapOverride) ? 'Map override' : 'From Global',
       change: next => (map ?? custom).change(item.key, next),
     })
   }

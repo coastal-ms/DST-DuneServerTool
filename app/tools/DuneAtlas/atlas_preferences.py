@@ -3,6 +3,25 @@ import json,re,os,threading,hashlib
 from pathlib import Path
 
 _lock=threading.Lock()
+_speeds=(1,3,5,10,30,60)
+
+def load_timing(root):
+ path=Path(root)/'timing-v1.json'
+ try:
+  if path.stat().st_size>128:return None
+  seconds=json.loads(path.read_text(encoding='utf-8'))
+  if type(seconds) is int and seconds in _speeds:return seconds
+ except (OSError,ValueError):pass
+ return None
+
+def save_timing(root,seconds):
+ if type(seconds) is not int or seconds not in _speeds:raise ValueError('Invalid refresh speed')
+ with _lock:
+  path=Path(root)/'timing-v1.json'
+  temp=path.with_name('timing-v1.'+str(os.getpid())+'.tmp')
+  temp.write_text(json.dumps(seconds),encoding='utf-8')
+  temp.replace(path)
+
 REGIONS=('DeepDesert','HaggaBasin','PolarCap_1')
 LAYER_NAMES={'players','vehicles','bases','resources','spice-small','spice-medium','spice-large','flour','worms','storms','history','grid'}
 
@@ -33,7 +52,7 @@ def validate(value):
 def load(root):
  try:
   path=Path(root)/'preferences-v1.json'
-  if path.stat().st_size>40960:return None
+  if path.stat().st_size>4*40960:return None
   return validate(json.loads(path.read_text(encoding='utf-8')))
  except (OSError,ValueError):return None
 

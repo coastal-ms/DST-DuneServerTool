@@ -243,7 +243,7 @@ function Test-DuneNextGenRoute {
             $Path -match '^/api/maps/(deepdesert|survival|polarsink|arakeen|harkovillage)$'
     }
     if ($Method -eq 'POST') {
-        return $Path -in @('/api/v1/maps/vm-helper','/api/v1/maps/vm-helper/control','/api/v1/maps/atlas/session','/api/v1/maps/atlas/resource','/api/status/refresh','/api/diagnostics/bundle','/api/portal/checkin','/api/restart-schedule/check-update','/api/restart-schedule/test-discord','/api/db/backup-download',
+        return $Path -in @('/api/v1/maps/vm-helper','/api/v1/maps/vm-helper/resume','/api/v1/maps/vm-helper/control','/api/v1/maps/atlas/session','/api/v1/maps/atlas/resource','/api/status/refresh','/api/diagnostics/bundle','/api/portal/checkin','/api/restart-schedule/check-update','/api/restart-schedule/test-discord','/api/db/backup-download',
             '/api/portal-auth/login','/api/portal-auth/logout','/api/portal-auth/change-password','/api/server/name',
             '/api/db/backup-upload','/api/db/backup-delete','/api/db/backup-bundle/download','/api/db/backup-bundle/upload','/api/db/backup-bundle/restore-names','/api/db/test-connection','/api/db/query',
             '/api/db/backup-mirror','/api/db/backup-mirror/sync','/api/db/backup-mirror/open','/api/commands/layout/reset',

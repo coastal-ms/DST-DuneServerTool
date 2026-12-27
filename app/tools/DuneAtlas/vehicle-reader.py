@@ -15,9 +15,12 @@ def read_vehicles(m):
  except (FileNotFoundError,ValueError):cache={}
  age=(datetime.datetime.now(datetime.timezone.utc)-datetime.datetime.fromisoformat(cache['capturedAt'])).total_seconds() if cache.get('capturedAt') else 1e9
  if cache.get('pid')!=m.PID or cache.get('startTime')!=m.context['startTime'] or age>120:
-  result=atlas_process.run([sys.executable,str(Path(__file__).resolve().parent/'find-live-vehicles.py')],env={**os.environ,'DST_ATLAS_WORLD_ROOT':str(R)},capture_output=True,text=True,timeout=45)
-  if result.returncode:raise ValueError('Native vehicle discovery unavailable')
-  cache=json.loads(p.read_text())
+  if os.environ.get('DST_ATLAS_IO_PRIORITY')=='live-map':
+   if cache.get('pid')!=m.PID or cache.get('startTime')!=m.context['startTime']:return []
+  else:
+   result=atlas_process.run([sys.executable,str(Path(__file__).resolve().parent/'find-live-vehicles.py')],env={**os.environ,'DST_ATLAS_WORLD_ROOT':str(R)},capture_output=True,text=True,timeout=45)
+   if result.returncode:raise ValueError('Native vehicle discovery unavailable')
+   cache=json.loads(p.read_text())
  if cache['pid']!=m.PID or cache['startTime']!=m.context['startTime']:raise ValueError('Vehicle process identity changed')
  actors=cache['actors'];raw=m.read_many([(a['address'],576) for a in actors]);items=[]
  for a,o in zip(actors,raw):

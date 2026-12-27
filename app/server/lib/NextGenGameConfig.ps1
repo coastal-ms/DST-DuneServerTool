@@ -139,6 +139,7 @@ function Get-DuneNextGenMapSettings {
         }
         $fields = @(Get-DuneMapSettingsFields -File server -Raw ([string]$settings.raw))
     }
+    Set-DuneMapRuleSources -Fields $fields -Keys @($settings.overrideKeys) -GlobalRaw $settings.globalRaw
     return @{targets=$targets;target=$Target;file='server';raw=$settings.raw;revision=$settings.revision
         overridden=$settings.overridden;canSave=$true;pendingRestart=$settings.pendingRestart;fields=$fields}
 }

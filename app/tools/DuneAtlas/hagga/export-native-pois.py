@@ -4,6 +4,7 @@ r=Path(__file__).resolve().parent
 sp=importlib.util.spec_from_file_location('m',r/'inspect-reflection.py');m=importlib.util.module_from_spec(sp);sp.loader.exec_module(m)
 region='HaggaBasin' if r.name=='hagga' else 'DeepDesert';origin,span=(-457200,812800) if region=='HaggaBasin' else (-1270000,2438400)
 import datetime,collections,os
+from atlas_runtime import marker_type
 sites=json.loads((r/'native-static-marker-sites.json').read_text());surveys=[v for v in json.loads((r/'poi-actor-cache.json').read_text())['actors'] if v['type']=='_ZTV20AFogOfWarSurveyPoint'];m.cache.clear();surveyHeads=m.read_many([(v['address'],576) for v in surveys]);
 for v,raw in zip(surveys,surveyHeads):v['root']=struct.unpack_from('<Q',raw,568)[0]
 m.cache.clear(); identities=m.read_many([(v.get('owner',v.get('address')),576) for v in sites+surveys])
@@ -40,8 +41,8 @@ try:resolvedNames=nameReader.read_names(m,sites);namesError=None
 except Exception as e:resolvedNames={};namesError=str(e)
 items=[]
 for v in sites:
- t=v['type']
- if t=='None':continue
+ t=marker_type(v)
+ if not t or t=='None':continue
  p=world(v['root'])[0]
  if not all(math.isfinite(n) for n in p) or not all(origin<=n<=origin+span for n in p[:2]):continue
  items.append({'id':'native:'+v['entityId'],'map':region,'type':t,'location':dict(zip(['x','y','z'],p)),'source':'server actor','survey':False,**resolvedNames.get(str(v['entityId']),{})})

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Routes, Route, Navigate, useLocation } from './router'
 import WidgetMode from './pages/WidgetMode'
 import { AppShell } from './layout/AppShell'
@@ -17,6 +17,7 @@ import type { GameplaySectionId } from './platform/gameplay'
 import { InstallationProvider, isSoloDestination, useSoloInstallation } from './hooks/useInstallationMode'
 import { SettingsApplyProgress } from './components/SettingsApplyProgress'
 
+const RetainedMap = lazy(() => import('./pages/workspaces/MapWorkspace'))
 const WORKSPACE_ROUTES = WORKSPACE_MANIFEST.map(workspace => ({
   ...workspace,
   Component: lazy(workspace.load),
@@ -56,6 +57,9 @@ function canAccessRoute(
 function InstalledApp() {
   const { pathname } = useLocation()
   const soloOnly = useSoloInstallation()
+  const mapVisible = !soloOnly && pathname === '/map'
+  const [visitedMap, setVisitedMap] = useState(false)
+  useEffect(() => { if (mapVisible) setVisitedMap(true) }, [mapVisible])
   const { canAccessOwnerSurfaces, canAccessSetup } = usePortalAccess()
 
   useEffect(() => {
@@ -73,8 +77,10 @@ function InstalledApp() {
   return (
     <StatusProvider>
       <ReconnectOverlay />
-      <AppShell>
-        <Routes>
+      <AppShell retainedMap={!soloOnly && (mapVisible || visitedMap) ? (
+        <LazyPage name="Map"><RetainedMap active={mapVisible} /></LazyPage>
+      ) : null}>
+        {!mapVisible && <Routes>
           {COMPATIBILITY_REDIRECTS.map(route => (
             <Route
               key={route.from}
@@ -122,7 +128,7 @@ function InstalledApp() {
             path="*"
             element={<PageStub title="Not Found" icon="HelpCircle" description="No page at that path." phase="—" />}
           />
-        </Routes>
+        </Routes>}
       </AppShell>
     </StatusProvider>
   )

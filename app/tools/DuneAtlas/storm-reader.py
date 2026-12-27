@@ -13,7 +13,9 @@ def read_storms(m,managers):
  valid=cache.get('pid')==m.PID and cache.get('startTime')==m.context['startTime']
  candidates=[a for a in cache.get('actors',[]) if a['type']=='_ZTV14ASandStormBase'] if valid else []
  ids={s['routeId'] for s in managers if s['routeId']!='0'}
- if ids and (not candidates or ids!=set(cache.get('managerRouteIds',[]))):
+ if os.environ.get('DST_ATLAS_IO_PRIORITY')=='live-map':
+  if not valid or ids!=set(cache.get('managerRouteIds',[])):return []
+ elif ids and (not candidates or ids!=set(cache.get('managerRouteIds',[]))):
   result=atlas_process.run([sys.executable,str(Path(__file__).resolve().parent/'find-event-actors.py')],env={**os.environ,'DST_ATLAS_WORLD_ROOT':str(R)},capture_output=True,text=True,timeout=80)
   if result.returncode:raise RuntimeError('Storm actor discovery unavailable')
   cache=json.loads(cache_file.read_text());cache['managerRouteIds']=sorted(ids);temp=cache_file.with_suffix('.tmp');temp.write_text(json.dumps(cache,indent=2));temp.replace(cache_file);candidates=[a for a in cache['actors'] if a['type']=='_ZTV14ASandStormBase']

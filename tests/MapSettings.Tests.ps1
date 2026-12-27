@@ -44,6 +44,58 @@ Describe 'Native per-map settings transactions' {
             }
         }
     }
+    It 'restores Global water extraction without pinning its value or clearing another override' {
+        $script:globalRaw += "WaterExtractionRate=7`n"
+        $t='world-uid:0:1'
+        $view=Get-DuneMapSettingsSnapshot -Ip test -Target $t
+        $local=Save-DuneMapSettings -Ip test -Request @{target=$t;file='server';revision=$view.revision;updates=@{WaterExtractionRate='5';CraftingCost='0.4'};inherit=$false}
+        ($local.fields|Where-Object key -eq WaterExtractionRate).globalValue|Should -Be '7'
+        $reset=Save-DuneMapSettings -Ip test -Request @{target=$t;file='server';revision=$local.revision;updates=@{WaterExtractionRate=''};inherit=$false}
+        ($reset.fields|Where-Object key -eq WaterExtractionRate).value|Should -Be '7'
+        ($reset.fields|Where-Object mapOverride).key|Should -Be 'CraftingCost'
+        $script:globalRaw=$script:globalRaw.Replace('WaterExtractionRate=7','WaterExtractionRate=9')
+        $after=Get-DuneMapSettingsSnapshot -Ip test -Target $t
+        ($after.fields|Where-Object key -eq WaterExtractionRate).value|Should -Be '9'
+        ($after.fields|Where-Object key -eq CraftingCost).value|Should -Be '0.4'
+    }
+    It 'retains an explicit worm override through Global matches, unrelated edits and per-rule reset' {
+        $script:globalRaw += "bAllowSandworms=False`n"
+        $t='world-uid:0:1'
+        function Save-TestRule($updates){
+            $view=Get-DuneMapSettingsSnapshot -Ip test -Target $t
+            Save-DuneMapSettings -Ip test -Request @{target=$t;file='server';revision=$view.revision;updates=$updates;inherit=$false}
+        }
+        $saved=Save-TestRule @{bAllowSandworms='True'}
+        ($saved.fields|Where-Object mapOverride).key|Should -Be 'bAllowSandworms'
+        $script:globalRaw=$script:globalRaw.Replace('False','True')
+        Sync-DuneMapRuleCopies test $script:bg
+        $null=Save-TestRule @{BuildingCostMultiplier='0.5'}
+        $script:globalRaw=$script:globalRaw.Replace('True','False').Replace('1.0','0.8')
+        Sync-DuneMapRuleCopies test $script:bg
+        $view=Get-DuneMapSettingsSnapshot -Ip test -Target $t
+        $view.raw|Should -Match 'bAllowSandworms=True'
+        $view.raw|Should -Match 'CraftingCost=0.8'
+        $view.overrideKeys.Count|Should -Be 2
+        ($view.fields|Where-Object key -eq bAllowSandworms).globalValue|Should -Be 'False'
+        $reset=Save-TestRule @{bAllowSandworms=''}
+        $reset.raw|Should -Match 'bAllowSandworms=False'
+        ($reset.fields|Where-Object mapOverride).key|Should -Be 'BuildingCostMultiplier'
+    }
+    It 'merges each of the 49 individual keys independently on all three map families' {
+        $header="[/Script/DuneSandbox.UserServerCustomSettings]`n"
+        $keys=@((Get-DuneMapSettingsFields server $script:globalRaw)|Where-Object key -ne UnknownKey|ForEach-Object key)
+        $keys.Count|Should -Be 49
+        foreach($part in 1,8,38){
+            foreach($key in $keys){
+                $local=$header+"$key=$part`nOther=1`n"
+                $delta=@(Get-DuneRuleDifference $local ($header+"$key=0`nOther=1`n"))
+                $delta|Should -Be $key
+                foreach($value in $part,99){
+                    (Merge-DuneRuleLines ($header+"$key=$value`nOther=2`n") $local $delta)|Should -Be ($header+"$key=$part`nOther=2`n")
+                }
+            }
+        }
+    }
     It 'lists only supported maps and exposes inherited global values without writing' {
         $catalog=Get-DuneMapSettingsSnapshot -Ip test
         @($catalog.targets).Count|Should -Be 4

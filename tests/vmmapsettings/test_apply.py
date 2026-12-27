@@ -39,6 +39,32 @@ class ApplyTests(unittest.TestCase):
   self.state=json.loads(self.file.read_text())
   self.assertEqual(result.returncode==0,ok,result.stdout+result.stderr)
   return result
+ def test_inherited_backup_then_local_override(self):
+  raw='[/Script/DuneSandbox.UserServerCustomSettings]\nDifficultyLevel=Custom\nBaseBackupToolTimeRestriction='
+  def config():return self.state['bg']['spec']['serverGroup']['template']['spec']
+  config()['global']['userIniConfig']={'mountPath':MOUNT,'files':{'ServerCustomSettings.ini':raw+'0.01'}}
+  self.entry(raw=raw+'0.02')
+  self.run_apply()
+  for group in config()['sets']:
+   self.assertIn('RestrictionInSeconds=36',group['userIniConfig']['files']['Game.ini'])
+  self.assertIn('RestrictionInSeconds=72',config()['sets'][1]['podSpecs'][0]['userIniConfig']['files']['Game.ini'])
+  self.run_apply()
+  self.assertEqual(self.state['patches'],1)
+ def test_private_backup_seconds_and_reset(self):
+  raw='[/Script/DuneSandbox.UserServerCustomSettings]\nDifficultyLevel=Custom\nBaseBackupToolTimeRestriction='
+  self.entry(1,'Survival_1',raw+'0.01')
+  self.entry(raw=raw+'.02')
+  self.run_apply()
+  def files(i):return self.state['bg']['spec']['serverGroup']['template']['spec']['sets'][i]['podSpecs'][0]['userIniConfig']['files']
+  for i,n in enumerate((36,72)):self.assertIn('RestrictionInSeconds='+str(n),files(i)['Game.ini'])
+  self.run_apply()
+  self.assertEqual(self.state['patches'],1)
+  files(1)['Engine.ini']='dw.OverrideBaseBackupToolTimeRestrictionInSeconds=91'
+  self.run_apply()
+  self.assertNotIn('Game.ini',files(1))
+  self.entry(1,'Survival_1',inherit=True,base=digest('override:'+raw+'0.01'))
+  self.run_apply()
+  self.assertNotIn('Game.ini',files(0))
  def test_clock_override_and_return_to_inheritance(self):
   def sets(): return self.state['bg']['spec']['serverGroup']['template']['spec']['sets']
   original='[Other]\nPreserved=1\n'
