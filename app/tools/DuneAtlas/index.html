@@ -125,7 +125,7 @@ button[aria-pressed=true],#layers[aria-expanded=true] {
 #feedSettings {border-top:1px solid var(--edge);margin-top:10px}
 #feedSettings select {width:100%;padding:8px}
 #feedSettings p {font-size:12px;color:var(--atlas-muted)}
-.feed-actions {display:flex;gap:6px;margin:8px 0}
+.feed-actions {display:flex;flex-wrap:wrap;gap:6px;margin:8px 0} #mapAvailability{flex-basis:100%}
 .feed-actions button {flex:1;padding:8px 4px}
 #infoRail #feedSettings {background:var(--glass);border:1px solid var(--edge);border-radius:10px;padding:0 14px 10px;margin:0;flex:none;pointer-events:auto}
 #infoRail #feedSettings h2 {margin-left:0}
@@ -313,6 +313,7 @@ body.map-side-rail:not(.expanded-map) #infoRail.inspecting #inspect {
  </section>
  <section id="places" hidden>
   <h2>Points of interest</h2>
+  <small id="poiCoverage"></small>
   <input id="poiSearch" type="search" aria-label="Find a map point category" placeholder="Find a category…">
   <div id="poiChoices"></div>
  </section>
@@ -337,11 +338,14 @@ body.map-side-rail:not(.expanded-map) #infoRail.inspecting #inspect {
    <p id="regionCoverage" hidden></p>
    <p id="collectionWarning" hidden role="status" style="color:#e5bb70"></p>
    <p id="terrainStatus" hidden>Waiting for server layout…</p>
+   <small id="liveCost" hidden>Live Maps increases VM CPU usage, even without viewers. The shared collector is limited to 5% of VM CPU. Disable Maps stops collection.</small>
    <div class="feed-actions">
     <button id="refreshSnapshot">Refresh</button>
     <button id="toggleLive">Start live</button>
+    <button id="mapAvailability" hidden title="Stop Atlas collection for everyone. Game servers keep running.">Disable Maps</button>
    </div>
    </div>
+   <p id="disabledMessage" hidden role="status">Maps disabled by the administrator. Last snapshot only.</p>
    <label>
    <input type="checkbox" id="keepViewerLive">Keep this map live</label>
  </section>
@@ -362,7 +366,7 @@ class MapViewerIdle {
 const viewerIdle=new MapViewerIdle(),viewerRequests=new Set(),viewerId=crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
 // Existing account cookies identify signed-in users; this only covers legacy browser access.
 if(!document.cookie.split(';').some(v=>/^\s*dst-atlas-browser=[a-f0-9]{32}$/.test(v))){const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');document.cookie='dst-atlas-browser='+id+'; Path=/; Max-Age=31536000; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');}
-const key=new URLSearchParams(location.search).get('key'),proxyView=location.pathname==='/api/v1/maps/atlas/view';function resourceUrl(path){if(proxyView){const url=new URL('/api/v1/maps/atlas/resource',location.origin);url.searchParams.set('path',path);const token=new URLSearchParams(location.search).get('t');if(token)url.searchParams.set('t',token);return url.pathname+url.search}return path+'?key='+encodeURIComponent(key)}const apiCache=new Map(),api=async p=>{if(viewerIdle.paused)throw new DOMException('Viewer paused','AbortError');const abort=new AbortController();viewerRequests.add(abort);const timer=setTimeout(()=>abort.abort(),15000);try{const previous=apiCache.get(p),r=await fetch(resourceUrl(p),{signal:abort.signal,cache:'no-store',headers:{'X-DST-Atlas-Viewer':viewerId,...(previous?.etag?{'If-None-Match':previous.etag}:{})}});if(r.status===304&&previous)return previous.value;if(!r.ok)throw Error('HTTP '+r.status);const value=await r.json();if(viewerIdle.paused)throw new DOMException('Viewer paused','AbortError');apiCache.set(p,{etag:r.headers.get('ETag'),value});return value}finally{clearTimeout(timer);viewerRequests.delete(abort)}};
+const key=new URLSearchParams(location.search).get('key'),proxyView=location.pathname==='/api/v1/maps/atlas/view';function resourceUrl(path){if(proxyView){const url=new URL('/api/v1/maps/atlas/resource',location.origin);url.searchParams.set('path',path);const token=new URLSearchParams(location.search).get('t');if(token)url.searchParams.set('t',token);return url.pathname+url.search}return path+'?key='+encodeURIComponent(key)}const apiCache=new Map(),api=async p=>{if(viewerIdle.paused)throw new DOMException('Viewer paused','AbortError');const abort=new AbortController();viewerRequests.add(abort);const timer=setTimeout(()=>abort.abort(),15000);try{const previous=apiCache.get(p),r=await fetch(resourceUrl(p),{signal:abort.signal,priority:p==='/positions'?'high':p==='/pois'||p.startsWith('/gathering')?'low':'auto',cache:'no-store',headers:{'X-DST-Atlas-Viewer':viewerId,...(previous?.etag?{'If-None-Match':previous.etag}:{})}});if(r.status===304&&previous)return previous.value;if(!r.ok)throw Error('HTTP '+r.status);const value=await r.json();if(viewerIdle.paused)throw new DOMException('Viewer paused','AbortError');apiCache.set(p,{etag:r.headers.get('ETag'),value});return value}finally{clearTimeout(timer);viewerRequests.delete(abort)}};
 const canvas=document.querySelector('#map'),ctx=canvas.getContext('2d'),region=document.querySelector('#region'),enabled=new Set(['players','storms','worms','spice-large','grid','history','bases']);let state=null,zoom=1,pan={x:0,y:0},drag=null,markers=[],layout={},hoverGroup=null,groups=[],lastPointer=null;
 const gameIconUrls=new Map();const poiColors={lab:'#80b3db',cave:'#ea823f',wreck:'#c2db79',encounter:'#c2db79',trainer:'#ba9aff',mentat:'#ba9aff',bene:'#ba9aff',swordmaster:'#ba9aff',planetologist:'#ba9aff',contact:'#dca2e8',taxi:'#73ded4',survey:'#9ce3b4',trade:'#e5cc74',sietch:'#d3b78a',landmark:'#f15a29',intel:'#8bc7ff',drumsand:'#efac63',quicksand:'#e18b70',enemy:'#f17f7a',ore:'#b2c8df',plant:'#98cf86',saguaro:'#81c9a1',scrap:'#b5c4d1',fuel:'#e6ca6b',azurite:'#eeac79',bauxite:'#c2d4ed',dolomite:'#bbc0ca',erythrite:'#e99cda',jasmium:'#9adba6',magnetite:'#b3cadc',stravidium:'#c6dd9f',titanium:'#c6dd9f',basalt:'#b2a7c0',rhyolite:'#dfb5a0'};
 function colorGameIcon(img,name){const color=poiColors[name.slice(5)];if(!color)return img;const art=document.createElement('canvas');art.width=img.naturalWidth;art.height=img.naturalHeight;const ac=art.getContext('2d');ac.drawImage(img,0,0);const pixels=ac.getImageData(0,0,art.width,art.height),rgb=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));for(let i=0;i<pixels.data.length;i+=4){const light=Math.max(pixels.data[i],pixels.data[i+1],pixels.data[i+2])/255;for(let c=0;c<3;c++)pixels.data[i+c]=Math.round(rgb[c]*light)}ac.putImageData(pixels,0,0);const url=art.toDataURL('image/png');gameIconUrls.set(name,url);for(const el of document.querySelectorAll('[data-poi-icon]'))if(el.dataset.poiIcon===name)el.src=url;return art}
@@ -371,35 +375,46 @@ let refreshSeconds=3;const iconCache=new Map();const iconNames=["game-cave", "ga
 async function loadMarkerIcons(){let bundled={};try{bundled=await api('/marker-icons')}catch{}for(const name of iconNames){const img=new Image();img.onload=()=>{iconCache.set(name,name.startsWith('game-')?colorGameIcon(img,name):name.startsWith('vehicle-')||['container','truck','plane','bike','car-front'].includes(name)?colorVehicleIcon(img):img);if(name==='flour-sand-v1')document.querySelector('#flourLegend').src=img.src;draw()};const file=name==='container'?'cargo-container.png':name+(name.startsWith('vehicle-')||name.startsWith('game-')||name==='flour-sand-v1'||name==='live-worm'?'.png':'.svg');img.src=bundled[file]||resourceUrl('/icons/'+file)}}loadMarkerIcons();
 const mapOnly=new URLSearchParams(location.search).get('view')==='map';let selectionKey='';document.body.classList.toggle('map-only',mapOnly);document.body.classList.toggle('embedded',new URLSearchParams(location.search).get('embedded')==='1');let publishedSelection='',selectionReady=false,selectionWrites=Promise.resolve();
 const defaultLayers=['players','storms','worms','spice-large','grid','history','bases'];
-let layersByRegion={}, selectedRegion='';
-function publishSelection(force=false){
+let layersByRegion={},selectedRegion=region.value,pendingRegion=null;
+function rememberRegionLayers(){
+ layersByRegion[selectedRegion]=[...enabled].filter(layer=>layer!=='events').sort();
+}
+function publishSelection(force=false,changeTiming=false){
  if(!selectionReady||!selectionKey)return;
- const scope=state?.preferenceScope||'local-host', name=region.value;
- const layers=[...enabled].filter(v=>v!=='events').sort();
- layersByRegion[name]=layers;
- const settings={region:name,refreshSeconds,layers,keepLive:viewerIdle.keepLive};
+ rememberRegionLayers();
+ const scope=state?.preferenceScope||'local-host';
+ const settings={region:selectedRegion,refreshSeconds,layers:layersByRegion[selectedRegion]};
  const data=JSON.stringify(settings);
  if(!force&&data===publishedSelection)return;
- try{localStorage.setItem(selectionKey,JSON.stringify({...settings,layersByRegion}))}catch{}
+ try{localStorage.setItem(selectionKey,JSON.stringify({...settings,layersByRegion,keepLive:viewerIdle.keepLive}))}catch{}
  publishedSelection=data;
  if(state?.preferencesSupported)selectionWrites=selectionWrites.catch(()=>{}).then(async()=>{
-  const response=await fetch(resourceUrl('/preferences'),{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','X-DST-Atlas-Viewer':viewerId,'X-DST-Atlas-Scope':scope},body:data});
+  const body=changeTiming?data:JSON.stringify({region:settings.region,layers:settings.layers});
+  const response=await fetch(resourceUrl('/preferences'),{method:'POST',headers:{'Content-Type':'application/json','X-DST-Atlas-Viewer':viewerId,'X-DST-Atlas-Scope':scope},body});
   if(!response.ok)throw Error('Selection save failed');
- }).catch(()=>{if(publishedSelection===data)publishedSelection=''});
+ }).catch(()=>{publishedSelection=''});
 }
 async function restoreServerSelections(){
- const scope=state?.preferenceScope||'local-host',nextKey='dst-atlas-preferences:v3:'+scope;
+ const scope=state?.preferenceScope||'local-host',nextKey='dst-atlas-preferences:v2:'+scope;
  if(selectionReady&&selectionKey===nextKey)return;
  selectionReady=false;selectionKey=nextKey;publishedSelection='';
  try{
-  let local=null,saved=null;
+  let local=null;
   try{local=JSON.parse(localStorage.getItem(selectionKey))}catch{}
-  if(state?.preferencesSupported)try{apiCache.delete('/preferences');saved=await api('/preferences')}catch{}
-  if(!local&&scope==='local-host')try{local=JSON.parse(localStorage.getItem('dst-atlas-preferences:v2:local-host')||localStorage.getItem('dst-atlas-preferences:v1')||localStorage.getItem('dst-map-selection:'+key))}catch{}
-  const usable=value=>value&&Object.hasOwn(mapSpecs,value.region)&&Array.isArray(value.layers);
-  const data=usable(saved)?saved:usable(local)?local:{region:'DeepDesert',layers:defaultLayers,refreshSeconds:state?.refreshSeconds||3};
-  receiveSelection(true,{...data,keepLive:typeof local?.keepLive==='boolean'?local.keepLive:data.keepLive,
-   layersByRegion:{...local?.layersByRegion,...data.layersByRegion}});
+  if(!local&&scope==='local-host')try{local=JSON.parse(localStorage.getItem('dst-atlas-preferences:v1')||localStorage.getItem('dst-map-selection:'+key))}catch{}
+  let saved=null;
+  if(state?.preferencesSupported){
+   apiCache.delete('/preferences');
+   const response=await api('/preferences');
+   if(response&&Object.hasOwn(mapSpecs,response.region)&&Array.isArray(response.layers))saved=response;
+  }
+  const data=saved||local||{region:'DeepDesert',layers:defaultLayers,refreshSeconds:state?.refreshSeconds||3};
+  const profiles={...local?.layersByRegion,...saved?.layersByRegion};
+  if(saved)profiles[saved.region]=saved.layers;
+  // A region chosen while the first preferences request was in flight wins.
+  const target=pendingRegion||data.region;
+  pendingRegion=null;
+  receiveSelection(true,{...data,region:target,layers:profiles[target]??(target===data.region?data.layers:defaultLayers),layersByRegion:profiles,keepLive:local?.keepLive===true});
   selectionReady=true;
   publishSelection(true);
  }catch{}
@@ -766,7 +781,7 @@ function renderRecordedStormStarts(){
 function recordedStormTrails(frames,feed,active,map){const trails=new Map();for(const frame of frames.filter(f=>(f.map||'DeepDesert')===map))for(const storm of frame.storms){const key=frame.pid+':'+frame.startTime+':'+storm.id;if(!trails.has(key))trails.set(key,[]);trails.get(key).push({...storm,observedAt:frame.capturedAt})}return [...trails].filter(([key])=>!active.some(s=>key===feed?.pid+':'+feed?.startTime+':'+s.id)).sort((a,b)=>Date.parse(a[1].at(-1).observedAt)-Date.parse(b[1].at(-1).observedAt))}
 function encounterVisible(p,now=observationNow()){if(p.type!=='SmallShipwreckSite')return true;const captured=Date.parse(p.encounterObservedAt),remaining=Number(p.encounterRemainingSeconds);return Number.isFinite(captured)&&Number.isFinite(remaining)&&remaining>0&&now>=captured-5000&&now<captured+remaining*1000}
 function mapPoiCatalog(){const candidate=window.gatheringManifests?.[region.value],age=observationNow()-Date.parse(candidate?.capturedAt);const gathering=candidate?.map===region.value&&age>=-5000&&age<1200000?candidate:null;const cacheKey=region.value+'|'+state?.snapshot?.observedAt+'|'+JSON.stringify(window.nativePois?.sources)+'|'+gatheringRevision;if(window.poiCatalogCache?.key===cacheKey&&observationNow()<window.poiCatalogCache.expiresAt)return window.poiCatalogCache.catalog;
-const nativePoints=(window.nativePois?.items||[]).filter(p=>p.map===region.value&&encounterVisible(p));const savedPoints=(state?.snapshot?.locations||[]).filter(p=>p.map===region.value&&encounterVisible(p));
+const nativePoints=(window.nativePois?.items||[]).filter(p=>p.map===region.value&&encounterVisible(p));const savedPoints=(state?.snapshot?.locations||[]).concat(window.nativePois?.savedLocations||[]).filter(p=>p.map===region.value&&encounterVisible(p));
 const locations=mergeMapPoints(nativePoints,savedPoints);
 const poiGroups=[
  ['stations','Testing stations',p=>p.type==='Ecolab','game-lab'],
@@ -791,12 +806,20 @@ const catalog=poiGroups.filter(([id])=>!isPolar()||!['small-wrecks','quicksand']
 for(const g of catalog){g.count=g.items.length;if(g.id.startsWith('resource:')&&gathering?.counts?.[g.id.slice(9)]){g.nativeKind=g.id.slice(9);g.count=gathering.counts[g.nativeKind];const entry=gatheringCache.get(region.value+':'+g.nativeKind);g.loaded=!!entry&&entry.version===gathering.version;if(g.loaded)g.items=entry.items;g.capturedAt=gathering.capturedAt}}
 for(const g of catalog)if(g.id.startsWith('resource:'))g.referenceAreas=referenceAreas.filter(p=>'resource:'+p.type===g.id);const result=catalog.filter(g=>g.id==='small-wrecks'||g.count||g.referenceAreas?.length);window.poiCatalogCache={key:cacheKey,catalog:result,expiresAt:Math.min(Infinity,...nativePoints.filter(p=>p.type==='SmallShipwreckSite').map(p=>Date.parse(p.encounterObservedAt)+p.encounterRemainingSeconds*1000))};return result;
 }
-function activeResourceFields(native,snapshot,map,now=Date.now()){
+// During long discovery passes, reuse field geometry only for the same
+// running map. A fresh database row must independently confirm each marker.
+function savedResourceGeometry(native,feed,snapshot,now){
+ const age=now-Date.parse(snapshot?.observedAt);
+ return !!native?.systems?.some(s=>s.groups?.length)&&!!feed&&native.pid!=null&&native.startTime!=null&&
+  feed.pid===native.pid&&String(feed.startTime)===String(native.startTime)&&
+  age>=-5000&&age<180000&&Array.isArray(snapshot.spice);
+}
+function activeResourceFields(native,snapshot,map,now=Date.now(),savedOnly=false){
  const saved=new Map(),fresh=now-Date.parse(snapshot?.observedAt||'')<180000;
  if(fresh)for(const field of snapshot?.spice||[]){if(field.map!==map||field.dimension_index!==0||typeof field.field_id!=='string')continue;saved.set(field.field_id,saved.has(field.field_id)?null:field);}
  const result=[];
- for(const group of native?.systems?.find(s=>s.groups)?.groups||[]){const fields=new Map();for(const field of group.active||[])fields.set(field.savedFieldId||String(field.address),{...field,type:group.configName});
- for(const field of group.referenceFields||[]){const record=saved.get(field.savedFieldId);if(fields.has(field.savedFieldId)||!record||!Number.isSafeInteger(record.value_remaining)||record.value_remaining<=0||!Number.isFinite(record.spawn_time)||record.spawn_time<=0)continue;fields.set(field.savedFieldId,{...field,type:group.configName,remainingValue:null,resourceSource:'saved'});}
+ for(const group of native?.systems?.find(s=>s.groups)?.groups||[]){const fields=new Map();if(!savedOnly)for(const field of group.active||[])fields.set(field.savedFieldId||String(field.address),{...field,type:group.configName});
+ for(const field of savedOnly?[...(group.referenceFields||[]),...(group.active||[])]:group.referenceFields||[]){const record=saved.get(field.savedFieldId);if(fields.has(field.savedFieldId)||!record||!Number.isSafeInteger(record.value_remaining)||record.value_remaining<=0||!Number.isFinite(record.spawn_time)||record.spawn_time<=0)continue;fields.set(field.savedFieldId,{...field,type:group.configName,remainingValue:null,resourceSource:'saved'});}
  for(const field of fields.values())if(field.parent===0)result.push(field);
  }
  return result;
@@ -918,7 +941,7 @@ function drawTerrain(image,x,y,size,ctx){
  }
  if(isPolar()&&image.naturalWidth===1623&&image.naturalHeight===1118){ctx.drawImage(image,253,0,1118,1118,x,y,size,size);return}if(region.value!=='HaggaBasin'||image.naturalWidth!==3803||image.naturalHeight!==4096){ctx.drawImage(image,x,y,size,size);return}const a=.9822593329832834,b=.004728815631994518,tx=13.567172209707378,ty=87.06340759756377,det=a*a+b*b;ctx.save();ctx.translate(x,y);ctx.scale(size/1228,size/1228);ctx.transform(a/det,-b/det,b/det,a/det,(-a*tx-b*ty)/det,(b*tx-a*ty)/det);ctx.drawImage(image,0,0,1228,1228*image.naturalHeight/image.naturalWidth);ctx.restore()}
 // Position smoothing is display-only. Keep observations, timestamps and trails intact.
-function createMarkerMotion(maxDuration){
+function createMarkerMotion(maxDuration,continuousMotion=false){
   let scope,frame=0,tracks=new Map(),seen=new Set(),now,stamp,live;
   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')??{matches:false};
   function stop(){
@@ -930,23 +953,87 @@ function createMarkerMotion(maxDuration){
     if(!live||scope!==key)tracks.clear();
     scope=key;stamp=time;now=performance.now();seen.clear();
   }
+
+  // Map the collector timeline to the browser's monotonic clock once.
+  // New samples extend the path without restarting an animation on receipt.
+  function timedPosition(t,clock){
+    if(clock>=t.start+t.duration)return [t.tx,t.ty];
+    const at=t.from+Math.max(0,clock-t.start)*t.rate;
+    let a=t.samples[0];
+    if(at<=a[0])return [a[1],a[2]];
+    for(let i=1;i<t.samples.length;i++){
+      const b=t.samples[i];
+      if(at<=b[0]){
+        const u=(at-a[0])/(b[0]-a[0]);
+        return [a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u];
+      }
+      a=b;
+    }
+    return [t.tx,t.ty];
+  }
+  function timedTrack(t,x,y,trail,maxSpeed){
+    const snap=()=>({x,y,tx:x,ty:y,time:stamp,start:now,duration:0,from:stamp,rate:1,
+      samples:[[stamp,x,y]],offset:now-stamp});
+    if(!t||stamp-t.time>6500||now-t.start>7000)return snap();
+    if(stamp<=t.time)return t;
+    const samples=t.samples.slice();
+    for(const [when,a,b] of Array.isArray(trail)?trail:[]){
+      const at=Date.parse(when);
+      if(at>samples.at(-1)[0]&&at<stamp&&Number.isFinite(a)&&Number.isFinite(b))samples.push([at,a,b]);
+    }
+    samples.push([stamp,x,y]);
+    let moving=false;
+    for(let i=t.samples.length;i<samples.length;i++){
+      const [at,a,b]=samples[i],prev=samples[i-1];
+      const distance=Math.hypot(a-prev[1],b-prev[2]);
+      if(distance>Math.max(5000,maxSpeed*(at-prev[0])/1000))return snap();
+      moving||=distance>0;
+    }
+    const [px,py]=timedPosition(t,now);
+    if(!moving&&now>=t.start+t.duration)return snap();
+    // Cover a missed one-second delivery without guessing past a fix. Keep
+    // absolute capture timestamps, even across a duplicate or a missed turn.
+    const interval=samples.at(-1)[0]-samples.at(-2)[0];
+    const delay=Math.min(3000,Math.max(2000,interval));
+    const offset=t.duration?t.offset:now-stamp;
+    const from=t.duration?Math.min(t.time,t.from+(now-t.start)*t.rate):Math.min(t.time,stamp-delay);
+    // Ease into motion immediately when leaving a stationary point.
+    // Only the held position extends backwards, never a moving sample.
+    if(!t.duration&&from<samples[0][0])samples[0]=[from,px,py];
+    const lag=stamp-from;
+    // Slew gently after a genuine underrun. Ignore ordinary network jitter.
+    const drift=t.duration?now-offset-delay-from:0;
+    const rate=Math.abs(drift)<40?1:1+Math.max(-.08,Math.min(.08,drift/5000));
+    while(samples.length>2&&samples[1][0]<=from)samples.shift();
+    if(!moving&&samples.every(([,a,b])=>a===x&&b===y))return snap();
+    const duration=lag/rate;
+    if(samples.length>12||duration>6500)return snap();
+    return {x:px,y:py,tx:x,ty:y,time:stamp,start:now,duration,rate,from,samples,offset,
+            speed:Math.hypot(x-px,y-py)/Math.max(1,duration)};
+  }
   function position(t,clock){
+    if(t.samples)return timedPosition(t,clock);
     const u=t.duration?Math.min(1,Math.max(0,(clock-t.start)/t.duration)):1;
-    // Ease a turn or a stop without extrapolating beyond the latest fix.
     const f=u+(t.ease||0)*u*(1-u);
     return [t.x+(t.tx-t.x)*f,t.y+(t.ty-t.y)*f];
   }
-  function observe(kind,id,x,y){
+  function observe(kind,id,x,y,trail){
     if(!live||id==null||id===''||!Number.isFinite(x)||!Number.isFinite(y))return null;
     const key=kind+':'+id;
     seen.add(key);
     let t=tracks.get(key);
     if(t&&stamp===t.time&&x===t.tx&&y===t.ty)return t;
+    if(t&&stamp<t.time)return t;
     const elapsed=t?stamp-t.time:0;
     const dx=t?x-t.tx:0,dy=t?y-t.ty:0,distance=Math.hypot(dx,dy);
     // Unreal world units are centimetres. Discard discontinuities after
     // missed samples, teleports and respawns rather than crossing the map.
     const maxSpeed={player:12000,vehicle:18000,worm:30000,storm:60000}[kind];
+    if(continuousMotion){
+      t=timedTrack(t,x,y,trail,maxSpeed);
+      tracks.set(key,t);
+      return t;
+    }
     if(!t||elapsed<=0||elapsed>6500||now-t.start>7000||distance>Math.max(5000,maxSpeed*elapsed/1000)){
       t={x,y,tx:x,ty:y,time:stamp,start:now,duration:0};
     }else{
@@ -971,9 +1058,14 @@ function createMarkerMotion(maxDuration){
     let last=now;
     function tick(clock){
       frame=0;
-      if(document.hidden||!valid()){stop();return}
+      if(document.hidden){stop();return}
+      // An incoming packet queues a new paint. Retire only the old frame
+      // so the next paint can continue from its last interpolated position.
+      const status=valid();
+      if(status==='replaced')return;
+      if(!status){stop();return}
       const more=!reduced.matches&&moving(clock);
-      if(!more||clock-last>=30){paint(more?clock:Infinity);last=clock}
+      if(!more||clock-last>=(continuousMotion?15:30)){paint(more?clock:Infinity);last=clock}
       if(more)frame=requestAnimationFrame(tick);
     }
     frame=requestAnimationFrame(tick);
@@ -981,7 +1073,7 @@ function createMarkerMotion(maxDuration){
   document.addEventListener('visibilitychange',stop);
   return {begin,observe,position,animate,stop};
 }
-const markerMotion=createMarkerMotion(800);
+const markerMotion=createMarkerMotion(800,true);
 let motionBackground;
 function resizeMapCanvas(target,w,h,dpr){const width=Math.round(w*dpr),height=Math.round(h*dpr);if(target.width!==width)target.width=width;if(target.height!==height)target.height=height;}
 let drawFrame=0;function draw(){if(drawFrame)return;drawFrame=requestAnimationFrame(()=>{drawFrame=0;if(document.hidden||(typeof viewerIdle!=='undefined'&&viewerIdle.paused))return;paintMap()})}
@@ -994,20 +1086,23 @@ function paintMap(){
 }
 const gridInput=document.querySelector('[data-layer=grid]');gridInput.disabled=false;gridInput.title='Show or hide sector grid';
 if(enabled.has('grid')){ctx.strokeStyle=isPolar()?'#9dcce64d':'#f8e3ba35';ctx.lineWidth=1;for(let i=0;i<=9;i++){let p=i*size/9;ctx.beginPath();ctx.moveTo(x+p,y);ctx.lineTo(x+p,y+size);ctx.moveTo(x,y+p);ctx.lineTo(x+size,y+p);ctx.stroke()}ctx.save();ctx.shadowColor='#261503';ctx.shadowBlur=3;ctx.fillStyle='#fff2d4';ctx.font='600 11px system-ui';if(!isPolar())for(let r=0;r<9;r++)for(let c=0;c<9;c++)ctx.fillText('IHGFEDCBA'[r]+(c+1),x+c*size/9+6,y+r*size/9+16);ctx.restore()}
-const feed=regionFeed(),frameState=state;
+const feed=regionFeed();
 const freshMotion=state?.live&&state.connected!==false&&regionReady()&&observationAvailable(feed,12000);
 markerMotion.begin([region.value,seed,feed?.pid,feed?.startTime].join('|'),Date.parse(feed?.capturedAt),freshMotion);
 const movingMarkers=[],activeClouds=[];
 markers=[];const pending=[];const add=(u,v,label,type,shape='circle',iconName='flag',details=null,motion=null)=>{if(!Number.isFinite(u)||!Number.isFinite(v)||u<0||u>1||v<0||v>1)return;const marker={x:x+u*size,y:y+v*size,label,type,iconName,details};
-pending.push(marker);if(motion)movingMarkers.push({marker,motion})};
+marker.inTransit=type==='vehicles'&&motion&&motion.duration>0&&motion.speed>0;pending.push(marker);if(motion)movingMarkers.push({marker,motion})};
 const choices=document.querySelector('#poiChoices'),catalog=mapPoiCatalog();
+document.querySelector('#poiCoverage').textContent=state?.live&&['DeepDesert','HaggaBasin'].includes(region.value)&&!window.nativePois?.sources?.some(s=>s.map===region.value)?'Showing saved places. Live coverage is incomplete.':'';
 const signature=region.value+catalog.map(g=>g.id+':'+g.count).join('|');
 if(choices.dataset.signature!==signature){choices.dataset.signature=signature;choices.replaceChildren();for(const g of catalog){const label=document.createElement('label'),check=document.createElement('input'),count=document.createElement('span');check.type='checkbox';check.checked=enabled.has('poi:'+g.id);check.onchange=()=>{check.checked?enabled.add('poi:'+g.id):enabled.delete('poi:'+g.id);draw()};count.textContent=g.count.toLocaleString()+(g.referenceAreas?.length?' + '+g.referenceAreas.length+' areas':'');count.title=g.nativeKind?'Current-world gathering points':'Map marker locations';const icon=document.createElement('img');icon.dataset.poiIcon=g.icon;if(gameIconUrls.has(g.icon))icon.src=gameIconUrls.get(g.icon);icon.alt='';icon.width=18;icon.height=18;icon.style.cssText='object-fit:contain;filter:drop-shadow(0 1px 2px #000)';label.append(check,icon,document.createTextNode(g.label),count);label.style.display=g.label.toLowerCase().includes(document.querySelector('#poiSearch').value.toLowerCase())?'flex':'none';choices.append(label)}if(!catalog.length)choices.textContent='No classified saved points for this map yet.';}
 const drawnPoi=new Set();for(const g of catalog)if(enabled.has('poi:'+g.id)){for(const area of g.referenceAreas||[])add(area.u,area.v,g.label+' deposit area · '+area.sector+'\nSeed reference · approximate location\n','locations','circle',g.icon);if(g.nativeKind&&!g.loaded){ensureGathering(g.nativeKind);continue}if(g.id.startsWith('resource:')){const bins=new Map(),cell=80;for(const p of g.items){const pos=point(p.location.x,p.location.y),px=x+pos.u*size,py=y+pos.v*size;if(px<vp.left-16||px>vp.left+vp.width+16||py<vp.top-16||py>vp.top+vp.height+16)continue;const k=Math.floor(pos.u*size/cell)+':'+Math.floor(pos.v*size/cell);let bin=bins.get(k);if(!bin){bin={u:0,v:0,count:0};bins.set(k,bin)}bin.u+=pos.u;bin.v+=pos.v;bin.count++}for(const bin of bins.values())add(bin.u/bin.count,bin.v/bin.count,g.label+'\n'+bin.count.toLocaleString()+(bin.count===1?' gathering point':' nearby gathering points · zoom in to separate')+'\n'+(g.nativeKind?'Current-world gathering points · captured '+g.capturedAt:'Saved server locations')+'\n','locations','circle',g.icon,{gatheringCount:bin.count});continue}for(const p of g.items){if(drawnPoi.has(p.id))continue;drawnPoi.add(p.id);const pos=point(p.location.x,p.location.y);add(pos.u,pos.v,(poiDisplayName(p)||g.label)+'\n'+(poiDisplayName(p)?g.label+'\n':'')+(p.encounterRemainingSeconds!=null?'Server encounter timer at last read: '+Math.floor(p.encounterRemainingSeconds/60)+'m '+Math.floor(p.encounterRemainingSeconds%60)+'s\nObserved '+p.encounterObservedAt+'\n':p.source?'Current world actor':'Saved server location'),'locations','circle',poiIcon(p,g.icon))}}
 
-for(const layer of ['events','vehicles','bases']){const rows=(state?.snapshot?.[layer]||[]).filter(v=>v.map===region.value&&(layer!=='vehicles'||isOwnedMapVehicle(v)));document.querySelector('#'+layer+'Count').textContent=rows.length;if(!enabled.has(layer))continue;for(const p of rows){const live=layer==='vehicles'?liveVehicle(p):null,loc=live?{x:live.location[0],y:live.location[1],z:live.location[2]}:p.location||p,pos=point(loc.x,loc.y),model=layer==='bases'?state?.baseModels?.models?.[p.id]:null,name=model?.name||p.class?.split('/').pop().split('.')[0].replace('BP_','').replaceAll('_',' ')||(layer==='events'?'Event '+p.event_type:'Base '+p.id);let label=name+'\n'+(p.id?'ID '+p.id+'\n':'')+'X '+Math.round(loc.x)+' · Y '+Math.round(loc.y)+(p.fuel!=null?'\nSaved fuel '+Number(p.fuel).toFixed(1):'')+(p.universe_time?'\n'+p.universe_time:'');if(layer==='vehicles')label+='\n'+(live?(state.live?'Live position ':'Snapshot position ')+regionFeed().capturedAt:'Saved position');if(model)label+='\n'+(model.claimCells!=null?model.claimCells+' cells staked\n':'')+model.pieceCount.toLocaleString()+' pieces · '+model.placeableCount+' placeables\n';add(pos.u,pos.v,label,layer,'circle',layer==='vehicles'?vehicleIcon(p.class):model?'base-'+p.id:layer==='bases'?'house':'radar',layer==='vehicles'?{title:name.replace(/ CHOAM/gi,''),sector:'IHGFEDCBA'[Math.min(8,Math.max(0,Math.floor(pos.v*9)))]+(Math.min(8,Math.max(0,Math.floor(pos.u*9)))+1),identity:p.id,fuel:p.fuel,fuelCapacity:p.fuelCapacity,positionLive:!!live&&!!state.live,positionSnapshot:!!live&&!state.live,positionCapturedAt:live?regionFeed().capturedAt:null}:model?{baseId:p.id,model}:null,live?markerMotion.observe('vehicle',p.id??live.entityId,loc.x,loc.y):null)}}
+for(const layer of ['events','vehicles','bases']){const rows=(state?.snapshot?.[layer]||[]).filter(v=>v.map===region.value&&(layer!=='vehicles'||isOwnedMapVehicle(v)));document.querySelector('#'+layer+'Count').textContent=rows.length;if(!enabled.has(layer))continue;for(const p of rows){const live=layer==='vehicles'?liveVehicle(p):null,loc=live?{x:live.location[0],y:live.location[1],z:live.location[2]}:p.location||p,pos=point(loc.x,loc.y),model=layer==='bases'?state?.baseModels?.models?.[p.id]:null,name=model?.name||p.class?.split('/').pop().split('.')[0].replace('BP_','').replaceAll('_',' ')||(layer==='events'?'Event '+p.event_type:'Base '+p.id);let label=name+'\n'+(p.id?'ID '+p.id+'\n':'')+'X '+Math.round(loc.x)+' · Y '+Math.round(loc.y)+(p.fuel!=null?'\nSaved fuel '+Number(p.fuel).toFixed(1):'')+(p.universe_time?'\n'+p.universe_time:'');if(layer==='vehicles')label+='\n'+(live?(state.live?'Live position ':'Snapshot position ')+regionFeed().capturedAt:'Saved position');if(model)label+='\n'+(model.claimCells!=null?model.claimCells+' cells staked\n':'')+model.pieceCount.toLocaleString()+' pieces · '+model.placeableCount+' placeables\n';add(pos.u,pos.v,label,layer,'circle',layer==='vehicles'?vehicleIcon(p.class):model?'base-'+p.id:layer==='bases'?'house':'radar',layer==='vehicles'?{title:name.replace(/ CHOAM/gi,''),sector:'IHGFEDCBA'[Math.min(8,Math.max(0,Math.floor(pos.v*9)))]+(Math.min(8,Math.max(0,Math.floor(pos.u*9)))+1),identity:p.id,fuel:p.fuel,fuelCapacity:p.fuelCapacity,positionLive:!!live&&!!state.live,positionSnapshot:!!live&&!state.live,positionCapturedAt:live?regionFeed().capturedAt:null}:model?{baseId:p.id,model}:null,live?markerMotion.observe('vehicle',p.id??live.entityId,loc.x,loc.y,live.trail):null)}}
 
-const native=regionNative(),fresh=observationAvailable(native,180000)&&regionReady();const resources=fresh&&!isPolar()?activeResourceFields(native,state.snapshot,region.value,observationNow()):[];
+const native=regionNative(),nativeFresh=observationAvailable(native,180000);
+const fresh=regionReady()&&(nativeFresh||(state.live&&observationAvailable(regionFeed(),12000)&&savedResourceGeometry(native,regionFeed(),state.snapshot,observationNow())));
+const resources=fresh&&!isPolar()?activeResourceFields(native,state.snapshot,region.value,observationNow(),!nativeFresh):[];
 for(const size of ['Large','Medium','Small'])renderLayerCount('spice'+size+'Count',fresh,resources.filter(p=>spiceLayer(p.type)==='spice-'+size.toLowerCase()).length);renderLayerCount('flourCount',fresh,resources.filter(p=>p.type.includes('Flour')).length);
 const savedFields=new Map();for(const f of state?.snapshot?.spice||[]){if(f.map!==region.value||typeof f.field_id!=='string')continue;savedFields.set(f.field_id,savedFields.has(f.field_id)?null:f)}
 for(const p of resources){if(!enabled.has(spiceLayer(p.type)))continue;const pos=point(p.location[0],p.location[1]),saved=savedFields.get(p.savedFieldId),nativeRemaining=Number.isSafeInteger(p.remainingValue)&&p.remainingValue>=0?p.remainingValue:null,remaining=nativeRemaining??(saved&&Number.isSafeInteger(saved.value_remaining)&&saved.value_remaining>=0&&observationNow()-Date.parse(state.snapshot.observedAt)<180000?saved.value_remaining:null);add(pos.u,pos.v,p.type.replace('DA_FieldType_','').replaceAll('_',' ')+'\n'+resourceRemainingText(p,remaining)+(remaining==null?'':nativeRemaining!=null?'\n'+(state.live?'Live remaining':'Snapshot remaining'):'\nSaved reading '+new Date(state.snapshot.observedAt).toLocaleTimeString())+'\nNative observation '+native.capturedAt,'resources','diamond',p.type.includes('Flour')?'flour-sand-v1':'spice-marker',p.type.includes('Flour')?{flour:true}:{resourceType:p.type})}
@@ -1016,13 +1111,13 @@ document.querySelector('#playerLayer').hidden=!playerAllowed;
 const rosterFresh=Number.isFinite(Date.parse(state?.snapshot?.observedAt))&&Date.now()-Date.parse(state.snapshot.observedAt)<30000,onlineIds=new Set((state?.snapshot?.players||[]).filter(p=>p.map===region.value&&p.dimension===0).map(p=>String(p.entityId)));
 const onlinePlayers=playerAllowed&&state?.live&&regionReady()&&rosterFresh&&observationAvailable(playerFeed,12000)?(playerFeed.players||[]).filter(p=>onlineIds.has(String(p.entityId))):[];
 renderLayerCount('playersCount',!!playerFresh&&rosterFresh,onlineIds.size);
-if(playerAllowed&&enabled.has('players'))for(const p of onlinePlayers){const pos=point(...p.location);add(pos.u,pos.v,p.name+'\nOnline player · observed '+playerFeed.capturedAt,'players','circle','player-dot',null,markerMotion.observe('player',p.entityId,...p.location))}
-const wormFeed=regionFeed(),wormFresh=observationAvailable(wormFeed,12000)&&regionReady(),worms=wormFresh?wormFeed.items:[];renderLayerCount('wormsCount',wormFresh,worms.length);
-const namedWormIds=[...new Set(worms.map(p=>String(p.id)))].filter(id=>id!=='50').sort(),wormNames=new Map([['50','Hawk'],...['Fargen','Coastal','Duke'].map((name,i)=>[namedWormIds[i],name]).filter(([id])=>id!==undefined),['20','Vosper']]);if(!isPolar()&&enabled.has('worms'))for(const p of worms){const pos=point(p.location[0],p.location[1]);add(pos.u,pos.v,(wormNames.get(String(p.id))||'Worm '+p.id)+'\nServer observation '+wormFeed.capturedAt+'\nX '+Math.round(p.location[0])+' · Y '+Math.round(p.location[1]),'worms','circle','live-worm',null,markerMotion.observe('worm',p.id,...p.location))}
+if(playerAllowed&&enabled.has('players'))for(const p of onlinePlayers){const pos=point(...p.location);add(pos.u,pos.v,p.name+'\nOnline player · observed '+playerFeed.capturedAt,'players','circle','player-dot',null,markerMotion.observe('player',p.entityId,p.location[0],p.location[1],p.trail))}
+const wormFeed=regionFeed(),wormFresh=observationAvailable(wormFeed,12000)&&regionReady(),worms=wormFresh?wormFeed.items:[];renderLayerCount('wormsCount',wormFresh&&!wormFeed.wormsPending,worms.length);
+const namedWormIds=[...new Set(worms.map(p=>String(p.id)))].filter(id=>id!=='50').sort(),wormNames=new Map([['50','Hawk'],...['Fargen','Coastal','Duke'].map((name,i)=>[namedWormIds[i],name]).filter(([id])=>id!==undefined),['20','Vosper']]);if(!isPolar()&&enabled.has('worms'))for(const p of worms){const pos=point(p.location[0],p.location[1]);add(pos.u,pos.v,(wormNames.get(String(p.id))||'Worm '+p.id)+'\nServer observation '+wormFeed.capturedAt+'\nX '+Math.round(p.location[0])+' · Y '+Math.round(p.location[1]),'worms','circle','live-worm',null,markerMotion.observe('worm',p.id,p.location[0],p.location[1],p.trail))}
 const storms=wormFresh?(wormFeed.storms||[]):[];renderLayerCount('stormsCount',wormFresh,storms.length);const stormReports=[];
 if(enabled.has('storms'))for(const storm of storms){
 const finish=point(...storm.finish),position=point(...storm.location),ellipses=activeStormGeometry(storm,wormFeed,state.stormProfiles,isPolar());
-const motion=markerMotion.observe('storm',storm.id,...storm.location);
+const motion=markerMotion.observe('storm',storm.id,storm.location[0],storm.location[1],storm.trail);
 activeClouds.push({position,finish,ellipses,motion});
 add(position.u,position.v,(isPolar()?'Blizzard ':state.live?'Observed storm ':'Snapshot storm ')+storm.id+'\nPosition observed '+wormFeed.capturedAt,'storms','circle','wind',null,motion);stormReports.push('Observed '+new Date(wormFeed.capturedAt).toLocaleTimeString()+(ellipses.length?'':' · Route only (width unavailable)'))}
 const notice=document.querySelector('#stormNotice');notice.hidden=!enabled.has('storms')||!storms.length;document.querySelector('#stormSummary').textContent=isPolar()?(storms.length===1?'Active blizzard':storms.length+' active blizzards'):storms.length===1?'Active storm':storms.length?storms.length+' active storms':'Storm';document.querySelector('#stormDetails').textContent=stormReports.join('\n\n');
@@ -1054,7 +1149,7 @@ function paintPositions(time){
     drawActiveRoute(at,finish,x,y,size,zones.length>0);
   }
 const playerMarkers=pending.filter(p=>p.type==='players'&&mapViewportContains(vp,p.x,p.y));
-groups=[];for(const p of pending){if(p.type==='players'||!mapViewportContains(vp,p.x,p.y))continue;const g=['vehicles','bases'].includes(p.type)?groups.find(g=>g.clusterable&&Math.hypot(g.x-p.x,g.y-p.y)<Math.min(48,30+Math.log2(Math.max(1,zoom))*5)):null;if(g)g.items.push(p);else groups.push({x:p.x,y:p.y,items:[p],clusterable:['vehicles','bases'].includes(p.type)})}
+groups=[];for(const p of pending){if(p.type==='players'||!mapViewportContains(vp,p.x,p.y))continue;const g=!p.inTransit&&['vehicles','bases'].includes(p.type)?groups.find(g=>g.clusterable&&Math.hypot(g.x-p.x,g.y-p.y)<Math.min(48,30+Math.log2(Math.max(1,zoom))*5)):null;if(g)g.items.push(p);else groups.push({x:p.x,y:p.y,items:[p],clusterable:!p.inTransit&&['vehicles','bases'].includes(p.type)})}
 const isSelectedBase=p=>p.type==='bases'&&selectedBase!==null&&(p.details?.baseId??p.label)===selectedBase;
 const paint=(p,large=false)=>{
  if(isSelectedBase(p)){
@@ -1093,11 +1188,24 @@ markerMotion.animate(time=>{
   ctx.beginPath();ctx.rect(vp.left,vp.top,vp.width,vp.height);ctx.clip();
   ctx.save();ctx.beginPath();ctx.rect(x,y,size,size);ctx.clip();
   paintPositions(time);
-},()=>!viewerIdle.paused&&state===frameState&&state.live&&regionFeed()===feed&&observationAvailable(feed,12000),movingVisible);
+},()=>!viewerIdle.paused&&state?.live&&state.connected!==false&&observationAvailable(feed,12000)&&(regionFeed()===feed||'replaced'),movingVisible);
 }
 const baseArtVersions=new Map();function loadBaseArt(){if(!enabled.has('bases'))return;for(const model of Object.values(state?.baseModels?.models||{})){if(model.map!==region.value)continue;const name='base-'+model.id,version=model.artVersion||state.baseModels.observedAt;if(baseArtVersions.get(name)===version)continue;baseArtVersions.set(name,version);const img=new Image();img.onload=()=>{iconCache.set(name,img);draw()};img.onerror=()=>baseArtVersions.delete(name);img.src=resourceUrl('/bases/'+model.id+'.svg')+'&v='+encodeURIComponent(version)}}
-document.querySelector('#refreshSpeed').onchange=async()=>{if(state?.canControlTiming===false)return;refreshSeconds=Number(document.querySelector('#refreshSpeed').value);publishSelection(true);await selectionWrites;void refresh();};
-let pendingAction=null,collectionError='';function renderCollectionControls(){const owner=state?.canControlCollection!==false;document.querySelector('#collectionControls').hidden=!owner&&state?.canStartCollection!==true;const speed=document.querySelector('#refreshSpeed');speed.disabled=state?.canControlTiming===false;speed.title=speed.disabled?'Only the local owner can change map timing':'';if(state?.refreshSeconds){refreshSeconds=state.refreshSeconds;speed.value=String(refreshSeconds)}const busy=!!pendingAction,starting=pendingAction==='/live/start',stopping=pendingAction==='/live/stop';document.querySelector('#collectionMode').textContent=starting?'Starting live…':stopping?'Stopping live…':state?.stopping?'Stopping live…':state?.refreshing?'Refreshing snapshot…':state?.live?'Live':'Snapshot';const live=document.querySelector('#toggleLive'),refresh=document.querySelector('#refreshSnapshot');live.textContent=starting?'Starting…':stopping?'Stopping…':state?.refreshing?'Cancel refresh':state?.live?'Stop live':(state?.activity||[]).includes('gathering')?'Cancel resource read':'Start live';live.hidden=!owner&&!!state?.live;refresh.hidden=!owner;if(!owner&&!starting)live.textContent='Start live';live.disabled=busy||!!state?.stopping;refresh.textContent=pendingAction==='/refresh'?'Requesting…':'Refresh';refresh.disabled=busy||!!state?.live||!!state?.refreshing||!!state?.stopping;refresh.title=state?.refreshing?'A snapshot is already being collected':state?.live?'Stop live updates to refresh a snapshot':'';document.querySelector('#collectionControls').setAttribute('aria-busy',String(busy||!!state?.refreshing||!!state?.stopping));const feedback=document.querySelector('#collectionFeedback');feedback.textContent=state?.refreshError||collectionError;feedback.hidden=!feedback.textContent;}
+document.querySelector('#refreshSpeed').onchange=async()=>{if(state?.canControlTiming===false)return;refreshSeconds=Number(document.querySelector('#refreshSpeed').value);publishSelection(true,true);await selectionWrites;void refresh();};
+let pendingAction=null,collectionError='';function renderCollectionControls(){const owner=state?.canControlCollection!==false;document.querySelector('#collectionControls').hidden=!owner&&state?.canStartCollection!==true;const speed=document.querySelector('#refreshSpeed');speed.disabled=state?.canControlTiming===false;speed.title=speed.disabled?'Only the local owner can change map timing':'';if(state?.refreshSeconds){refreshSeconds=state.refreshSeconds;speed.value=String(refreshSeconds)}const busy=!!pendingAction,starting=pendingAction==='/live/start',stopping=pendingAction==='/live/stop';document.querySelector('#collectionMode').textContent=starting?'Starting live…':stopping?'Stopping live…':state?.stopping?'Stopping live…':state?.refreshing?'Refreshing snapshot…':state?.live?'Live':'Snapshot';const live=document.querySelector('#toggleLive'),refresh=document.querySelector('#refreshSnapshot');live.textContent=starting?'Starting…':stopping?'Stopping…':state?.refreshing?'Cancel refresh':state?.live?'Stop live':(state?.activity||[]).includes('gathering')?'Cancel resource read':'Start live';live.hidden=!owner&&!!state?.live;refresh.hidden=!owner;if(!owner&&!starting)live.textContent='Start live';live.disabled=busy||!!state?.stopping;refresh.textContent=pendingAction==='/refresh'?'Requesting…':'Refresh';refresh.disabled=busy||!!state?.live||!!state?.refreshing||!!state?.stopping;refresh.title=state?.refreshing?'A snapshot is already being collected':state?.live?'Stop live updates to refresh a snapshot':'';document.querySelector('#collectionControls').setAttribute('aria-busy',String(busy||!!state?.refreshing||!!state?.stopping));const feedback=document.querySelector('#collectionFeedback');feedback.textContent=state?.refreshError||collectionError;const availability=document.querySelector('#mapAvailability');
+ const cost=document.querySelector('#liveCost');if(cost)cost.hidden=!owner||!state||state.live&&!state.mapsDisabled;
+ availability.hidden=!owner||!state;
+ availability.disabled=busy||!!state?.stopping;
+ availability.textContent=state?.mapsDisabled?'Enable Maps':'Disable Maps';
+ availability.title=state?.mapsDisabled?'Resume Atlas collection for viewers':'Stop Atlas collection for everyone. Game servers keep running.';
+ document.querySelector('#disabledMessage').hidden=!state?.mapsDisabled;
+ document.querySelector('#keepViewerLive').disabled=!!state?.mapsDisabled;
+ if(state?.mapsDisabled){
+   live.hidden=refresh.hidden=speed.disabled=true;
+   document.querySelector('#collectionMode').textContent='Maps disabled';
+   feedback.textContent=collectionError;
+ }
+ feedback.hidden=!feedback.textContent;}
 function stormTimingGuide(current,map,now=Date.now()){
  const native=current?.[mapSpecs[map]?.native],schedule=native?.stormSchedule;if(!schedule)return null;
  const minimum=schedule.minimumSeconds,maximum=schedule.maximumSeconds;if(typeof schedule.enabled!=='boolean'||!Number.isFinite(minimum)||!Number.isFinite(maximum)||minimum<=0||maximum<minimum||maximum>2592000)return null;
@@ -1157,7 +1265,58 @@ function renderFeedAge(){
   liveWait=null;const e=document.querySelector('#status');e.setAttribute('aria-busy','false');e.classList.toggle('ok',!!state.connected);e.replaceChildren();const dot=document.createElement('i');dot.className='dot';e.append(dot,document.createTextNode(state.connected?'Live feed connected':'Live feed unavailable'));
  }
 }
-async function updateState(){try{const wasRefreshing=state?.refreshing,previousState=state;state=await api('/state');renderFeedAge();renderStormTiming();if(state===previousState){renderCollectionControls();return}renderCollectionControls();draw();await restoreServerSelections();if(wasRefreshing&&!state.refreshing)void refreshSupplemental();renderCollectionControls();document.querySelector('#collectionTime').textContent=state.live?'Continuous read-only updates':state.frozenAt?'Captured '+new Date(state.frozenAt).toLocaleString():'No snapshot yet';if(!supplementalStarted || (previousState && state.gatheringUpdatedAt!==previousState.gatheringUpdatedAt))void refreshSupplemental();loadBaseArt();const world=state.snapshot?.servers?.find(v=>v.map===currentMap().server),worldReady=!!world?.alive&&!!world?.ready,recovering=state.live&&(!worldReady||!!state[currentMap().nativeError]);document.querySelector('#regionCoverage').textContent='';document.querySelector('#collectionWarning').textContent=state.live&&!worldReady?currentMap().label+' server is not ready. Live layers will return when it is running.':recovering?'Recovering live layers after a server restart. Saved locations remain available.':'';const e=document.querySelector('#status');e.classList.toggle('ok',state.live&&state.connected&&!recovering);e.replaceChildren();const dot=document.createElement('i');dot.className='dot';e.append(dot,document.createTextNode(state.live?(state.connected?(recovering?'Live layers recovering':'Live feed connected'):'Live feed unavailable'):'Snapshot mode'));renderFeedAge();const s=state.snapshot,n=(s?.spice||[]).filter(v=>v.map===region.value).length;document.querySelector('#research').textContent=n+' saved resource records. '+(regionReady()?'':'This region is not ready; live resource markers are hidden. ')+'Resource readings update separately from moving positions.';draw();if(lastPointer&&!drag)canvas.onpointermove(lastPointer)}catch{if(typeof markerMotion!=='undefined')markerMotion.stop();if(typeof viewerIdle!=='undefined'&&viewerIdle.paused)return;document.querySelector('#status').textContent='Local collector unavailable'}}
+// Slow layers never block a movement tick. Merge only newer observations
+// from this live session. The next state read handles control and role changes.
+const movementKeys=['wormFeed','haggaWormFeed','polarFeed'];
+let motionTimer=0,motionBusy=false,tracksDue=0;
+function newerFeeds(target,source){
+ if(!target?.live||!source?.live||target.mapsDisabled||source.mapsDisabled||target.liveStartedAt!==source.liveStartedAt)return target;
+ const result={...target};
+ for(const k of movementKeys){
+  const v=source[k],old=target[k];
+  if(v&&(!old||Date.parse(v.capturedAt)>Date.parse(old.capturedAt)))result[k]=v;
+ }
+ return result;
+}
+function closeMotion(){
+ clearTimeout(motionTimer);motionTimer=0;
+}
+function receiveMotion(packet){
+ if(!state?.separateMotion||viewerHidden()||viewerIdle.paused||!packet.live||packet.mapsDisabled)return;
+ const next=newerFeeds(state,packet);
+ if(next===state)return;
+ const changed=regionFeed()!==next[currentMap().feed];
+ state=next;
+ if(changed){renderFeedAge();draw()}
+}
+async function motionLoop(){
+ clearTimeout(motionTimer);motionTimer=0;
+ if(!state?.separateMotion||viewerHidden()||viewerIdle.paused){closeMotion();return}
+ if(motionBusy)return;
+ const started=performance.now(),step=Math.max(1000,state.refreshSeconds*1000||1000);
+ motionBusy=true;
+ try{
+  receiveMotion(await api('/positions'));
+ }catch{ /* Keep the observed timestamp during reconnect. */ }
+ finally{
+  motionBusy=false;
+  if(!viewerHidden()&&!viewerIdle.paused&&state?.separateMotion)motionTimer=setTimeout(motionLoop,Math.max(80,step-(performance.now()-started)));
+ }
+}
+function mergeLiveLayers(frame){
+ if(!frame?.separateMotion){closeMotion();return frame}
+ const merged=newerFeeds(frame,state);
+ const result={...merged,stormHistory:state?.stormHistory||[]};
+ if(performance.now()>=tracksDue){
+  tracksDue=performance.now()+60000;
+  api('/tracks').then(history=>{
+   if(state?.separateMotion&&Array.isArray(history)){state={...state,stormHistory:history};draw()}
+  }).catch(()=>{tracksDue=0});
+ }
+ if(!motionTimer&&!motionBusy)motionTimer=setTimeout(motionLoop,0);
+ return result;
+}
+async function updateState(){try{const wasRefreshing=state?.refreshing,previousState=state;state=mergeLiveLayers(await api('/state'));renderFeedAge();renderStormTiming();if(state===previousState){renderCollectionControls();return}renderCollectionControls();draw();await restoreServerSelections();if(wasRefreshing&&!state.refreshing)void refreshSupplemental();renderCollectionControls();document.querySelector('#collectionTime').textContent=state.live?'Continuous read-only updates':state.frozenAt?'Captured '+new Date(state.frozenAt).toLocaleString():'No snapshot yet';if(!supplementalStarted || (!previousState?.snapshot && state.snapshot) || (previousState && (state.gatheringUpdatedAt!==previousState.gatheringUpdatedAt || state.placesUpdatedAt!==previousState.placesUpdatedAt)))void refreshSupplemental();loadBaseArt();const world=state.snapshot?.servers?.find(v=>v.map===currentMap().server),worldReady=!!world?.alive&&!!world?.ready,recovering=state.live&&(!worldReady||!!state[currentMap().nativeError]);document.querySelector('#regionCoverage').textContent='';document.querySelector('#collectionWarning').textContent=state.live&&!worldReady?currentMap().label+' server is not ready. Live layers will return when it is running.':recovering?'Recovering live layers after a server restart. Saved locations remain available.':'';const e=document.querySelector('#status');e.classList.toggle('ok',state.live&&state.connected&&!recovering);e.replaceChildren();const dot=document.createElement('i');dot.className='dot';e.append(dot,document.createTextNode(state.live?(state.connected?(recovering?'Live layers recovering':'Live feed connected'):'Live feed unavailable'):'Snapshot mode'));renderFeedAge();const s=state.snapshot,n=(s?.spice||[]).filter(v=>v.map===region.value).length;document.querySelector('#research').textContent=n+' saved resource records. '+(regionReady()?'':'This region is not ready; live resource markers are hidden. ')+'Resource readings update separately from moving positions.';draw();if(lastPointer&&!drag)canvas.onpointermove(lastPointer)}catch{if(typeof markerMotion!=='undefined')markerMotion.stop();if(typeof viewerIdle!=='undefined'&&viewerIdle.paused)return;document.querySelector('#status').textContent='Local collector unavailable'}}
 let supplementalRefresh=null,supplementalStarted=false;
 function refreshSupplemental(){
  if(supplementalRefresh)return supplementalRefresh;
@@ -1166,7 +1325,7 @@ function refreshSupplemental(){
  // manifest must not hold up the map, or discard a successful POI read.
  const points=api('/pois').then(pois=>{
   if(window.nativePois!==pois){window.nativePois=pois;window.poiCatalogCache=null;draw()}
- },()=>{window.nativePois=null;window.poiCatalogCache=null;draw()});
+ },()=>{ /* Retain the last successful Places catalog during transient retries. */ });
  const materials=readGathering().then(gathering=>{
   window.gatheringManifests=gathering;
   window.gatheringManifest=gathering.DeepDesert;
@@ -1176,13 +1335,35 @@ function refreshSupplemental(){
  supplementalRefresh=Promise.allSettled([points,materials]).finally(()=>{supplementalRefresh=null});
  return supplementalRefresh;
 }
-let refreshTimer=null,refreshInFlight=false;async function refresh(){clearTimeout(refreshTimer);if(viewerIdle.paused||refreshInFlight)return;const started=performance.now();refreshInFlight=true;try{await updateState()}finally{refreshInFlight=false;if(!viewerIdle.paused)refreshTimer=setTimeout(refresh,Math.max(100,1000-(performance.now()-started)))}}
+let refreshTimer=null,refreshInFlight=false;
+let sectionVisible=true;
+function viewerHidden(){return !viewerIdle.keepLive&&(document.hidden||!sectionVisible)}
+function suspendHiddenViewer(){
+ closeMotion();
+ clearTimeout(refreshTimer);
+ for(const request of viewerRequests)request.abort();
+ // Release after any in-flight preference write so it cannot renew the lease.
+ void selectionWrites.then(()=>{if(viewerHidden())releaseViewer()});
+}
+function syncViewerVisibility(){
+ if(viewerHidden()){suspendHiddenViewer();return}
+ checkViewerIdle();
+ if(!viewerIdle.paused){publishSelection(true);void refresh()}
+}
+window.addEventListener('message',event=>{
+ if(window.parent===window||event.source!==window.parent||event.origin!==location.origin||
+    event.data?.type!=='dst-atlas-visibility'||typeof event.data.visible!=='boolean')return;
+ if(sectionVisible===event.data.visible)return;
+ sectionVisible=event.data.visible;
+ syncViewerVisibility();
+});
+async function refresh(){clearTimeout(refreshTimer);if(viewerIdle.paused||viewerHidden()||refreshInFlight)return;const started=performance.now();refreshInFlight=true;try{await updateState()}finally{refreshInFlight=false;if(viewerHidden())releaseViewer();else if(!viewerIdle.paused)refreshTimer=setTimeout(refresh,Math.max(100,(state?.mapsDisabled?30000:state?.separateMotion&&regionFeed()?8000:1000)-(performance.now()-started)))}}
 async function pollSupplemental(){
- if(!viewerIdle.paused)await refreshSupplemental();
+ if(!viewerIdle.paused&&!viewerHidden()&&!state?.mapsDisabled)await refreshSupplemental();
  setTimeout(pollSupplemental,60000);
 }
 pollSupplemental();
-function releaseViewer(){void fetch(resourceUrl('/viewer'),{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','X-DST-Atlas-Viewer':viewerId},body:JSON.stringify({active:false})}).catch(()=>{})}
+function releaseViewer(){closeMotion();void fetch(resourceUrl('/viewer'),{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','X-DST-Atlas-Viewer':viewerId},body:JSON.stringify({active:false})}).catch(()=>{})}
 function setViewerPaused(paused){viewerIdle.paused=paused;document.querySelector('#viewerIdle').hidden=!paused;if(paused){clearTimeout(refreshTimer);for(const request of viewerRequests)request.abort();releaseViewer()}document.dispatchEvent(new Event('dst-atlas-screen-sync'));if(window.parent!==window)window.parent.postMessage({type:'dst-atlas-viewer-paused',paused},'*')}
 function resumeViewer(){viewerIdle.resume();setViewerPaused(false);publishSelection(true);void refresh();draw()}
 function checkViewerIdle(){if(!viewerIdle.paused&&viewerIdle.check())setViewerPaused(true);if(!viewerIdle.paused)renderFeedAge()}
@@ -1191,14 +1372,19 @@ for(const event of ['pointerdown','wheel','keydown','input','change'])document.a
 document.querySelector('#resumeViewer').onclick=resumeViewer;
 document.querySelector('#keepViewerLive').onchange=e=>{viewerIdle.keep(e.target.checked);setViewerPaused(false);publishSelection(true);void refresh();draw()};
 window.addEventListener('pagehide',releaseViewer);
-window.addEventListener('pageshow',()=>{checkViewerIdle();if(!viewerIdle.paused){publishSelection(true);void refresh()}});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkViewerIdle();if(!viewerIdle.paused){publishSelection(true);void refresh()}}});
+window.addEventListener('pageshow',syncViewerVisibility);
+document.addEventListener('visibilitychange',syncViewerVisibility);
 async function collectionAction(path,payload={}){if(pendingAction)return;pendingAction=path;collectionError='';renderCollectionControls();const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),15000);try{const r=await fetch(resourceUrl(path),{method:'POST',headers:{'Content-Type':'application/json','X-DST-Atlas-Viewer':viewerId},body:JSON.stringify(payload),signal:abort.signal});if(!r.ok)throw Error(r.status===409?'A snapshot is already being collected.':'The map service could not accept the request. Please retry.');const result=await r.json();state={...state,...result};apiCache.delete('/state');}catch(e){collectionError=e.name==='AbortError'?'Still waiting for the service. Check the current status before retrying.':e.message;}finally{clearTimeout(timer);pendingAction=null;renderCollectionControls();void updateState();}}
 
+document.querySelector('#mapAvailability').onclick=()=>{
+ const disabled=!state.mapsDisabled;
+ if(disabled&&!confirm('Disable live maps for everyone? Collection will stay off until you enable maps again. Game servers will keep running.'))return;
+ void collectionAction(disabled?'/live/stop':'/live/start',{mapsDisabled:disabled});
+};
 document.querySelector('#toggleLive').onclick=()=>{void collectionAction(state?.canControlCollection===false?'/live/start':state?.live||state?.refreshing||(state?.activity||[]).includes('gathering')?'/live/stop':'/live/start')};document.querySelector('#refreshSnapshot').onclick=()=>{void collectionAction('/refresh',{gathering:[...enabled].some(k=>k.startsWith('poi:resource:'))})};
 
 document.querySelector('#poiSearch').oninput=e=>{for(const label of document.querySelectorAll('#poiChoices label'))label.style.display=label.textContent.toLowerCase().includes(e.target.value.toLowerCase())?'flex':'none'};
-document.querySelectorAll('[data-layer]').forEach(el=>el.onchange=()=>{el.checked?enabled.add(el.dataset.layer):enabled.delete(el.dataset.layer);draw()});function setLayersOpen(open){document.querySelector('#panel').hidden=!open;document.querySelector('#layers').setAttribute('aria-expanded',String(open));draw()}document.querySelector('#layers').onclick=()=>setLayersOpen(document.querySelector('#panel').hidden);document.querySelector('#closeLayers').onclick=()=>{setLayersOpen(false);document.querySelector('#layers').focus()};region.onchange=()=>{if(selectedRegion!==region.value)applyRegionLayers(region.value);renderFeedAge();pan={x:0,y:0};zoom=1;hoverGroup=null;lastPointer=null;document.querySelector('#tip').style.display='none';loadBaseArt();closeDetails()};document.querySelector('#pop').onclick=()=>{publishSelection();const url=new URL(location.href);url.searchParams.set('view','map');window.open(url.href,'dst-live-atlas','popup=yes,width=1100,height=850,resizable=yes,scrollbars=no')};document.querySelector('#plus').onclick=()=>{centerZoom(zoom*1.25)};document.querySelector('#minus').onclick=()=>{centerZoom(zoom/1.25)};document.querySelector('#fitStorm').onclick=()=>{enabled.add('storms');document.querySelector('[data-layer=storms]').checked=true;if(!isPolar()&&!(regionFeed()?.storms||[]).length){enabled.add('history');document.querySelector('[data-layer=history]').checked=true;}draw()};document.querySelector('#fit').onclick=()=>{pan={x:0,y:0};zoom=1;draw()};canvas.onwheel=e=>{e.preventDefault();const next=Math.max(.5,Math.min(zoomLimit(),zoom*(e.deltaY<0?1.1:1/1.1)));if(layout)pan=mapZoomPan(layout,zoom,next,mapPointer(e));zoom=next;draw()};canvas.onpointerdown=e=>{drag={...mapPointer(e),pan:{...pan}};canvas.setPointerCapture(e.pointerId)};canvas.onpointercancel=canvas.onpointerup=()=>drag=null;
+document.querySelectorAll('[data-layer]').forEach(el=>el.onchange=()=>{el.checked?enabled.add(el.dataset.layer):enabled.delete(el.dataset.layer);draw()});function setLayersOpen(open){document.querySelector('#panel').hidden=!open;document.querySelector('#layers').setAttribute('aria-expanded',String(open));draw()}document.querySelector('#layers').onclick=()=>setLayersOpen(document.querySelector('#panel').hidden);document.querySelector('#closeLayers').onclick=()=>{setLayersOpen(false);document.querySelector('#layers').focus()};region.onchange=()=>{if(!selectionReady)pendingRegion=region.value;if(selectedRegion!==region.value){rememberRegionLayers();applyRegionLayers(region.value)}publishSelection();renderFeedAge();pan={x:0,y:0};zoom=1;hoverGroup=null;lastPointer=null;document.querySelector('#tip').style.display='none';loadBaseArt();closeDetails()};document.querySelector('#pop').onclick=()=>{publishSelection();const url=new URL(location.href);url.searchParams.set('view','map');window.open(url.href,'dst-live-atlas','popup=yes,width=1100,height=850,resizable=yes,scrollbars=no')};document.querySelector('#plus').onclick=()=>{centerZoom(zoom*1.25)};document.querySelector('#minus').onclick=()=>{centerZoom(zoom/1.25)};document.querySelector('#fitStorm').onclick=()=>{enabled.add('storms');document.querySelector('[data-layer=storms]').checked=true;if(!isPolar()&&!(regionFeed()?.storms||[]).length){enabled.add('history');document.querySelector('[data-layer=history]').checked=true;}draw()};document.querySelector('#fit').onclick=()=>{pan={x:0,y:0};zoom=1;draw()};canvas.onwheel=e=>{e.preventDefault();const next=Math.max(.5,Math.min(zoomLimit(),zoom*(e.deltaY<0?1.1:1/1.1)));if(layout)pan=mapZoomPan(layout,zoom,next,mapPointer(e));zoom=next;draw()};canvas.onpointerdown=e=>{drag={...mapPointer(e),pan:{...pan}};canvas.setPointerCapture(e.pointerId)};canvas.onpointercancel=canvas.onpointerup=()=>drag=null;
 canvas.onpointermove=e=>{const point=mapPointer(e);showSector(point);lastPointer={clientX:e.clientX,clientY:e.clientY};if(drag){pan.x=drag.pan.x+point.x-drag.x;pan.y=drag.pan.y+point.y-drag.y;draw();return}const hit=hitMapMarker(markers,layout?.viewport,point.x,point.y);let next=hit?.group||null;if(!next&&hoverGroup&&layout&&mapViewportContains(layout.viewport,point.x,point.y)){const g=groups.find(g=>g.key===hoverGroup);if(g&&Math.hypot(g.x-point.x,g.y-point.y)<Math.max(68,g.items.length*8+24))next=hoverGroup}if(next!==hoverGroup){hoverGroup=next;draw()}const m=hit,tip=document.querySelector('#tip');tip.style.display=m?'block':'none';if(m){tip.replaceChildren();if(m.details?.baseId&&!m.label.includes(' nearby markers')){const title=document.createElement('strong');title.textContent=m.details.model.name;const img=document.createElement('img');img.width=264;img.height=198;img.style.cssText='display:block;object-fit:contain';img.src=resourceUrl('/bases/'+m.details.baseId+'.svg');const stats=document.createElement('div');stats.textContent=(m.details.model.claimCells!=null?m.details.model.claimCells+' cells staked\n':'')+m.details.model.pieceCount.toLocaleString()+' pieces · '+m.details.model.placeableCount+' placeables\n';tip.append(title,stats)}else if(m.details?.title&&!m.label.includes(' nearby markers')){const title=document.createElement('div');title.style.cssText='font-weight:700;letter-spacing:.6px;color:#e0c08a';title.textContent=m.details.title;const sector=document.createElement('span');sector.style.cssText='float:right;margin-left:22px;color:#91a6af';sector.textContent=m.details.sector;title.append(sector);tip.append(title);const fuel=document.createElement('div');fuel.style.cssText='margin-top:6px;color:#f4b36e';fuel.textContent=m.details.fuel!=null&&m.details.fuelCapacity>0&&m.details.fuel<=m.details.fuelCapacity*1.001?'Fuel '+Math.round(100*m.details.fuel/m.details.fuelCapacity)+'% · saved':'Fuel percentage unavailable';tip.append(fuel);const position=document.createElement('div');position.style.cssText='margin-top:5px;color:#91a6af';position.textContent=m.details.positionLive?'Position: live server observation':m.details.positionSnapshot?'Position: snapshot server observation':'Position: saved database';tip.append(position)}else tip.textContent=m.label;const group=m.group&&groups.find(g=>g.key===m.group),gap=48,tw=tip.offsetWidth,th=tip.offsetHeight,exclusion=group?Math.max(48,group.items.length*8)+30:gap;let tx=group?group.x+exclusion+gap:e.clientX+gap,ty=e.clientY-th-36;if(tx+tw>innerWidth-16)tx=(group?group.x-exclusion:e.clientX)-gap-tw;if(tx<16){tx=Math.max(16,Math.min(innerWidth-tw-16,e.clientX-tw/2));ty=(group?group.y-exclusion:e.clientY)-th-gap;if(ty<16)ty=(group?group.y+exclusion:e.clientY)+gap}tip.style.left=Math.max(16,Math.min(tx,innerWidth-tw-16))+'px';tip.style.top=Math.max(16,Math.min(ty,innerHeight-th-16))+'px'}};canvas.onpointerleave=()=>{sector.textContent="";lastPointer=null;hoverGroup=null;document.querySelector('#tip').style.display='none';draw()};let selectedBase=null;
 function closeDetails(){
  selectedBase=null;
@@ -1244,27 +1430,35 @@ document.addEventListener('fullscreenchange',()=>{pan={x:0,y:0};zoom=1;document.
  if(window.parent!==window)return;
  const status=document.createElement('button');status.type='button';status.setAttribute('aria-label','Screen keep-awake status');status.style.cssText='position:fixed;bottom:46px;left:8px;z-index:7;padding:5px 8px;font-size:11px;max-width:220px';document.body.append(status);
  let lock=null,pending=false,pageActive=true,recoveryAvailable=true,recovery;
- const report=text=>{status.textContent=text};
+ let enabled=true;
+ try{enabled=sessionStorage.getItem('dst-atlas-screen-awake')!=='off';}catch{}
+ const report=text=>{status.textContent=text;status.setAttribute('aria-pressed',String(!!lock));};
+ const off=()=>report('Screen sleep allowed · Keep screen awake');
  const release=()=>{clearTimeout(recovery);const current=lock;lock=null;if(current)void current.release().catch(()=>{});};
  const acquire=async()=>{
   if(lock?.released)lock=null;
-  if(!pageActive||document.visibilityState!=='visible'||viewerIdle.paused||pending||lock)return;
+  if(!enabled||!pageActive||document.visibilityState!=='visible'||viewerIdle.paused||pending||lock)return;
   if(!navigator.wakeLock){report('Screen keep-awake unavailable');return;}
   pending=true;report('Keeping screen awake…');
   try{
    const next=await navigator.wakeLock.request('screen');
-   if(!pageActive||document.visibilityState!=='visible'||viewerIdle.paused){await next.release();return;}
-   lock=next;report('Screen keep-awake active');
+   if(!enabled||!pageActive||document.visibilityState!=='visible'||viewerIdle.paused){await next.release();return;}
+   lock=next;report('Screen keep-awake active · Allow screen sleep');
    next.addEventListener('release',()=>{
     if(lock!==next)return;lock=null;report('Keep-awake released · tap to retry');
     if(pageActive&&document.visibilityState==='visible'&&!viewerIdle.paused&&recoveryAvailable){recoveryAvailable=false;recovery=setTimeout(()=>void acquire(),250);}
    });
-  }catch{report('Keep-awake unavailable · tap to retry');}
+  }catch{if(enabled&&!viewerIdle.paused)report('Keep-awake unavailable · tap to retry');}
   finally{pending=false;}
  };
- const retry=()=>{recoveryAvailable=true;void acquire();};
- const sync=()=>{if(!pageActive||document.visibilityState!=='visible'||viewerIdle.paused){release();if(viewerIdle.paused)report('Live map paused');}else retry();};
- status.onclick=()=>{release();retry();};
+ const retry=event=>{if(event?.target===status)return;recoveryAvailable=true;void acquire();};
+ const sync=()=>{if(!pageActive||document.visibilityState!=='visible'||viewerIdle.paused){release();if(viewerIdle.paused)report('Live map paused');}else if(!enabled)off();else retry();};
+ status.onclick=()=>{
+  if(viewerIdle.paused)return;
+  enabled=!(enabled&&(lock||pending));
+  try{sessionStorage.setItem('dst-atlas-screen-awake',enabled?'on':'off');}catch{}
+  if(enabled)retry();else{release();off();}
+ };
  document.addEventListener('visibilitychange',sync);
  document.addEventListener('dst-atlas-screen-sync',sync);
  document.addEventListener('pointerdown',retry,{passive:true});

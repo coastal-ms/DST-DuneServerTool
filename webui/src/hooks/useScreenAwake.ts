@@ -48,6 +48,10 @@ export function useScreenAwake(enabled: boolean): AwakeState {
       finally { pending = false }
     }
     const retry = () => { recoveryAvailable = true; void acquire() }
+    const gesture = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest('[data-screen-awake]')) return
+      retry()
+    }
     const renew = () => { release(); retry() }
     const visibility = () => {
       if (document.visibilityState === 'visible') retry()
@@ -62,8 +66,8 @@ export function useScreenAwake(enabled: boolean): AwakeState {
     window.addEventListener('focus', retry)
     window.addEventListener('dst-screen-awake-retry', renew)
     window.addEventListener('dst-screen-awake-activity', retry)
-    document.addEventListener('pointerdown', retry)
-    document.addEventListener('keydown', retry)
+    document.addEventListener('pointerdown', gesture)
+    document.addEventListener('keydown', gesture)
     return () => {
       active = false
       document.removeEventListener('visibilitychange', visibility)
@@ -72,8 +76,8 @@ export function useScreenAwake(enabled: boolean): AwakeState {
       window.removeEventListener('focus', retry)
       window.removeEventListener('dst-screen-awake-retry', renew)
       window.removeEventListener('dst-screen-awake-activity', retry)
-      document.removeEventListener('pointerdown', retry)
-      document.removeEventListener('keydown', retry)
+      document.removeEventListener('pointerdown', gesture)
+      document.removeEventListener('keydown', gesture)
       release()
     }
   }, [enabled])

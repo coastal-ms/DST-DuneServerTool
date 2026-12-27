@@ -167,3 +167,101 @@ def _run(args, *, timeout, capture_output=False, text=False, input=None, **kwarg
             except subprocess.TimeoutExpired:
                 for stream in (process.stdin,process.stdout,process.stderr):
                     if stream:stream.close()
+
+
+# Keep the packaged local transport loaded across position frames. The adapter
+# still validates each request and rechecks the selected guest's game identity.
+from functools import lru_cache
+
+@lru_cache(maxsize=1)
+def guest_adapter():
+    if os.name != 'posix' or not os.environ.get('DST_MAP_ROOT'):
+        return None
+    if os.environ.get('DST_ATLAS_GAME_PREFIX'):
+        file = Path('/opt/dst-nextgen-preview/atlas_adapter.py')
+    elif os.environ.get('DST_MAP_NAMESPACE'):
+        file = Path('/code/local_pwsh.py')
+    else:
+        return None
+    if not file.is_file():
+        return None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('atlas_guest_transport', file)
+    adapter = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(adapter)
+    return adapter
+
+def read_batch(command, source, *, timeout=35):
+    settings = getattr(_local, 'settings', None)
+    env = dict(os.environ)
+    if settings:
+        env.update(DST_ATLAS_IO_PRIORITY=settings[0], DST_ATLAS_IO_ROOT=settings[1])
+    def check():
+        if _cancelled.is_set() or (settings and settings[2].is_set()):
+            raise Cancelled('Map collection stopped')
+    check()
+    with io_slot(['pwsh'], env):
+        check()
+        adapter = guest_adapter()
+        # Skip a shell and several subprocesses on the fixed local batch.
+        # Keep the same bounded reader and revalidate the process each time.
+        import re
+        match = re.fullmatch(r'test "\$\(cut -d " " -f22 /proc/([0-9]+)/stat\)" = "([0-9]+)" \|\| exit 73\nsudo nice -n 19 /var/lib/dst-atlas/readers/bulk /proc/\1/mem', command)
+        if match and hasattr(adapter,'position_batch'):
+            result=adapter.position_batch(*match.groups(), source, timeout)
+        else:
+            result=adapter.observe(command, source, timeout)
+    check()
+    return result
+
+
+class SnapshotConnection:
+    """Only the single database worker owns this pipe. No client SQL."""
+    def __init__(self):
+        self.process = None
+
+    def close(self):
+        proc, self.process = self.process, None
+        if proc is not None:
+            try:
+                proc.stdin.close()
+                proc.wait(timeout=1)
+            except (OSError, subprocess.TimeoutExpired):
+                proc.kill()
+                proc.wait()
+            proc.stdout.close()
+
+    def snapshot(self, adapter, sql):
+        import json, select, time
+        if not hasattr(adapter, 'query_command'):
+            response = adapter.query(sql)
+            if response.returncode:
+                raise ValueError('Snapshot failed')
+            return json.loads(response.stdout)
+        try:
+            if self.process is None or self.process.poll() is not None:
+                self.close()
+                self.process = subprocess.Popen(adapter.query_command(), stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+            proc = self.process
+            query = "BEGIN READ ONLY;\nSET LOCAL statement_timeout=20000;\n" + sql.rstrip().rstrip(';') + ";\nROLLBACK;\n\\echo DST_SNAPSHOT_DONE\n"
+            packet = memoryview(query.encode())
+            while packet:
+                written = proc.stdin.write(packet)
+                if not written:
+                    raise OSError('Snapshot connection closed')
+                packet = packet[written:]
+            data = bytearray()
+            deadline = time.monotonic() + 28
+            marker = b'DST_SNAPSHOT_DONE\n'
+            while not data.endswith(marker):
+                if not select.select([proc.stdout], [], [], max(0, deadline-time.monotonic()))[0]:
+                    raise TimeoutError('Snapshot timed out')
+                part = os.read(proc.stdout.fileno(), 65536)
+                if not part or len(data)+len(part)>32*1024*1024:
+                    raise ValueError('Snapshot unavailable')
+                data.extend(part)
+            return json.loads(data[:-len(marker)])
+        except Exception:
+            self.close()
+            raise

@@ -64,7 +64,7 @@ def prepare(config):
         shutil.copy2(Path(__file__).parent / name, stage / 'code' / name)
     (stage / 'bin' / 'pwsh').write_text('#!/bin/sh\nexec python /code/local_pwsh.py "$@"\n', newline='\n')
     (stage / 'bin' / 'sudo').write_text('#!/bin/sh\nexec "$@"\n', newline='\n')
-    readers = {'scan': '2355520cd9849832d8d3e4339afbf92d354ebae6daea030512625298accc7735',
+    readers = {'scan': '1e372f08cb28a137daa47882e29b96749b5f3e6453566a1f95a0ecb328638a37',
                'bulk': 'ddadfb2d11d148c1fe3fcc72aeb8a2a5245fa125875170cec2024eecbc866e40'}
     for name, expected in readers.items():
         data = base64.b64decode((atlas / ('reader-' + name + '.b64')).read_text().strip(), validate=True)
@@ -102,7 +102,7 @@ def deployment(config):
              ('snapshots',BASE+'/snapshots','/work/snapshots'),('readers',BASE+'/current/readers','/var/lib/dst-atlas/readers'),('kube-bin','/var/lib/rancher/k3s/data/current/bin','/kube-bin')]
     check="import socket;s=socket.create_connection(('127.0.0.1',18446),2);s.close()"
     collector=dict(name='collector',image=IMAGE,imagePullPolicy='IfNotPresent',command=['python','/code/collector.py'],
-        env=[dict(name=k,value=v) for k,v in env.items()],resources=dict(requests=dict(cpu='50m',memory='64Mi'),limits=dict(cpu='1000m',memory='250M')),
+        env=[dict(name=k,value=v) for k,v in env.items()],resources=dict(requests=dict(cpu='50m',memory='64Mi'),limits=dict(cpu=str(50 * config.get('guestCpus',1))+'m',memory='250M')),
         securityContext=dict(runAsUser=0,readOnlyRootFilesystem=True,allowPrivilegeEscalation=False,capabilities=dict(drop=['ALL'],add=['SYS_PTRACE','DAC_READ_SEARCH']),seccompProfile=dict(type='RuntimeDefault')),
         volumeMounts=[dict(name=n,mountPath=target,readOnly=n not in ('work','snapshots')) for n,_,target in volumes]+[
             dict(name='reader-api',mountPath='/var/run/secrets/kubernetes.io/serviceaccount',readOnly=True),dict(name='tmp',mountPath='/tmp')],

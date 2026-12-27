@@ -71,6 +71,38 @@ def collect_pois(root,shared,run=execute):
  atlas_readers.ensure(shared)
  def observe():
   # The common bootstrap accepts the target map directory as its one argument.
-  result=atlas_process.run([sys.executable,str(shared/'ensure-poi-discovery.py'),str(root)],cwd=root,capture_output=True,text=True,timeout=300,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+  result=atlas_process.run([sys.executable,str(shared/'ensure-poi-discovery.py'),str(root)],cwd=root,capture_output=True,text=True,timeout=430,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
   return result.returncode==0 and run(root,'export-native-pois.py',80)
  if not observe():raise RuntimeError('Map point observation unavailable for this process')
+
+def refresh_actor_cache(folder,frame,kind,run=execute):
+ """Discover auxiliary actors without holding up spice and position frames."""
+ folder=Path(folder)
+ def matches(record):
+  return record.get('pid')==frame['pid'] and str(record.get('startTime'))==str(frame['startTime'])
+ routes=sorted({m['routeId'] for m in frame.get('stormManagers',[]) if m['routeId']!='0'})
+ if kind=='event' and not routes:return False
+ path=folder/(kind+'-actor-cache.json')
+ try:
+  cache=json.loads(path.read_text())
+  age=(datetime.datetime.now(datetime.timezone.utc)-datetime.datetime.fromisoformat(cache['capturedAt'])).total_seconds()
+  if matches(cache) and 0<=age<(30 if kind=='vehicle' and cache.get('bounded') else 120) and (kind=='vehicle' or cache.get('managerRouteIds')==routes):return False
+ except (OSError,ValueError,TypeError,KeyError):pass
+ if not matches(json.loads((folder/'runtime-context.json').read_text())):return False
+ script='find-event-actors.py' if kind=='event' else 'find-live-vehicles.py'
+ if not run(folder,script,260):raise RuntimeError('Background actor discovery unavailable')
+ cache=json.loads(path.read_text())
+ if not matches(cache):return False
+ if kind=='event':
+  cache['managerRouteIds']=routes
+  temp=path.with_suffix('.routes.tmp')
+  temp.write_text(json.dumps(cache))
+  temp.replace(path)
+ return True
+
+def marker_type(site):
+    kind = site.get('type')
+    if kind in (None, '', 'None') and not site.get('overrideType'):
+        return {'StaticMarker_EcoLab': 'Ecolab', 'StaticMarker_Cave': 'Cave',
+                'StaticMarker_ShipWreck': 'Shipwreck'}.get(site.get('configAsset'), kind)
+    return kind

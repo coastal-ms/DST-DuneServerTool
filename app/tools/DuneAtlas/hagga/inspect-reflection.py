@@ -25,22 +25,31 @@ def read_many(requests):
     if todo:
         for a,n in todo:
             if not(0x10000<a<0x800000000000 and 0<n<=131072):raise ValueError('Invalid bounded read')
-        body=base64.b64encode(b''.join(struct.pack('<2Q',a,n) for a,n in todo)).decode()
+        body=b''.join(struct.pack('<2Q',a,n) for a,n in todo)
         command=f'set -o pipefail; base64 -d | sudo nice -n 19 /var/lib/dst-atlas/readers/bulk /proc/{PID}/mem | base64'
         if context.get('startTime'):
             command=f'test "$(cut -d " " -f22 /proc/{PID}/stat)" = "{int(context["startTime"])}" || exit 73\n'+command
-        (ROOT/(READ_PREFIX+'-input.b64')).write_text(body)
-        (ROOT/(READ_PREFIX+'.cmd')).write_text(command)
-        result=atlas_process.run(['pwsh','-NoProfile','-File',str(ROOT/'remote.ps1'),'-CommandFile',str(ROOT/(READ_PREFIX+'.cmd')),'-OutputFile',str(ROOT/(READ_PREFIX+'.txt')),'-InputFile',str(ROOT/(READ_PREFIX+'-input.b64'))],capture_output=True,text=True,timeout=35)
-        if result.returncode:raise RuntimeError(result.stderr)
-        payload=base64.b64decode((ROOT/(READ_PREFIX+'.txt')).read_text());offset=0
+        local=atlas_process.guest_adapter() is not None
+        if local:
+            raw=command.replace('set -o pipefail; base64 -d | ','').removesuffix(' | base64')
+            result=atlas_process.read_batch(raw,body)
+            if result.returncode:raise RuntimeError('Local map observation failed')
+            payload=result.stdout
+        else:
+            (ROOT/(READ_PREFIX+'-input.b64')).write_text(base64.b64encode(body).decode())
+            (ROOT/(READ_PREFIX+'.cmd')).write_text(command)
+            result=atlas_process.run(['pwsh','-NoProfile','-File',str(ROOT/'remote.ps1'),'-CommandFile',str(ROOT/(READ_PREFIX+'.cmd')),'-OutputFile',str(ROOT/(READ_PREFIX+'.txt')),'-InputFile',str(ROOT/(READ_PREFIX+'-input.b64'))],capture_output=True,text=True,timeout=35)
+            if result.returncode:raise RuntimeError(result.stderr)
+            payload=base64.b64decode((ROOT/(READ_PREFIX+'.txt')).read_text())
+        offset=0
         for expected_a,expected_n in todo:
             if offset+16>len(payload):raise ValueError('Missing bounded read header')
             a,n=struct.unpack_from('<2Q',payload,offset);offset+=16
             if (a,n)!=(expected_a,expected_n) or offset+n>len(payload):raise ValueError('Unexpected bounded read record')
             cache[(a,n)]=payload[offset:offset+n];offset+=n
         if offset!=len(payload):raise ValueError('Unexpected trailing read bytes')
-        for suffix in ['-input.b64','.cmd','.txt']:(ROOT/(READ_PREFIX+suffix)).unlink(missing_ok=True)
+        if not local:
+            for suffix in ['-input.b64','.cmd','.txt']:(ROOT/(READ_PREFIX+suffix)).unlink(missing_ok=True)
     return [cache[(a,n)] for a,n in requests]
 
 if context.get('namePoolTable'):

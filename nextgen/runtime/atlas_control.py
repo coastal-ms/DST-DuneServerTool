@@ -18,14 +18,14 @@ import world
 
 # Trust the same manifest as the bundled Windows Atlas. An upload cannot
 # introduce an executable or change a single installed byte.
-MANIFEST_SHA = "6bd22ba79bbd71de2aa129ae011d3401efe90e8f44e5a889502570dfa9d71505"
-PREVIOUS_RUNTIMES = ("runtime-f9fe4eb572a31af1", "runtime-ba5856c21fff3522", "runtime-baea3d3ffec48985")
+MANIFEST_SHA = "a2a2af29a1e83d1210494ec5200792706b288a50b02fc91eece95d795c019d60"
+PREVIOUS_RUNTIMES = ("runtime-54763607f4b779b8", "runtime-9237c52f1b094e36", "runtime-7936ca7d537ad863", "runtime-6bd22ba79bbd71de", "runtime-f9fe4eb572a31af1", "runtime-ba5856c21fff3522", "runtime-baea3d3ffec48985")
 UNIT = "dst-nextgen-atlas.service"
 TEMP_DIRECTORY = "dst-nextgen-atlas"
 BUNDLE_LIMIT = 64 * 1024 * 1024
 RESOURCE_LIMIT = 20 * 1024 * 1024
 POST_PATHS = {"/preferences", "/refresh", "/live/start", "/live/stop", "/viewer"}
-GET_PATHS = {"/", "/state", "/preferences", "/marker-icons", "/pois", "/collection-status",
+GET_PATHS = {"/", "/state", "/positions", "/tracks", "/preferences", "/marker-icons", "/pois", "/collection-status",
              "/gathering", "/gathering/HaggaBasin", "/gathering/PolarCap_1"}
 
 
@@ -102,7 +102,7 @@ def start(project):
         # PrivateTmp creates a separate mount namespace that loses those mounts.
         command = ["systemd-run", "--quiet", "--collect", "--unit", UNIT,
                    "--property=NoNewPrivileges=yes", "--property=UMask=0077", "--property=MemoryMax=256M",
-                   "--property=CPUQuota=75%", "--property=Nice=10",
+                   f"--property=CPUQuota={5 * len(os.sched_getaffinity(0))}%", "--property=Nice=10",
                    "--property=RuntimeDirectory=" + TEMP_DIRECTORY, "--property=RuntimeDirectoryMode=0700"]
         for key, value in options.items():
             command += ["--setenv", f"{key}={value}"]
@@ -225,12 +225,21 @@ def state(project, remove=False):
     if not installed():
         return {"available": False, "enabled": True, "phase": "error", "reasonCode": "package-unavailable",
                 "error": "Repair the VM-hosted Live Map to install its current bundle."}
-    endpoint = start(project)
-    status, _, body = forward(endpoint, "GET", "/collection-status", {}, None)
-    if status != 200:
-        raise ValueError("The map collector status could not be read.")
-    collection = json.loads(body)
-    return {**collection, "available": True, "enabled": True, "phase": "ready",
+    # An obsolete service may no longer start on this guest. Let the
+    # paired management client replace it without requiring a healthy old API.
+    try:
+        endpoint = start(project)
+        status, _, body = forward(endpoint, "GET", "/collection-status", {}, None)
+        if status != 200:
+            raise ValueError("The map collector status could not be read.")
+        collection = json.loads(body)
+        if not isinstance(collection, dict) or 'live' not in collection:
+            raise ValueError('Invalid map collector status.')
+    except (ValueError, OSError, subprocess.SubprocessError, http.client.HTTPException):
+        if available_runtime() == runtime():
+            raise
+        return {"available": False, "enabled": True, "updateAvailable": True, "phase": "error"}
+    return {**collection, "updateAvailable": available_runtime() != runtime(), "available": True, "enabled": True, "phase": "ready",
             "mode": "live" if collection["live"] else "snapshot", "url": "/api/v1/maps/atlas/view"}
 
 

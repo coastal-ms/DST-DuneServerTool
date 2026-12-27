@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest'
 const html=fs.readFileSync(path.resolve(import.meta.dirname,'../../app/tools/DuneAtlas/index.html'),'utf8')
 const mapSource = html.slice(html.indexOf('const polarMap='), html.indexOf('function updatePolarLayers('))
 it('draws the first state before slow resource manifests finish',async()=>{
- const source=html.slice(html.indexOf('async function updateState()'),html.indexOf('let refreshTimer='))
+ const source=html.slice(html.indexOf('const movementKeys='),html.indexOf('let refreshTimer='))
  const draw=vi.fn(),elements=new Map()
  const document={querySelector:(id:string)=>{if(!elements.has(id))elements.set(id,{textContent:'',classList:{toggle:vi.fn()},replaceChildren:vi.fn(),append:vi.fn()});return elements.get(id)},createElement:()=>({className:''}),createTextNode:(v:string)=>v}
  let release!:()=>void
@@ -25,7 +25,7 @@ it('draws the first state before slow resource manifests finish',async()=>{
 })
 
 it('keeps live polling and redraws new worms while supplemental manifests are pending',async()=>{
- const source=html.slice(html.indexOf('async function updateState()'),html.indexOf('let refreshTimer='))
+ const source=html.slice(html.indexOf('const movementKeys='),html.indexOf('let refreshTimer='))
  const draw=vi.fn(),elements=new Map()
  const document={querySelector:(id:string)=>{if(!elements.has(id))elements.set(id,{textContent:'',classList:{toggle:vi.fn()},replaceChildren:vi.fn(),append:vi.fn()});return elements.get(id)},createElement:()=>({className:''}),createTextNode:(v:string)=>v}
  let release!:()=>void

@@ -10,7 +10,7 @@ import uuid
 
 REMOTE_ROOT = '/var/lib/dst-atlas/readers'
 EXPECTED = {
-    'scan': '2355520cd9849832d8d3e4339afbf92d354ebae6daea030512625298accc7735',
+    'scan': '1e372f08cb28a137daa47882e29b96749b5f3e6453566a1f95a0ecb328638a37',
     'bulk': 'ddadfb2d11d148c1fe3fcc72aeb8a2a5245fa125875170cec2024eecbc866e40',
 }
 _lock = threading.Lock()

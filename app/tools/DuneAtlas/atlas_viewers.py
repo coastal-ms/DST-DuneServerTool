@@ -7,6 +7,9 @@ class Leases:
     def touch(self,viewer,preferences=None):
         self.viewers[viewer]=self.clock()+self.seconds
         if preferences is not None:self.preferences[viewer]=preferences
+    def clear(self):
+        self.viewers.clear()
+        self.preferences.clear()
     def release(self,viewer):
         self.viewers.pop(viewer,None)
         self.preferences.pop(viewer,None)

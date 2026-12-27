@@ -9,7 +9,7 @@ import unittest
 import importlib.util
 import json
 import os
-import shutil
+from atlas_fixture import stage_server
 import urllib.request
 from unittest.mock import patch
 
@@ -67,7 +67,7 @@ class ProcessTests(unittest.TestCase):
     def test_http_stop_cancels_active_scan_and_can_start_again(self):
         root = Path(__file__).resolve().parents[2] / 'app/tools/DuneAtlas'
         with tempfile.TemporaryDirectory() as folder:
-            shutil.copyfile(root / 'server.py', Path(folder) / 'server.py')
+            stage_server(root, Path(folder))
             with patch.dict(os.environ, {'DST_ATLAS_APP_ROOT': folder,
                                        'DST_ATLAS_SNAPSHOT_ROOT': folder,
                                        'DST_ATLAS_PREFERENCES_ROOT': folder}):
@@ -119,7 +119,7 @@ class ProcessTests(unittest.TestCase):
     def test_live_restart_requests_fresh_positions_without_old_cooldown(self):
         root = Path(__file__).resolve().parents[2] / 'app/tools/DuneAtlas'
         with tempfile.TemporaryDirectory() as folder:
-            shutil.copyfile(root / 'server.py', Path(folder) / 'server.py')
+            stage_server(root, Path(folder))
             with patch.dict(os.environ, {'DST_ATLAS_APP_ROOT': folder, 'DST_ATLAS_SNAPSHOT_ROOT': folder, 'DST_ATLAS_PREFERENCES_ROOT': folder}):
                 spec = importlib.util.spec_from_file_location('resume_fixture', Path(folder) / 'server.py')
                 service = importlib.util.module_from_spec(spec); spec.loader.exec_module(service); service.touch_viewer()
@@ -151,7 +151,7 @@ class ProcessTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2] / 'app/tools/DuneAtlas'
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder)/'live-v1.json').write_text('{"enabled":false}')
-            shutil.copyfile(root / 'server.py', Path(folder) / 'server.py')
+            stage_server(root, Path(folder))
             with patch.dict(os.environ, {'DST_ATLAS_APP_ROOT': folder,
                                        'DST_ATLAS_SNAPSHOT_ROOT': folder,
                                        'DST_ATLAS_PREFERENCES_ROOT': folder}):
@@ -210,7 +210,7 @@ class ProcessTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2] / 'app/tools/DuneAtlas'
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder)/'live-v1.json').write_text('{"enabled":false}')
-            shutil.copyfile(root / 'server.py', Path(folder) / 'server.py')
+            stage_server(root, Path(folder))
             with patch.dict(os.environ, {'DST_ATLAS_APP_ROOT': folder,
                     'DST_ATLAS_SNAPSHOT_ROOT': folder, 'DST_ATLAS_PREFERENCES_ROOT': folder}):
                 spec = importlib.util.spec_from_file_location('optional_fixture', Path(folder) / 'server.py')
@@ -267,7 +267,7 @@ class ProcessTests(unittest.TestCase):
     def test_live_workers_bound_concurrency_and_rest_after_slow_reads(self):
         root=Path(__file__).resolve().parents[2]/'app/tools/DuneAtlas'
         with tempfile.TemporaryDirectory() as folder:
-            shutil.copyfile(root/'server.py',Path(folder)/'server.py')
+            stage_server(root, Path(folder))
             with patch.dict(os.environ,{'DST_ATLAS_APP_ROOT':folder,'DST_ATLAS_SNAPSHOT_ROOT':folder,
                     'DST_ATLAS_PREFERENCES_ROOT':folder}):
                 spec=importlib.util.spec_from_file_location('budget_fixture',Path(folder)/'server.py')

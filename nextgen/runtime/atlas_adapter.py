@@ -1,4 +1,5 @@
 """Linux invocations of the bundled Atlas observers on the owned game guest."""
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -8,13 +9,40 @@ import sys
 import time
 
 
-def game_processes():
-    prefix = os.environ["DST_ATLAS_GAME_PREFIX"]
+def list_owned_games(prefix):
     result = subprocess.run(
         ["podman", "ps", "--no-trunc", "--filter", "label=io.dst.nextgen.owner=" + os.uname().nodename,
          "--format", "{{.ID}}|{{.Names}}"], text=True, capture_output=True, timeout=4, check=True)
     containers = {line.split("|", 1)[0] for line in result.stdout.splitlines()
                   if re.fullmatch(r"[a-f0-9]{64}[|]" + re.escape(prefix) + r"-game-[1-9][0-9]*", line)}
+    return containers
+
+
+def owned_games(prefix):
+    # Each adapter is a separate process. Share only immutable container IDs
+    # in this unit's private RuntimeDirectory, never PIDs or observations.
+    runtime = Path('/run/dst-nextgen-atlas')
+    if not runtime.is_dir():
+        return list_owned_games(prefix)
+    with (runtime / 'game-ids.json').open('a+') as index:
+        fcntl.flock(index, fcntl.LOCK_EX)
+        index.seek(0)
+        try:
+            saved = json.load(index)
+            if (saved['prefix'] == prefix and 0 <= time.monotonic() - saved['time'] < 1
+                    and saved['ids'] and all(re.fullmatch('[a-f0-9]{64}', item) for item in saved['ids'])):
+                return set(saved['ids'])
+        except (ValueError, KeyError, TypeError):
+            pass
+        ids = list_owned_games(prefix)
+        index.seek(0)
+        index.truncate()
+        json.dump(dict(prefix=prefix, time=time.monotonic(), ids=sorted(ids)), index)
+        return ids
+
+
+def game_processes():
+    containers = owned_games(os.environ["DST_ATLAS_GAME_PREFIX"])
     owned = set()
     for process in Path("/proc").iterdir():
         if not process.name.isdecimal():
@@ -43,17 +71,19 @@ def observe(command, source, timeout):
     return subprocess.run(["/bin/bash", "-c", command], input=source, capture_output=True, timeout=timeout)
 
 
-def query(sql):
+def query_command():
     database = os.environ["DST_ATLAS_GAME_PREFIX"] + "-postgres"
     health = subprocess.run(
         ["podman", "inspect", "--format", '{{.State.Running}}|{{index .Config.Labels "io.dst.nextgen.owner"}}', database],
         text=True, capture_output=True, check=True, timeout=4)
     if health.stdout.strip() != "true|" + os.uname().nodename:
         raise ValueError("The selected game database is unavailable.")
-    return subprocess.run(
-        ["podman", "exec", "-i", "--user", "postgres", database,
-         "psql", "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "dune"],
-        input="BEGIN READ ONLY;\nSET LOCAL statement_timeout=20000;\n" + sql + "\nROLLBACK;\n",
+    return ["podman", "exec", "-i", "--user", "postgres", database,
+         "psql", "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "dune"]
+
+
+def query(sql):
+    return subprocess.run(query_command(), input="BEGIN READ ONLY;\nSET LOCAL statement_timeout=20000;\n" + sql + "\nROLLBACK;\n",
         text=True, capture_output=True, timeout=30)
 
 
@@ -94,3 +124,27 @@ def main(args):
 
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))
+
+
+# Process-local, immutable ownership binding. The cgroup, executable and
+# start tick must still match on every invocation, including after a restart.
+_verified = {}
+
+
+def position_batch(pid, started, source, timeout):
+    process = Path("/proc") / pid
+    prefix = os.environ["DST_ATLAS_GAME_PREFIX"]
+    group = (process / "cgroup").read_text()
+    identity = (prefix, group, started)
+    if "DuneSandboxServer" not in os.readlink(process / "exe"):
+        raise ValueError("The map process changed.")
+    if _verified.get(pid) != identity:
+        if not owned_games(prefix).intersection(re.findall(r"libpod-([a-f0-9]{64})(?:[.]scope)?", group)):
+            raise ValueError("The map process changed.")
+        if len(_verified) >= 64:
+            _verified.clear()
+        _verified[pid] = identity
+    if (process / "stat").read_text().rsplit(")", 1)[1].split()[19] != started:
+        raise ValueError("The map process changed.")
+    return subprocess.run([os.path.join(os.environ["DST_ATLAS_READERS"], "bulk"), str(process / "mem")],
+                          input=source, capture_output=True, timeout=timeout)

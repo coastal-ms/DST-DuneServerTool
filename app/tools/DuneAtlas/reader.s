@@ -8,8 +8,6 @@
 .lcomm buffer,8388608
 .lcomm result,536
 .lcomm fd,8
-.lcomm scan_index,8
-.lcomm scan_length,8
 .lcomm stats,24
 .section .text
 _start:
@@ -54,19 +52,23 @@ read_config:
  cmp $8,%rax
  jl next
  sub $8,%rax
- mov %rax,scan_length(%rip)
- movq $0,scan_index(%rip)
-scan:
- mov scan_index(%rip),%r8
+ # Keep per-block constants and the cursor in registers across hits.
+ mov %rax,%r13
+ xor %r8,%r8
  lea buffer(%rip),%r9
+ mov config+16(%rip),%r14
+ mov config+24(%rip),%r15
+ mov config+32(%rip),%rbx
+ mov config+40(%rip),%rbp
+scan:
  mov (%r9,%r8),%r12
- cmp config+16(%rip),%r12
+ cmp %r14,%r12
  je hit
- cmp config+24(%rip),%r12
+ cmp %r15,%r12
  je hit
- cmp config+32(%rip),%r12
+ cmp %rbx,%r12
  je hit
- cmp config+40(%rip),%r12
+ cmp %rbp,%r12
  jne advance
 hit:
  incq stats+16(%rip)
@@ -88,9 +90,8 @@ hit:
  lea result(%rip),%rsi
  syscall
 advance:
- addq $8,scan_index(%rip)
- mov scan_index(%rip),%r8
- cmp scan_length(%rip),%r8
+ add $8,%r8
+ cmp %r13,%r8
  jbe scan
  jmp next
 done:

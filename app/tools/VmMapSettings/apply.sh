@@ -14,7 +14,10 @@ NS=$(jq -r '.metadata.namespace' "$WORK/original.json")
 NAME=$(jq -r '.metadata.name' "$WORK/original.json")
 STORE=dst-saved-map-settings-$(printf '%s' "$UID_VALUE" | sha256sum | cut -c1-20)
 kubectl get configmap "$STORE" -n "$NS" --ignore-not-found -o json > "$WORK/store.json"
-if [ ! -s "$WORK/store.json" ]; then echo DST_MAP_SETTINGS_UNCHANGED=0; exit 0; fi
+if [ ! -s "$WORK/store.json" ]; then
+    if [ "$MODE" != --stopped ]; then echo DST_MAP_SETTINGS_UNCHANGED=0; exit 0; fi
+    jq -n --arg uid "$UID_VALUE" '{data:{worldUid:$uid},metadata:{resourceVersion:""}}' > "$WORK/store.json"
+fi
 jq -e --arg uid "$UID_VALUE" '.data.worldUid == $uid' "$WORK/store.json" >/dev/null || { echo 'Saved map files belong to another world.' >&2; exit 1; }
 if [ "$(jq -r '.data.enabled // "true"' "$WORK/store.json")" != true ]; then echo DST_MAP_SETTINGS_UNCHANGED=0; exit 0; fi
 jq -c '.data | to_entries[] | select(.key | test("^partition-[1-9][0-9]*\\.json$")) | . as $kv | (.value | fromjson) + {_storeKey:$kv.key}' "$WORK/store.json" > "$WORK/entries"
@@ -81,13 +84,52 @@ if jq -e '.data["clocks.json"] != null' "$WORK/store.json" >/dev/null; then
         COUNT=$((COUNT+1))
     fi
 fi
+# Generate a private seconds value only where an operator has not supplied one.
+# Keep the clock block last so its independent editor can still remove it.
+jq '
+  def seconds:
+    split("\n") | reduce .[] as $line ({};
+      ($line|ascii_downcase|sub("[;#].*$";"")|gsub("[ \t\r]";"")) as $v |
+      if ($v|startswith("[")) then .inside=($v=="[/script/dunesandbox.userservercustomsettings]")
+      elif .inside and ($v|startswith("difficultylevel=")) then .custom=($v=="difficultylevel=custom")
+      elif .inside and ($v|startswith("basebackuptooltimerestriction=")) then .hours=($v|split("=")[1])
+      else . end) |
+    if .custom and ((.hours//"")|test("^([0-9]+([.][0-9]*)?|[.][0-9]+)$"))
+      then (.hours|tonumber) | if .!=16 and .*3600<=2147483647 then (.*3600+0.5|floor) else null end
+      else null end;
+  def backup($parent;$fallback):
+    (.userIniConfig.files // {}) as $f |
+    ($f["Game.ini"] // "") as $old |
+    ($old | sub("\\n;DST-Backup\\n\\[/Script/DuneSandbox.BuildingSettings\\]\\nm_BaseBackupToolTimeRestrictionInSeconds=[0-9]+\\n;DST-EndBackup\\n";"")) as $rest |
+    if ($rest|contains(";DST-Backup")) then error("Backup duration block was edited") else . end |
+    (($f["ServerCustomSettings.ini"] // $fallback // "") | seconds) as $s |
+    ([$rest,$parent["Game.ini"],$parent["Engine.ini"],$f["Engine.ini"]] | join("\n")) as $explicit |
+    (if $s==null or ($explicit|test("(^|\\n)[ \\t]*(m_BaseBackupToolTimeRestrictionInSeconds|dw\\.OverrideBaseBackupToolTimeRestrictionInSeconds)[ \\t]*=";"im"))
+     then $rest else "\n;DST-Backup\n[/Script/DuneSandbox.BuildingSettings]\nm_BaseBackupToolTimeRestrictionInSeconds=\($s)\n;DST-EndBackup\n"+$rest end) as $new |
+    if $new==$old then . elif $new=="" then del(.userIniConfig.files["Game.ini"])
+    else .userIniConfig //= {mountPath:"/home/dune/server/DuneSandbox/Saved/Config/LinuxServer",files:{}} |
+      if .userIniConfig.mountPath != "/home/dune/server/DuneSandbox/Saved/Config/LinuxServer" then error("Map uses a different INI mount") else . end |
+      .userIniConfig.files["Game.ini"]=$new end;
+  .spec.serverGroup.template.spec.global.userIniConfig.files as $g |
+  .spec.serverGroup.template.spec.sets |= map(
+    if (.map|test("^(Survival|DeepDesert|PolarCap)_")) then
+      (.userIniConfig.files // {}) as $set |
+      ($set | if .["Game.ini"] then .["Game.ini"] |= sub("\n;DST-Backup\n[^;]+;DST-EndBackup\n";"") else . end) as $manual |
+      backup($g;$g["ServerCustomSettings.ini"]) |
+      if .podSpecs then .podSpecs |= map(backup(($g // {}) + $manual;null)) else . end
+    else . end)
+' "$WORK/bg.json" > "$WORK/next.json"
+if ! jq -e --slurpfile new "$WORK/next.json" '. == $new[0]' "$WORK/bg.json" >/dev/null; then
+    mv "$WORK/next.json" "$WORK/bg.json"
+    COUNT=$((COUNT+1))
+fi
 if [ "$COUNT" = 0 ]; then echo DST_MAP_SETTINGS_UNCHANGED=0; exit 0; fi
 if [ "$MODE" = --stopped ]; then
     jq -e '.spec.stop == true' "$WORK/original.json" >/dev/null || { echo 'Battlegroup is not stopped.' >&2; exit 1; }
     kubectl get pods -n "$NS" -l role=igw-server -o json > "$WORK/game-pods.json"
     [ "$(jq '.items|length' "$WORK/game-pods.json")" = 0 ] || { echo 'Wait for all game pods to stop.' >&2; exit 1; }
 fi
-kubectl get configmap "$STORE" -n "$NS" -o json > "$WORK/store-now.json"
+kubectl get configmap "$STORE" -n "$NS" --ignore-not-found -o json > "$WORK/store-now.json"
 [ "$(jq -r '.metadata.resourceVersion' "$WORK/store-now.json")" = "$(jq -r '.metadata.resourceVersion' "$WORK/store.json")" ] || { echo 'Saved map files changed during restart preparation.' >&2; exit 1; }
 jq -n --slurpfile old "$WORK/original.json" --slurpfile new "$WORK/bg.json" '[{op:"test",path:"/metadata/uid",value:$old[0].metadata.uid},{op:"test",path:"/spec",value:$old[0].spec},{op:"add",path:"/spec/serverGroup/template/spec/sets",value:$new[0].spec.serverGroup.template.spec.sets}]' > "$WORK/patch.json"
 kubectl patch battlegroup "$NAME" -n "$NS" --type=json --patch-file="$WORK/patch.json" >/dev/null

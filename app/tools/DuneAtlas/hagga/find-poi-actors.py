@@ -10,8 +10,8 @@ R=Path(__file__).resolve().parent;c=json.loads((R/'runtime-context.json').read_t
 def remote(command,output,input=None):
  (R/'poi-discovery.cmd').write_text(command)
  args=['pwsh','-NoProfile','-File',str(R/'remote.ps1'),'-CommandFile',str(R/'poi-discovery.cmd'),'-OutputFile',str(R/output)]
- if input:args+=['-InputFile',str(R/input)]
- result=atlas_process.run(args,capture_output=True,text=True,timeout=35)
+ if input:args+=['-InputFile',str(R/input),'-Timeout','100']
+ result=atlas_process.run(args,capture_output=True,text=True,timeout=110 if input else 35)
  if result.returncode:raise RuntimeError('Event discovery failed: '+result.stderr[-300:])
  return (R/output).read_text()
 guard=f'test "$(cut -d " " -f22 /proc/{pid}/stat)" = "{start}" || exit 73\n'

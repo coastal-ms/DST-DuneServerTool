@@ -10,8 +10,8 @@ world='PolarCap_1' if R.name=='polar' else 'DeepDesert_1'
 def remote(command,output,input=None):
  cmd=R/'discovery-command.sh';cmd.write_text(command,encoding='utf-8')
  args=['pwsh','-NoProfile','-File',str(R/'remote.ps1'),'-CommandFile',str(cmd),'-OutputFile',str(R/output)]
- if input:args+=['-InputFile',str(R/input)]
- result=atlas_process.run(args,capture_output=True,text=True,timeout=35)
+ if input:args+=['-InputFile',str(R/input),'-Timeout','230']
+ result=atlas_process.run(args,capture_output=True,text=True,timeout=240 if input else 35)
  if result.returncode:raise RuntimeError('Read-only runtime discovery failed: '+result.stderr[-500:])
  return (R/output).read_text()
 layout=remote('''for d in /proc/[0-9]*; do

@@ -28,11 +28,12 @@ function isActiveDockDestination(destination: string, pathname: string, search: 
   return [...target.searchParams].every(([key, value]) => current.get(key) === value)
 }
 
-export default function SpatialFrame({ children, onDetails, tools = false, dashboard = false }: {
+export default function SpatialFrame({ children, onDetails, tools = false, dashboard = false, visible = true }: {
   children: ReactNode
   onDetails?: () => void
   tools?: boolean
   dashboard?: boolean
+  visible?: boolean
 }) {
   const { status, error, loading } = useStatus()
   const soloOnly = useSoloInstallation()
@@ -47,8 +48,8 @@ export default function SpatialFrame({ children, onDetails, tools = false, dashb
   const opener = useRef<HTMLElement | null>(null)
   const portal = tools && !dashboard && pathname !== '/'
   const toolScroll = useRef<HTMLDivElement>(null)
-  const { dockRef, dockAnchorRef } = useFloatingDock({ enabled: !dashboard && !portal })
-  const frameRef = useDashboardViewport(dashboard || portal)
+  const { dockRef, dockAnchorRef } = useFloatingDock({ enabled: visible && !dashboard && !portal })
+  const frameRef = useDashboardViewport(visible && (dashboard || portal))
   const destinations = getDeckDestinations({ local: isLocalViewer(), windows: isWindowsViewer(), canAccessOwnerSurfaces, canAccessServerUpdates, soloOnly })
   const results = searchDeck(destinations, query)
   const current = destinations.find(item => item.to === pathname)
@@ -60,6 +61,7 @@ export default function SpatialFrame({ children, onDetails, tools = false, dashb
     input.current?.focus()
   }
   useEffect(() => {
+    if (!visible) return
     function keyboard(event: KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !event.defaultPrevented) {
         event.preventDefault()
@@ -71,7 +73,7 @@ export default function SpatialFrame({ children, onDetails, tools = false, dashb
     }
     window.addEventListener('keydown', keyboard)
     return () => window.removeEventListener('keydown', keyboard)
-  }, [])
+  }, [visible])
   useEffect(() => { dialog.current?.close() }, [pathname, search])
   useEffect(() => {
     if (portal && toolScroll.current) toolScroll.current.scrollTop = 0

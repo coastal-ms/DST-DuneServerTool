@@ -289,7 +289,12 @@ Register-DuneRoute -Method POST -Path '/api/commands/run/{name}' -Handler {
         if ($name -in @('start-vm','stop-vm','startup','shutdown','reboot','update-runtime')) {
             try {
                 $result = Invoke-WithDuneLock -Name "nextgen-vm-$nextGen" -Script {
-                    Invoke-DuneNextGenVmCommand -World $nextGen -Command $nextGenCommand -Operator -Automatic:($null -ne $body -and $body.automatic -eq $true)
+                    $automatic = $null -ne $body -and $body.automatic -eq $true
+                    $outcome = Invoke-DuneNextGenVmCommand -World $nextGen -Command $nextGenCommand -Operator -Automatic:$automatic
+                    if ($nextGenCommand -eq 'update-runtime' -and $automatic -and $outcome.ok) {
+                        Sync-DuneNextGenAtlas -World $nextGen
+                    }
+                    return $outcome
                 }
                 Write-DuneJson -Response $res -Body $result
             } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }

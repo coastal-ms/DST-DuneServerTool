@@ -4,7 +4,7 @@ import { Link } from '../../router'
 import { Icon } from '../../components/Icon'
 import type { GameplayEditor } from '../GameConfig'
 import type { CustomEditor } from './OfficialRetailServerSettingsCard'
-import type { MapEditor } from './PerMapSettings'
+import type { MapEditor, RuleFilter } from './PerMapSettings'
 import { buildControls, related, sliderBounds, type Control } from './gameplayCatalog'
 import { descriptions, menu } from './inGameRules'
 import './worldRules.css'
@@ -41,6 +41,16 @@ function display(r: Control, v: string) {
   if (bool(r) && /^(true|false|0|1)$/i.test(v)) return (/^(true|1)$/i.test(v) !== !!r.inverted) ? 'On' : 'Off'
   return r.type === 'float' && Number.isFinite(Number(v)) ? formatDecimal(Number(v)) : v
 }
+function differsFromGlobal(r: Control) {
+  if (r.field || r.source !== 'Map override' || r.globalValue === undefined) return false
+  const parent = r.globalValue || r.base
+  if (bool(r)) return display(r, r.value) !== display(r, parent)
+  if ((r.type === 'float' || r.type === 'int') && parent && r.value &&
+      Number.isFinite(Number(parent)) && Number.isFinite(Number(r.value))) {
+    return Number(r.value) !== Number(parent)
+  }
+  return r.value !== parent
+}
 // Keep precise overrides visible. Formatting must never round a saved value.
 function formatDecimal(n: number) {
   return Number(n.toFixed(2)) === n ? n.toFixed(2) : String(n)
@@ -68,7 +78,7 @@ function NumberBox({ row }: { row: Control }) {
     return () => box.removeEventListener('wheel', adjust)
   }, [row, decimal, disabled, value, base, min, max, change])
   return <input ref={input} type="number" data-settings-fine-wheel="true" aria-label={label}
-    value={typing ? value : value && Number.isFinite(Number(value)) ? decimal ? formatDecimal(Number(value)) : String(Number(value)) : value}
+    value={typing ? (row.inheriting ? '' : value) : value && Number.isFinite(Number(value)) ? decimal ? formatDecimal(Number(value)) : String(Number(value)) : value}
     placeholder={base ? display(row,base) : 'Auto'} min={min} max={max} step={decimal ? 'any' : 1}
     disabled={disabled} onBlur={() => setTyping(false)}
     onChange={e => { setTyping(true); change(e.target.value) }} />
@@ -127,7 +137,7 @@ function Details({ r, onPlayerFile, rows, game, map, custom, jump, conflictingDr
   const pairs = related.filter(g => g.keys.includes(r.key))
   const preset = r.key === 'DifficultyLevel'
   const backupMaps = r.key === BACKUP_MAPS_KEY
-  const source = r.value ? r.source : r.field ? 'No override' : map?.overridden ? 'No entry in map copy' : 'No custom override'
+  const source = r.value || (map && !r.field) ? r.source : r.field ? 'No override' : 'No custom override'
   const otherSet = pairs.some(g => g.keys.some(k => k !== r.key && rows.some(x => x.key === k && x.value)))
   const manual = r.type === 'float' || r.type === 'int'
   const seed = r.key === worldSeed
@@ -154,13 +164,13 @@ function Details({ r, onPlayerFile, rows, game, map, custom, jump, conflictingDr
       {r.field?.clientApply && !onPlayerFile && <span>Player files too</span>}
     </div>
     {map && r.field && <p>Choose Global to change this rule for all maps.</p>}
-    {map?.overridden && !r.field && custom.values[r.key] !== undefined && <p>Global rule · {display(r,custom.values[r.key])}</p>}
+    {map && (map.overridden || r.source === 'Map override' || r.inheriting) && !r.field && r.globalValue !== undefined && <p>Global rule · {display(r,r.globalValue)}</p>}
     {bounds && <p className="wr-fine">Slider {bounds.min}–{bounds.max}. Type an exact value in the box{r.max !== undefined ? ' (maximum ' + r.max + ')' : ''}.</p>}
-    {r.dirty && !preset && !backupMaps && <p>Before · {r.saved ? display(r,r.saved) : 'No entry'} → {r.value ? display(r,r.value) : 'Remove entry'}</p>}
+    {r.dirty && !preset && !backupMaps && <p>Before · {r.saved ? display(r,r.saved) : 'No entry'} → {r.inheriting ? 'Global · ' + display(r,r.value || r.base) : r.value ? display(r,r.value) : 'Remove entry'}</p>}
     {!r.disabled && !preset && <div className="wr-actions">
       {r.dirty && <button type="button" onClick={() => r.field ? game.change(r.key,r.saved) : r.change(r.saved)}>Undo</button>}
       {r.base && <button type="button" onClick={() => r.change(r.base)}>{r.base.length > 18 ? 'Restore default' : 'Default · ' + display(r,r.base)}</button>}
-      {r.value && <button type="button" onClick={() => r.change('')}>Clear override</button>}
+      {r.value && (!map || r.field || r.source === 'Map override') && <button type="button" onClick={() => r.change('')}>{map && !r.field ? 'Use Global' : 'Clear override'}</button>}
     </div>}
     {pairs.map(g => <div className="wr-related" key={g.title}>
       <p>{g.hint}</p>
@@ -224,15 +234,21 @@ export function GameplaySettings({ solo = false, custom, game, map, view, world,
   const query = queries[scope]
   const search = (value: string, target = inGame) => setQueries(previous => ({ ...previous, [target ? 'world' : 'additional']: value }))
   const [selected, select] = useState(() => view?.current?.selected ?? '')
-  const [edited, showEdited] = useState(false)
+  const [localFilter, setLocalFilter] = useState<RuleFilter>('all')
+  const filter = map?.ruleFilter ?? localFilter
+  const setFilter = map?.setRuleFilter ?? setLocalFilter
+  const edited = filter === 'edited'
+  const different = filter === 'different' && !!map && inGame
+  // Keep a numeric editor mounted while typing through an empty or matching value.
+  const [editingKey, setEditingKey] = useState('')
   useEffect(() => {
     if (view) view.current = { inGame, category, query, selected }
   }, [inGame, category, query, selected, view])
   const previousSection = useRef(inGame)
   useEffect(() => {
-    if (previousSection.current !== inGame) showEdited(false)
+    if (previousSection.current !== inGame || (!map && filter === 'different')) setFilter('all')
     previousSection.current = inGame
-  }, [inGame])
+  }, [inGame, map, filter, setFilter])
   const list = useRef<HTMLDivElement>(null)
   const group = (r: Control) => menu.get(r.key)?.group ?? additionalGroup(r.category)
   const pool = rows.filter(r => menu.has(r.key) === inGame)
@@ -240,18 +256,28 @@ export function GameplaySettings({ solo = false, custom, game, map, view, world,
   const categories = [...new Set(pool.map(group))]
   const current = categories.includes(category) ? category : categories[0]
   const q = query.toLowerCase().trim()
-  const shown = pool.filter(r => (!edited || r.dirty) && (q ? q.split(/\s+/).every(t =>
+  const differences = map && inGame ? pool.filter(differsFromGlobal) : []
+  const shown = pool.filter(r => (!edited || r.dirty) &&
+    (!different || differences.includes(r) || r.key === editingKey) && (q ? q.split(/\s+/).every(t =>
     [title(r), r.key, r.label, r.category, group(r), r.help, r.file, r.field?.section].join(' ').toLowerCase().includes(t))
-    : edited || group(r) === current))
+    : edited || different || group(r) === current))
   const active = shown.find(r => r.key === selected) ?? shown[0]
+  const toggleFilter = (next: 'edited' | 'different') => {
+    search('')
+    select('')
+    setEditingKey('')
+    setFilter(filter === next ? 'all' : next)
+    if (list.current) list.current.scrollTop = 0
+  }
   const jump = (next: boolean, name = '', key = '') => {
-    search('', next); showEdited(false); setInGame(next); if (next !== inGame) onWorld?.(next); choose(name || (next ? 'Preset' : '')); select(key)
+    search('', next); setFilter('all'); setInGame(next); if (next !== inGame) onWorld?.(next); choose(name || (next ? 'Preset' : '')); select(key)
     if (list.current) list.current.scrollTop = 0
     if (key) requestAnimationFrame(() => list.current?.querySelector('[data-active=true]')?.scrollIntoView({block:'nearest'}))
   }
   const changes = pool.filter(r => r.dirty).length
   const [worm, engine] = ['bAllowSandworms','sandworm.dune.Enabled'].map(key => rows.find(r => r.key === key))
-  const conflict = worm?.value && engine?.value && display(worm,worm.value) !== display(engine,engine.value)
+  // Map-specific rules may intentionally differ from the global engine switch.
+  const conflict = !map && worm?.value && engine?.value && display(worm,worm.value) !== display(engine,engine.value)
   const toolsFound = !inGame && q && tools.filter(name => name.toLowerCase().includes(q))
   return <div className="wr">
     <div className="wr-top">
@@ -261,29 +287,36 @@ export function GameplaySettings({ solo = false, custom, game, map, view, world,
       {world !== undefined && <span className="wr-context">{inGame ? 'World Rules' : 'Additional Rules'} · {pool.length} · Applies at next map start</span>}
       <label><Icon name="Search" size={16} /><input type="search" aria-label={inGame ? 'Search world rules' : 'Search additional rules'}
         placeholder={inGame ? 'Search World Rules' : 'Search Additional Rules'} value={query}
-        onChange={e => { search(e.target.value); select(''); showEdited(false); if (list.current) list.current.scrollTop = 0 }} /></label>
-      <button type="button" className="wr-edited" disabled={!changes && !edited} aria-pressed={edited} onClick={() => { search(''); showEdited(!edited) }}>{changes} edited</button>
+        onChange={e => { search(e.target.value); select(''); setFilter('all'); if (list.current) list.current.scrollTop = 0 }} /></label>
+      <button type="button" className="wr-edited" disabled={!changes && !edited} aria-pressed={edited} onClick={() => toggleFilter('edited')}>{changes} edited</button>
+      {map && inGame && <button type="button" className="wr-edited" disabled={!differences.length && !different}
+        aria-pressed={different} onClick={() => toggleFilter('different')}>Different from Global ({differences.length})</button>}
       {!map && <button type="button" aria-label="Refresh settings" title="Refresh settings" disabled={!!game.dirty.length || !!custom.dirty.length}
         onClick={() => { custom.refresh(); game.refresh() }}><Icon name="RefreshCw" size={15} /></button>}
     </div>
     {(custom.error || game.error) && <p role="alert">{custom.error || game.error}</p>}
-    {conflict && <button type="button" className="wr-warn" onClick={() => jump(inGame, inGame ? 'Survival' : group(engine),inGame ? worm.key : engine.key)}>Sandworm switches disagree · Review</button>}
+    {conflict && <button type="button" className="wr-warn" onClick={() => jump(inGame, inGame ? 'Survival' : group(engine),inGame ? worm.key : engine.key)}>Sandworm switches disagree · World Rule {display(worm,worm.value)} · Engine {display(engine,engine.value)} · Review</button>}
     {external && <p className="wr-warn">External difficulty detected. These file values may differ from the running game. Choose Custom before tuning.</p>}
     {named && !external && inGame && current !== 'Preset' && <p className="wr-fine">{presetNames[preset!.value]} · <button type="button" onClick={() => jump(true,'Preset')}>Select Custom to restore and edit individual rules</button></p>}
     <nav aria-label="Categories">
-      {categories.map(name => <button type="button" key={name} aria-pressed={!q && !edited && name === current} onClick={() => jump(inGame,name)}>
+      {categories.map(name => <button type="button" key={name} aria-pressed={!q && !edited && !different && name === current} onClick={() => jump(inGame,name)}>
         <span><Icon name={icons[name] ?? 'SlidersHorizontal'} size={15} /></span>{name}</button>)}
     </nav>
     {toolsFound && toolsFound.map(t => <p key={t}><Link to="/server-settings?section=tools">{t} · Specialized controls ↗</Link></p>)}
-    {!shown.length && <p role="status">{q ? 'No results in this section.' : edited ? 'All edits saved or undone.' : 'Waiting for settings…'}</p>}
+    {!shown.length && <p role="status">{q ? 'No results in this section.' : different ? 'All rules on this map match Global.' : edited ? 'All edits saved or undone.' : 'Waiting for settings…'}</p>}
     <div className="wr-body">
       <div ref={list} key={current + String(inGame)} className="wr-list">
         {shown.map(r => {
           const focused = r.key === active?.key
           const key = r.key
           const input = { ...r, label: title(r), disabled: r.disabled || (r === preset && (conflictingDraft || !!profileError || !profiles)) }
-          return <div className="wr-item" key={key} data-active={focused} onFocus={() => select(key)} onClick={() => select(key)}>
-            <button type="button" className="wr-title" aria-pressed={focused}>{title(r)}{r.dirty && ' •'}{map && r.field && ' · Global'}</button>
+          return <div className="wr-item" key={key} data-active={focused}
+            onFocus={event => {
+              select(key)
+              if (different && event.target instanceof HTMLInputElement) setEditingKey(key)
+            }}
+            onBlur={() => { if (editingKey === key) setEditingKey('') }} onClick={() => select(key)}>
+            <button type="button" className="wr-title" aria-pressed={focused}>{title(r)}{r.dirty && ' •'}{map && (r.field ? ' · Global' : r.source === 'Map override' && ' · Map override')}</button>
             {r === preset ? <select aria-label="Difficulty preset" value={r.value || 'Custom'} disabled={input.disabled}
               onChange={e => selectPreset(e.target.value)}>
               {Object.entries(presetNames).map(([value,name]) => <option key={value} value={value}>{name}</option>)}

@@ -57,3 +57,36 @@ Describe 'VM map existing authentication and opt-in' {
         Should -Invoke Get-DunePortalAccountStore -Times 0
     }
 }
+
+Describe 'Automatic guest updates' {
+    BeforeAll {
+        function Invoke-WithDuneLock { param($Name,$Script) & $Script }
+        function Invoke-DuneNextGenRequest { param($ExpectedWorld,$Action) throw 'Unexpected guest access' }
+    }
+    It 'leaves absent and current NextGen collectors alone' {
+        Mock Invoke-DuneNextGenRequest { @{enabled=$false} }
+        Mock Install-DuneNextGenAtlas { throw 'unexpected installation' }
+        Sync-DuneNextGenAtlas -World 'fixture'
+        Mock Invoke-DuneNextGenRequest { @{enabled=$true;phase='ready';mapsDisabled=$true} }
+        Sync-DuneNextGenAtlas -World 'fixture'
+        Should -Invoke Install-DuneNextGenAtlas -Times 0
+    }
+    It 'updates only the paired guest collector and verifies its result' {
+        Mock Invoke-DuneNextGenRequest { @{enabled=$true;updateAvailable=$true} }
+        Mock Install-DuneNextGenAtlas { @{enabled=$true;phase='ready';mapsDisabled=$true} }
+        Sync-DuneNextGenAtlas -World 'fixture'
+        Should -Invoke Install-DuneNextGenAtlas -Times 1 -Exactly -ParameterFilter { $World -eq 'fixture' }
+        Should -Invoke Invoke-DuneNextGenRequest -Times 1 -Exactly -ParameterFilter { $Action -eq 'atlas-status' -and $ExpectedWorld -eq 'fixture' }
+    }
+    It 'allows retry when the collector has not verified' {
+        Mock Invoke-DuneNextGenRequest { @{enabled=$true;reasonCode='package-unavailable'} }
+        Mock Install-DuneNextGenAtlas { @{enabled=$true;phase='error'} }
+        { Sync-DuneNextGenAtlas -World 'fixture' } | Should -Throw '*not verified*'
+    }
+    It 'does not install when a Kubernetes helper was removed during reconnect' {
+        Mock Get-DuneVmMapState { @{enabled=$false} }
+        Mock Get-DuneVmMapConfiguration { throw 'unexpected setup' }
+        Start-DuneVmMapSetup -Automatic
+        Should -Invoke Get-DuneVmMapConfiguration -Times 0
+    }
+}

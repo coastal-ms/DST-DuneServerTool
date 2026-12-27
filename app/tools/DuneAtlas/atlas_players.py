@@ -117,10 +117,42 @@ def lookup_command(pid, start, vtable):
     # addresses cross SSH. All addresses fit exactly within awk's 53-bit integer
     # precision; database IDs and names never enter the shell command.
     first = '{for(i=1;i<=NF;i++){v=$i+0;if(phase==0){phase=1;continue}if(phase==1){left=v/8;phase=2;continue}if(v>65536&&v<140737488355328){x=v;for(j=0;j<8;j++){printf "%c",x%256;x=int(x/256)}printf "%c%c%c%c%c%c%c%c",8,0,0,0,0,0,0,0}left--;if(left==0)phase=0}}'
-    last = '{for(i=1;i<=NF;i++){if(phase==0){a=$i;phase=1}else if(phase==1){phase=2}else{if(($i+0)=='+str(int(vtable))+')printf "%.0f\\n",a;phase=0}}}'
+    tables = vtable if isinstance(vtable, (tuple,list)) else [vtable]
+    match = '||'.join('($i+0)=='+str(int(t)) for t in tables)
+    last = '{for(i=1;i<=NF;i++){if(phase==0){a=$i;phase=1}else if(phase==1){phase=2}else{if('+match+')printf "%.0f\\n",a;phase=0}}}'
     reader = f'sudo nice -n 19 /var/lib/dst-atlas/readers/bulk /proc/{int(pid)}/mem'
     return (f'export LC_ALL=C\ntest "$(cut -d " " -f22 /proc/{int(pid)}/stat)" = "{int(start)}" || exit 73\n'
             f"set -o pipefail; base64 -d | {reader} | od -An -tu8 -v | awk '{first}' | {reader} | od -An -tu8 -v | awk '{last}'\n")
+
+
+def actor_candidates(memory,native,root,vtable,limit):
+    context=memory.context
+    profile=atlas_builds.profile(root,context['sha256'])
+    anchor_names = ('ResourceFieldSubsystem', 'SandStormManager') if root.name == 'polar' else ('SandwormSubsystem','ResourceFieldSubsystem','SandStormManager')
+    anchors = native['systems'] + native.get('stormManagers', [])
+    system = next((p for p in anchors if p['name'] in anchor_names), None)
+    if system is None:
+        raise ValueError('Player world anchor unavailable')
+    world = u64(memory.read_many([(system['address'],64)])[0],32)
+    world_head = memory.read_many([(world,64)])[0]
+    if u64(world_head) != context['exeBase']+profile['symbols']['_ZTV6UWorld']+16: raise ValueError('Player world identity changed')
+    level = u64(memory.read_many([(world+48,8)])[0])
+    ptr,num,cap = struct.unpack('<Qii',memory.read_many([(level+152,16)])[0])
+    if not 0 <= num <= cap <= MAX_ACTORS: raise ValueError('Player actor list exceeds bound')
+    if not num:return []
+    req = [(ptr+off,min(131072,num*8-off)) for off in range(0,num*8,131072)]
+    prefix = root / ('actor-lookup-'+str(os.getpid()))
+    command,source,output = [prefix.with_suffix(s) for s in ('.cmd','.b64','.txt')]
+    try:
+        command.write_text(lookup_command(context['pid'],context['startTime'],vtable))
+        source.write_text(base64.b64encode(b''.join(struct.pack('<2Q',a,n) for a,n in req)).decode())
+        result = atlas_process.run(['pwsh','-NoProfile','-File',str(root/'remote.ps1'),'-CommandFile',str(command),'-InputFile',str(source),'-OutputFile',str(output)],capture_output=True,text=True,timeout=20)
+        if result.returncode: raise ValueError('Player discovery unavailable')
+        candidates = [int(v) for v in output.read_text().split()]
+        if len(candidates) > limit: raise ValueError('Player discovery exceeds bound')
+    finally:
+        for p in (command,source,output): p.unlink(missing_ok=True)
+    return candidates
 
 
 def discover(memory, native, wanted, root):
@@ -135,30 +167,8 @@ def discover(memory, native, wanted, root):
     found = {p['entityId']: {'actor':a,'root':u64(h,568),'vtable':vtable,'entityId':p['entityId']}
              for a,h in zip(candidates,heads) for p in wanted if valid_actor(h,vtable,p['entityId'])}
     if set(found) != {p['entityId'] for p in wanted}:
-        anchor_names = ('ResourceFieldSubsystem', 'SandStormManager') if root.name == 'polar' else ('SandwormSubsystem',)
-        anchors = native['systems'] + native.get('stormManagers', [])
-        system = next((p for p in anchors if p['name'] in anchor_names), None)
-        if system is None:
-            raise ValueError('Player world anchor unavailable')
-        world = u64(memory.read_many([(system['address'],64)])[0],32)
-        world_head = memory.read_many([(world,64)])[0]
-        if u64(world_head) != context['exeBase']+profile['symbols']['_ZTV6UWorld']+16: raise ValueError('Player world identity changed')
-        level = u64(memory.read_many([(world+48,8)])[0])
-        ptr,num,cap = struct.unpack('<Qii',memory.read_many([(level+152,16)])[0])
-        if not 0 <= num <= cap <= MAX_ACTORS: raise ValueError('Player actor list exceeds bound')
-        if num:
-            req = [(ptr+off,min(131072,num*8-off)) for off in range(0,num*8,131072)]
-            prefix = root / ('player-lookup-'+str(os.getpid()))
-            command,source,output = [prefix.with_suffix(s) for s in ('.cmd','.b64','.txt')]
-            try:
-                command.write_text(lookup_command(context['pid'],context['startTime'],vtable))
-                source.write_text(base64.b64encode(b''.join(struct.pack('<2Q',a,n) for a,n in req)).decode())
-                result = atlas_process.run(['pwsh','-NoProfile','-File',str(root/'remote.ps1'),'-CommandFile',str(command),'-InputFile',str(source),'-OutputFile',str(output)],capture_output=True,text=True,timeout=20)
-                if result.returncode: raise ValueError('Player discovery unavailable')
-                candidates = [int(v) for v in output.read_text().split()]
-                if len(candidates) > MAX_PLAYERS: raise ValueError('Player discovery exceeds bound')
-            finally:
-                for p in (command,source,output): p.unlink(missing_ok=True)
+        candidates = actor_candidates(memory,native,root,vtable,MAX_PLAYERS)
+        if candidates:
             heads = memory.read_many([(p,576) for p in candidates])
             found = {}
             for actor,head in zip(candidates,heads):

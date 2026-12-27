@@ -26,7 +26,7 @@ try {
         }
         $configuration.control=@{action='status'}
         $collection=Invoke-DuneVmMapTool -Action control -Configuration $configuration -TimeoutSeconds 30
-        $state.live=[bool]$collection.live; $state.refreshSeconds=[int]$collection.refreshSeconds
+        $state.mapsDisabled=[bool]$collection.mapsDisabled; $state.live=[bool]$collection.live; $state.refreshSeconds=[int]$collection.refreshSeconds
         $state.phase='ready'; $state.url='/api/v1/maps/atlas/view'; $state.revision=$result.revision; $state.loginUrl=''
         $state.packageHash=Get-DuneVmMapPackageHash
     }

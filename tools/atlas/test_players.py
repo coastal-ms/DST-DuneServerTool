@@ -143,13 +143,23 @@ class PlayerTests(unittest.TestCase):
             root=Path(folder);value=service(root/'bundle',root/'settings')
             value.state.update(snapshot={'players':[{'name':'Private','location':[1,2,3]}],'servers':[{'players':1}]},wormFeed={'players':[{'name':'Private','location':[1,2,3]}]},padding='x'*2000)
             server=value.ThreadingHTTPServer(('127.0.0.1',0),value.Handler);thread=threading.Thread(target=server.serve_forever);thread.start()
-            def get(allowed,etag=None):
+            def get(allowed,etag=None,path='state'):
                 headers={'X-DST-Atlas-Players':'allowed' if allowed else 'denied','Accept-Encoding':'gzip','X-DST-Atlas-Viewer':'fixture-browser-001'}
                 if etag:headers['If-None-Match']=etag
-                with urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{server.server_port}/state?key={value.KEY}',headers=headers),timeout=3) as response:
+                with urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{server.server_port}/{path}?key={value.KEY}',headers=headers),timeout=3) as response:
                     body=response.read();body=gzip.decompress(body) if response.headers.get('Content-Encoding')=='gzip' else body
                     return json.loads(body),response.headers['ETag']
             try:
+                value.state.update(live=True,mapsDisabled=False)
+                for allowed in (False,True):
+                    packet,_=get(allowed,path='positions')
+                    self.assertEqual('Private' in json.dumps(packet),allowed)
+                    self.assertNotIn('snapshot',packet)
+                    self.assertNotIn('stormHistory',packet)
+                    self.assertFalse(value.viewers.active())
+                value.state['mapsDisabled']=True
+                self.assertNotIn('wormFeed',get(True,path='positions')[0])
+                value.state.update(live=False,mapsDisabled=False)
                 admin,etag=get(True);self.assertIn('Private',json.dumps(admin));self.assertTrue(admin['canSeePlayers'])
                 denied,other=get(False,etag);self.assertNotIn('Private',json.dumps(denied));self.assertFalse(denied['canSeePlayers']);self.assertNotEqual(etag,other)
                 prefs={'region':'HaggaBasin','layers':['players'],'refreshSeconds':3}
@@ -166,3 +176,23 @@ class PlayerTests(unittest.TestCase):
             finally:server.shutdown();server.server_close();thread.join()
 
 if __name__=='__main__':unittest.main()
+
+class MotionWindowTests(unittest.TestCase):
+    def test_recent_fixes_stay_in_process_and_current_visibility(self):
+        with tempfile.TemporaryDirectory() as d:
+            svc=service(Path(d)/'root',Path(d)/'settings')
+            previous=None
+            for i in range(5):
+                row={'entityId':'17','location':[i,2,3]}
+                current=dict(pid=4,startTime='1',capturedAt=str(i),vehicles=[row],players=[dict(row,name='Private')])
+                svc.remember_motion('key',previous,current)
+                previous=current
+            frames=svc.motion_windows['key']
+            self.assertEqual(len(frames),3)
+            visible=svc.recent_motion(current,frames,True)
+            self.assertEqual(visible['vehicles'][0]['trail'],[['2',2,2],['3',3,2]])
+            self.assertNotIn('trail',row)
+            private=players.public_state(svc.recent_motion(current,frames,False),False)
+            self.assertNotIn('players',private)
+            svc.remember_motion('key',current,dict(current,startTime='2'))
+            self.assertEqual(len(svc.motion_windows['key']),1)

@@ -70,3 +70,20 @@ describe('popped-out map screen wake lock', () => {
     await waitFor(() => expect(lock.release).toHaveBeenCalledOnce())
   })
 })
+
+it('respects manual sleep in a pop-out across focus and map activity', async () => {
+  const first=sentinel(),second=sentinel()
+  const request=vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(second)
+  const {w}=fixture(request)
+  const button=w.document.querySelector('button')!
+  await waitFor(()=>expect(button.textContent).toContain('Allow screen sleep'))
+  button.click()
+  expect(first.release).toHaveBeenCalledOnce()
+  w.dispatchEvent(new w.Event('focus'))
+  w.document.dispatchEvent(new w.Event('pointerdown'))
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(button.textContent).toContain('Screen sleep allowed')
+  button.click()
+  await waitFor(()=>expect(button.textContent).toContain('Allow screen sleep'))
+  expect(request).toHaveBeenCalledTimes(2)
+})

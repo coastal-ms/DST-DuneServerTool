@@ -77,19 +77,22 @@ export function StatusProvider({ children }: { children: ReactNode }) {
     enabled: !soloOnly && !mapViewerPaused,
     wakePath: '/api/status?fresh=1',
   })
-  const nextGenConnected = s.data?.vm.backend === 'nextgen' && s.data.vm.running
+  const connectedVm = !soloOnly && s.data?.vm.running ? s.data.vm : undefined
+  const backend = connectedVm && (connectedVm.backend ?? 'kubernetes')
   useEffect(() => {
-    if (!nextGenConnected || !['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname)) return
+    if (!backend || !['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname)) return
     let disposed = false
     let retry: number | undefined
     const update = async () => {
       try {
-        await api('/api/commands/run/update-runtime', {
+        const result = await api<{pending?: boolean}>(backend === 'nextgen'
+          ? '/api/commands/run/update-runtime' : '/api/v1/maps/vm-helper/resume', {
           method: 'POST',
           body: JSON.stringify({ automatic: true }),
         })
+        if (!disposed && result?.pending) retry = window.setTimeout(update, 30_000)
       } catch (error) {
-        if (!disposed && error instanceof ApiError && error.status === 409) {
+        if (!disposed && (!(error instanceof ApiError) || error.status === 409 || error.status >= 500)) {
           retry = window.setTimeout(() => { void update() }, 60_000)
         }
       }
@@ -99,7 +102,7 @@ export function StatusProvider({ children }: { children: ReactNode }) {
       disposed = true
       window.clearTimeout(retry)
     }
-  }, [nextGenConnected])
+  }, [backend, connectedVm?.name])
 
   const [forcing, setForcing] = useState(false)
   const [forceError, setForceError] = useState<string | null>(null)

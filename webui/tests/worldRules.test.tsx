@@ -217,3 +217,78 @@ it('offers Auto and all twelve fixed Coriolis seeds without a numeric slider', (
   fireEvent.click(screen.getByText('Undo'))
   expect(update).toHaveBeenLastCalledWith(key,'')
 })
+
+it('allows an independent map worm rule and previews Global On without a cross-scope warning', () => {
+  function Partition() {
+    const [value, setValue] = useState('False')
+    const worm = fields[1]
+    return <GameplaySettings
+      custom={{fields:[worm],values:{bAllowSandworms:'True'},change:vi.fn(),busy:false,refresh:vi.fn(),dirty:[]}}
+      game={{schema:[{category:'Sandworm',fields:[{label:'Sandworm Enabled',key:'sandworm.dune.Enabled',type:'bool01',file:'engine',section:'ConsoleVariables',default:'1'}]}],
+        values:{'sandworm.dune.Enabled':'1'}, originals:{},dirty:[],refresh:vi.fn(),complex:()=>null,ready:true,error:null,change}}
+      map={{fields:[{...worm,id:worm.key,mapOverride:true,globalValue:'True'}],values:{[worm.key]:value},
+        change:(_,next)=>setValue(next),label:'Deep Desert',busy:false,overridden:true}} />
+  }
+  render(<Partition />)
+  fireEvent.click(screen.getByText('Survival'))
+  expect(screen.queryByText(/switches disagree/)).toBeNull()
+  fireEvent.click(screen.getByText(/Sandworms · Map override/))
+  fireEvent.click(screen.getByText('Use Global'))
+  expect(within(screen.getByRole('group',{name:'Sandworms'})).getByText('On')).toHaveAttribute('aria-pressed','true')
+  expect(screen.queryByText(/switches disagree/)).toBeNull()
+})
+
+function DifferenceEditor({ target = 'Deep Desert' }: {target?: string}) {
+  const rules = [
+    {key:'WaterExtractionRate', label:'Water extraction speed', type:'float', value:'5', globalValue:'7'},
+    {key:'GatheringAmount', label:'Mining efficiency', type:'float', value:'1.000000', globalValue:'1'},
+    {key:'CraftingCost', label:'Crafting cost', type:'float', value:'0', globalValue:'0.00'},
+    {key:'bAllowSandworms', label:'Sandworms', type:'bool', value:'False', globalValue:'TRUE'},
+    {key:'bBuildingInfiniteStability', label:'Stability limits', type:'bool', value:'False', globalValue:'0'},
+  ].map(r => ({...r, id:r.key, editable:true, group:'Rules', mapOverride:true,
+    globalValue:target === 'Hagga' ? r.value : r.globalValue}))
+  const [values, setValues] = useState<Record<string,string>>({})
+  return <GameplaySettings
+    custom={{fields:[],values:{},dirty:[],change:vi.fn(),busy:false,refresh:vi.fn()}}
+    game={{schema:[],values:{},originals:{},dirty:[],refresh:vi.fn(),complex:()=>null,ready:true,error:null,change}}
+    map={{fields:rules,values,label:target,overridden:true,busy:false,change:(key,v)=>setValues({...values,[key]:v})}} />
+}
+
+it('shows only actual map differences across categories, independently of unsaved edits', () => {
+  render(<DifferenceEditor />)
+  const toggle = screen.getByRole('button',{name:'Different from Global (2)'})
+  expect(screen.getByText('0 edited')).toBeDisabled()
+  fireEvent.click(toggle)
+  expect(toggle).toHaveAttribute('aria-pressed','true')
+  expect(screen.getByText(/Sandworms · Map override/)).toBeVisible()
+  expect(screen.queryByText(/Mining efficiency/)).toBeNull()
+  expect(screen.queryByText(/Crafting cost/)).toBeNull()
+  const input = screen.getByRole('spinbutton',{name:'Water extraction speed'})
+  fireEvent.focus(input)
+  fireEvent.change(input,{target:{value:''}})
+  expect(input).toBeVisible()
+  fireEvent.change(input,{target:{value:'7.00'}})
+  fireEvent.blur(input)
+  expect(input).not.toBeInTheDocument()
+  expect(screen.getByText('Different from Global (1)')).toHaveAttribute('aria-pressed','true')
+  fireEvent.click(screen.getByText('1 edited'))
+  expect(screen.queryByText(/Sandworms · Map override/)).toBeNull()
+  fireEvent.change(screen.getByRole('spinbutton'),{target:{value:'3'}})
+  fireEvent.click(screen.getByText('Different from Global (2)'))
+  fireEvent.click(screen.getByText('Use Global'))
+  expect(screen.getByText('Different from Global (1)')).toBeVisible()
+  fireEvent.click(screen.getByText('Use Global'))
+  expect(screen.getByText('All rules on this map match Global.')).toBeVisible()
+  fireEvent.click(screen.getByText('Different from Global (0)'))
+  expect(screen.getByText(/Mining efficiency · Map override/)).toBeVisible()
+})
+it('recomputes on map switch and stays out of Global and additional settings', () => {
+  const {rerender} = render(<DifferenceEditor />)
+  fireEvent.click(screen.getByText('Different from Global (2)'))
+  rerender(<DifferenceEditor target="Hagga" />)
+  expect(screen.getByText('All rules on this map match Global.')).toBeVisible()
+  fireEvent.click(screen.getByText('Additional settings'))
+  expect(screen.queryByText(/Different from Global/)).toBeNull()
+  rerender(<Editor />)
+  expect(screen.queryByText(/Different from Global/)).toBeNull()
+})

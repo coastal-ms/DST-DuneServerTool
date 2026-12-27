@@ -3,7 +3,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { StatusProvider, useStatus } from '../src/hooks/useStatus'
 
 const request = vi.hoisted(() => vi.fn())
-vi.mock('../src/api/client', () => ({ api: request }))
+vi.mock('../src/api/client', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/api/client')>(),
+  api: (path: string, ...args: unknown[]) => path === '/api/v1/maps/vm-helper/resume'
+    ? Promise.resolve({ pending: false })
+    : request(path, ...args),
+}))
 vi.mock('../src/hooks/useInstallationMode', () => ({ useSoloInstallation: () => false }))
 vi.mock('../src/hooks/useHealthRefresh', () => ({ useHealthRefreshPreset: () => ({ statusIntervalMs: 0 }) }))
 

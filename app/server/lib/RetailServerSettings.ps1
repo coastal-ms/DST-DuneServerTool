@@ -987,6 +987,9 @@ function Set-DuneRetailServerSettings {
     } else {
         $null -ne $groupSpec.PSObject.Properties['global']
     }
+    if($groupSpec.sets -and (Get-Command Sync-DuneMapRuleCopies -ErrorAction SilentlyContinue)){
+        Sync-DuneMapRuleCopies $Ip $bg
+    }
     $originalGlobal = $groupSpec.global
     $globalMap = if ($null -eq $originalGlobal) { @{} } else {
         Copy-DuneRetailServerSettingsMap -Value $originalGlobal
@@ -1142,6 +1145,9 @@ function Set-DuneRetailServerSettings {
     }
 
     $parsed = ConvertFrom-DuneRetailServerSettingsRaw -Raw $updated
+    if($groupSpec.sets -and (Get-Command Sync-DuneMapRuleCopies -ErrorAction SilentlyContinue)){
+        Sync-DuneMapRuleCopies $Ip (Get-V6Battlegroup -Ip $Ip)
+    }
     $savedTarget = Get-DuneRetailServerSettingsPublicTarget -Target $target
     $savedTarget.upstreamConfigured = $true
     $savedTarget.upstreamMountPath = [string]$userIni.mountPath

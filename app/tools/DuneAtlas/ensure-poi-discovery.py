@@ -33,7 +33,7 @@ def ensure(root,run=None):
  root=Path(root).resolve();expected=identity(context(root))
  if cache_ready(root,expected):return {'rebuilt':False,'pid':expected[0]}
  def execute(name):
-  result=atlas_process.run([sys.executable,str(root/name)],cwd=root,capture_output=True,text=True,timeout=90,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+  result=atlas_process.run([sys.executable,str(root/name)],cwd=root,capture_output=True,text=True,timeout=135,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
   if result.returncode:raise RuntimeError('Map point discovery unavailable at '+name)
  runner=run or execute
  for name in STAGES:
