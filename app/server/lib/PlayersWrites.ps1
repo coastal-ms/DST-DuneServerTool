@@ -2011,7 +2011,7 @@ WHERE ps.account_id=$AccountId::bigint AND inv.inventory_type=29 AND i.template_
     # The old quick presets completed only one root row. On a fresh character,
     # the game then granted early research such as Karpov 38 at zero Intel while
     # leaving its live Wreck of the Alcyon objective unresolved. Use the exact
-    # captured 136-node Skip Tutorial state for every preset that contains an NPE
+    # retail NPE completion catalog for every preset that contains an NPE
     # root, matching Reset Journey and Fresh Start.
     $npeRoots = @('DA_MQ_NPEAutocompleted', 'DA_MQ_ANewBeginning')
     $usesNpeCompletion = @($preset.nodes | Where-Object { $_ -in $npeRoots }).Count -gt 0
@@ -2818,11 +2818,10 @@ SELECT
 
 # Marks the New Player Experience (tutorial) as completed on the given character:
 # sets the NPE.HasCompletedNPE tag and marks every node in the DA_MQ_ANewBeginning
-# + DA_MQ_NPEAutocompleted subtrees complete + revealed. Matches the state a
-# character has when the player picks "Skip Tutorial" at character creation, which
-# unlocks Advanced_*_Fabricator patents and the rest of the tutorial-gated
-# buildables. Node list is captured live from a completed character (data file
-# app/data/dune-npe-completion-nodes.json) so we insert the exact IDs the game
+# + DA_MQ_NPEAutocompleted subtrees complete + revealed, including Across the
+# Gap's Base Reconstruction Tool objectives. This unlocks Advanced_*_Fabricator
+# patents and the rest of the tutorial-gated buildables. The retail catalog
+# (app/data/dune-npe-completion-nodes.json) gives us the exact IDs the game
 # expects — a fresh character's journey_story_node rows for these subtrees
 # don't exist yet (game creates them lazily), so UPDATE alone is insufficient.
 # Offline-only. The pawn TechKnowledge / tag state is RAM-authoritative while

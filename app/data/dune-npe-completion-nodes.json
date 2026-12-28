@@ -1,8 +1,8 @@
 {
-  "description": "Story nodes that must be marked complete+revealed to mark the New Player Experience (tutorial) as completed. Same set the game sets when a player picks \"Skip Tutorial\" at character creation. Captured live from a completed character (Coastal) on 2026-07-04. Combined with the NPE.HasCompletedNPE tag, this unlocks Advanced_*_Fabricator patents and the rest of the tutorial-gated tech.",
+  "description": "Story nodes marked complete and revealed when DST completes the New Player Experience. Includes the original Skip Tutorial capture and the four Base Reconstruction Tool objectives verified in the retail Self-Hosted journey and Retail Solo catalog.",
   "captured_at": "2026-07-04",
   "tag": "NPE.HasCompletedNPE",
-  "node_count": 136,
+  "node_count": 140,
   "nodes": [
     "DA_MQ_ANewBeginning",
     "DA_MQ_ANewBeginning.Aql No 1",
@@ -72,7 +72,11 @@
     "DA_MQ_ANewBeginning.Building Basics.Walls.Place down a door",
     "DA_MQ_ANewBeginning.Dangerous Mission",
     "DA_MQ_ANewBeginning.Dangerous Mission No 2",
+    "DA_MQ_ANewBeginning.Dangerous Mission No 2.BaseBackupTool",
+    "DA_MQ_ANewBeginning.Dangerous Mission No 2.BaseBackupTool.CraftBaseBackupTool",
+    "DA_MQ_ANewBeginning.Dangerous Mission No 2.BaseBackupTool.ResearchBaseBackupTool",
     "DA_MQ_ANewBeginning.Dangerous Mission No 2.Build a Sandbike",
+    "DA_MQ_ANewBeginning.Dangerous Mission No 2.Build a Sandbike.BackupBase",
     "DA_MQ_ANewBeginning.Dangerous Mission No 2.Build a Sandbike.Craft a Welding Torch",
     "DA_MQ_ANewBeginning.Dangerous Mission No 2.Build a Sandbike.Drive the bike",
     "DA_MQ_ANewBeginning.Dangerous Mission No 2.Build a Sandbike.Fuel the bike",

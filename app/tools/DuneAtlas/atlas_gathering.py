@@ -28,11 +28,12 @@ class Queue:
             self.selected={(p.get('region','DeepDesert'),v.split(':')[-1]) for p in preferences for v in p.get('layers',[]) if v.startswith('poi:resource:') and v.split(':')[-1] in (POLAR_KINDS if p.get('region')==POLAR else KINDS)}
             for key in sorted(self.selected):
                 if key not in self.sequence:self.sequence[key]=self.serial;self.serial+=1
-    def next(self, *, selected_only=False):
+    def next(self, *, selected_only=False, excluded_regions=()):
         with self.lock:
             if selected_only and not self.selected:return None
             now=self.clock();candidates=[]
             for region in ('DeepDesert','HaggaBasin',POLAR):
+                if region in excluded_regions:continue
                 if region==POLAR and self.region!=POLAR and not any(key[0]==POLAR for key in self.selected):continue
                 kinds=POLAR_KINDS if region==POLAR else KINDS
                 for kind in kinds:

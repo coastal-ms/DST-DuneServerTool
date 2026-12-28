@@ -3,6 +3,46 @@ import path from 'node:path'
 import { expect, it, vi } from 'vitest'
 const html=fs.readFileSync(path.resolve(import.meta.dirname,'../../app/tools/DuneAtlas/index.html'),'utf8')
 const mapSource = html.slice(html.indexOf('const polarMap='), html.indexOf('function updatePolarLayers('))
+it('pauses positions for the selected unloaded map and resumes when it becomes ready',async()=>{
+ const source=html.slice(html.indexOf('const movementKeys='),html.indexOf('function mergeLiveLayers('))
+ const api=vi.fn(async()=>({live:true}))
+ const motion=new Function('api',`const region={value:'DeepDesert'},viewerHidden=()=>false,viewerIdle={paused:false},renderFeedAge=()=>{},draw=()=>{};let state;
+ ${mapSource}${source}
+ return {setAvailability:availability=>{state={live:true,separateMotion:true,connected:true,refreshSeconds:1,mapAvailability:{DeepDesert:availability}};syncMotion()},closeMotion}`)(api)
+ vi.useFakeTimers()
+ try {
+  motion.setAvailability('unloaded')
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(api).not.toHaveBeenCalled()
+  motion.setAvailability('starting')
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(api).not.toHaveBeenCalled()
+  motion.setAvailability('ready')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(api).toHaveBeenCalledExactlyOnceWith('/positions')
+  motion.setAvailability('unloaded')
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(api).toHaveBeenCalledTimes(1)
+ } finally {
+  motion.closeMotion()
+  vi.useRealTimers()
+ }
+})
+
+it('distinguishes an unloaded map from a connection outage',()=>{
+ const render=html.slice(html.indexOf('function renderFeedAge('),html.indexOf('// Slow layers never block'))
+ const elements=new Map(['#age','#status'].map(id=>[id,{textContent:'',classList:{remove:vi.fn()},setAttribute:vi.fn()}]))
+ const draw=new Function('document',`let state,liveWait;const region={value:'DeepDesert'};${mapSource}${render};return value=>{state=value;renderFeedAge()}`)(
+  {querySelector:(id:string)=>elements.get(id)},
+ )
+ const mapAvailability={DeepDesert:'unloaded'}
+ draw({live:true,connected:true,mapAvailability})
+ expect(elements.get('#status')?.textContent).toBe('Map not loaded')
+ expect(elements.get('#age')?.textContent).toContain('Saved markers available')
+ draw({live:true,connected:false,mapAvailability})
+ expect(elements.get('#status')?.textContent).toBe('Live feed unavailable')
+})
+
 it('draws the first state before slow resource manifests finish',async()=>{
  const source=html.slice(html.indexOf('const movementKeys='),html.indexOf('let refreshTimer='))
  const draw=vi.fn(),elements=new Map()
