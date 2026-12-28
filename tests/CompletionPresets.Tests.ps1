@@ -13,6 +13,19 @@ Describe 'Consolidated story completion' {
   Mock Invoke-DunePlayerCompleteContracts { @{ok=$true} }
   Mock Invoke-DunePlayerMarkNpeCompleted { throw 'Unexpected tutorial write' }
  }
+ It 'passes each Moving Base objective explicitly to the Taxation tutorial completion' {
+  $r = Invoke-DunePlayerApplyProgressionPreset -Ip fixture -AccountId 42 -PresetId taxation_intro
+  $r.ok | Should -BeTrue
+  $r.total | Should -Be 6
+  foreach ($node in @('DA_SQ_Taxation', 'DA_SQ_Taxation.MovingBase', 'DA_SQ_Taxation.MovingBase.CopyDevice',
+    'DA_SQ_Taxation.MovingBase.CopyDevice.CopyYourBase', 'DA_SQ_Taxation.MovingBase.CopyDevice.FabricateCopyDevice',
+    'DA_SQ_Taxation.MovingBase.CopyDevice.ResearchCopyDevice')) {
+   Should -Invoke Invoke-DunePlayerCompleteJourneyNode -Times 1 -Exactly -ParameterFilter {
+    $NodeId -ceq $node -and $AccountId -eq 42
+   }
+  }
+  Should -Invoke Invoke-DunePlayerCompleteContracts -Times 0
+ }
  It 'completes exactly both agreed Act 2 stories' {
   $r=Invoke-DunePlayerApplyProgressionPreset -Ip fixture -AccountId 42 -PresetId act2_complete
   $r.ok | Should -BeTrue; $r.total | Should -Be 2

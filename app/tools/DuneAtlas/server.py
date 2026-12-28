@@ -88,6 +88,54 @@ COLLECT_SQL=(ROOT/'collect.sql').read_text(encoding='utf-8-sig') if atlas_proces
 map_servers={'HaggaBasin':'Survival_1','DeepDesert':'DeepDesert_1',POLAR:POLAR}
 rescanned_processes={}
 
+def map_availability(snapshot):
+    servers = snapshot.get('servers')
+    if not servers:
+        return {}
+    result = {}
+    for region, server in map_servers.items():
+        matching = [row for row in servers if row.get('map') == server]
+        if any(row.get('alive') and row.get('ready') for row in matching):
+            result[region] = 'ready'
+        elif any(row.get('alive') for row in matching):
+            result[region] = 'starting'
+        else:
+            result[region] = 'unloaded'
+    return result
+
+def paused_regions():
+    return {region for region, status in state['mapAvailability'].items() if status in ('unloaded','starting')}
+
+def update_map_availability(snapshot, value):
+    availability = map_availability(snapshot)
+    previous = state['mapAvailability']
+    with lock:
+        state.update(connected=True,error=None,snapshot=snapshot,queryMs=value['durationMs'],
+                     mapAvailability=availability)
+        for region in paused_regions():
+            runtime = REGIONS[region]
+            state.update({runtime.feed: None, runtime.feed_error: None, runtime.native_error: None})
+            motion_windows.pop(runtime.feed,None)
+    for region in paused_regions():
+        if previous.get(region) in ('unloaded','starting'):
+            continue
+        runtime = REGIONS[region]
+        warming.pop(runtime.native,None)
+        warm_finished.pop(runtime.native,None)
+        pending_places.discard(region)
+        pending_vehicles.discard(region)
+        for job in (runtime.native,runtime.positions):
+            atlas_process.cancel_job(job)
+        if active_gathering_region == region:
+            atlas_process.cancel_job('gathering')
+    for region,status in availability.items():
+        if status != 'ready' or previous.get(region) not in ('unloaded','starting'):
+            continue
+        runtime = REGIONS[region]
+        urgent_jobs.update((runtime.native,runtime.positions,'pois','gathering','actors'))
+        waiting_jobs[runtime.native]=0
+        gathering_queue.reset_world(region)
+
 def ready_servers(snapshot):
     return {s['map'] for s in (snapshot or {}).get('servers',[]) if s.get('alive') and s.get('ready')}
 
@@ -119,7 +167,7 @@ def collect_once():
         if snapshot['readOnly']!='on': raise RuntimeError('Read-only transaction was not confirmed')
         with control:
             previous=state.get('snapshot')
-            with lock: state.update(connected=True,error=None,snapshot=snapshot,queryMs=value['durationMs'])
+            update_map_availability(snapshot,value)
             if PARALLEL_MAPS:queue_ready_maps(previous,snapshot)
             # A newly online player should not wait for the next native period.
             # Reuse the existing discovery job, only when the roster changes.
@@ -322,6 +370,7 @@ def collect_actor_caches():
             actor_cursor+=1
             if (region,kind) in pending:continue
         if PARALLEL_MAPS and region not in watched_regions and not state['refreshing']:continue
+        if region in paused_regions():continue
         if region==POLAR and not polar_ready():continue
         runtime=REGIONS[region]
         with lock:frame=state.get(runtime.native)
@@ -360,6 +409,7 @@ def collect_pois_once():
         region='HaggaBasin' if folder.name=='hagga' else 'DeepDesert'
         with control:
             if PARALLEL_MAPS and live_enabled and region not in watched_regions and region not in pending_places:continue
+            if region in paused_regions():continue
             identity=warm_finished.get(REGIONS[region].native)
         try:
             atlas_runtime.collect_pois(folder,ROOT)
@@ -390,10 +440,13 @@ def gathering_metadata(region='DeepDesert'):
 def collect_gathering_once():
     # Never start a costly resource scan for a hidden category. Keep its
     # previous snapshot and refresh it on selection if it has expired.
-    key=gathering_queue.next(selected_only=True)
-    if not key:return
-    region,kind=key;folder=REGIONS[region].folder
-    if region==POLAR and not state.get('polarFeed'):return
+    global active_gathering_region
+    with control:
+        key=gathering_queue.next(selected_only=True,excluded_regions=paused_regions())
+        if not key:return
+        region,kind=key;folder=REGIONS[region].folder
+        if region==POLAR and not state.get('polarFeed'):return
+        active_gathering_region=region
     try:
         context=json.loads((folder/'runtime-context.json').read_text())
         # Cold upgrades begin with a bootstrap identity. Waiting for native
@@ -418,6 +471,8 @@ def collect_gathering_once():
     except Exception as e:
         gathering_queue.finish(key,False)
         with lock:state.setdefault('gatheringErrors',{})[region]=str(e)
+    finally:
+        with control:active_gathering_region=None
 
 
 try:
@@ -459,6 +514,8 @@ def restore_gathering_data():
 restore_gathering_data()
 
 control=threading.Condition()
+active_gathering_region=None
+state['mapAvailability']={}
 state['mapsDisabled']=atlas_live.disabled(PREFERENCES_ROOT)
 live_enabled=not state['mapsDisabled'] and atlas_live.load(PREFERENCES_ROOT)
 viewers=atlas_viewers.Leases()
@@ -555,7 +612,7 @@ def queue_startup(processes,now):
         if not live_enabled or state['mapsDisabled']:return
         for region,runtime in REGIONS.items():
             job=runtime.native
-            identity=processes.get(region)
+            identity=None if region in paused_regions() else processes.get(region)
             feed=state.get(runtime.feed)
             if feed and (feed.get('pid'),str(feed.get('startTime')))!=identity:
                 with lock:
@@ -756,6 +813,9 @@ def collection_worker(name,observe):
                     ready=name==next_warm_job() and not any(job in active_jobs for job in warming)
                 elif name in ('actors','pois','gathering','bases'):
                     ready=False
+            if name in map_jobs:
+                if map_jobs[name] in paused_regions():ready=False
+                if requested and completed.get('db',0)<generation:requested=False;ready=False
             dependency='haggaNative' if name=='haggaPositions' else 'native'
             if requested and name in ('positions','haggaPositions','pois','gathering') and (completed.get(dependency,0)<generation or completed.get('db',0)<generation):ready=False;requested=False
             if requested and name in refresh_background and any(completed.get(k,0)<generation for k in refresh_required):
@@ -773,7 +833,7 @@ def collection_worker(name,observe):
             else:waiting_jobs.pop(name,None)
             peers=[k for k in waiting_jobs if lane(k)==lane(name)]
             first=min(peers,key=lambda k:waiting_jobs[k]) if peers else name
-            resource=gathering_queue.next(selected_only=True) if lane(name)=="optional" else None
+            resource=gathering_queue.next(selected_only=True,excluded_regions=paused_regions()) if lane(name)=="optional" else None
             if live_enabled and resource in gathering_queue.selected and resource not in gathering_queue.finished and lane(name)=='optional' and not warming:first='gathering'
             if (not requested and not ready) or len(active_jobs)>=MAX_ACTIVE_JOBS or lane_busy or first!=name:
                 wait=min(.3,remaining) if position and live_enabled and (watching or name in continuous) and remaining>0 else .3
@@ -789,7 +849,8 @@ def collection_worker(name,observe):
             mode="positions" if name in ("db","positions","haggaPositions","polarPositions") else "optional" if name in ("gathering","pois","actors") else "core"
             if PARALLEL_MAPS and live_enabled and name in ('native','haggaNative','polarNative'):
                 mode="live-map"
-            with atlas_process.priority(mode,ROOT/"io-budget",name):observe()
+            with atlas_process.priority(mode,ROOT/"io-budget",name):
+                if map_jobs.get(name) not in paused_regions():observe()
         except atlas_process.Cancelled:
             cancelled=True
         except Exception as e:
@@ -1008,7 +1069,8 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 packet={key:state.get(key) for key in ('live','mapsDisabled','refreshSeconds','liveStartedAt')}
                 if packet['live'] and not packet['mapsDisabled']:
-                    for rt in REGIONS.values():
+                    for region,rt in REGIONS.items():
+                        if state['mapAvailability'].get(region) in ('unloaded','starting'):continue
                         packet[rt.feed]=recent_motion(state.get(rt.feed),motion_windows.get(rt.feed,()),Handler.player_markers_allowed(self))
                         packet[rt.feed_error]=state.get(rt.feed_error)
             body=json.dumps(atlas_players.public_state(packet,Handler.player_markers_allowed(self)),separators=(',',':')).encode()
@@ -1022,6 +1084,9 @@ class Handler(BaseHTTPRequestHandler):
                 preferences=viewers.preferences[viewer] if viewer in viewers.preferences else atlas_preferences.load_user(PREFERENCES_ROOT,user)
                 touch_viewer(viewer,Handler.player_preferences(self,preferences))
             with lock:frame=state.copy()
+            for region,runtime in REGIONS.items():
+                if frame['mapAvailability'].get(region) in ('unloaded','starting'):
+                    frame.update({runtime.feed:None,runtime.feed_error:None,runtime.native_error:None})
             if PARALLEL_MAPS and frame.get('live'):
                 frame.pop('stormHistory',None)
                 frame['separateMotion']=True

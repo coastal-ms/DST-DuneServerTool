@@ -13,6 +13,11 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.5]
+
+- Journey presets now include the Base Reconstruction Tool steps in Across the Gap and the Taxation / Exchange tutorial.
+- Atlas shows when a map is unloaded, keeps saved markers available, and resumes live updates when the map is ready.
+
 ## [17.0.4]
 
 - Change a World Rule on one map while other rules continue to follow Global. Existing map copies are backed up and compared once. Use Global clears a single override or resets the selected map.

@@ -1378,25 +1378,19 @@ Describe 'Solo Mode route security metadata' {
 }
 
 Describe 'Solo Mode Retail progression catalogs' {
-    It 'keeps the 140-node Retail NPE catalog separate from the 136-node shared catalog' {
+    It 'keeps Retail Solo and Self-Hosted NPE objectives in parity' {
         $root = Get-DstRepoRoot
         $shared = Get-Content (Join-Path $root 'app\data\dune-npe-completion-nodes.json') -Raw | ConvertFrom-Json
         $retail = Get-Content (Join-Path $root 'app\data\solo-retail-v1.json') -Raw | ConvertFrom-Json
         $retailNodes = @($retail.complete_npe.nodes)
         $sharedNodes = @($shared.nodes)
-        $extras = @($retailNodes | Where-Object { $_ -notin $sharedNodes })
-
-        $sharedNodes.Count | Should -Be 136
+        $shared.node_count | Should -Be 140
+        $sharedNodes.Count | Should -Be 140
         $retail.complete_npe.node_count | Should -Be 140
         $retailNodes.Count | Should -Be 140
         @($retailNodes | Sort-Object -Unique).Count | Should -Be 140
         $retail.schema_fingerprint | Should -Be '421d15955599ea223b3a72d1b418eb94befe333b7be9c20babd40ddf60274130'
-        $extras | Should -Be @(
-            'DA_MQ_ANewBeginning.Dangerous Mission No 2.BaseBackupTool'
-            'DA_MQ_ANewBeginning.Dangerous Mission No 2.BaseBackupTool.CraftBaseBackupTool'
-            'DA_MQ_ANewBeginning.Dangerous Mission No 2.BaseBackupTool.ResearchBaseBackupTool'
-            'DA_MQ_ANewBeginning.Dangerous Mission No 2.Build a Sandbike.BackupBase'
-        )
+        @(Compare-Object $retailNodes $sharedNodes -CaseSensitive).Count | Should -Be 0
     }
 }
 

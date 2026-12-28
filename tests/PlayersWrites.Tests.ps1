@@ -890,9 +890,6 @@ Describe 'Invoke-DunePlayerMarkNpeCompleted transport' -Tag 'Pure' {
     BeforeEach {
         $script:npeSql = ''
         $script:npeBulk = $false
-        function global:Get-DuneNpeCompletionNodes {
-            return @('DA_MQ_ANewBeginning', 'DA_MQ_NPEAutocompleted')
-        }
         function global:Invoke-DuneSqlQuery {
             param($Ip, $Sql, $ReadOnly, $MaxRows, $TimeoutSec, [switch]$Bulk)
             $script:npeSql = $Sql
@@ -902,18 +899,23 @@ Describe 'Invoke-DunePlayerMarkNpeCompleted transport' -Tag 'Pure' {
     }
 
     AfterEach {
-        Remove-Item function:global:Get-DuneNpeCompletionNodes -ErrorAction SilentlyContinue
         Remove-Item function:global:Invoke-DuneSqlQuery -ErrorAction SilentlyContinue
     }
 
-    It 'streams the multi-node transaction through the bulk SQL transport' {
+    It 'streams the full intro catalog, including Across the Gap, through the bulk SQL transport' {
         $result = Invoke-DunePlayerMarkNpeCompleted -Ip '1.2.3.4' -CharacterId 8
 
         $result.ok | Should -BeTrue -Because ([string]$result.error)
+        $result.nodes_touched | Should -Be 140
         $script:npeBulk | Should -BeTrue
         $script:npeSql | Should -Match 'BEGIN;'
         $script:npeSql | Should -Match 'COMMIT;'
         $script:npeSql | Should -Match 'DA_MQ_ANewBeginning'
+        $gap = 'DA_MQ_ANewBeginning.Dangerous Mission No 2'
+        foreach ($suffix in @('BaseBackupTool', 'BaseBackupTool.CraftBaseBackupTool',
+                               'BaseBackupTool.ResearchBaseBackupTool', 'Build a Sandbike.BackupBase')) {
+            $script:npeSql | Should -Match ([regex]::Escape("'$gap.$suffix'"))
+        }
     }
 }
 
@@ -1204,7 +1206,7 @@ Describe 'Invoke-DunePlayerApplyProgressionPreset NPE safety' -Tag 'Pure' {
             }
         }
         Mock Invoke-DunePlayerMarkNpeCompleted {
-            return @{ ok = $true; nodes_touched = 136 }
+            return @{ ok = $true; nodes_touched = 140 }
         }
         Mock Invoke-DunePlayerCompleteJourneyNode {
             return @{ ok = $true; recipes = 5 }
@@ -1228,7 +1230,7 @@ Describe 'Invoke-DunePlayerApplyProgressionPreset NPE safety' -Tag 'Pure' {
             -PresetId 'skip_npe'
 
         $result.ok | Should -BeTrue
-        $result.npe_nodes | Should -Be 136
+        $result.npe_nodes | Should -Be 140
         $result.completed | Should -Be 1
         Should -Invoke Invoke-DunePlayerMarkNpeCompleted -Times 1 -Exactly
         Should -Invoke Invoke-DunePlayerCompleteJourneyNode -Times 0 -Exactly
@@ -1247,7 +1249,7 @@ Describe 'Invoke-DunePlayerApplyProgressionPreset NPE safety' -Tag 'Pure' {
             -PresetId 'act1_complete'
 
         $result.ok | Should -BeTrue
-        $result.npe_nodes | Should -Be 136
+        $result.npe_nodes | Should -Be 140
         $result.completed | Should -Be 2
         $result.recipes | Should -Be 5
         Should -Invoke Invoke-DunePlayerMarkNpeCompleted -Times 1 -Exactly

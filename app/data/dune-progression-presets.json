@@ -2,16 +2,16 @@
   {
     "id": "skip_npe",
     "name": "Skip NPE (New Player Experience)",
-    "node_count": 136,
+    "node_count": 140,
     "nodes": [
       "DA_MQ_NPEAutocompleted"
     ],
-    "description": "Applies the exact verified 136-node Skip Tutorial state, fully completing A New Beginning without leaving research-gated objectives active."
+    "description": "Completes A New Beginning, including the Base Reconstruction Tool objectives in Across the Gap."
   },
   {
     "id": "a_new_beginning",
     "name": "Complete: A New Beginning",
-    "node_count": 136,
+    "node_count": 140,
     "nodes": [
       "DA_MQ_ANewBeginning"
     ],
@@ -29,12 +29,12 @@
   {
     "id": "act1_complete",
     "name": "Complete Act 1",
-    "node_count": 182,
+    "node_count": 186,
     "nodes": [
       "DA_MQ_ANewBeginning",
       "DA_MQ_FindTheFremen"
     ],
-    "description": "Exact 136-node NPE completion + Find the Fremen. Player starts ready for Act 2 without partial tutorial research state."
+    "description": "Completes A New Beginning, including Across the Gap, and Find the Fremen so the player can start Act 2."
   },
   {
     "id": "act2_complete",
@@ -133,11 +133,15 @@
   {
     "id": "taxation_intro",
     "name": "Skip: Taxation / Exchange Tutorial",
-    "node_count": 27,
     "nodes": [
-      "DA_SQ_Taxation"
+      "DA_SQ_Taxation",
+      "DA_SQ_Taxation.MovingBase",
+      "DA_SQ_Taxation.MovingBase.CopyDevice",
+      "DA_SQ_Taxation.MovingBase.CopyDevice.CopyYourBase",
+      "DA_SQ_Taxation.MovingBase.CopyDevice.FabricateCopyDevice",
+      "DA_SQ_Taxation.MovingBase.CopyDevice.ResearchCopyDevice"
     ],
-    "description": "Completes the exchange/travel tutorial chain."
+    "description": "Completes the exchange and travel tutorial, including the Moving Base objectives for researching, crafting, and using the Base Reconstruction Tool."
   },
   {
     "id": "overland_intro",

@@ -420,7 +420,15 @@ async function restoreServerSelections(){
  }catch{}
 }
 const loadedLayerCounts=new Set();
-function renderLayerCount(id,ready,count){const element=document.getElementById(id),key=region.value+':'+id;if(ready)loadedLayerCounts.add(key);const loading=!ready&&!loadedLayerCounts.has(key)&&!!(state?.live||state?.refreshing);element.classList.toggle('initial-loading',loading);element.toggleAttribute('aria-busy',loading);if(loading)element.setAttribute('aria-label','Loading');else element.removeAttribute('aria-label');element.textContent=loading?'':ready?String(count):'-'}
+function renderLayerCount(id,ready,count){
+ const element=document.getElementById(id),key=region.value+':'+id;
+ if(ready)loadedLayerCounts.add(key);
+ const loading=!ready&&!loadedLayerCounts.has(key)&&!mapReadsPaused()&&!!(state?.live||state?.refreshing);
+ element.classList.toggle('initial-loading',loading);
+ element.toggleAttribute('aria-busy',loading);
+ if(loading)element.setAttribute('aria-label','Loading');else element.removeAttribute('aria-label');
+ element.textContent=loading?'':ready?String(count):'-';
+}
 function spiceLayer(type){return type.includes('Flour')?'flour':type.includes('Large')?'spice-large':type.includes('Medium')?'spice-medium':'spice-small'}
 function migrateSpiceLayers(layers){const result=layers.filter(v=>v!=='resources');if(layers.includes('resources')&&!layers.some(v=>['spice-small','spice-medium','spice-large'].includes(v)))result.push('spice-large');return result;}
 function applyRegionLayers(name){
@@ -445,7 +453,7 @@ function receiveSelection(initial=false,provided=null){
   const changed=region.value!==data.region;
   region.value=data.region;
   applyRegionLayers(data.region);
-  if(changed){pan={x:0,y:0};zoom=1;hoverGroup=null}
+  if(changed){syncMotion();renderFeedAge();pan={x:0,y:0};zoom=1;hoverGroup=null}
   loadBaseArt();draw();
  }catch{}
 }
@@ -465,6 +473,8 @@ const isPolar=()=>region.value===polarMap;
 function regionNative(){return state?.[currentMap().native]}
 function regionFeed(){return state?.[currentMap().feed]}
 function regionReady(){return state?.snapshot?.servers?.some(s=>s.map===currentMap().server&&s.alive&&s.ready)}
+function mapUnloaded(frame=state,map=region.value){return frame?.mapAvailability?.[map]==='unloaded'}
+function mapReadsPaused(frame=state,map=region.value){return mapUnloaded(frame,map)||frame?.mapAvailability?.[map]==='starting'}
 function mapGathering(region){return region==='DeepDesert'?'/gathering':'/gathering/'+region}
 async function readGathering(){return Object.fromEntries(await Promise.all(Object.keys(mapSpecs).map(async map=>[map,await api(mapGathering(map)).catch(()=>null)])))}
 function updatePolarLayers(){
@@ -1251,7 +1261,15 @@ chromeObserver.observe(document.querySelector('header'));
 chromeObserver.observe(document.querySelector('footer'));
 window.addEventListener('resize',positionMapActions);
 function renderFeedAge(){
- const age=document.querySelector('#age');if(!state?.live){liveWait=null;age.classList.remove('delayed');age.textContent=state?.frozenAt?'Snapshot · '+new Date(state.frozenAt).toLocaleString():'Snapshot · not captured';return;}
+ const age=document.querySelector('#age'),unloaded=mapUnloaded()&&state?.connected===true;
+ if(!state?.live&&!unloaded){liveWait=null;age.classList.remove('delayed');age.textContent=state?.frozenAt?'Snapshot · '+new Date(state.frozenAt).toLocaleString():'Snapshot · not captured';return;}
+ if(unloaded||state.connected===false){
+  liveWait=null;age.classList.remove('delayed');
+  const status=document.querySelector('#status');status.classList.remove('ok');status.setAttribute('aria-busy','false');
+  status.textContent=unloaded?'Map not loaded':'Live feed unavailable';
+  age.textContent=unloaded?'Live reads paused · Saved markers available':'Waiting for server status';
+  return;
+ }
  const freshness=feedFreshness(state,region.value);age.replaceChildren();age.classList.toggle('delayed',freshness.delayed&&!freshness.starting);
  for(const item of [freshness.database,freshness.positions]){const label=document.createElement('b');label.textContent=item.text;label.title=item.title;label.className=item.stale&&!item.pending?'stale':'';age.append(label);}
  if(freshness.starting||freshness.delayed){
@@ -1267,12 +1285,14 @@ function renderFeedAge(){
 }
 // Slow layers never block a movement tick. Merge only newer observations
 // from this live session. The next state read handles control and role changes.
-const movementKeys=['wormFeed','haggaWormFeed','polarFeed'];
+const movementKeys=Object.keys(mapSpecs);
 let motionTimer=0,motionBusy=false,tracksDue=0;
 function newerFeeds(target,source){
  if(!target?.live||!source?.live||target.mapsDisabled||source.mapsDisabled||target.liveStartedAt!==source.liveStartedAt)return target;
  const result={...target};
- for(const k of movementKeys){
+ for(const map of movementKeys){
+  if(mapReadsPaused(target,map)||mapReadsPaused(source,map))continue;
+  const k=mapSpecs[map].feed;
   const v=source[k],old=target[k];
   if(v&&(!old||Date.parse(v.capturedAt)>Date.parse(old.capturedAt)))result[k]=v;
  }
@@ -1281,8 +1301,12 @@ function newerFeeds(target,source){
 function closeMotion(){
  clearTimeout(motionTimer);motionTimer=0;
 }
+function syncMotion(frame=state){
+ if(!frame?.separateMotion||mapReadsPaused(frame)){closeMotion();return}
+ if(!motionTimer&&!motionBusy)motionTimer=setTimeout(motionLoop,0);
+}
 function receiveMotion(packet){
- if(!state?.separateMotion||viewerHidden()||viewerIdle.paused||!packet.live||packet.mapsDisabled)return;
+ if(!state?.separateMotion||mapReadsPaused()||viewerHidden()||viewerIdle.paused||!packet.live||packet.mapsDisabled)return;
  const next=newerFeeds(state,packet);
  if(next===state)return;
  const changed=regionFeed()!==next[currentMap().feed];
@@ -1291,7 +1315,7 @@ function receiveMotion(packet){
 }
 async function motionLoop(){
  clearTimeout(motionTimer);motionTimer=0;
- if(!state?.separateMotion||viewerHidden()||viewerIdle.paused){closeMotion();return}
+ if(!state?.separateMotion||mapReadsPaused()||viewerHidden()||viewerIdle.paused){closeMotion();return}
  if(motionBusy)return;
  const started=performance.now(),step=Math.max(1000,state.refreshSeconds*1000||1000);
  motionBusy=true;
@@ -1300,7 +1324,7 @@ async function motionLoop(){
  }catch{ /* Keep the observed timestamp during reconnect. */ }
  finally{
   motionBusy=false;
-  if(!viewerHidden()&&!viewerIdle.paused&&state?.separateMotion)motionTimer=setTimeout(motionLoop,Math.max(80,step-(performance.now()-started)));
+  if(!viewerHidden()&&!viewerIdle.paused&&state?.separateMotion&&!mapReadsPaused())motionTimer=setTimeout(motionLoop,Math.max(80,step-(performance.now()-started)));
  }
 }
 function mergeLiveLayers(frame){
@@ -1313,10 +1337,10 @@ function mergeLiveLayers(frame){
    if(state?.separateMotion&&Array.isArray(history)){state={...state,stormHistory:history};draw()}
   }).catch(()=>{tracksDue=0});
  }
- if(!motionTimer&&!motionBusy)motionTimer=setTimeout(motionLoop,0);
+ syncMotion(result);
  return result;
 }
-async function updateState(){try{const wasRefreshing=state?.refreshing,previousState=state;state=mergeLiveLayers(await api('/state'));renderFeedAge();renderStormTiming();if(state===previousState){renderCollectionControls();return}renderCollectionControls();draw();await restoreServerSelections();if(wasRefreshing&&!state.refreshing)void refreshSupplemental();renderCollectionControls();document.querySelector('#collectionTime').textContent=state.live?'Continuous read-only updates':state.frozenAt?'Captured '+new Date(state.frozenAt).toLocaleString():'No snapshot yet';if(!supplementalStarted || (!previousState?.snapshot && state.snapshot) || (previousState && (state.gatheringUpdatedAt!==previousState.gatheringUpdatedAt || state.placesUpdatedAt!==previousState.placesUpdatedAt)))void refreshSupplemental();loadBaseArt();const world=state.snapshot?.servers?.find(v=>v.map===currentMap().server),worldReady=!!world?.alive&&!!world?.ready,recovering=state.live&&(!worldReady||!!state[currentMap().nativeError]);document.querySelector('#regionCoverage').textContent='';document.querySelector('#collectionWarning').textContent=state.live&&!worldReady?currentMap().label+' server is not ready. Live layers will return when it is running.':recovering?'Recovering live layers after a server restart. Saved locations remain available.':'';const e=document.querySelector('#status');e.classList.toggle('ok',state.live&&state.connected&&!recovering);e.replaceChildren();const dot=document.createElement('i');dot.className='dot';e.append(dot,document.createTextNode(state.live?(state.connected?(recovering?'Live layers recovering':'Live feed connected'):'Live feed unavailable'):'Snapshot mode'));renderFeedAge();const s=state.snapshot,n=(s?.spice||[]).filter(v=>v.map===region.value).length;document.querySelector('#research').textContent=n+' saved resource records. '+(regionReady()?'':'This region is not ready; live resource markers are hidden. ')+'Resource readings update separately from moving positions.';draw();if(lastPointer&&!drag)canvas.onpointermove(lastPointer)}catch{if(typeof markerMotion!=='undefined')markerMotion.stop();if(typeof viewerIdle!=='undefined'&&viewerIdle.paused)return;document.querySelector('#status').textContent='Local collector unavailable'}}
+async function updateState(){try{const wasRefreshing=state?.refreshing,previousState=state;state=mergeLiveLayers(await api('/state'));renderFeedAge();renderStormTiming();if(state===previousState){renderCollectionControls();return}renderCollectionControls();draw();await restoreServerSelections();if(wasRefreshing&&!state.refreshing)void refreshSupplemental();renderCollectionControls();document.querySelector('#collectionTime').textContent=state.live?'Continuous read-only updates':state.frozenAt?'Captured '+new Date(state.frozenAt).toLocaleString():'No snapshot yet';if(!supplementalStarted || (!previousState?.snapshot && state.snapshot) || (previousState && (state.gatheringUpdatedAt!==previousState.gatheringUpdatedAt || state.placesUpdatedAt!==previousState.placesUpdatedAt)))void refreshSupplemental();loadBaseArt();const world=state.snapshot?.servers?.find(v=>v.map===currentMap().server),worldReady=!!world?.alive&&!!world?.ready,recovering=state.live&&(!worldReady||!!state[currentMap().nativeError]);document.querySelector('#regionCoverage').textContent='';document.querySelector('#collectionWarning').textContent=state.live&&state.connected&&mapUnloaded()?'Live layers will resume when the map loads.':state.live&&state.connected&&!worldReady?currentMap().label+' server is not ready. Live layers will return when it is running.':state.connected&&recovering?'Recovering live layers after a server restart. Saved locations remain available.':'';const e=document.querySelector('#status');e.classList.toggle('ok',state.live&&state.connected&&!recovering);e.replaceChildren();const dot=document.createElement('i');dot.className='dot';e.append(dot,document.createTextNode(state.live?(state.connected?(recovering?'Live layers recovering':'Live feed connected'):'Live feed unavailable'):'Snapshot mode'));renderFeedAge();const s=state.snapshot,n=(s?.spice||[]).filter(v=>v.map===region.value).length;document.querySelector('#research').textContent=n+' saved resource records. '+(regionReady()?'':'This region is not ready; live resource markers are hidden. ')+'Resource readings update separately from moving positions.';draw();if(lastPointer&&!drag)canvas.onpointermove(lastPointer)}catch{if(typeof markerMotion!=='undefined')markerMotion.stop();if(typeof viewerIdle!=='undefined'&&viewerIdle.paused)return;if(state)state={...state,connected:false};document.querySelector('#status').textContent='Local collector unavailable'}}
 let supplementalRefresh=null,supplementalStarted=false;
 function refreshSupplemental(){
  if(supplementalRefresh)return supplementalRefresh;
@@ -1357,7 +1381,7 @@ window.addEventListener('message',event=>{
  sectionVisible=event.data.visible;
  syncViewerVisibility();
 });
-async function refresh(){clearTimeout(refreshTimer);if(viewerIdle.paused||viewerHidden()||refreshInFlight)return;const started=performance.now();refreshInFlight=true;try{await updateState()}finally{refreshInFlight=false;if(viewerHidden())releaseViewer();else if(!viewerIdle.paused)refreshTimer=setTimeout(refresh,Math.max(100,(state?.mapsDisabled?30000:state?.separateMotion&&regionFeed()?8000:1000)-(performance.now()-started)))}}
+async function refresh(){clearTimeout(refreshTimer);if(viewerIdle.paused||viewerHidden()||refreshInFlight)return;const started=performance.now();refreshInFlight=true;try{await updateState()}finally{refreshInFlight=false;if(viewerHidden())releaseViewer();else if(!viewerIdle.paused)refreshTimer=setTimeout(refresh,Math.max(100,(state?.mapsDisabled?30000:mapUnloaded()?5000:state?.separateMotion&&regionFeed()?8000:1000)-(performance.now()-started)))}}
 async function pollSupplemental(){
  if(!viewerIdle.paused&&!viewerHidden()&&!state?.mapsDisabled)await refreshSupplemental();
  setTimeout(pollSupplemental,60000);
@@ -1384,7 +1408,7 @@ document.querySelector('#mapAvailability').onclick=()=>{
 document.querySelector('#toggleLive').onclick=()=>{void collectionAction(state?.canControlCollection===false?'/live/start':state?.live||state?.refreshing||(state?.activity||[]).includes('gathering')?'/live/stop':'/live/start')};document.querySelector('#refreshSnapshot').onclick=()=>{void collectionAction('/refresh',{gathering:[...enabled].some(k=>k.startsWith('poi:resource:'))})};
 
 document.querySelector('#poiSearch').oninput=e=>{for(const label of document.querySelectorAll('#poiChoices label'))label.style.display=label.textContent.toLowerCase().includes(e.target.value.toLowerCase())?'flex':'none'};
-document.querySelectorAll('[data-layer]').forEach(el=>el.onchange=()=>{el.checked?enabled.add(el.dataset.layer):enabled.delete(el.dataset.layer);draw()});function setLayersOpen(open){document.querySelector('#panel').hidden=!open;document.querySelector('#layers').setAttribute('aria-expanded',String(open));draw()}document.querySelector('#layers').onclick=()=>setLayersOpen(document.querySelector('#panel').hidden);document.querySelector('#closeLayers').onclick=()=>{setLayersOpen(false);document.querySelector('#layers').focus()};region.onchange=()=>{if(!selectionReady)pendingRegion=region.value;if(selectedRegion!==region.value){rememberRegionLayers();applyRegionLayers(region.value)}publishSelection();renderFeedAge();pan={x:0,y:0};zoom=1;hoverGroup=null;lastPointer=null;document.querySelector('#tip').style.display='none';loadBaseArt();closeDetails()};document.querySelector('#pop').onclick=()=>{publishSelection();const url=new URL(location.href);url.searchParams.set('view','map');window.open(url.href,'dst-live-atlas','popup=yes,width=1100,height=850,resizable=yes,scrollbars=no')};document.querySelector('#plus').onclick=()=>{centerZoom(zoom*1.25)};document.querySelector('#minus').onclick=()=>{centerZoom(zoom/1.25)};document.querySelector('#fitStorm').onclick=()=>{enabled.add('storms');document.querySelector('[data-layer=storms]').checked=true;if(!isPolar()&&!(regionFeed()?.storms||[]).length){enabled.add('history');document.querySelector('[data-layer=history]').checked=true;}draw()};document.querySelector('#fit').onclick=()=>{pan={x:0,y:0};zoom=1;draw()};canvas.onwheel=e=>{e.preventDefault();const next=Math.max(.5,Math.min(zoomLimit(),zoom*(e.deltaY<0?1.1:1/1.1)));if(layout)pan=mapZoomPan(layout,zoom,next,mapPointer(e));zoom=next;draw()};canvas.onpointerdown=e=>{drag={...mapPointer(e),pan:{...pan}};canvas.setPointerCapture(e.pointerId)};canvas.onpointercancel=canvas.onpointerup=()=>drag=null;
+document.querySelectorAll('[data-layer]').forEach(el=>el.onchange=()=>{el.checked?enabled.add(el.dataset.layer):enabled.delete(el.dataset.layer);draw()});function setLayersOpen(open){document.querySelector('#panel').hidden=!open;document.querySelector('#layers').setAttribute('aria-expanded',String(open));draw()}document.querySelector('#layers').onclick=()=>setLayersOpen(document.querySelector('#panel').hidden);document.querySelector('#closeLayers').onclick=()=>{setLayersOpen(false);document.querySelector('#layers').focus()};region.onchange=()=>{if(!selectionReady)pendingRegion=region.value;if(selectedRegion!==region.value){rememberRegionLayers();applyRegionLayers(region.value)}publishSelection();syncMotion();renderFeedAge();pan={x:0,y:0};zoom=1;hoverGroup=null;lastPointer=null;document.querySelector('#tip').style.display='none';loadBaseArt();closeDetails()};document.querySelector('#pop').onclick=()=>{publishSelection();const url=new URL(location.href);url.searchParams.set('view','map');window.open(url.href,'dst-live-atlas','popup=yes,width=1100,height=850,resizable=yes,scrollbars=no')};document.querySelector('#plus').onclick=()=>{centerZoom(zoom*1.25)};document.querySelector('#minus').onclick=()=>{centerZoom(zoom/1.25)};document.querySelector('#fitStorm').onclick=()=>{enabled.add('storms');document.querySelector('[data-layer=storms]').checked=true;if(!isPolar()&&!(regionFeed()?.storms||[]).length){enabled.add('history');document.querySelector('[data-layer=history]').checked=true;}draw()};document.querySelector('#fit').onclick=()=>{pan={x:0,y:0};zoom=1;draw()};canvas.onwheel=e=>{e.preventDefault();const next=Math.max(.5,Math.min(zoomLimit(),zoom*(e.deltaY<0?1.1:1/1.1)));if(layout)pan=mapZoomPan(layout,zoom,next,mapPointer(e));zoom=next;draw()};canvas.onpointerdown=e=>{drag={...mapPointer(e),pan:{...pan}};canvas.setPointerCapture(e.pointerId)};canvas.onpointercancel=canvas.onpointerup=()=>drag=null;
 canvas.onpointermove=e=>{const point=mapPointer(e);showSector(point);lastPointer={clientX:e.clientX,clientY:e.clientY};if(drag){pan.x=drag.pan.x+point.x-drag.x;pan.y=drag.pan.y+point.y-drag.y;draw();return}const hit=hitMapMarker(markers,layout?.viewport,point.x,point.y);let next=hit?.group||null;if(!next&&hoverGroup&&layout&&mapViewportContains(layout.viewport,point.x,point.y)){const g=groups.find(g=>g.key===hoverGroup);if(g&&Math.hypot(g.x-point.x,g.y-point.y)<Math.max(68,g.items.length*8+24))next=hoverGroup}if(next!==hoverGroup){hoverGroup=next;draw()}const m=hit,tip=document.querySelector('#tip');tip.style.display=m?'block':'none';if(m){tip.replaceChildren();if(m.details?.baseId&&!m.label.includes(' nearby markers')){const title=document.createElement('strong');title.textContent=m.details.model.name;const img=document.createElement('img');img.width=264;img.height=198;img.style.cssText='display:block;object-fit:contain';img.src=resourceUrl('/bases/'+m.details.baseId+'.svg');const stats=document.createElement('div');stats.textContent=(m.details.model.claimCells!=null?m.details.model.claimCells+' cells staked\n':'')+m.details.model.pieceCount.toLocaleString()+' pieces · '+m.details.model.placeableCount+' placeables\n';tip.append(title,stats)}else if(m.details?.title&&!m.label.includes(' nearby markers')){const title=document.createElement('div');title.style.cssText='font-weight:700;letter-spacing:.6px;color:#e0c08a';title.textContent=m.details.title;const sector=document.createElement('span');sector.style.cssText='float:right;margin-left:22px;color:#91a6af';sector.textContent=m.details.sector;title.append(sector);tip.append(title);const fuel=document.createElement('div');fuel.style.cssText='margin-top:6px;color:#f4b36e';fuel.textContent=m.details.fuel!=null&&m.details.fuelCapacity>0&&m.details.fuel<=m.details.fuelCapacity*1.001?'Fuel '+Math.round(100*m.details.fuel/m.details.fuelCapacity)+'% · saved':'Fuel percentage unavailable';tip.append(fuel);const position=document.createElement('div');position.style.cssText='margin-top:5px;color:#91a6af';position.textContent=m.details.positionLive?'Position: live server observation':m.details.positionSnapshot?'Position: snapshot server observation':'Position: saved database';tip.append(position)}else tip.textContent=m.label;const group=m.group&&groups.find(g=>g.key===m.group),gap=48,tw=tip.offsetWidth,th=tip.offsetHeight,exclusion=group?Math.max(48,group.items.length*8)+30:gap;let tx=group?group.x+exclusion+gap:e.clientX+gap,ty=e.clientY-th-36;if(tx+tw>innerWidth-16)tx=(group?group.x-exclusion:e.clientX)-gap-tw;if(tx<16){tx=Math.max(16,Math.min(innerWidth-tw-16,e.clientX-tw/2));ty=(group?group.y-exclusion:e.clientY)-th-gap;if(ty<16)ty=(group?group.y+exclusion:e.clientY)+gap}tip.style.left=Math.max(16,Math.min(tx,innerWidth-tw-16))+'px';tip.style.top=Math.max(16,Math.min(ty,innerHeight-th-16))+'px'}};canvas.onpointerleave=()=>{sector.textContent="";lastPointer=null;hoverGroup=null;document.querySelector('#tip').style.display='none';draw()};let selectedBase=null;
 function closeDetails(){
  selectedBase=null;

@@ -54,6 +54,51 @@ class SchedulingTests(unittest.TestCase):
  def test_failed_category_does_not_block_other_selected_categories(self):
   q=atlas_gathering.Queue({'region':'DeepDesert','layers':['poi:resource:TitaniumOre','poi:resource:StravidiumOre']})
   first=q.next();q.finish(first,False);self.assertNotEqual(q.next(),first);self.assertIn(q.next(),q.selected)
+ def test_unloaded_region_keeps_its_selection_without_blocking_another_region(self):
+  queue=atlas_gathering.Queue()
+  queue.update_many([{'region':region,'layers':['poi:resource:TitaniumOre']}
+                     for region in ('DeepDesert','HaggaBasin')])
+  selected=queue.next(selected_only=True,excluded_regions={'DeepDesert'})
+  self.assertEqual(selected,('HaggaBasin','TitaniumOre'))
+  queue.finish(selected)
+  self.assertIsNone(queue.next(selected_only=True,excluded_regions={'DeepDesert'}))
+  self.assertEqual(queue.next(selected_only=True),('DeepDesert','TitaniumOre'))
+
+ def test_confirmed_unloaded_map_pauses_its_workers_and_ready_map_resumes(self):
+  with tempfile.TemporaryDirectory() as folder:
+   stage_server(ROOT,Path(folder))
+   with patch.dict(os.environ,{'DST_ATLAS_APP_ROOT':folder,'DST_ATLAS_SNAPSHOT_ROOT':folder,'DST_ATLAS_PREFERENCES_ROOT':folder}):
+    spec=importlib.util.spec_from_file_location('availability_fixture',Path(folder)/'server.py')
+    service=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(service)
+   service.live_enabled=True
+   service.job_period=lambda name:.02
+   service.touch_viewer(preferences={'region':'DeepDesert'})
+   hagga={'map':'Survival_1','alive':True,'ready':True}
+   desert={'map':'DeepDesert_1','alive':True,'ready':False}
+   self.assertEqual(service.map_availability({'servers':None}),{})
+   self.assertEqual(service.map_availability({'servers':[hagga,desert]})['DeepDesert'],'starting')
+   with service.control:
+    service.update_map_availability({'servers':[hagga]},{'durationMs':1})
+    self.assertEqual(service.state['mapAvailability']['DeepDesert'],'unloaded')
+   sampled=threading.Event()
+   worker=threading.Thread(target=service.collection_worker,args=('positions',sampled.set))
+   worker.start()
+   try:
+    self.assertFalse(sampled.wait(.4))
+    with service.control:
+     service.update_map_availability({'servers':[hagga,desert]},{'durationMs':1})
+     service.control.notify_all()
+    self.assertFalse(sampled.wait(.4))
+    with service.control:
+     service.update_map_availability({'servers':[hagga,{**desert,'ready':True}]},{'durationMs':1})
+     service.control.notify_all()
+    self.assertTrue(sampled.wait(2))
+   finally:
+    service.stop.set()
+    with service.control:service.control.notify_all()
+    worker.join(3)
+
  def test_stalled_optional_job_does_not_starve_database_or_either_position_feed(self):
   with tempfile.TemporaryDirectory() as folder:
    stage_server(ROOT,Path(folder))
@@ -98,7 +143,7 @@ class SchedulingTests(unittest.TestCase):
    root=Path(folder);(root/'runtime-context.json').write_text(json.dumps({'pid':0,'startTime':'0'}))
    q=atlas_gathering.Queue({'region':'DeepDesert','layers':['poi:resource:TitaniumOre']})
    tree=ast.parse((ROOT/'server.py').read_text(encoding='utf-8'));nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='collect_gathering_once']
-   scope={'gathering_queue':q,'POLAR':'PolarCap_1','REGIONS':{'DeepDesert':types.SimpleNamespace(folder=root)},'ROOT':root,'json':json,'atlas_process':atlas_process,'atlas_runtime':types.SimpleNamespace(atlas_readers=types.SimpleNamespace(ensure=lambda r:self.fail('Must wait before helper reads')))}
+   scope={'gathering_queue':q,'control':threading.Condition(),'paused_regions':set,'POLAR':'PolarCap_1','REGIONS':{'DeepDesert':types.SimpleNamespace(folder=root)},'ROOT':root,'json':json,'atlas_process':atlas_process,'atlas_runtime':types.SimpleNamespace(atlas_readers=types.SimpleNamespace(ensure=lambda r:self.fail('Must wait before helper reads')))}
    exec(compile(ast.Module(body=nodes,type_ignores=[]),'bootstrap','exec'),scope);scope['collect_gathering_once']()
    self.assertEqual(q.retry,{});self.assertEqual(q.next(),('DeepDesert','TitaniumOre'))
  def test_optional_io_yields_to_waiting_core_read(self):
