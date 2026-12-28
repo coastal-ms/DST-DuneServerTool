@@ -69,6 +69,7 @@ import {
   saveSoloSettings,
   setSoloWeaponAmmo,
   repairSoloEquipment,
+  renameSoloCharacter,
   setSoloCurrencies,
   setSoloProgressionPoints,
   setSoloFactionProgression,
@@ -604,6 +605,7 @@ export function SoloMode() {
   const [blueprintError, setBlueprintError] = useState<string | null>(null)
   const [blueprintInputKey, setBlueprintInputKey] = useState(0)
   const [solariDraft, setSolariDraft] = useState(0)
+  const [nameDraft, setNameDraft] = useState('')
   const [scripDraft, setScripDraft] = useState(0)
   const [skillPointsDraft, setSkillPointsDraft] = useState(0)
   const [intelDraft, setIntelDraft] = useState(0)
@@ -660,6 +662,13 @@ export function SoloMode() {
       setInventoryDestination(getPreferredSoloInventoryDestination(inventories))
     }
   }, [statusState.data?.inspection?.inventories, inventoryDestination])
+
+  const savedDatabaseName = statusState.data?.inspection?.characterName ?? ''
+  const savedPickerName = statusState.data?.inspection?.characterPickerName ?? ''
+  const savedCharacterName = savedPickerName || savedDatabaseName
+  useEffect(() => {
+    setNameDraft(savedCharacterName)
+  }, [savedCharacterName, activeProfileToken])
 
   useEffect(() => {
     const currencies = statusState.data?.inspection?.currencies
@@ -764,6 +773,11 @@ export function SoloMode() {
   }
 
   const gameRunning = runtimeState.data?.gameRunning ?? statusState.data?.gameRunning ?? false
+  const refreshSoloStatus = statusState.refresh
+  const viewingCharacterIdentity = tab === 'character' && characterHome === 'Overview' && overviewView === 'Currency & identity'
+  useEffect(() => {
+    if (viewingCharacterIdentity && !gameRunning) void refreshSoloStatus()
+  }, [viewingCharacterIdentity, gameRunning, refreshSoloStatus])
   const selectionMatchesActive = connected
     && normalizeWindowsPath(dataRoot) === normalizeWindowsPath(statusState.data?.dataRoot ?? '')
     && normalizeWindowsPath(selectedDb) === normalizeWindowsPath(statusState.data?.dbPath ?? '')
@@ -1137,6 +1151,29 @@ export function SoloMode() {
       setBlueprintFileName('')
       setBlueprintError(null)
       setBlueprintInputKey(key => key + 1)
+      await Promise.all([statusState.refresh(), runtimeState.refresh(), backupsState.refresh()])
+    } catch (error) {
+      setNotice({ kind: 'err', text: error instanceof Error ? error.message : String(error) })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const validRename = !!savedPickerName && !!nameDraft.trim()
+    && (nameDraft.trim() !== savedPickerName || nameDraft.trim() !== savedDatabaseName)
+    && new TextEncoder().encode(nameDraft.trim()).length <= 256
+  const saveCharacterName = async () => {
+    if (!validRename || !canMutateActiveProfile || gameRunning || !activeProfileToken) return
+    const requestedName = nameDraft.trim()
+    setBusy('character-name')
+    setNotice(null)
+    try {
+      const result = await renameSoloCharacter(requestedName, savedPickerName, activeProfileToken)
+      if (result.inspection.characterName !== requestedName || result.inspection.characterPickerName !== requestedName) {
+        await statusState.refresh()
+        throw new Error('The saved name did not match the requested name. Check the current name before trying again.')
+      }
+      setNotice({ kind: 'ok', text: `Character renamed to ${requestedName}. Recovery snapshot available in Backups.` })
       await Promise.all([statusState.refresh(), runtimeState.refresh(), backupsState.refresh()])
     } catch (error) {
       setNotice({ kind: 'err', text: error instanceof Error ? error.message : String(error) })
@@ -1709,6 +1746,33 @@ export function SoloMode() {
               <Icon name={busy === 'currencies' ? 'LoaderCircle' : 'Save'} size={14} className={busy === 'currencies' ? 'animate-spin' : ''} />
               Set currency balances
             </button>
+            <section className="mt-6 border-t border-border pt-4">
+              <h2 className="font-semibold">Character identity</h2>
+              {statusState.loading
+                ? <p className="mt-1 text-sm text-text-muted" role="status">Reading current name…</p>
+                : savedCharacterName && <p className="mt-1 text-sm">Current name: <strong>{savedCharacterName}</strong></p>}
+              <p className="mt-1 text-sm text-text-muted">Close Dune before renaming your character. DST keeps a recovery snapshot in Backups.</p>
+              {!!status?.connected && !statusState.loading && !savedPickerName && (
+                <p className="mt-1 text-sm text-text-muted">Renaming requires a Steam Solo save with character picker data.</p>
+              )}
+              <label className="mt-3 block">
+                <span className="text-xs text-text-muted">Character name</span>
+                <input
+                  className={`${SOLO_INPUT_CLASS} mt-1`}
+                  value={nameDraft}
+                  onChange={event => setNameDraft(event.target.value)}
+                  disabled={statusState.loading || !savedPickerName || !canMutateActiveProfile || gameRunning || !!status?.legacyAdapter}
+                />
+              </label>
+              <button
+                type="button"
+                className={`btn-primary mt-3 ${SOLO_DISABLED_PRIMARY_CLASS}`}
+                disabled={statusState.loading || !validRename || !canMutateActiveProfile || gameRunning || !!status?.legacyAdapter}
+                onClick={() => void saveCharacterName()}
+              >
+                {busy === 'character-name' ? 'Renaming…' : 'Rename character'}
+              </button>
+            </section>
           </div>)}
 
         </div>

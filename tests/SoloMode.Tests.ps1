@@ -1290,6 +1290,7 @@ Describe 'Solo Mode route security metadata' {
             '/api/solo/blueprints/import',
             '/api/solo/items/augments/max',
             '/api/solo/currencies',
+            '/api/solo/character/name',
             '/api/solo/fillables/water',
             '/api/solo/items/weapon-ammo',
             '/api/solo/progression/specializations/max',
@@ -1299,6 +1300,33 @@ Describe 'Solo Mode route security metadata' {
             '/api/solo/progression/points'
         )) {
             $script:CapturedSoloRoutes | Should -Contain $expected
+        }
+    }
+
+    It 'passes the requested Solo character name through the real profile lock' {
+        $root = Get-DstRepoRoot
+        . (Join-Path $root 'app\server\HttpServer.ps1')
+        . (Join-Path $root 'app\server\routes\SoloMode.ps1')
+        Mock Assert-DuneSoloExpectedProfile {}
+        Mock Rename-DuneSoloCharacter { @{ ok = $true } }
+        Mock Write-DuneJson {}
+        Mock Write-DuneError { throw $Message }
+
+        $route = $script:DuneRoutes | Where-Object Path -eq '/api/solo/character/name'
+        $route | Should -Not -BeNullOrEmpty
+        $response = [pscustomobject]@{ StatusCode = 0 }
+        & $route.Handler $null $response $null @{
+            name = 'Sihaya Daramitz'
+            expectedName = 'solo-profile-data'
+            expectedProfileToken = 'active-profile-token'
+            confirm = 'RENAME SOLO CHARACTER'
+        }
+
+        Should -Invoke Assert-DuneSoloExpectedProfile -Times 1 -Exactly -ParameterFilter {
+            $ExpectedProfileToken -eq 'active-profile-token'
+        }
+        Should -Invoke Rename-DuneSoloCharacter -Times 1 -Exactly -ParameterFilter {
+            $Name -ceq 'Sihaya Daramitz' -and $ExpectedName -ceq 'solo-profile-data' -and $Confirm -ceq 'RENAME SOLO CHARACTER'
         }
     }
 

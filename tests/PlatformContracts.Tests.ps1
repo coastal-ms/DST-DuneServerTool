@@ -194,7 +194,7 @@ Describe 'Complete route classification' {
     It 'classifies the exact registered HTTP and WebSocket inventory' {
         $records = @(Get-PlatformRouteRecords)
         $manifest = Get-DuneRoutePolicyManifest
-        $records.Count | Should -Be 491
+        $records.Count | Should -Be 492
         $sources = @($records.SourceFile | Sort-Object -Unique)
         @($manifest.groups.source | Sort-Object) | Should -Be $sources
 
@@ -238,6 +238,12 @@ Describe 'Complete route classification' {
         })
         @($classifications | Where-Object { -not $_.classified }).Count | Should -Be 0
         @($classifications | Where-Object { -not $_.capabilityId }).Count | Should -Be 0
+        $rename = @($script:DuneRoutes | Where-Object Path -eq '/api/solo/character/name')
+        $rename.Count | Should -Be 1
+        $rename[0].Method | Should -Be 'PUT'
+        $rename[0].Classification.capabilityId | Should -Be 'host.solo'
+        $rename[0].Classification.lifecycle | Should -Be 'transactional-write'
+        $rename[0].Classification.currentAccess | Should -Be 'local-only'
         $resume = @($script:DuneRoutes | Where-Object Path -eq '/api/v1/maps/vm-helper/resume')
         $resume.Count | Should -Be 1
         $resume[0].Method | Should -Be 'POST'
@@ -424,7 +430,7 @@ $result = @{
         $LASTEXITCODE | Should -Be 0 -Because ($output -join [Environment]::NewLine)
         $resultLine = @($output | Where-Object { [string]$_ -like 'ROUTE_RESULT:*' })[-1]
         $result = ([string]$resultLine).Substring('ROUTE_RESULT:'.Length) | ConvertFrom-Json
-        $result.total | Should -Be 491
+        $result.total | Should -Be 492
         $result.unclassified | Should -Be 0
         $result.incompatible | Should -Be 0
         $result.podsCleanup | Should -Be 1

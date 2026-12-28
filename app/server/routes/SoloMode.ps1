@@ -443,6 +443,24 @@ Register-DuneRoute -Method POST -Path '/api/solo/blueprints/import' -LocalOnly -
     }
 }
 
+Register-DuneRoute -Method PUT -Path '/api/solo/character/name' -LocalOnly -Handler {
+    param($req, $res, $routeParams, $body)
+    try {
+        $requestedCharacterName = [string](Get-DuneSoloBodyField -Body $body -Name 'name' -Default '')
+        $expectedName = [string](Get-DuneSoloBodyField -Body $body -Name 'expectedName' -Default '')
+        $confirm = [string](Get-DuneSoloBodyField -Body $body -Name 'confirm' -Default '')
+        $token = [string](Get-DuneSoloBodyField -Body $body -Name 'expectedProfileToken' -Default '')
+        $result = Invoke-WithDuneLock -Name 'solo-profile-data' -Script {
+            Assert-DuneSoloExpectedProfile -ExpectedProfileToken $token
+            Rename-DuneSoloCharacter -Name $requestedCharacterName -ExpectedName $expectedName -Confirm $confirm
+        }
+        Write-DuneJson -Response $res -Body $result
+    } catch {
+        $status = if ($_.Exception.Message -match 'still running|active Solo save changed|character name changed') { 409 } else { 400 }
+        Write-DuneError -Response $res -Status $status -Message $_.Exception.Message
+    }
+}
+
 Register-DuneRoute -Method PUT -Path '/api/solo/currencies' -LocalOnly -Handler {
     param($req, $res, $routeParams, $body)
     try {

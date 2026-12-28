@@ -3,12 +3,25 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { SoloMode } from '../src/pages/SoloMode'
 import { api } from '../src/api/client'
 
+const runtime = vi.hoisted(() => ({ gameRunning: false, refreshStatus: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('../src/hooks/useApi', () => ({ useApi: (path: string) => ({
-  data: path === '/api/solo/runtime' ? { gameRunning: false, processes: [] } : null,
-  loading: false, error: null, refresh: vi.fn(),
+  data: path === '/api/solo/runtime' ? { gameRunning: runtime.gameRunning, processes: [] } : null,
+  loading: false, error: null, refresh: path === '/api/solo/status' ? runtime.refreshStatus : vi.fn(),
 }) }))
 vi.mock('../src/api/client', () => ({ api: vi.fn().mockRejectedValue(new Error('No live backend in this test')) }))
-afterEach(() => { cleanup(); localStorage.clear() })
+afterEach(() => { cleanup(); localStorage.clear(); runtime.gameRunning = false; runtime.refreshStatus.mockClear() })
+
+it('refreshes the saved identity when the game closes', () => {
+  runtime.gameRunning = true
+  const view = render(<SoloMode />)
+  fireEvent.click(screen.getByRole('button', { name: 'Character tools', exact: true }))
+  fireEvent.click(screen.getByRole('button', { name: 'Currency & identity', exact: true }))
+  expect(runtime.refreshStatus).not.toHaveBeenCalled()
+
+  runtime.gameRunning = false
+  view.rerender(<SoloMode />)
+  expect(runtime.refreshStatus).toHaveBeenCalledTimes(1)
+})
 
 it.each([
   ['lost harvest', 'Journey', 'Progression', 'Unlocks & rewards'],

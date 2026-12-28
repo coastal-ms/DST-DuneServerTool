@@ -606,7 +606,7 @@ function Assert-DuneSoloGameClosed {
 
 function Invoke-DuneSoloHelper {
     param(
-        [Parameter(Mandatory)][ValidateSet('inspect','diagnostics','codex','activity','grant-codex','character-xp','faction-progression','set-specialization','reset-specialization-rewards','backup','backup-character','backup-characters','restore','grant-items','delete-item','edit-item','delete-item-group','import-blueprint','list-blueprints','export-blueprint','set-currencies','fill-water','set-weapon-ammo','repair-equipment','max-augment-attributes','max-specializations','complete-fremen','complete-npe','reset-post-npe','enable-skills','set-progression-points','unlock-main-quest','unlock-trainer','unlock-testing-stations','grant-legitimate-customization')][string]$Command,
+        [Parameter(Mandatory)][ValidateSet('inspect','diagnostics','codex','activity','grant-codex','character-xp','faction-progression','set-specialization','reset-specialization-rewards','backup','backup-character','backup-characters','restore','grant-items','delete-item','edit-item','delete-item-group','import-blueprint','list-blueprints','export-blueprint','set-currencies','rename-character','fill-water','set-weapon-ammo','repair-equipment','max-augment-attributes','max-specializations','complete-fremen','complete-npe','reset-post-npe','enable-skills','set-progression-points','unlock-main-quest','unlock-trainer','unlock-testing-stations','grant-legitimate-customization')][string]$Command,
         [Parameter(Mandatory)][hashtable]$Arguments
     )
 
@@ -835,6 +835,36 @@ function Fill-DuneSoloWaterContainer {
         'safety-backup' = $safety
         'item-id' = $ItemId
         adapter = $adapter.manifestPath
+    }
+}
+
+function Rename-DuneSoloCharacter {
+    param([string]$Name, [string]$ExpectedName, [string]$Confirm)
+
+    Assert-DuneSoloSupportedPlatform
+    if ($Confirm -cne 'RENAME SOLO CHARACTER') { throw 'Confirm the offline character rename before continuing.' }
+    Assert-DuneSoloGameClosed
+    $Name = $Name.Trim()
+    if (!$Name -or $Name -match '[\p{Cc}]' -or [Text.Encoding]::UTF8.GetByteCount($Name) -gt 256) {
+        throw 'Enter a character name of at most 256 UTF-8 bytes without control characters.'
+    }
+    if ([string]::IsNullOrWhiteSpace($ExpectedName)) {
+        throw 'Refresh the connected Solo profile to read the current character picker name.'
+    }
+    $profile = Get-DuneSoloProfile
+    if (!$profile.dbPath -or !(Test-Path -LiteralPath $profile.dbPath -PathType Leaf)) {
+        throw 'Connect a valid Solo save before renaming the character.'
+    }
+    Assert-DuneSoloAdapterCapability -Profile $profile -Capability 'rename-character' | Out-Null
+    $safetyDir = Join-Path (Get-DuneSoloProfileBackupRoot -DbPath $profile.dbPath) 'pre-rename'
+    New-Item -ItemType Directory -Path $safetyDir -Force | Out-Null
+    Assert-DuneSoloNoReparsePath -Path $safetyDir
+    $stamp = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmssfff')
+    Invoke-DuneSoloHelper -Command 'rename-character' -Arguments @{
+        input = $profile.dbPath
+        'safety-backup' = Join-Path $safetyDir "game-before-rename-$stamp.db"
+        'expected-name-base64' = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($ExpectedName))
+        'name-base64' = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Name))
     }
 }
 
