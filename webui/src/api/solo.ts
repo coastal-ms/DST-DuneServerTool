@@ -30,6 +30,8 @@ export interface SoloInspection {
   foreignKeyViolations: number
   tableCount: number
   characterCount: number
+  characterName?: string | null
+  characterPickerName?: string | null
   schemaFingerprint: string
   mapSeed: number | null
   inventories: SoloInventoryDestination[]
@@ -468,6 +470,13 @@ export function importSoloBlueprint(
       expectedProfileToken,
       confirm: 'IMPORT SOLO BLUEPRINT',
     }),
+  })
+}
+
+export function renameSoloCharacter(name: string, expectedName: string, expectedProfileToken: string) {
+  return api<{ ok: boolean; safetyBackup: string; inspection: SoloInspection }>('/api/solo/character/name', {
+    method: 'PUT',
+    body: JSON.stringify({ name, expectedName, expectedProfileToken, confirm: 'RENAME SOLO CHARACTER' }),
   })
 }
 

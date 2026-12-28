@@ -690,7 +690,8 @@ internal static partial class Program
         string safetyBackup,
         string action,
         Func<string, object> mutation,
-        bool requireGameClosed = false)
+        bool requireGameClosed = false,
+        Action? beforeReplace = null)
     {
         var original = ReadStable(input);
         EnsureWritableInspection(InspectBytes(original, input));
@@ -707,6 +708,7 @@ internal static partial class Program
             var mutated = Path.Combine(root, "game.db");
             WrapSqlite(sqlitePath, mutated);
             EnsureWritableInspection(InspectPath(mutated));
+            beforeReplace?.Invoke();
             Restore(mutated, input, safetyBackup, expectedTargetBytes: original, requireGameClosed: requireGameClosed);
             return new
             {

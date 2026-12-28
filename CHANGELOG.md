@@ -17,6 +17,7 @@ here cover everything those tags shipped.
 
 - Journey presets now include the Base Reconstruction Tool steps in Across the Gap and the Taxation / Exchange tutorial.
 - Atlas shows when a map is unloaded, keeps saved markers available, and resumes live updates when the map is ready.
+- Rename your Steam Solo character from Currency & identity while Dune is closed. DST updates the Characters screen and the save, with a recovery snapshot.
 
 ## [17.0.4]
 

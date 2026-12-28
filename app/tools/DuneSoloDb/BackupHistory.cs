@@ -26,10 +26,8 @@ internal static partial class Program
                 db.Open();
                 if (TableExists(db, "player_state"))
                 {
-                    var column = ScalarLong(db, "SELECT COUNT(*) FROM pragma_table_info('player_state') WHERE name='character_name';") == 1
-                        ? "character_name" : ScalarLong(db, "SELECT COUNT(*) FROM pragma_table_info('player_state') WHERE name='name';") == 1 ? "name" : null;
                     count = ScalarLong(db, "SELECT COUNT(*) FROM player_state;");
-                    name = count == 1 && column != null ? ScalarString(db, $"SELECT {column} FROM player_state LIMIT 1;") : null;
+                    name = count == 1 ? ReadSoloCharacterName(db) : null;
                 }
             }
             catch { /* Cache an unavailable label without changing the backup. */ }

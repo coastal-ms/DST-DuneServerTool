@@ -134,6 +134,9 @@ internal static partial class Program
                     Require(options, "safety-backup"),
                     ParseBalance(RequireValue(options, "solari"), "Solari"),
                     ParseBalance(RequireValue(options, "scrip"), "Landsraad Scrip")),
+                "rename-character" => RenameCharacter(
+                    Require(options, "input"), Require(options, "safety-backup"),
+                    RequireValue(options, "expected-name-base64"), RequireValue(options, "name-base64")),
                 "fill-water" => FillWaterContainer(
                     Require(options, "input"),
                     Require(options, "safety-backup"),
@@ -2349,6 +2352,7 @@ internal static partial class Program
             {
                 throw new InvalidOperationException("Currency write did not verify expected balances.");
             }
+            TestRenameCharacter(root, target);
 
             var adapterPath = Path.Combine(root, "solo-adapter.json");
             var selfTestFingerprint = InspectPath(target).SchemaFingerprint;
@@ -2778,6 +2782,7 @@ internal static partial class Program
                     "invalid-blueprint-leaves-target-unchanged",
                     "truncated-blueprint-leaves-target-unchanged",
                     "offline-currency-write-with-safety-backup",
+                    "offline-character-rename-with-backup-and-stale-name-rejection",
                     "offline-water-container-fills-with-safety-backups",
                     "offline-main-quest-unlock-with-backup-and-absent-quest-rejection",
                     "offline-trainer-unlock-preserves-skills-and-other-contracts-with-backup",
@@ -3108,6 +3113,8 @@ internal static partial class Program
             ForeignKeyViolations: foreignKeyViolations,
             TableCount: tableCount,
             CharacterCount: characterCount,
+            CharacterName: characterCount == 1 ? ReadSoloCharacterName(connection) : null,
+            CharacterPickerName: characterCount == 1 ? ReadSoloPickerName(sourcePath) : null,
             SchemaFingerprint: schemaFingerprint,
             MapSeed: mapSeed,
             Inventories: inventories,
@@ -3756,6 +3763,8 @@ internal static partial class Program
         long ForeignKeyViolations,
         long TableCount,
         long CharacterCount,
+        string? CharacterName,
+        string? CharacterPickerName,
         string SchemaFingerprint,
         long? MapSeed,
         InventoryDestination[] Inventories,
