@@ -18,6 +18,7 @@ import chat_commands
 import director_settings
 import atlas_control
 import base_backup_guard
+import cross_map_restore
 import boot_recovery
 import vehicle_deletion
 import game_broadcast
@@ -320,6 +321,13 @@ def invoke(action, expected, partition, address, payload=None):
         container = world.owned("container", database)
         query = (lambda sql: world.psql(database, sql, user="postgres")) if container and container["State"]["Running"] else None
         return {**base_backup_guard.state(world.PRIVATE, query), **identity}
+    if action == "cross-map-restore-read":
+        database = services[-1]
+        container = world.owned("container", database)
+        if not container or not container["State"]["Running"]:
+            return {**identity, "ok": True, "available": False, "message": "Start the battlegroup to read this setting."}
+        state = cross_map_restore.change(lambda sql: world.psql(database, sql, quiet=True, timeout=18))
+        return {**identity, **state}
     if action == "deep-desert-pvp-read":
         return deep_desert_pvp(report())
     if action == "warm-sequence-read":
@@ -545,6 +553,17 @@ def invoke(action, expected, partition, address, payload=None):
                 raise ValueError("Every player must be fully logged out of the selected battlegroup.")
             return {**base_backup_guard.change(world.PRIVATE, lambda sql: world.psql(database, sql, user="postgres"),
                                                  payload["enabled"]), **identity}
+        if action == "cross-map-restore-save":
+            if not isinstance(payload, dict) or payload.keys() != {"enabled"} or type(payload["enabled"]) is not bool:
+                raise ValueError("Choose whether to allow cross-map base restoration.")
+            database = services[-1]
+            world.require_player_database(database)
+            if world.psql(database, "SELECT NOT EXISTS (SELECT FROM dune.player_state WHERE online_status::text IS DISTINCT FROM 'Offline');",
+                          quiet=True, timeout=5) != "t":
+                raise ValueError("All players must log out before changing cross-map base restoration.")
+            state = cross_map_restore.change(lambda sql: world.psql(database, sql, quiet=True, timeout=18),
+                                             payload["enabled"])
+            return {**identity, **state}
         if action == "local-loopback":
             if not isinstance(payload, dict) or payload.keys() != {"clientAddress"}:
                 raise ValueError("Provide the Windows LAN address for local loopback.")
@@ -1257,7 +1276,7 @@ def service_inspection(prefix, expected, services, status, request):
 def main():
     os.umask(0o077)
     fields = sys.stdin.buffer.readline(16386).decode('ascii', errors='replace').strip()
-    request = re.fullmatch(r"(status|start|stop|restart|ini-read|ini-write|ini-preference|public-address|local-loopback|player-access-save|server-rename|base-backup-guard-read|base-backup-guard-save|ini-backups|ini-backup-download|ini-backup-delete|ini-defaults|deep-desert-pvp-read|deep-desert-pvp-write|map-ini-read|map-ini-write|apply-settings|db-info|db-query|players-list|players-online|player-detail|player-export|player-rename|player-solari|player-scrip|player-stats|player-specs|player-set-spec|repair-info|repair-items|player-delete-item|player-give-item|player-give-items|player-kick|player-admin-action|player-award-xp|player-teleport|chat-queue|chat-player-command|atlas-install|atlas-remove|atlas-status|atlas-resource|vehicle-delete|base-water|destroy-claim|world-restart-status|world-research-snapshot|sietches-read|sietches-save|fls-status|fls-rotate|vm-health|images-clean|storage-inspect|storage-status|storage-prepare|storage-metadata|storage-apply|regis-status|regis-support|regis-prepare|regis-finish|regis-disable|world-research-recover|world-research-rollback|world-restart|world-rollback|backup-list|backup-create|backup-restore|backup-restore-names|backup-download|backup-upload|backup-delete|backup-schedule|backup-schedule-save|backup-lane|backup-tick|update-status|update-check|update-apply|map-memory-read|map-memory-save|map-warm|map-control|warm-sequence-read|warm-sequence-save|warm-cascade-start|warm-cascade-finish|broadcast-generic|broadcast-shutdown|restart-schedule-read|restart-schedule-save|restart-discord-test|restart-notice|restart-tick|services-list|service-details|logs-export|boot-recovery-save|director-settings-read|director-settings-save|operator-access|web-link) (sh-[a-f0-9]+-[a-z]{6})(?: ([1-9][0-9]{0,8}))?", fields)
+    request = re.fullmatch(r"(status|start|stop|restart|ini-read|ini-write|ini-preference|public-address|local-loopback|player-access-save|server-rename|base-backup-guard-read|base-backup-guard-save|cross-map-restore-read|cross-map-restore-save|ini-backups|ini-backup-download|ini-backup-delete|ini-defaults|deep-desert-pvp-read|deep-desert-pvp-write|map-ini-read|map-ini-write|apply-settings|db-info|db-query|players-list|players-online|player-detail|player-export|player-rename|player-solari|player-scrip|player-stats|player-specs|player-set-spec|repair-info|repair-items|player-delete-item|player-give-item|player-give-items|player-kick|player-admin-action|player-award-xp|player-teleport|chat-queue|chat-player-command|atlas-install|atlas-remove|atlas-status|atlas-resource|vehicle-delete|base-water|destroy-claim|world-restart-status|world-research-snapshot|sietches-read|sietches-save|fls-status|fls-rotate|vm-health|images-clean|storage-inspect|storage-status|storage-prepare|storage-metadata|storage-apply|regis-status|regis-support|regis-prepare|regis-finish|regis-disable|world-research-recover|world-research-rollback|world-restart|world-rollback|backup-list|backup-create|backup-restore|backup-restore-names|backup-download|backup-upload|backup-delete|backup-schedule|backup-schedule-save|backup-lane|backup-tick|update-status|update-check|update-apply|map-memory-read|map-memory-save|map-warm|map-control|warm-sequence-read|warm-sequence-save|warm-cascade-start|warm-cascade-finish|broadcast-generic|broadcast-shutdown|restart-schedule-read|restart-schedule-save|restart-discord-test|restart-notice|restart-tick|services-list|service-details|logs-export|boot-recovery-save|director-settings-read|director-settings-save|operator-access|web-link) (sh-[a-f0-9]+-[a-z]{6})(?: ([1-9][0-9]{0,8}))?", fields)
     if not request:
         raise SystemExit("Invalid NextGen request.")
     action, expected, partition = request.groups()
@@ -1272,7 +1291,7 @@ def main():
                       "repair-info", "repair-items", "player-delete-item", "player-give-item", "player-give-items", "player-kick", "player-admin-action", "player-award-xp", "player-teleport", "chat-queue", "chat-player-command", "atlas-install", "atlas-resource", "vehicle-delete", "base-water", "destroy-claim", "world-restart", "world-rollback", "world-research-recover", "world-research-rollback", "regis-prepare", "regis-finish", "regis-disable", "update-apply", "sietches-save", "fls-rotate", "storage-prepare", "storage-metadata", "storage-apply", "ini-write", "ini-preference", "ini-backup-download", "ini-backup-delete", "deep-desert-pvp-write",
                       "map-ini-write", "backup-restore", "backup-restore-names", "backup-download", "backup-upload", "backup-delete", "backup-schedule-save", "backup-lane",
                       "map-memory-save", "map-warm", "map-control", "warm-sequence-save", "warm-cascade-start", "warm-cascade-finish",
-                      "broadcast-generic", "broadcast-shutdown", "restart-schedule-save", "local-loopback", "player-access-save", "boot-recovery-save", "server-rename", "base-backup-guard-save", "service-details", "director-settings-save", "web-link"):
+                      "broadcast-generic", "broadcast-shutdown", "restart-schedule-save", "local-loopback", "player-access-save", "boot-recovery-save", "server-rename", "base-backup-guard-save", "cross-map-restore-save", "service-details", "director-settings-save", "web-link"):
             encoded = sys.stdin.buffer.readline(8 * 1024 * 1024 + 1)
             if not encoded.endswith(b"\n") or len(encoded) > 8 * 1024 * 1024:
                 raise ValueError("Invalid NextGen INI request size.")

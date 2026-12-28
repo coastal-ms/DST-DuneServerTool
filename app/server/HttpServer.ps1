@@ -234,7 +234,7 @@ function Test-DuneNextGenRoute {
             '/api/gameplay/item-packages','/api/gameplay/progression/presets','/api/gameplay/players/main-quests','/api/gameplay/players/reserve-recovery',
             '/api/gameconfig/experimental/categories','/api/gameconfig/experimental/category','/api/gameconfig/experimental/search',
             '/api/gameconfig','/api/gameconfig/schema','/api/gameconfig/defaults','/api/gameconfig/retail-server-settings','/api/gameconfig/retail-startup-sync',
-            '/api/gameconfig/deep-desert-pvp','/api/gameconfig/base-backup-guard','/api/gameconfig/time-of-day','/api/gameconfig/landclaim-timer','/api/gameconfig/backups',
+            '/api/gameconfig/deep-desert-pvp','/api/gameconfig/base-backup-guard','/api/gameconfig/cross-map-restore','/api/gameconfig/time-of-day','/api/gameconfig/landclaim-timer','/api/gameconfig/backups',
             '/api/db/info','/api/db/backup-history','/api/db/backup-schedule','/api/db/backup-mirror','/api/restart-schedule','/api/map-settings','/api/gameconfig/ini-backups',
             '/api/map-spinup/memory','/api/map-spinup/startup-sequence','/api/pods','/api/pods/events') -or
             $Path -match '^/api/gameconfig/spicefields/[1-9][0-9]*/state$' -or
@@ -293,7 +293,7 @@ function Test-DuneNextGenRoute {
     if ($Method -eq 'PUT') {
         return $Path -in @('/api/gameplay/chat-commands','/api/gameplay/welcome-back','/api/gameconfig','/api/gameconfig/retail-server-settings','/api/gameconfig/retail-startup-sync','/api/gameconfig/deep-desert-pvp',
             '/api/gameconfig/client/lab','/api/gameconfig/client/dir','/api/gameconfig/client/engine','/api/gameconfig/client/apply',
-            '/api/gameconfig/regis-tanks','/api/gameconfig/base-backup-guard','/api/gameconfig/landclaim-timer','/api/gameplay/market-bot/config',
+            '/api/gameconfig/regis-tanks','/api/gameconfig/base-backup-guard','/api/gameconfig/cross-map-restore','/api/gameconfig/landclaim-timer','/api/gameplay/market-bot/config',
             '/api/map-settings','/api/db/backup-schedule','/api/map-spinup/memory','/api/map-spinup/startup-sequence','/api/restart-schedule',
             '/api/commands/layout','/api/gameplay/item-packages') -or
             $Path -match '^/api/gameconfig/spicefields/[1-9][0-9]*(/spawning)?$'

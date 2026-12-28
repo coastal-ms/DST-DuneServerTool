@@ -177,11 +177,15 @@ it('edits base backup maps independently and preserves hidden entries', () => {
   function Maps() {
     const [value,set] = useState(original)
     return <GameplaySettings world={false} custom={{fields:[],values:{},change,busy:false,refresh:vi.fn(),dirty:[]}}
-      game={{schema:[{category:'BaseBackUp',fields:[{key,type:'string',label:'Allowed Maps',file:'game',section:'BuildingSettings',default:original}]}],
+      game={{panels:{crossMapRestore:<label><input type="checkbox" />Allow cross-map base restoration</label>},
+      schema:[{category:'BaseBackUp',fields:[{key,type:'string',label:'Allowed Maps',file:'game',section:'BuildingSettings',default:original}]}],
       values:{[key]:value}, originals:{[key]:original}, dirty:value===original?[]:[key], ready:true,error:null,refresh:vi.fn(),complex:()=>null,
       change:(k,v)=>{update(k,v);set(v)}}}/>
   }
   render(<Maps/>)
+  const details = within(screen.getByRole('complementary', {name:'Setting details'}))
+  expect(details.getByRole('heading', {name:'Allowed Maps'})).toBeVisible()
+  expect(details.getByRole('checkbox', {name:'Allow cross-map base restoration'})).toBeVisible()
   const toggle = (map:string,button:string) => within(screen.getByRole('group',{name:map})).getByText(button)
   expect(toggle('Deep Desert','Off')).toHaveAttribute('aria-pressed','true')
   expect(toggle('Hagga Basin','On')).toHaveAttribute('aria-pressed','true')

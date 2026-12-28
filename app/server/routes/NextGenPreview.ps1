@@ -12,7 +12,7 @@ Register-DuneRoute -Method GET -Path '/api/setup/nextgen/guest-bundle' -LocalOnl
     try {
         Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem -ErrorAction Stop
         $runtime = @(Get-ChildItem -LiteralPath (Join-Path $source 'runtime') -File -ErrorAction Stop |
-            Where-Object { $_.Extension -in @('.sh','.py') -or $_.Name -in @('control-root','ssh-control','status-root') })
+            Where-Object { $_.Extension -in @('.sh','.py') -or $_.Name -in @('control-root','ssh-control','status-root','cross_map_restore.sql') })
         if ('world.py' -cnotin $runtime.Name -or 'status-root' -cnotin $runtime.Name) {
             throw 'The NextGen guest runtime is unavailable.'
         }

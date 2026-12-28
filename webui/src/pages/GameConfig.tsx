@@ -50,6 +50,7 @@ import type {
 import { LandclaimTimerCard } from './gameconfig/LandclaimTimerCard'
 import { DeepDesertPvpCard } from './gameconfig/DeepDesertPvpCard'
 import { BaseBackupGuardPanel } from './gameconfig/BaseBackupGuardPanel'
+import { CrossMapRestorePanel } from './gameconfig/CrossMapRestorePanel'
 import { isLocalViewer } from '../util/viewer'
 import { useSettingsDraft } from './gameconfig/settingsApplyContext'
 import { LabSaveReview } from './gameconfig/LabSaveReview'
@@ -1351,6 +1352,7 @@ export function GameConfig({ children, playerFile, fileFilter, showFile = true, 
           pvp: <DeepDesertPvpCard vmRunning={vmRunning} />,
           timer: <LandclaimTimerCard vmRunning={vmRunning} />,
           protection: <BaseBackupGuardPanel vmRunning={vmRunning} />,
+          crossMapRestore: <CrossMapRestorePanel vmRunning={vmRunning} />,
           time: <MapClockPanel active={section === 'tools'} />,
           files: <>
             {sourcePill}
@@ -1985,7 +1987,10 @@ export function GameConfig({ children, playerFile, fileFilter, showFile = true, 
                     settings: allowing the tool in the Deep Desert without this
                     means a stored base is recyclable-only after every reset. */}
                 {!embedded && !experimentalPage && cat.category === 'BaseBackUp' && (
-                  <BaseBackupGuardPanel vmRunning={vmRunning} />
+                  <>
+                    <BaseBackupGuardPanel vmRunning={vmRunning} />
+                    <CrossMapRestorePanel vmRunning={vmRunning} />
+                  </>
                 )}
                 {!embedded && !experimentalPage && cat.category === 'Time of Day' && (
                   <TimeOfDayLockPanel vmRunning={vmRunning} />

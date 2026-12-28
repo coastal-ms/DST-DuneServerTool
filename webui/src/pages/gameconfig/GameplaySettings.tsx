@@ -157,6 +157,7 @@ function Details({ r, onPlayerFile, rows, game, map, custom, jump, conflictingDr
       {conflictingDraft && <p>Save or undo edits to rules this preset would replace before switching.</p>}
     </>}
     {backupMaps ? <BackupMaps row={r} undo={() => game.change(r.key, r.saved)}/> : isComplex(r) && r.field && <fieldset disabled={r.disabled}>{game.complex(r.field, true)}</fieldset>}
+    {backupMaps && !map && game.panels?.crossMapRestore}
     <div className="wr-meta">
       <span>{source}{!r.value && !isComplex(r) && r.base && !otherSet && !r.experimental && !preset && ' · Default ' + display(r,r.base)}{r.dirty ? ' · Edited' : ''}</span>
       {r.field?.unit && <span>{r.field.unit}</span>}
