@@ -194,7 +194,7 @@ Describe 'Complete route classification' {
     It 'classifies the exact registered HTTP and WebSocket inventory' {
         $records = @(Get-PlatformRouteRecords)
         $manifest = Get-DuneRoutePolicyManifest
-        $records.Count | Should -Be 492
+        $records.Count | Should -Be 494
         $sources = @($records.SourceFile | Sort-Object -Unique)
         @($manifest.groups.source | Sort-Object) | Should -Be $sources
 
@@ -238,6 +238,18 @@ Describe 'Complete route classification' {
         })
         @($classifications | Where-Object { -not $_.classified }).Count | Should -Be 0
         @($classifications | Where-Object { -not $_.capabilityId }).Count | Should -Be 0
+        $crossMapRoutes = @($script:DuneRoutes | Where-Object Path -eq '/api/gameconfig/cross-map-restore')
+        $crossMapRoutes.Count | Should -Be 2
+        foreach ($route in $crossMapRoutes) {
+            $route.Classification.capabilityId | Should -Be 'settings.game-server'
+            $route.Classification.currentAccess | Should -Be 'owner'
+            Test-DunePortalOwnerOnlyPath -Path $route.Path -Method $route.Method | Should -BeTrue
+            Test-DunePortalOwnerAccess -AccountMode $true -IsLocalRequest $false -PortalSessionAuth @{
+                ok = $true; account = @{ role = 'admin' }
+            } | Should -BeFalse
+        }
+        ($crossMapRoutes | Where-Object Method -eq 'GET').Classification.lifecycle | Should -Be 'read'
+        ($crossMapRoutes | Where-Object Method -eq 'PUT').Classification.lifecycle | Should -Be 'reversible-write'
         $rename = @($script:DuneRoutes | Where-Object Path -eq '/api/solo/character/name')
         $rename.Count | Should -Be 1
         $rename[0].Method | Should -Be 'PUT'
@@ -430,7 +442,7 @@ $result = @{
         $LASTEXITCODE | Should -Be 0 -Because ($output -join [Environment]::NewLine)
         $resultLine = @($output | Where-Object { [string]$_ -like 'ROUTE_RESULT:*' })[-1]
         $result = ([string]$resultLine).Substring('ROUTE_RESULT:'.Length) | ConvertFrom-Json
-        $result.total | Should -Be 492
+        $result.total | Should -Be 494
         $result.unclassified | Should -Be 0
         $result.incompatible | Should -Be 0
         $result.podsCleanup | Should -Be 1

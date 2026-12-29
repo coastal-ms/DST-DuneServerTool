@@ -4,6 +4,7 @@ export type SupporterCredit = {
 }
 
 export const SUPPORTER_CREDITS: readonly SupporterCredit[] = [
+  { displayName: 'metadatacrash', thanks: 'Thank you for proposing, testing, and documenting cross-map base restoration.' },
   { displayName: 'Decker (@decker177)', thanks: 'Thank you for being part of the journey.' },
   { displayName: 'Ogmosis (@ogmosis)', thanks: 'You help keep DST moving forward. The desert favors steady hands.' },
   { displayName: 'boosterfuel (@boosterfuel)', thanks: 'Your ideas help shape what comes next.' },

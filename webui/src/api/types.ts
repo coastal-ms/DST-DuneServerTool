@@ -339,6 +339,14 @@ export type BaseBackupGuardState = {
   message?: string
 }
 
+export type CrossMapRestoreState = {
+  available: boolean
+  enabled?: boolean
+  applied?: boolean
+  supported?: boolean
+  message?: string
+}
+
 export type DeepDesertPvpState = {
   ok: boolean
   revision?: string

@@ -27,6 +27,7 @@ import type {
   SpicefieldType,
   DeepDesertPvpState,
   BaseBackupGuardState,
+  CrossMapRestoreState,
 } from './types'
 
 const fq = (force: boolean) => (force ? '?force=true' : '')
@@ -281,6 +282,17 @@ export function saveBaseBackupGuard(enabled: boolean) {
 
 export function getDeepDesertPvp() {
   return api<DeepDesertPvpState>('/api/gameconfig/deep-desert-pvp')
+}
+
+export function getCrossMapRestore(signal?: AbortSignal) {
+  return api<CrossMapRestoreState>('/api/gameconfig/cross-map-restore', { signal })
+}
+
+export function saveCrossMapRestore(enabled: boolean) {
+  return api<CrossMapRestoreState>('/api/gameconfig/cross-map-restore', {
+    method: 'PUT',
+    body: JSON.stringify({ enabled }),
+  })
 }
 
 export function saveDeepDesertPvp(enabled: boolean, partitionIds: number[], revision?: string) {

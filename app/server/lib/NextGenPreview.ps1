@@ -680,7 +680,7 @@ function Invoke-DuneNextGenVmCommand {
 function Invoke-DuneNextGenRequest {
     param(
         [ValidateSet('status','start','stop','restart','ini-read','ini-write','ini-preference',
-            'ini-backups','ini-backup-download','ini-backup-delete','ini-defaults','base-backup-guard-read','base-backup-guard-save','deep-desert-pvp-read','deep-desert-pvp-write','map-ini-read','map-ini-write','apply-settings',
+            'ini-backups','ini-backup-download','ini-backup-delete','ini-defaults','base-backup-guard-read','base-backup-guard-save','cross-map-restore-read','cross-map-restore-save','deep-desert-pvp-read','deep-desert-pvp-write','map-ini-read','map-ini-write','apply-settings',
             'db-info','db-query','players-list','players-online','player-detail','player-export','player-rename','player-solari','player-scrip','player-stats','player-specs','player-set-spec',
             'repair-info','repair-items','player-delete-item','player-give-item','player-give-items','player-kick','player-admin-action','player-award-xp','player-teleport','chat-queue','chat-player-command','atlas-install','atlas-remove','atlas-status','atlas-resource','vehicle-delete','base-water','destroy-claim','world-restart-status','world-research-snapshot','world-restart','world-rollback','world-research-recover','world-research-rollback','regis-status','regis-support','regis-prepare','regis-finish','regis-disable',
             'backup-list','backup-create','backup-restore','backup-restore-names','backup-download','backup-upload','backup-delete','backup-schedule','backup-schedule-save','backup-lane',
