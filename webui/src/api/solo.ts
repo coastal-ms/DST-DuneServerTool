@@ -193,6 +193,7 @@ export interface SoloSetting {
 }
 
 export interface SoloSettingsResponse {
+  additionalGameFields?: import('./types').GameConfigCategory[]
   difficulty?: {
     value: string
     profiles: Record<string, Record<string, string>>
@@ -207,6 +208,7 @@ export interface SoloSettingsResponse {
 }
 
 export interface SoloConsoleSetting extends SoloSetting {
+  category?: string
   type: 'bool01' | 'int' | 'float'
   default: string
   min: number | null

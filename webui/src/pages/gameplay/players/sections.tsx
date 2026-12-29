@@ -1,3 +1,8 @@
+import { TrainerUnlockList } from '../../../components/TrainerUnlockList'
+import { ProgressionUnlockForm } from '../../../components/ProgressionUnlockForm'
+import { JourneyNodesBrowser } from '../../../components/JourneyNodesBrowser'
+import { CharacterActionRow } from '../../../components/CharacterActionRow'
+import { GiveItemForm, OverflowToggle } from '../../../components/GiveItemForm'
 import { SpecializationLevelRow } from '../../../components/SpecializationLevelRow'
 import { EmoteGrantForm } from '../../../components/EmoteGrantForm'
 import { CosmeticMultiSelect, type CosmeticGrantSummary } from '../../../components/CosmeticMultiSelect'
@@ -22,7 +27,6 @@ import { COSMETIC_LICENSE_NOTICE } from '../../../util/cosmeticEntitlements'
 import { SharedInventoryExplorer } from '../../../components/inventory/SharedInventoryExplorer'
 import { ItemPicker } from '../../../components/ItemPicker'
 import { downloadItemPackage, parseSharedItemPackage, PACKAGE_FILE_LIMIT } from '../../../util/itemPackageSharing'
-import { AugmentPicker } from '../../../components/AugmentPicker'
 import { TagPicker } from '../../../components/TagPicker'
 import {
   applySpecLevel, awardCharXp, awardIntel, setSpecLevel, cheatScript, cleanPlayerInventory,
@@ -51,7 +55,7 @@ import {
   getVehicleKitCatalog,
   getReserveRecovery, recoverReserve, rollbackReserve,
   type Player, type PlayerEvent, type PlayerStats, type SpecTrackFull,
-  type AugmentSelection, type CatalogItem, type ItemPackage, type GiveItemEntry, type FreshStartSnapshot,
+  type CatalogItem, type ItemPackage, type GiveItemEntry, type FreshStartSnapshot,
   type LandsraadHouse, type LandsraadIniSetting,
   type JourneyNode, type TrainerInfo, type TrainerStatus,
   type PlayerVehicleRow, type TeleportDestination,
@@ -795,8 +799,8 @@ const ACTIONS: ActionDef[] = [
     confirm: p => `Repair orphaned building pieces on ${p.name}?\n\nRemoves the specific dead Gunner/Sentinel building-set piece ids a 2026-09-22 Funcom patch orphaned, which can crash the client's construction tool. Only those exact ids are touched — nothing else. No-op if none are present. Player must be offline.`,
     run: p => repairOrphanedBuildingPieces(p.id) },
   { id: 'max-augment-attributes', group: 'Items', label: 'Max Augment Attributes', icon: 'Sparkles',
-    rowNote: 'Sets every non-zero attribute roll on this player’s augments to maximum. Relog required.',
-    confirm: p => `Max every non-zero attribute roll on ${p.name}'s augments?\n\nThis is intentionally overpowered and changes every augment owned by this player. The player must relog before the changes appear in-game.`,
+    rowNote: 'If you only have a schematic, learn it and craft the augment first. This maximizes existing non-zero rolls on crafted augments in the character’s inventory. Relog to see the changes.',
+    confirm: p => `Max existing non-zero attribute rolls on crafted augments in ${p.name}'s inventory? The player must relog to see the changes.`,
     run: p => maxAugmentAttributes(p.id) },
   { id: 'restore-destroyed', group: 'Items', label: 'Restore Destroyed Items', icon: 'Heart',
     confirm: p => `Restore destroyed gear on ${p.name}? Re-seeds CurrentDurability for items at 0/NULL.`,
@@ -1134,33 +1138,14 @@ function ActionRow({ def, player, busy, stats, open, danger, onToggle, runAction
     )
   })()
   return (
-    <div className="card overflow-hidden">
-      <button type="button"
-        aria-expanded={open}
-        className={`w-full min-h-14 flex items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors ${disabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-surface-2'} ${danger ? 'text-error' : 'text-text'}`}
-        disabled={disabled}
-        onClick={onToggle}
-        title={def.liveOnly ? 'Requires player to be online' : def.offlineOnly ? 'Requires player to be offline' : undefined}>
-        <Icon name={def.icon} size={14} className={`shrink-0 ${danger ? 'text-error' : 'text-text-dim'}`} />
-        <span className="flex-1 min-w-0">
-          <span className="font-medium break-words">{def.label}</span>
-          {selection && <span className="block text-xs text-text-muted">{grantCounts ? `${grantCounts.owned}/${grantCounts.total} owned · ${grantCounts.remaining} missing${grantCounts.reissuable ? ` · ${grantCounts.reissuable} to reissue` : ''}` : grantCountsLoading ? 'Checking character unlocks…' : !countActive ? 'Open to review augmentation grants' : 'Character counts unavailable'}</span>}
-        </span>
-          <span className="inline-flex shrink-0 items-center gap-2 text-[10px] font-medium text-text-muted">
-        {def.experimental && (
-          <span className="text-accent" title="Experimental — may not take effect in-game">Experimental</span>
-        )}
-        {def.liveOnly && (
-          <span title="Requires player online">Online</span>
-        )}
-        {def.offlineOnly && (
-          <span title="Requires player offline">Offline</span>
-        )}
-          </span>
-        <Icon name={open ? 'ChevronDown' : 'ChevronRight'} size={14} className="shrink-0 text-text-dim" />
-      </button>
-      {open && (
-        <div className="border-t border-border p-3">
+    <CharacterActionRow label={def.label} icon={def.icon} open={open} disabled={disabled} danger={danger} onToggle={onToggle}
+      title={def.liveOnly ? 'Requires player to be online' : def.offlineOnly ? 'Requires player to be offline' : undefined}
+      detail={selection ? (grantCounts ? `${grantCounts.owned}/${grantCounts.total} owned · ${grantCounts.remaining} missing${grantCounts.reissuable ? ` · ${grantCounts.reissuable} to reissue` : ''}` : grantCountsLoading ? 'Checking character unlocks…' : !countActive ? 'Open to review augmentation grants' : 'Character counts unavailable') : undefined}
+      requirement={<>
+        {def.experimental && <span className="text-accent" title="Experimental — may not take effect in-game">Experimental</span>}
+        {def.liveOnly && <span title="Requires player online">Online</span>}
+        {def.offlineOnly && <span title="Requires player offline">Offline</span>}
+      </>}>
           {def.rowNote && (
             <div className="text-xs text-text-dim italic mb-3 leading-relaxed">{def.rowNote}</div>
           )}
@@ -1371,9 +1356,7 @@ function ActionRow({ def, player, busy, stats, open, danger, onToggle, runAction
             <InlineForm busy={busy} submitLabel={def.label} fields={def.fields || []} note={balanceNote}
               onSubmit={v => runAction(def, () => def.run(player, v))} />
           )}
-        </div>
-      )}
-    </div>
+    </CharacterActionRow>
   )
 }
 
@@ -1833,118 +1816,6 @@ function GrantUnlockTokensForm({ busy, playerName, accountId, kind, playerOnline
         <Icon name={refreshFeedback.error ? 'TriangleAlert' : 'Check'} size={13} /> {refreshFeedback.message}
       </p>}
     </div>
-  )
-}
-
-// Self-contained give-item form (item picker + qty/quality). Owns its own
-// state so it resets whenever the accordion row mounts. Renders without a card
-// wrapper — ActionRow provides the container.
-function GiveItemForm({ busy, submitLabel, playerOnline, onSubmit, onSubmitTierSet }: {
-  busy: boolean; submitLabel: string
-  playerOnline: boolean
-  onSubmit: (tpl: string, qty: number, qual: number, allowOverflow: boolean, augments: AugmentSelection[]) => Promise<boolean>
-  onSubmitTierSet: (tpl: string, qty: number, allowOverflow: boolean) => Promise<boolean>
-}) {
-  const [giveTpl, setGiveTpl]   = useState('')
-  const [giveName, setGiveName] = useState('')
-  const [giveQty, setGiveQty]   = useState('1')
-  const [giveQual, setGiveQual] = useState('0')
-  const [gradeable, setGradeable] = useState(false)
-  const [overflow, setOverflow] = useState(true)
-  const [augments, setAugments] = useState<AugmentSelection[]>([])
-  const reset = () => {
-    setGiveTpl('')
-    setGiveName('')
-    setGiveQty('1')
-    setGiveQual('0')
-    setGradeable(false)
-    setOverflow(true)
-    setAugments([])
-  }
-  return (
-    <div className="space-y-3">
-      <ItemPicker label="Item — type to search by name or template id"
-        value={giveTpl} displayValue={giveName || giveTpl}
-        onChange={(tpl, item) => {
-          setGiveTpl(tpl)
-          setGiveName(item ? item.name : '')
-          setGradeable(!!item?.gradeable)
-          setAugments([])
-        }}
-        autoFocus disabled={busy} />
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="block text-[11px] uppercase tracking-wider text-text-dim mb-1">Quantity</label>
-          <input type="number" min={1} value={giveQty} disabled={busy}
-            onChange={e => setGiveQty(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border text-text text-sm focus:outline-none focus:ring-2 focus:ring-ibad focus:border-ibad/50" />
-        </div>
-        <div>
-          <label className="block text-[11px] uppercase tracking-wider text-text-dim mb-1">Grade</label>
-          <select value={giveQual} disabled={busy}
-            onChange={e => setGiveQual(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border text-text text-sm focus:outline-none focus:ring-2 focus:ring-ibad focus:border-ibad/50">
-            {[0, 1, 2, 3, 4, 5].map(g => (
-              <option key={g} value={g}>{g === 0 ? 'Grade 0 (default)' : `Grade ${g}`}</option>
-            ))}
-          </select>
-        </div>
-      </div>
-      <AugmentPicker
-        templateId={giveTpl}
-        displayName={giveName}
-        selected={augments}
-        disabled={busy || playerOnline}
-        onSelectedChange={setAugments}
-      />
-      <OverflowToggle checked={overflow} disabled={busy} onChange={setOverflow} />
-      <button
-        className="btn-primary w-full"
-        disabled={busy || !isValidTemplateId(giveTpl) || (augments.length > 0 && (playerOnline || Number(giveQty) !== 1))}
-        onClick={() => void onSubmit(
-          giveTpl.trim(),
-          Number(giveQty) || 1,
-          Number(giveQual) || 0,
-          overflow,
-          augments,
-        ).then(success => { if (success) reset() })}
-      >
-        {busy ? <Icon name="Loader2" size={13} className="animate-spin" /> : <Icon name="Check" size={13} />} {submitLabel}
-      </button>
-      {gradeable && (
-        <button className="btn-secondary w-full" disabled={busy || !isValidTemplateId(giveTpl) || augments.length > 0}
-          title={augments.length > 0 ? 'Clear selected augments before giving all item grades' : 'Gives one of this item at every grade, Grade 0 through Grade 5'}
-          onClick={() => void onSubmitTierSet(
-            giveTpl.trim(),
-            Number(giveQty) || 1,
-            overflow,
-          ).then(success => { if (success) reset() })}>
-          {busy ? <Icon name="Loader2" size={13} className="animate-spin" /> : <Icon name="Layers" size={13} />} Give all grades (0-5)
-        </button>
-      )}
-    </div>
-  )
-}
-
-// Shared "drop overflow to the ground" toggle. When checked, the give skips
-// DST's inventory-capacity guard so the game's native AddItemToInventory command
-// handles a full backpack by dropping the excess on the ground. Online players
-// only — offline (SQL) gives can't drop to ground, so the flag is ignored there.
-function OverflowToggle({ checked, disabled, onChange }: {
-  checked: boolean; disabled: boolean; onChange: (v: boolean) => void
-}) {
-  return (
-    <label className="flex items-start gap-2 text-xs text-text-muted cursor-pointer select-none">
-      <input type="checkbox" checked={checked} disabled={disabled}
-        onChange={e => onChange(e.target.checked)}
-        className="mt-0.5 accent-ibad" />
-      <span>
-        <span className="text-text">Allow overflow (drop to ground)</span>
-        <span className="block text-[11px] text-text-dim">
-          If the inventory is full, drop the items that don't fit on the ground next to the player. Online players only.
-        </span>
-      </span>
-    </label>
   )
 }
 
@@ -2593,56 +2464,7 @@ function UnlockTrainersForm({ busy, accountId, onUnlock, onReset }: {
           This character has no pawn yet (never logged in) — current skill data can't be read, so everything shows as locked.
         </div>
       )}
-      <div className="space-y-2">
-        {trainers.map(t => {
-          const st = status[t.job]
-          const owned = st?.blocks_owned ?? 0
-          const total = st?.blocks_total ?? t.skill_count
-          const isUnlocked = st?.unlocked ?? false
-          const isPartial = !isUnlocked && owned > 0
-          return (
-          <div key={t.job} className="rounded-lg border border-border bg-surface-2 px-3 py-2">
-            <div className="flex items-center gap-2 mb-1.5">
-              <Icon name="GraduationCap" size={14} className="shrink-0 text-text-dim" />
-              <span className="flex-1 min-w-0 text-sm text-text font-medium">{t.name}</span>
-              {st?.is_starter && (
-                <span className="text-[10px] uppercase tracking-wide rounded px-1.5 py-0.5 bg-surface-3 text-text-dim border border-border">Starter</span>
-              )}
-              {st && (
-                isUnlocked ? (
-                  <span className="text-[10px] font-medium rounded px-1.5 py-0.5 bg-success/15 text-success border border-success/30">Unlocked</span>
-                ) : isPartial ? (
-                  <span className="text-[10px] font-medium rounded px-1.5 py-0.5 bg-warning/15 text-warning border border-warning/30">Partial</span>
-                ) : (
-                  <span className="text-[10px] font-medium rounded px-1.5 py-0.5 bg-surface-3 text-text-dim border border-border">Locked</span>
-                )
-              )}
-            </div>
-            <div className="flex items-center gap-2 mb-1.5 text-[11px] text-text-dim">
-              <span>{t.contract_count} quest{t.contract_count === 1 ? '' : 's'}</span>
-              <span>·</span>
-              <span>{owned}/{total} skill block{total === 1 ? '' : 's'}</span>
-              {st && st.modules_total > 0 && (
-                <>
-                  <span>·</span>
-                  <span>{st.modules_owned}/{st.modules_total} tree skills</span>
-                </>
-              )}
-            </div>
-            <div className="flex gap-2">
-              <button type="button" className="btn-primary flex-1 text-xs" disabled={busy}
-                onClick={() => onUnlock(t.job, t.name)}>
-                {busy ? <Icon name="Loader2" size={12} className="animate-spin" /> : <Icon name="Unlock" size={12} />} {isUnlocked ? 'Re-grant' : 'Unlock'}
-              </button>
-              <button type="button" className="btn-secondary shrink-0 text-xs" disabled={busy}
-                onClick={() => onReset(t.job, t.name)} title="Reset this job's skill tree">
-                <Icon name="RotateCcw" size={12} /> Reset Skill Tree
-              </button>
-            </div>
-          </div>
-          )
-        })}
-      </div>
+      <TrainerUnlockList trainers={trainers} status={status} busy={busy} onUnlock={onUnlock} onReset={onReset} />
     </div>
   )
 }
@@ -2775,71 +2597,6 @@ function ResetFactionForm({ busy, playerName, onReset }: {
 // faction tier tags + reputation. 'Ch3 Start' = tier 5 (start of chapter 3);
 // 'Rank 19 Eligible' = tier 19 + the Landsraad onboarding nodes. Works for both
 // Atreides and Harkonnen. Takes effect on next login.
-const PROGRESSION_PRESETS: { value: string; label: string }[] = [
-  { value: 'ch3_start', label: 'Ch3 Start' },
-  { value: 'rank19_eligible', label: 'Rank 19 Eligible' },
-  { value: 'rank20', label: 'Rank 20' },
-]
-function ProgressionUnlockForm({ busy, onUnlock, onReverse, onComplete }: {
-  busy: boolean
-  onComplete: (faction: string, includeContracts: boolean) => void
-  onUnlock: (faction: string, preset: string, presetName: string) => void
-  onReverse: (faction: string, preset: string, presetName: string) => void
-}) {
-  const [faction, setFaction] = useState('atreides')
-  const [preset, setPreset] = useState('ch3_start')
-  const [includeContracts, setIncludeContracts] = useState(true)
-  const presetName = PROGRESSION_PRESETS.find(p => p.value === preset)?.label || preset
-  const selectCls = 'w-full px-3 py-2 rounded-lg bg-surface-2 border border-border text-text text-sm focus:outline-none focus:ring-2 focus:ring-ibad focus:border-ibad/50'
-  return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <label className="block text-[11px] uppercase tracking-wider text-text-dim mb-1">Faction</label>
-          <select value={faction} disabled={busy} className={selectCls} onChange={e => setFaction(e.target.value)}>
-            <option value="atreides">Atreides</option>
-            <option value="harkonnen">Harkonnen</option>
-          </select>
-        </div>
-        <div>
-          <label className="block text-[11px] uppercase tracking-wider text-text-dim mb-1">Stage</label>
-          <select value={preset} disabled={busy} className={selectCls} onChange={e => setPreset(e.target.value)}>
-            {PROGRESSION_PRESETS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
-          </select>
-        </div>
-      </div>
-      <div className="text-[11px] text-text-muted">
-        {preset === 'rank20'
-          ? 'Sets Rank 20 reputation. On an aligned character, quest progress is preserved.'
-          : preset === 'rank19_eligible'
-            ? 'Sets Rank 19 and completes Landsraad onboarding.'
-            : 'Sets Rank 5 and completes the faction journey prerequisites for Chapter 3.'}
-        {' '}Takes effect on next login.
-      </div>
-      <div className="flex gap-2">
-        <button className="btn-primary flex-1" disabled={busy}
-          onClick={() => onUnlock(faction, preset, presetName)}>
-          {busy ? <Icon name="Loader2" size={13} className="animate-spin" /> : <Icon name="Milestone" size={13} />} Apply Unlock
-        </button>
-        <button className="btn-ghost flex-1" disabled={busy || preset === 'rank20'}
-          onClick={() => onReverse(faction, preset, presetName)}>
-          {busy ? <Icon name="Loader2" size={13} className="animate-spin" /> : <Icon name="Undo2" size={13} />} Reverse Unlock
-        </button>
-      </div>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={includeContracts} disabled={busy}
-          onChange={event => setIncludeContracts(event.target.checked)} />
-        Include faction contracts
-      </label>
-      <button className="btn-primary w-full" disabled={busy}
-        onClick={() => onComplete(faction, includeContracts)}>
-        {includeContracts ? 'Complete faction journeys and contracts' : 'Complete faction journeys'}
-      </button>
-      <p className="text-xs text-text-muted">Includes the selected faction’s Rank 20 mission. Keeps current reputation and allegiance.</p>
-    </div>
-  )
-}
-
 // ---------------------------------------------------------------------------
 // Items action block — the 'Items' group of ACTIONS, shown as cards on
 // Manage Player. Inventory stays inventory-only.
@@ -3986,18 +3743,12 @@ function LandsraadSection({ player, canWrite, demo, refreshKey, flash, onChanged
 // pagination, per-row Complete/Reset, and a Wipe-All control. All writes work
 // online or offline (DB writes); they take effect on the player's next login.
 // ---------------------------------------------------------------------------
-const JOURNEY_PAGE_SIZE = 50
-type JourneyFilter = 'all' | 'done' | 'incomplete' | 'revealed' | 'reward'
-
 export function JourneySection({ player, canWrite, demo, refreshKey, flash, onChanged }: SectionProps) {
   const [nodes, setNodes] = useState<JourneyNode[]>([])
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [filter, setFilter] = useState<JourneyFilter>('all')
   const isOnline = (player.online_status || '').toLowerCase() === 'online'
-  const [search, setSearch] = useState('')
-  const [page, setPage] = useState(0)
   const [tick, setTick] = useState(0)
 
   useEffect(() => {
@@ -4009,32 +3760,6 @@ export function JourneySection({ player, canWrite, demo, refreshKey, flash, onCh
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
   }, [player.account_id, demo, refreshKey, tick])
-
-  const counts = useMemo(() => ({
-    all: nodes.length,
-    done: nodes.filter(n => n.is_complete).length,
-    incomplete: nodes.filter(n => !n.is_complete).length,
-    revealed: nodes.filter(n => n.is_revealed).length,
-    reward: nodes.filter(n => n.has_pending_reward).length,
-  }), [nodes])
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return nodes.filter(n => {
-      if (filter === 'done' && !n.is_complete) return false
-      if (filter === 'incomplete' && n.is_complete) return false
-      if (filter === 'revealed' && !n.is_revealed) return false
-      if (filter === 'reward' && !n.has_pending_reward) return false
-      if (q && !n.node_id.toLowerCase().includes(q)) return false
-      return true
-    })
-  }, [nodes, filter, search])
-
-  useEffect(() => { setPage(0) }, [filter, search])
-
-  const pageCount = Math.max(1, Math.ceil(filtered.length / JOURNEY_PAGE_SIZE))
-  const pageClamped = Math.min(page, pageCount - 1)
-  const pageRows = filtered.slice(pageClamped * JOURNEY_PAGE_SIZE, (pageClamped + 1) * JOURNEY_PAGE_SIZE)
 
   const run = async (fn: () => Promise<{ message: string }>) => {
     setBusy(true); setErr(null)
@@ -4067,34 +3792,9 @@ export function JourneySection({ player, canWrite, demo, refreshKey, flash, onCh
     void run(() => resetJourney(player.account_id))
   }
 
-  if (loading) return <Loading label="Loading journey…" />
-
-  const tabs: Array<{ id: JourneyFilter; label: string; n: number }> = [
-    { id: 'all', label: 'All', n: counts.all },
-    { id: 'done', label: 'Done', n: counts.done },
-    { id: 'incomplete', label: 'Incomplete', n: counts.incomplete },
-    { id: 'revealed', label: 'Revealed', n: counts.revealed },
-    { id: 'reward', label: 'Reward', n: counts.reward },
-  ]
-
-  return (
-    <div className="space-y-3">
-      {err && <ErrorBox msg={err} />}
-
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1">
-          {tabs.map(t => (
-            <button key={t.id} type="button" onClick={() => setFilter(t.id)}
-              className={`px-2.5 py-1 rounded-md text-xs border transition-colors ${filter === t.id ? 'bg-ibad/20 border-ibad/50 text-text' : 'bg-surface-2 border-border text-text-muted hover:text-text'}`}>
-              {t.label} <span className="text-text-dim">({fmtNum(t.n)})</span>
-            </button>
-          ))}
-        </div>
-        <div className="flex-1 min-w-[160px]">
-          <input type="text" value={search} onChange={e => setSearch(e.target.value)}
-            placeholder="Search node id…"
-            className="w-full px-3 py-1.5 rounded-lg bg-surface-2 border border-border text-text text-sm focus:outline-none focus:ring-2 focus:ring-ibad focus:border-ibad/50" />
-        </div>
+  return <JourneyNodesBrowser nodes={nodes} loading={loading} err={err}
+    emptyMessage={demo ? 'Journey browsing is unavailable in demo mode.' : 'No journey nodes recorded for this player yet.'}
+    actions={<>
         {canWrite && (
           <button type="button" className="btn-secondary shrink-0 text-xs" disabled={busy || isOnline}
             title={isOnline ? 'Player must be offline' : 'Reset story, faction, Codex and Fremen rewards after NPE; keep skills and point balances'}
@@ -4108,24 +3808,8 @@ export function JourneySection({ player, canWrite, demo, refreshKey, flash, onCh
             <Icon name="RefreshCw" size={12} /> Reset All
           </button>
         )}
-      </div>
-
-      {nodes.length === 0 ? (
-        <EmptyBox msg={demo ? 'Journey browsing is unavailable in demo mode.' : 'No journey nodes recorded for this player yet.'} />
-      ) : filtered.length === 0 ? (
-        <EmptyBox msg="No nodes match the current filter." />
-      ) : (
-        <>
-          <div className="space-y-1">
-            {pageRows.map(n => (
-              <div key={n.node_id} className="card px-3 py-2 flex items-center gap-2">
-                <span className="flex-1 min-w-0 font-mono text-xs text-text truncate" title={n.node_id}>{n.node_id}</span>
-                <div className="flex items-center gap-1 shrink-0">
-                  {n.is_complete && <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-success/20 text-success border border-success/40">Done</span>}
-                  {n.is_revealed && <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-info/20 text-info border border-info/40">Rev</span>}
-                  {n.has_pending_reward && <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-warning/20 text-warning border border-warning/40">Reward</span>}
-                </div>
-                {canWrite && (
+    </>}
+    renderActions={canWrite ? n => (
                   <div className="flex items-center gap-1 shrink-0">
                     <button type="button" className="btn-secondary text-[11px] px-2 py-1" disabled={busy}
                       onClick={() => void run(() => completeJourneyNode(player.account_id, n.node_id))}
@@ -4138,30 +3822,8 @@ export function JourneySection({ player, canWrite, demo, refreshKey, flash, onCh
                       <Icon name="RotateCcw" size={11} /> Reset
                     </button>
                   </div>
-                )}
-              </div>
-            ))}
-          </div>
-
-          {pageCount > 1 && (
-            <div className="flex items-center justify-between text-xs text-text-dim">
-              <span>{fmtNum(filtered.length)} node(s) · page {pageClamped + 1} of {pageCount}</span>
-              <div className="flex gap-1">
-                <button type="button" className="btn-secondary px-2 py-1" disabled={pageClamped <= 0}
-                  onClick={() => setPage(p => Math.max(0, p - 1))}>
-                  <Icon name="ChevronLeft" size={13} />
-                </button>
-                <button type="button" className="btn-secondary px-2 py-1" disabled={pageClamped >= pageCount - 1}
-                  onClick={() => setPage(p => Math.min(pageCount - 1, p + 1))}>
-                  <Icon name="ChevronRight" size={13} />
-                </button>
-              </div>
-            </div>
-          )}
-        </>
-      )}
-    </div>
-  )
+    ) : undefined}
+  />
 }
 
 // Re-export the section component type for the tab shell.

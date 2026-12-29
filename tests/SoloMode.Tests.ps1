@@ -340,8 +340,47 @@ Describe 'Solo Mode profile discovery and persistence' {
     }
 }
 
+Describe 'Solo cross-map command registration' {
+    It 'registers both per-save cross-map commands at the PowerShell helper boundary' {
+        $set = (Get-Command Invoke-DuneSoloHelper).Parameters['Command'].Attributes |
+            Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+        $set.ValidValues | Should -Contain 'cross-map-restore-status'
+        $set.ValidValues | Should -Contain 'cross-map-restore-save'
+        $set.ValidValues | Should -Not -Contain 'prepare-stored-base-restore'
+    }
+}
+
 Describe 'Solo Mode write gates and settings backups' {
     BeforeEach { Reset-TestSoloState }
+
+    It 'saves the Solo base backup map list to Game.ini and retains the original file' {
+        $layout = New-TestSoloLayout
+        Save-DuneSoloState -DataRoot $layout.root -DbPath $layout.db | Out-Null
+        Mock Get-DuneSoloGameProcesses { @() }
+        $game = Join-Path $layout.config 'Game.ini'
+        $key = 'm_BaseBackupToolMapRestriction'
+        $previous = '((Name="HaggaBasin"), (Name="FutureMap"))'
+        $next = '((Name="HaggaBasin"), (Name="FutureMap"), (Name="DeepDesert"))'
+        $original = @('[Other]', "$key=outside", '[/Script/DuneSandbox.BuildingSettings]', "$key=$previous", 'Keep=Yes') -join [Environment]::NewLine
+        [IO.File]::WriteAllText($game, $original)
+        $entry = (Read-DuneSoloSettings).entries | Where-Object key -eq $key
+        $entry.value | Should -BeExactly $previous
+        $entry.present | Should -BeTrue
+
+        $result = Set-DuneSoloSettings -Settings @{ $key = $next } -Confirm 'APPLY SOLO SETTINGS'
+        [IO.File]::ReadAllText($result.backupPath) | Should -BeExactly $original
+        [IO.File]::ReadAllLines($game) | Should -Contain "$key=$next"
+        [IO.File]::ReadAllLines($game) | Should -Contain "$key=outside"
+        [IO.File]::ReadAllLines($game) | Should -Contain 'Keep=Yes'
+        ($result.settings.entries | Where-Object key -eq $key).value | Should -BeExactly $next
+        Test-Path (Join-Path $layout.config 'ServerCustomSettings.ini') | Should -BeFalse
+
+        $unchanged = [IO.File]::ReadAllText($game)
+        $invalid = $previous + [Environment]::NewLine + 'Other=True'
+        { Set-DuneSoloSettings -Settings @{ $key = $invalid } -Confirm 'APPLY SOLO SETTINGS' } |
+            Should -Throw '*valid list of maps*'
+        [IO.File]::ReadAllText($game) | Should -BeExactly $unchanged
+    }
 
     It 'reads day length from Game.ini even when native settings follow the cloud save' {
         $layout = New-TestSoloLayout
@@ -496,11 +535,11 @@ Describe 'Solo Mode write gates and settings backups' {
         Test-Path (Join-Path $layout.config 'ServerCustomSettings.ini') | Should -BeFalse
     }
 
-    It 'reports all 52 settings even when the INI is absent' {
+    It 'reports all 53 Retail settings even when the INI is absent' {
         $layout = New-TestSoloLayout
         Save-DuneSoloState -DataRoot $layout.root -DbPath $layout.db | Out-Null
         $settings = Read-DuneSoloSettings
-        $settings.entries.Count | Should -Be 52
+        @($settings.entries | Where-Object key -in $script:DuneSoloSettingKeys).Count | Should -Be 53
         @($settings.entries | Where-Object present).Count | Should -Be 0
     }
 
@@ -803,6 +842,24 @@ Describe 'Solo Mode write gates and settings backups' {
             'Dune.DisableShieldOnShooting=1'
             'Client.FutureKey=KeepMe'
         ) -join [Environment]::NewLine).Trim())
+    }
+
+    It 'clears a saved mining multiplier and preserves unrelated Engine.ini overrides' {
+        $layout = New-TestSoloLayout
+        $engine = Join-Path $layout.config 'Engine.ini'
+        [IO.File]::WriteAllLines($engine, @('[ConsoleVariables]',
+            'Dune.GlobalMiningOutputMultiplier=2.0','Unrelated.Setting=Keep',
+            '[ConsoleVariables]','Dune.GlobalMiningOutputMultiplier=3.0'))
+        Save-DuneSoloState -DataRoot $layout.root -DbPath $layout.db | Out-Null
+        Mock Get-DuneSoloGameProcesses { @() }
+
+        $result = Set-DuneSoloConsoleSettings -Settings @{ 'Dune.GlobalMiningOutputMultiplier' = '' } -Confirm 'APPLY SOLO CONSOLE SETTINGS'
+        $field = $result.settings.entries | Where-Object key -eq 'Dune.GlobalMiningOutputMultiplier'
+        $field.present | Should -BeFalse
+        $field.value | Should -Be '1.0'
+        [IO.File]::ReadAllText($engine) | Should -Match 'Unrelated.Setting=Keep'
+        [IO.File]::ReadAllText($engine) | Should -Not -Match 'GlobalMiningOutputMultiplier'
+        [IO.File]::ReadAllText($result.backupPath) | Should -Match 'GlobalMiningOutputMultiplier=3.0'
     }
 
     It 'rejects invalid vehicle values before changing Engine.ini' -TestCases @(

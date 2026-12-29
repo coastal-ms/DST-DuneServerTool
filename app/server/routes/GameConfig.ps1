@@ -580,26 +580,7 @@ Register-DuneRoute -Method PUT -Path '/api/gameconfig' -Handler {
         $cfg = Get-DuneGameConfig -Ip $ctx.ip
         $clientApply = Get-DuneGameConfigClientApplyNotice -Updates $structured.ToArray()
 
-        # If m_TaskGoalAmount was in this save, ALSO update the current Landsraad
-        # term's live task rows so the change takes effect immediately (Funcom's
-        # own path only reads the INI at term creation, so the running term would
-        # otherwise keep its original goal). Best-effort: any failure attaches a
-        # note to the response instead of failing the whole INI save.
-        $landsraadApply = $null
-        $goalUpdate = $structured | Where-Object { $_.key -eq 'm_TaskGoalAmount' } | Select-Object -Last 1
-        if ($goalUpdate -and -not [string]::IsNullOrWhiteSpace("$($goalUpdate.value)")) {
-            try {
-                $goalVal = 0L
-                $dbl = 0.0
-                if ([double]::TryParse("$($goalUpdate.value)", [ref]$dbl)) {
-                    $goalVal = [long][math]::Floor($dbl)
-                }
-                if ($goalVal -lt 0) { $goalVal = 0 }
-                $landsraadApply = Set-DuneLandsraadCurrentTermGoal -Ip $ctx.ip -Goal $goalVal
-            } catch {
-                $landsraadApply = @{ ok = $false; error = "landsraad apply: $($_.Exception.Message)" }
-            }
-        }
+        $landsraadApply = Update-DuneLandsraadGoalFromConfig -Ip $ctx.ip -Updates $structured.ToArray()
 
         $body = @{
             ok          = $true
@@ -640,7 +621,13 @@ Register-DuneRoute -Method POST -Path '/api/gameconfig/reload-pods' -Handler {
         }
         try {
             $null = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action apply-settings
-            Write-DuneJson -Response $res -Body @{ok=$true;message='Battlegroup started with the saved server settings.'}
+            $message = 'Battlegroup started with the saved server settings.'
+            if ($body.landsraadGoalAfterStart -is [string] -and $body.landsraadGoalAfterStart) {
+                $goalUpdate = Complete-DuneNextGenLandsraadGoal -World $nextGen -ExpectedGoal $body.landsraadGoalAfterStart
+                if ($goalUpdate.ok) { $message += " $($goalUpdate.message)" }
+                else { $message += " Could not update the current Landsraad goal. $($goalUpdate.error)" }
+            }
+            Write-DuneJson -Response $res -Body @{ok=$true;message=$message}
         } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
         return
     }

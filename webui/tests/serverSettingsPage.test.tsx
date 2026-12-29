@@ -85,7 +85,7 @@ describe('Server Settings page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Management & Recovery' }))
 
     expect(screen.getByRole('heading', { name: 'Server Settings' })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Settings actions' })).toContainElement(screen.getByRole('button', { name: 'Save settings' }))
+    expect(screen.getByRole('region', { name: 'Settings actions' })).toContainElement(screen.getByRole('button', { name: 'Apply saved settings' }))
     expect(screen.getByRole('button', { name: 'Stop Battlegroup' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Start Battlegroup' })).toBeEnabled()
     expect(screen.getAllByText('Console')).toHaveLength(2)

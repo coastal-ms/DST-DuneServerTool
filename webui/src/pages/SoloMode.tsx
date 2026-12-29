@@ -1,18 +1,29 @@
+import { TrainerUnlockList } from '../components/TrainerUnlockList'
+import { JourneyNodesBrowser } from '../components/JourneyNodesBrowser'
+import type { JourneyNode } from '../api/gameplay'
+import { CharacterActionRow } from '../components/CharacterActionRow'
+import { authenticatedApiNavigation } from '../api/client'
+import { BackupDateCell, BackupTable } from '../components/BackupTable'
+import { DuneBaseBuilderCard } from '../components/DuneBaseBuilderCard'
 import { GameplaySettings } from './gameconfig/GameplaySettings'
+import { BACKUP_MAPS_KEY, parseBackupMapList } from './gameconfig/BackupMaps'
 import { menu as worldMenu } from './gameconfig/inGameRules'
-import type { RetailServerSetting } from '../api/types'
+import type { GameConfigField, RetailServerSetting } from '../api/types'
+import { SettingsSections, type SettingsSection } from './gameconfig/SettingsSections'
+import { CrossMapRestorePanel } from './gameconfig/CrossMapRestorePanel'
+import { SettingsTools } from './gameconfig/SettingsTools'
+import { ConfirmationModal } from '../components/ConfirmationModal'
 import { SpecializationLevelRow } from '../components/SpecializationLevelRow'
 import { CosmeticMultiSelect, type CosmeticGrantSummary } from '../components/CosmeticMultiSelect'
 import './gameplay/players/playerManagement.css'
 import './gameplay/players/playersDesk.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
-import { RESPAWN_SETTING_GUIDANCE } from '../util/respawnSettingGuidance'
 import { BlueprintFileInput } from '../components/BlueprintFileInput'
 import { parseBlueprintFile } from '../util/blueprintFile'
 import { PageHeader } from '../components/PageHeader'
 import { CollapsibleCard } from '../components/CollapsibleCard'
-import { ItemPicker } from '../components/ItemPicker'
+import { GiveItemForm } from '../components/GiveItemForm'
 import { SoloMods } from '../components/solo/SoloMods'
 import { SoloLiveMap } from '../components/solo/SoloLiveMap'
 import { SoloRegisTanks } from '../components/solo/SoloRegisTanks'
@@ -25,9 +36,7 @@ import { CharacterToolSearch } from '../components/CharacterToolSearch'
 import { SoloBackupSettings } from '../components/solo/SoloBackupSettings'
 import { SoloRecoveryActivity } from '../components/solo/SoloRecoveryActivity'
 import { SoloGameActivity } from '../components/solo/SoloGameActivity'
-import { SoloNumericSettingInput } from '../components/solo/SoloNumericSettingInput'
 import { WickMaps } from './WickMaps'
-import { AugmentPicker } from '../components/AugmentPicker'
 import {
   SoloInventoryExplorer,
   SoloWeaponAmmoEditor,
@@ -99,8 +108,6 @@ import {
   getHouseSwatchCosmetics,
   getVehicleKitCatalog,
   type BlueprintFile,
-  type AugmentSelection,
-  type CatalogItem,
   type CosmeticEntry,
   type GiveItemEntry,
   type VehicleKitCatalog,
@@ -118,7 +125,7 @@ const SOLO_ITEM_TOOLS = [
 ] as const
 
 const SOLO_UNLOCK_TOOLS = [
-  { id: 'story', label: 'Complete Story', icon: 'Route' },
+  { id: 'story', label: 'Complete Story', icon: 'Zap' },
   { id: 'trainers', label: 'Trainers and Skills', icon: 'GraduationCap' },
   { id: 'codex', label: 'Complete Codex', icon: 'BookOpen' },
   { id: 'tutorials', label: 'Complete Tutorials', icon: 'BookOpen' },
@@ -127,11 +134,19 @@ const SOLO_UNLOCK_TOOLS = [
   { id: 'points', label: 'Progression points', icon: 'Gauge' },
 ] as const
 
+const SOLO_TRAINERS = [
+  { job: 'Swordmaster', name: 'Swordmaster' },
+  { job: 'Trooper', name: 'Trooper' },
+  { job: 'Mentat', name: 'Mentat' },
+  { job: 'BeneGesserit', name: 'Bene Gesserit' },
+  { job: 'Planetologist', name: 'Planetologist' },
+] as const
+
 const SOLO_OVERVIEW_VIEWS = ['Snapshot', 'Currency & identity'] as const
 const SOLO_ADVANCED_VIEWS = ['Diagnostics'] as const
 
 type Tab = 'overview' | 'settings' | 'mods' | 'backups' | 'character' | 'dd-map'
-const SOLO_PROGRESSION_VIEWS: readonly (CharacterProgressionView | 'Codex')[] = CHARACTER_PROGRESSION_VIEWS.filter(view => view !== 'Journey')
+const SOLO_PROGRESSION_VIEWS: readonly (CharacterProgressionView | 'Codex')[] = CHARACTER_PROGRESSION_VIEWS
 const TABS: Array<{ id: Tab; label: string; icon: string }> = [
   { id: 'overview', label: 'Solo overview', icon: 'LayoutGrid' },
   { id: 'settings', label: 'Settings', icon: 'SlidersHorizontal' },
@@ -213,6 +228,8 @@ const SOLO_BOOLEAN_SETTINGS = new Set([
   'bLandsraadDisableDecreeRerollLimit',
 ])
 
+const SOLO_BACKUP_MAPS_DEFAULT = '((Name="HaggaBasin"), (Name="Editor_Default"), (Name="IGW_Test_Small"), (Name="PolarCap_1"))'
+
 const SOLO_INTEGER_SETTINGS = new Set([
   'FiefdomLimit',
   'MaxLandclaimSegments',
@@ -260,6 +277,10 @@ export function getSoloSettingControl(key: string): SoloSettingControl {
 export function validateSoloSettingChanges(settings: Record<string, string>): string | null {
   for (const [key, rawValue] of Object.entries(settings)) {
     const value = rawValue.trim()
+    if (key === BACKUP_MAPS_KEY) {
+      if (!parseBackupMapList(value)) return 'Choose a valid list of maps for the Solo Base Backup Tool.'
+      continue
+    }
     if (key === 'm_DayLengthMinutes' && value === '') continue
     const control = getSoloSettingControl(key)
     if (control.type === 'boolean' && value !== 'True' && value !== 'False') {
@@ -280,98 +301,30 @@ export function validateSoloSettingChanges(settings: Record<string, string>): st
   return null
 }
 
-function SoloBooleanControl({
-  value,
-  on,
-  off,
-  disabled,
-  label,
-  onChange,
-}: {
-  value: string
-  on: string
-  off: string
-  disabled: boolean
-  label: string
-  onChange: (value: string) => void
-}) {
-  const selected = value.toLowerCase()
-  const buttonClass = 'flex-1 px-3 py-2 rounded-lg border text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed'
-  return (
-    <div className="mt-2 flex items-center gap-2" role="group" aria-label={label}>
-      <button
-        type="button"
-        className={`${buttonClass} ${selected === off.toLowerCase()
-          ? 'border-danger/40 bg-danger/20 text-danger'
-          : 'border-border bg-surface-2 text-text-muted'}`}
-        aria-pressed={selected === off.toLowerCase()}
-        disabled={disabled}
-        onClick={() => onChange(off)}
-      >
-        Disabled
-      </button>
-      <button
-        type="button"
-        className={`${buttonClass} ${selected === on.toLowerCase()
-          ? 'border-success/40 bg-success/20 text-success'
-          : 'border-border bg-surface-2 text-text-muted'}`}
-        aria-pressed={selected === on.toLowerCase()}
-        disabled={disabled}
-        onClick={() => onChange(on)}
-      >
-        Enabled
-      </button>
-    </div>
-  )
+const SOLO_GAME_FIELDS: Record<string, Omit<GameConfigField, 'key' | 'file'> & { category: string }> = {
+  [BACKUP_MAPS_KEY]: {
+    section: '/Script/DuneSandbox.BuildingSettings', label: 'Allowed Maps', type: 'string',
+    category: 'Base backups', default: SOLO_BACKUP_MAPS_DEFAULT,
+    help: 'Choose where you can back up and restore bases.',
+  },
+  m_DayLengthMinutes: {
+    section: '/Script/DuneSandbox.TimeOfDaySettings', label: 'Day length (minutes)', type: 'float',
+    category: 'Time of Day', min: 0,
+    help: 'Default: 30 minutes. Leave blank to remove the override and use the game default.',
+  },
+  m_NodeValueToSpiceResourceRatio: {
+    section: '/Script/DuneSandbox.SpiceHarvestingSystem', label: 'Spice harvest yield', type: 'float',
+    category: 'Spice', min: 0, help: 'Lower values give more spice. Higher values give less.',
+  },
+  m_bAreSecurityZonesEnabled: {
+    section: '/Script/DuneSandbox.SecurityZonesSubsystem', label: 'Security zones enabled', type: 'bool',
+    category: 'PvP & Security', help: 'Controls the security-zone restrictions in Solo.',
+  },
+  PlayerInventoryStartingSize: {
+    section: '/Script/DuneSandbox.InventorySystemSettings', label: 'Starting inventory size', type: 'int',
+    category: 'Inventory', min: 1, max: 2147483647,
+  },
 }
-
-const SETTING_GROUPS: Array<{ title: string; keys: string[] }> = [
-  {
-    title: 'World and economy',
-    keys: [
-      'DifficultyLevel', 'm_DayLengthMinutes', 'GatheringAmount', 'm_NodeValueToSpiceResourceRatio', 'CraftingCost',
-      'WaterExtractionRate', 'CraftingTimeMultiplier', 'BuildingCostMultiplier',
-      'ResourceRespawnSpeed', 'LootRespawnSpeed', 'FuelBurnTimeMultiplier',
-      'InventoryVolumeMultiplier', 'PlayerInventoryStartingSize',
-    ],
-  },
-  {
-    title: 'Player and NPC balance',
-    keys: [
-      'PlayerDamageToPlayer', 'PlayerDamageToNPC', 'PlayerDamageToVehicle',
-      'PlayerStaminaDrain', 'IntelPointsGainMultiplier', 'NPCHealth',
-      'NPCDamageToPlayer', 'NPCDamageToNPC', 'NPCRespawnMultiplier',
-      'PVPDamageStructures', 'PlayerShieldDamageAbsorptionMultiplier',
-      'NPCShieldDamageAbsorptionMultiplier',
-    ],
-  },
-  {
-    title: 'Experience and survival',
-    keys: [
-      'GlobalXpMultiplier', 'CombatXp', 'GatheringXp', 'MissionXp',
-      'ItemDurabilityDrainMultiplier', 'bEnableItemMaxDurabilityLoss',
-      'HeatBuildupRate', 'ColdBuildupRate', 'ThirstMultiplier',
-      'DropEquipmentOnDeath', 'PlayerDeathLootRule',
-    ],
-  },
-  {
-    title: 'World threats and building',
-    keys: [
-      'm_bAreSecurityZonesEnabled',
-      'bAllowDynamicBuildingDamage', 'bAllowSandstorms', 'bAllowSandworms',
-      'SandwormConsequences', 'bIsBuildingRestrictionsEnabled', 'FiefdomLimit',
-      'BuildingPieceLimitMultiplier', 'MaxLandclaimSegments',
-      'bBuildingInfiniteStability', 'BaseBackupToolTimeRestriction',
-    ],
-  },
-  {
-    title: 'Landsraad',
-    keys: [
-      'LandsraadContributionMultiplier', 'LandsraadSpecializationXpMultiplier',
-      'LandsraadFactionStandingMultiplier', 'bLandsraadDisableDecreeRerollLimit',
-    ],
-  },
-]
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
@@ -550,10 +503,17 @@ export function SoloMode() {
   const [unlockTool, setUnlockTool] = useState<string | null>(null)
   const [progressionView, setProgressionView] = useState<CharacterProgressionView | 'Codex'>('Specializations')
   const statusState = useApi<SoloStatus>('/api/solo/status')
+  const journeyToken = statusState.data?.profileToken ?? ''
+  const soloJourneyState = useApi<{ nodes: JourneyNode[]; profileToken: string }>(
+    '/api/solo/journey?expectedProfileToken=' + encodeURIComponent(journeyToken),
+    { enabled: !!journeyToken && tab === 'character' && characterHome === 'Progression' && progressionView === 'Journey' },
+  )
   const runtimeState = useApi<SoloRuntime>('/api/solo/runtime', { intervalMs: 3000 })
   const connected = statusState.data?.connected === true
   const activeProfileToken = statusState.data?.profileToken ?? ''
   const [connectionRevision, setConnectionRevision] = useState(0)
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('official')
+  const [settingsReview, setSettingsReview] = useState(false)
   const settingsState = useApi<SoloSettingsResponse>('/api/solo/settings', { enabled: connected })
   const consoleSettingsState = useApi<SoloConsoleSettingsResponse>(
     '/api/solo/console-settings',
@@ -578,24 +538,23 @@ export function SoloMode() {
   const [backupPage, setBackupPage] = useState(0)
   const [backupView, setBackupView] = useState<'local' | 'archive'>('local')
   const [backupSearch, setBackupSearch] = useState('')
-  const [backupSort, setBackupSort] = useState<'newest' | 'oldest'>('newest')
+  const [backupSort, setBackupSort] = useState<'newest' | 'oldest' | 'largest' | 'smallest' | 'name'>('newest')
   const allBackups = backupsState.data?.backups ?? []
   const localBackups = allBackups.filter(backup => backup.source !== 'archive')
   const archivedBackups = allBackups.filter(backup => backup.source === 'archive')
   const viewBackups = (backupView === 'local' ? localBackups : archivedBackups)
     .filter(backup => `${backup.characterName ?? ''} ${backup.name} ${backup.relativePath} ${backup.modifiedAt} ${new Date(backup.modifiedAt).toLocaleString()}`.toLowerCase().includes(backupSearch.trim().toLowerCase()))
-    .sort((a, b) => (backupSort === 'newest' ? -1 : 1) * a.modifiedAt.localeCompare(b.modifiedAt))
+    .sort((a, b) => {
+      if (backupSort === 'name') return a.name.localeCompare(b.name)
+      if (backupSort === 'largest' || backupSort === 'smallest') return (backupSort === 'largest' ? -1 : 1) * (a.bytes - b.bytes)
+      return (backupSort === 'newest' ? -1 : 1) * a.modifiedAt.localeCompare(b.modifiedAt)
+    })
   const backupCount = viewBackups.length
   const backupPageCount = Math.max(1, Math.ceil(backupCount / 25))
   const currentBackupPage = Math.min(backupPage, backupPageCount - 1)
   const visibleBackups = viewBackups.slice(currentBackupPage * 25, (currentBackupPage + 1) * 25)
   const [selectedBackupPaths, setSelectedBackupPaths] = useState<Set<string>>(new Set())
   const [notice, setNotice] = useState<{ kind: 'ok' | 'warn' | 'err'; text: string } | null>(null)
-  const [itemTemplate, setItemTemplate] = useState('')
-  const [itemDisplay, setItemDisplay] = useState<string | undefined>()
-  const [itemQuantity, setItemQuantity] = useState(1)
-  const [itemQuality, setItemQuality] = useState(0)
-  const [itemAugments, setItemAugments] = useState<AugmentSelection[]>([])
   const [inventoryDestination, setInventoryDestination] = useState('')
   const [moddedStorageCapacity, setModdedStorageCapacity] = useState(false)
   const [vehicleKits, setVehicleKits] = useState<VehicleKitCatalog | null>(null)
@@ -609,7 +568,6 @@ export function SoloMode() {
   const [scripDraft, setScripDraft] = useState(0)
   const [skillPointsDraft, setSkillPointsDraft] = useState(0)
   const [intelDraft, setIntelDraft] = useState(0)
-  const [trainerJob, setTrainerJob] = useState('Swordmaster')
   const [testingStation, setTestingStation] = useState('all')
   const [soloChallengeLevel, setSoloChallengeLevel] = useState(100)
   const validSoloChallengeLevel = Number.isInteger(soloChallengeLevel) && soloChallengeLevel >= 1 && soloChallengeLevel <= 999
@@ -691,10 +649,6 @@ export function SoloMode() {
       .catch(() => setVehicleKits(null))
   }, [connected, vehicleKits])
 
-  const settingsByKey = useMemo(
-    () => new Map((settingsState.data?.entries ?? []).map(entry => [entry.key, entry])),
-    [settingsState.data],
-  )
   const changedSettings = useMemo(() => {
     const changes = getPendingSoloSettingChanges(settingsState.data?.entries ?? [], draft)
     const saved = settingsState.data?.difficulty
@@ -710,6 +664,10 @@ export function SoloMode() {
     }
     return changed
   }, [consoleDraft, consoleSettingsState.data])
+
+  const extraGameGroups = settingsState.data?.additionalGameFields ?? []
+  const extraGameFields = new Map(extraGameGroups.flatMap(group => group.fields.map(field => [field.key, field] as const)))
+  const settingEdits = Object.keys(changedSettings).length + Object.keys(changedConsoleSettings).length
 
   const scanPath = async (path: string) => {
     const discovery = await discoverSolo(path, savePlatform)
@@ -798,7 +756,7 @@ export function SoloMode() {
     }
     const restoring = changedSettings.DifficultyLevel === 'Custom' && settingsState.data?.difficulty?.customValues
     const validationError = validateSoloSettingChanges(Object.fromEntries(Object.entries(changedSettings)
-      .filter(([key, value]) => key !== 'DifficultyLevel' && !(restoring && value === '' && restoring[key] === ''))))
+      .filter(([key, value]) => key !== 'DifficultyLevel' && !extraGameFields.has(key) && !(restoring && value === '' && restoring[key] === ''))))
     if (validationError) {
       setNotice({ kind: 'err', text: validationError })
       return
@@ -806,48 +764,17 @@ export function SoloMode() {
     setBusy('settings')
     setNotice(null)
     try {
-      const result = await saveSoloSettings(changedSettings, statusState.data?.profileToken ?? '')
-      setNotice({
-        kind: 'ok',
-        text: result.backupPath
-          ? `Solo settings applied and verified. Backup: ${result.backupPath}`
-          : 'Solo settings created and verified.',
-      })
-      await settingsState.refresh()
-      await statusState.refresh()
-      await runtimeState.refresh()
-    } catch (error) {
-      setNotice({ kind: 'err', text: error instanceof Error ? error.message : String(error) })
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  const saveConsoleSettings = async () => {
-    if (!selectionMatchesActive) {
-      setNotice({ kind: 'err', text: 'Connect and validate the selected Retail Solo profile before applying Engine.ini settings.' })
-      return
-    }
-    if (gameRunning) {
-      setNotice({ kind: 'err', text: 'Close Dune: Awakening completely before applying Retail Engine.ini settings.' })
-      return
-    }
-    if (Object.keys(changedConsoleSettings).length === 0) return
-
-    setBusy('console-settings')
-    setNotice(null)
-    try {
-      const result = await saveSoloConsoleSettings(
-        changedConsoleSettings,
-        statusState.data?.profileToken ?? '',
-      )
-      setNotice({
-        kind: 'ok',
-        text: result.backupPaths.length > 0
-          ? `Retail Solo Engine.ini settings applied and verified. Previous file retained at ${result.backupPaths.join('; ')}`
-          : 'Retail Solo Engine.ini settings created and verified.',
-      })
-      await Promise.all([consoleSettingsState.refresh(), runtimeState.refresh()])
+      const token = statusState.data?.profileToken ?? ''
+      if (Object.keys(changedSettings).length) {
+        await saveSoloSettings(changedSettings, token)
+        await settingsState.refresh()
+      }
+      if (Object.keys(changedConsoleSettings).length) {
+        await saveSoloConsoleSettings(changedConsoleSettings, token)
+        await consoleSettingsState.refresh()
+      }
+      setNotice({ kind: 'ok', text: 'Solo settings saved and verified.' })
+      await Promise.all([statusState.refresh(), runtimeState.refresh()])
     } catch (error) {
       setNotice({ kind: 'err', text: error instanceof Error ? error.message : String(error) })
     } finally {
@@ -887,6 +814,26 @@ export function SoloMode() {
     } finally {
       setBusy(null)
     }
+  }
+
+  const renderSoloJourney = (category: 'story' | 'tutorial') => (
+    <SoloJourneyCompletion category={category} disabled={!canMutateActiveProfile || gameRunning || !!busy}
+      busy={busy === 'progression:journey'} progression={inspection?.progression}
+      onRun={quest => void runProgressionAction('journey',
+        quest === 'npe' ? 'Complete Solo tutorial (NPE)' : 'Complete Solo main quest',
+        quest === 'npe' ? completeSoloNpe
+          : quest === 'DA_MQ_FindTheFremen' ? completeSoloFindTheFremen
+            : token => unlockSoloMainQuest(quest, token))} />
+  )
+
+  const downloadBackup = (backup: SoloBackup) => {
+    const url = new URL(authenticatedApiNavigation('/api/solo/backups/download'), window.location.origin)
+    url.searchParams.set('relativePath', backup.relativePath)
+    url.searchParams.set('expectedProfileToken', activeProfileToken)
+    const link = document.createElement('a')
+    link.href = url.href
+    link.download = backup.name
+    link.click()
   }
 
   const restoreBackup = async (backup: SoloBackup, filePath?: string) => {
@@ -1028,31 +975,6 @@ export function SoloMode() {
       return false
     } finally {
       setBusy(null)
-    }
-  }
-
-  const giveOneItem = async () => {
-    if (!itemTemplate.trim()) {
-      setNotice({ kind: 'err', text: 'Choose an item from the catalog.' })
-      return
-    }
-    const quantity = Math.max(1, Math.min(100000, Math.trunc(itemQuantity || 1)))
-    const quality = Math.max(0, Math.min(5, Math.trunc(itemQuality || 0)))
-    const granted = await giveSoloItems(
-      [{
-        templateId: itemTemplate.trim(),
-        quantity,
-        quality,
-        augments: itemAugments,
-      }],
-      itemDisplay ? `${quantity} x ${itemDisplay}` : `${quantity} x ${itemTemplate}`,
-    )
-    if (granted) {
-      setItemTemplate('')
-      setItemDisplay(undefined)
-      setItemQuantity(1)
-      setItemQuality(0)
-      setItemAugments([])
     }
   }
 
@@ -1402,7 +1324,7 @@ export function SoloMode() {
         kind: 'ok',
         text: `${label} completed and verified. Recovery snapshot available in Backups.`,
       })
-      await Promise.all([statusState.refresh(), runtimeState.refresh(), backupsState.refresh()])
+      await Promise.all([statusState.refresh(), runtimeState.refresh(), backupsState.refresh(), soloJourneyState.refresh()])
       return true
     } catch (error) {
       setNotice({ kind: 'err', text: error instanceof Error ? error.message : String(error) })
@@ -1446,6 +1368,33 @@ export function SoloMode() {
   const status = statusState.data
   const runtime = runtimeState.data
   const inspection = status?.inspection
+
+  const itemDelivery = (inspection?.inventories.length ?? 0) === 0 ? (
+    <p className="text-xs text-warning">Connect a Solo save with an available inventory before giving items.</p>
+  ) : (
+    <div className="space-y-2">
+      <label className="block text-[11px] uppercase tracking-wider text-text-dim">
+        Destination
+        <select className={SOLO_INPUT_CLASS} value={inventoryDestination} disabled={busy !== null}
+          onChange={event => setInventoryDestination(event.target.value)}>
+          {inspection!.inventories.map(inventory => (
+            <option key={inventory.key} value={inventory.key}>
+              {inventory.label} · {inventory.itemRows}/{inventory.maxItemCount || 'unlimited'} slots
+              {inventory.maxItemVolume > 0 && ' · ' + inventory.usedVolume.toFixed(2) + '/' + inventory.maxItemVolume.toFixed(2) + ' volume'}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex items-center gap-2 text-xs text-text-muted">
+        <input className="accent-ibad" type="checkbox" checked={moddedStorageCapacity} disabled={busy !== null}
+          onChange={event => setModdedStorageCapacity(event.target.checked)} />
+        Modded storage capacity (skip volume checks)
+      </label>
+    </div>
+  )
+  const inventoryKindMatches = (kind: string) => itemView === 'Bank' ? kind === 'bank'
+    : itemView === 'Storage containers' ? ['storage', 'developer-storage'].includes(kind)
+      : ['backpack', 'equipment'].includes(kind)
 
   return (
     <>
@@ -1652,7 +1601,7 @@ export function SoloMode() {
           if (destination.home === 'Overview') setOverviewView(destination.view === 'Currency & identity' ? 'Currency & identity' : 'Snapshot')
           if (destination.home === 'Advanced') setAdvancedView('Diagnostics')
           if (destination.itemView) setItemView(destination.itemView)
-          if (destination.progressionView === 'Journey') { setProgressionView('Unlocks & rewards'); setUnlockTool('story') }
+          if (destination.progressionView === 'Journey') { setProgressionView('Journey') }
           else if (destination.progressionView) setProgressionView(destination.progressionView)
         }} />
         <CharacterHomeNavigation options={CHARACTER_HOMES} value={characterHome} onChange={value => { setCharacterHome(value); setItemTool(null); setUnlockTool(null) }} ariaLabel="Solo character sections" className="player-home-nav" buttonClassName="" />
@@ -1779,62 +1728,15 @@ export function SoloMode() {
       )}
 {tab === 'character' && characterHome === 'Items' && (
         <div className="space-y-4">
-{(['Appearance', 'Vehicles'].includes(itemView) || (itemView === 'Give & repair' && ['give-item', 'give-package'].includes(itemTool ?? ''))) && <><div className="card p-5 sticky top-0 z-20 bg-surface/95 backdrop-blur-sm shadow-lg">
-            <div className="flex items-start justify-between gap-4 mb-4">
-              <div>
-                <h2 className="font-semibold flex items-center gap-2">
-                  <Icon name="PackageOpen" size={16} /> Item delivery
-                </h2>
-                <p className="text-sm text-text-muted mt-1">Choose a destination. Close Dune before granting items.</p>
-              </div>
-              <StatusPill ok={!gameRunning}>
-                {gameRunning ? 'Close game to give items' : 'Offline writes available'}
-              </StatusPill>
-            </div>
-
-            {(inspection?.inventories.length ?? 0) === 0 ? (
-              <div className="rounded border border-warning/30 bg-warning/5 p-3 text-sm text-text-muted">
-                No supported inventory was found. Enter the Solo world once, let the character load, exit fully, then Refresh.
-              </div>
-            ) : (
-              <label className="block">
-                <span className="text-xs text-text-muted">Destination</span>
-                <select
-                  className={`${SOLO_INPUT_CLASS} mt-1`}
-                  style={{ colorScheme: 'inherit' }}
-                  value={inventoryDestination}
-                  onChange={event => setInventoryDestination(event.target.value)}
-                  onWheel={event => event.currentTarget.blur()}
-                  disabled={busy !== null}
-                >
-                  {inspection!.inventories.map(inventory => (
-                    <option key={inventory.key} value={inventory.key}>
-                      {inventory.label} - {inventory.itemRows}/{inventory.maxItemCount || 'unlimited'} slots
-                      {inventory.maxItemVolume > 0
-                        ? ` - ${inventory.usedVolume.toFixed(2)}/${inventory.maxItemVolume.toFixed(2)} volume`
-                        : ''}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-xs text-text-dim mt-1">
-                  DST checks free slots before every grant. Volume limits are also checked unless you enable modded storage capacity below.
-                </p>
-              </label>
-            )}
-          </div><label className="flex items-start gap-2 text-sm mb-4">
-            <input type="checkbox" checked={moddedStorageCapacity} disabled={busy !== null}
-              onChange={event => setModdedStorageCapacity(event.target.checked)} />
-            <span>Modded storage capacity  -  skip volume limit checks
-              <span className="block text-xs text-text-dim">Use when a mod changes backpack, bank, or storage volume in game. Saved capacities may not reflect the mod. Free-slot checks still apply.</span>
-            </span>
-          </label></>}
-{itemView === "Character Inventory" && <>
+{['Appearance', 'Vehicles'].includes(itemView) && <div className="card p-4">{itemDelivery}</div>}
+{['Character Inventory', 'Storage containers', 'Bank'].includes(itemView) && <>
 <SoloInventoryExplorer
-            key={activeProfileToken ?? 'disconnected'}
-            items={inspection?.inventoryItems ?? []}
+            key={(activeProfileToken ?? 'disconnected') + ':' + itemView}
+            title={itemView}
+            items={(inspection?.inventoryItems ?? []).filter(item => inventoryKindMatches(item.destinationKind))}
             onRefresh={() => { void Promise.all([statusState.refresh(), runtimeState.refresh()]) }}
             refreshing={statusState.loading || busy !== null}
-            inventories={inspection?.inventories ?? []}
+            inventories={(inspection?.inventories ?? []).filter(inventory => inventoryKindMatches(inventory.kind))}
             connected={connected}
             disabled={!canMutateActiveProfile || gameRunning || busy !== null}
             busyItemId={busy?.startsWith('delete-item:') ? Number(busy.slice('delete-item:'.length))
@@ -1844,21 +1746,20 @@ export function SoloMode() {
             onDelete={(item, location, quantity) => { void deleteInventoryItem(item, location, quantity) }}
             onEdit={status?.legacyAdapter ? undefined : editInventoryItem}
           />
-<SoloWeaponAmmoEditor
+{itemView === 'Character Inventory' && <SoloWeaponAmmoEditor
             weapons={inspection?.rangedWeapons ?? []}
             disabled={!canMutateActiveProfile || gameRunning || busy !== null}
             busy={busy?.startsWith('ammo:') ?? false}
             onSave={(weapon, ammo) => { void setWeaponAmmo(weapon.itemId, weapon.displayName, ammo) }}
-          />
+          />}
 </>}
 {itemView === "Give & repair" && <>
-<div className="space-y-3">{SOLO_ITEM_TOOLS.map(choice => <details key={choice.id} className="card" open={itemTool === choice.id}>
-  <summary role="button" aria-label={choice.label} aria-expanded={itemTool === choice.id} className="flex items-center gap-3 cursor-pointer list-none p-4" onClick={event => {event.preventDefault();setItemTool(current => current === choice.id ? null : choice.id)}}>
-    <Icon name={choice.icon} size={20} /><strong className="flex-1">{choice.label}</strong><span className="text-xs text-text-muted">Game closed</span><Icon name={itemTool === choice.id ? 'ChevronDown' : 'ChevronRight'} size={18} />
-  </summary>
-  {itemTool === choice.id && <div className="p-4 border-t border-border space-y-4">
-{itemTool === 'repair' && <div>
-<section className="card p-5 space-y-3"><h3 className="font-semibold">Repair equipment</h3><button className="btn-secondary" disabled={!canMutateActiveProfile || gameRunning || busy !== null} onClick={() => void repairEquipment()}>Repair all carried equipment</button>
+<div className="space-y-3">{SOLO_ITEM_TOOLS.map(choice => <CharacterActionRow key={choice.id}
+  label={choice.label} buttonLabel={choice.label} icon={choice.icon} open={itemTool === choice.id}
+  requirement={gameRunning ? 'Close Dune' : 'Game closed'}
+  onToggle={() => setItemTool(current => current === choice.id ? null : choice.id)}>
+  <div className="space-y-3">
+{itemTool === 'repair' && <section className="space-y-3"><button className="btn-secondary" disabled={!canMutateActiveProfile || gameRunning || busy !== null} onClick={() => void repairEquipment()}>Repair all carried equipment</button>
 <div className="flex flex-wrap gap-2 items-center">
             <label htmlFor="solo-repair-container">Repair a storage container</label>
             <select id="solo-repair-container" value={repairContainer} disabled={!canMutateActiveProfile || gameRunning || busy !== null} onChange={event => setRepairContainer(event.target.value)}>
@@ -1866,8 +1767,7 @@ export function SoloMode() {
               {(inspection?.inventories ?? []).filter(inv => inv.kind === 'storage' || inv.kind === 'developer-storage').map(inv => <option key={inv.key} value={inv.key}>{inv.label} ({inv.itemRows} items)</option>)}
             </select>
             <button className="btn-secondary" disabled={!repairContainer || !canMutateActiveProfile || gameRunning || busy !== null} onClick={() => void repairEquipment(repairContainer)}>Repair contents</button>
-          </div></section>
-</div>}
+          </div></section>}
 {itemTool === 'water' && <div>
 <div className="card p-5">
             <div className="flex items-start justify-between gap-4 mb-4">
@@ -1911,80 +1811,20 @@ export function SoloMode() {
             )}
           </div>
 </div>}
-{itemTool === 'give-item' && <div>
-<div className="card p-5">
-              <h3 className="font-semibold mb-1">Give Item</h3>
-              <p className="text-xs text-text-muted mb-4">Search the same DST item catalog used by Self-Hosted Gameplay Admin.</p>
-              <ItemPicker
-                value={itemTemplate}
-                displayValue={itemDisplay}
-                onChange={(templateId: string, item?: CatalogItem) => {
-                  setItemTemplate(templateId)
-                  setItemDisplay(item?.name)
-                  setItemAugments([])
-                }}
-                label="Item"
-                placeholder="Search name or template id"
-                disabled={!canMutateActiveProfile || gameRunning}
-              />
-
-
-              <div className="grid grid-cols-2 gap-3 mt-3">
-                <label>
-                  <span className="text-xs text-text-muted">Quantity</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={100000}
-                    className={`${SOLO_INPUT_CLASS} mt-1`}
-                    value={itemQuantity}
-                    onChange={event => setItemQuantity(Number(event.target.value))}
-                    disabled={!canMutateActiveProfile || gameRunning}
-                  />
-                </label>
-                <label>
-                  <span className="text-xs text-text-muted">Quality 0-5</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={5}
-                    className={`${SOLO_INPUT_CLASS} mt-1`}
-                    value={itemQuality}
-                    onChange={event => setItemQuality(Number(event.target.value))}
-                    disabled={!canMutateActiveProfile || gameRunning}
-                  />
-                </label>
-              </div>
-              <div className="mt-3">
-                <AugmentPicker
-                  templateId={itemTemplate}
-                  displayName={itemDisplay ?? ''}
-                  selected={itemAugments}
-                  disabled={!canMutateActiveProfile || gameRunning}
-                  onSelectedChange={setItemAugments}
-                />
-              </div>
-              <button
-                className={`btn-primary w-full mt-4 justify-center ${SOLO_DISABLED_PRIMARY_CLASS}`}
-                disabled={
-                  !canMutateActiveProfile
-                  || gameRunning
-                  || !itemTemplate.trim()
-                  || (itemAugments.length > 0 && itemQuantity !== 1)
-                }
-                onClick={() => void giveOneItem()}
-              >
-                <Icon name={busy === 'give-items' ? 'LoaderCircle' : 'PackagePlus'} size={14} className={busy === 'give-items' ? 'animate-spin' : ''} />
-                Give item
-              </button>
-            </div>
-</div>}
-{itemTool === 'give-package' && <div>
-<div className="card p-5">
-            <h3 className="font-semibold mb-1">Give Package</h3>
-            <p className="text-xs text-text-muted mb-4">
-              Create, import, edit, delete, and grant the same saved packages used elsewhere in DST. Package management does not require Self-Hosted setup.
-            </p>
+{itemTool === 'give-item' && <>
+  {itemDelivery}
+  <p className="text-xs text-text-dim italic mb-3 leading-relaxed">Close Dune before giving items to the selected inventory.</p>
+  <GiveItemForm busy={busy === 'give-items'} disabled={!canMutateActiveProfile || gameRunning || !inventoryDestination}
+    submitLabel="Give Item" playerOnline={false} showOverflow={false} maxQuantity={100000}
+    onSubmit={(templateId, quantity, quality, _overflow, augments, name) =>
+      giveSoloItems([{ templateId, quantity, quality, augments }], quantity + ' × ' + name)
+    }
+    onSubmitTierSet={(templateId, quantity) =>
+      giveSoloItems([0, 1, 2, 3, 4, 5].map(quality => ({ templateId, quantity, quality })), 'Grade 0–5 items')
+    } />
+</>}
+{itemTool === 'give-package' && <>
+            {itemDelivery}
             <GivePackageForm
               busy={busy !== null}
               giveDisabled={!canMutateActiveProfile || gameRunning}
@@ -1997,12 +1837,11 @@ export function SoloMode() {
                 )
               }}
             />
-          </div>
-</div>}
+</>}
 {itemTool === 'augments' && <div>
 <div className="card p-5 xl:col-span-2">
               <h3 className="font-semibold mb-1">Max Augment Attributes</h3>
-              <p className="text-xs text-text-muted">Maximize rolls on carried augments. Zero rolls are kept. Developer Storage is excluded.</p>
+              <p className="text-xs text-text-muted">If you only have a schematic, learn it and craft the augment first. This maximizes existing non-zero rolls on carried augments. Developer Storage is excluded.</p>
               <div className="rounded border border-warning/30 bg-warning/5 p-3 mt-4 text-xs text-text-muted">
                 Close the game fully; DST retains the current save before writing. Relog after the action.
               </div>
@@ -2016,8 +1855,8 @@ export function SoloMode() {
               </button>
             </div>
 </div>}
-</div>}
-</details>)}</div>
+  </div>
+</CharacterActionRow>)}</div>
 </>}
 {itemView === "Appearance" && <>
 <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
@@ -2090,9 +1929,9 @@ export function SoloMode() {
 </>}
 {itemView === "Blueprints" && <>
 <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-<div className="card p-5 xl:col-span-2">
+<section aria-labelledby="solo-blueprint-export-heading" className="card p-5 xl:col-span-2">
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                <h3 className="flex items-center gap-2 font-semibold">
+                <h3 id="solo-blueprint-export-heading" className="flex items-center gap-2 font-semibold">
                   <Icon name="Download" size={15} /> Export Base Blueprint
                 </h3>
                 <button type="button" className="btn-secondary"
@@ -2104,6 +1943,7 @@ export function SoloMode() {
               <p className="text-xs text-text-muted mb-4">
                 Download a saved Solo solido as portable DST JSON for backup or transfer.
               </p>
+              <div className="mb-4"><DuneBaseBuilderCard /></div>
               {savedBlueprints.length === 0 ? (
                 <div className="rounded border border-border bg-surface-2/50 p-3 text-xs text-text-muted">
                   {blueprintsState.loading
@@ -2137,7 +1977,7 @@ export function SoloMode() {
                   {blueprintsState.error}
                 </div>
               )}
-            </div>
+            </section>
 <div className="card p-5 xl:col-span-2">
               <h3 className="font-semibold mb-1 flex items-center gap-2">
                 <Icon name="ScrollText" size={15} /> Import Base Blueprint
@@ -2233,10 +2073,6 @@ export function SoloMode() {
               Retail Solo progression actions require the game to be fully closed. Recovery snapshots protect changes; optional backup management archives older copies.
             </span>
           </div>
-<div className="card p-4 flex items-center justify-between gap-4 flex-wrap">
-  <div className="min-w-0 flex-1"><h2 className="font-semibold">Reset to Post-NPE (keep skills &amp; points)</h2><p className="text-sm text-text-muted mt-1">Replay after the tutorial, keep learned skills and point balances, and return to Griffin’s Reach.</p></div>
-  <button type="button" className="btn-secondary" aria-label="Reset to Post-NPE (keep skills & points)" disabled={!canMutateActiveProfile || gameRunning || !!busy} onClick={() => void runProgressionAction('reset-post-npe', 'Reset to post-NPE', resetSoloPostNpe)}>{busy === 'progression:reset-post-npe' ? 'Resetting…' : 'Reset to Post-NPE'}</button>
-</div>
 {progressionView === "Specializations" && <>
 <div className="space-y-4">
 <SoloCharacterXp disabled={!canMutateActiveProfile || gameRunning || !!busy}
@@ -2265,28 +2101,26 @@ export function SoloMode() {
             />
 </div>
 </>}
+{progressionView === 'Journey' && <JourneyNodesBrowser
+  key={journeyToken}
+  nodes={selectionMatchesActive && soloJourneyState.data?.profileToken === journeyToken ? soloJourneyState.data.nodes : []}
+  loading={selectionMatchesActive && !!journeyToken && soloJourneyState.loading}
+  err={selectionMatchesActive ? soloJourneyState.error : null}
+  emptyMessage="No journey nodes recorded for this character yet."
+  actions={<button type="button" className="btn-secondary shrink-0 text-xs"
+    aria-label="Reset to Post-NPE (keep skills & points)"
+    title="Replay after the tutorial, keep learned skills and point balances, and return to Griffin’s Reach"
+    disabled={!canMutateActiveProfile || gameRunning || !!busy}
+    onClick={() => void runProgressionAction('reset-post-npe', 'Reset to post-NPE', resetSoloPostNpe)}>
+    <Icon name="RefreshCw" size={12} /> {busy === 'progression:reset-post-npe' ? 'Resetting…' : 'Reset to Post-NPE'}
+  </button>} />}
 {progressionView === "Unlocks & rewards" && <>
-<div className="space-y-3">{SOLO_UNLOCK_TOOLS.map(tool => <details key={tool.id} open={unlockTool === tool.id} className="card overflow-hidden">
-  <summary onClick={event => { event.preventDefault(); setUnlockTool(current => current === tool.id ? null : tool.id) }} className="cursor-pointer min-h-14 flex items-center gap-3 p-4 font-medium"><Icon name={tool.icon} size={18} />{tool.label}<Icon name={unlockTool === tool.id ? 'ChevronDown' : 'ChevronRight'} size={16} className="ml-auto" /></summary>
-  <div className="p-4 border-t border-border">
-
-{tool.id === 'story' && <><SoloJourneyCompletion category="story" disabled={!canMutateActiveProfile || gameRunning || !!busy}
-              busy={busy === 'progression:journey'} progression={inspection?.progression}
-              onRun={quest => void runProgressionAction('journey',
-                quest === 'npe' ? 'Complete Solo tutorial (NPE)' : 'Complete Solo main quest',
-                quest === 'npe' ? completeSoloNpe
-                  : quest === 'DA_MQ_FindTheFremen' ? completeSoloFindTheFremen
-                    : token => unlockSoloMainQuest(quest, token))} />
-
-</>}
-{tool.id === 'tutorials' && <><SoloJourneyCompletion category="tutorial" disabled={!canMutateActiveProfile || gameRunning || !!busy}
-              busy={busy === 'progression:journey'} progression={inspection?.progression}
-              onRun={quest => void runProgressionAction('journey',
-                quest === 'npe' ? 'Complete Solo tutorial (NPE)' : 'Complete Solo main quest',
-                quest === 'npe' ? completeSoloNpe
-                  : quest === 'DA_MQ_FindTheFremen' ? completeSoloFindTheFremen
-                    : token => unlockSoloMainQuest(quest, token))} />
-</>}
+<div className="space-y-2">{SOLO_UNLOCK_TOOLS.map(tool => <CharacterActionRow key={tool.id}
+  label={tool.label} buttonLabel={tool.label} icon={tool.icon} open={unlockTool === tool.id}
+  requirement={gameRunning ? 'Close Dune' : 'Game closed'}
+  onToggle={() => setUnlockTool(current => current === tool.id ? null : tool.id)}>
+{tool.id === 'story' && renderSoloJourney('story')}
+{tool.id === 'tutorials' && renderSoloJourney('tutorial')}
 {tool.id === 'codex' && <>
 {activeProfileToken && selectionMatchesActive && <div>
             <CodexOwnership key={activeProfileToken} profileToken={activeProfileToken}
@@ -2323,18 +2157,11 @@ export function SoloMode() {
               </button>
             </div>
 </div>}
-{tool.id === 'trainers' && <div>
-<div className="card p-5 flex flex-col">
-              <h2 className="font-semibold">Unlock Trainers</h2>
-              <p className="text-sm text-text-muted mt-1 mb-3">Complete the selected trainer's contracts and apply their reward tags and skill-tree unlocks. Takes effect next launch.</p>
-              <label htmlFor="solo-trainer" className="text-sm">Trainer</label>
-              <select id="solo-trainer" className={`${SOLO_INPUT_CLASS} mt-1 mb-3`} value={trainerJob} onChange={event => setTrainerJob(event.target.value)} disabled={!canMutateActiveProfile || gameRunning || !!busy}>
-                <option value="Swordmaster">Swordmaster</option><option value="Trooper">Trooper</option><option value="Mentat">Mentat</option><option value="BeneGesserit">Bene Gesserit</option><option value="Planetologist">Planetologist</option>
-              </select>
-              <button className={`btn-primary ${SOLO_DISABLED_PRIMARY_CLASS}`} disabled={!canMutateActiveProfile || gameRunning || !!busy} onClick={() => void runProgressionAction('trainer', 'Unlock Solo trainer', token => unlockSoloTrainer(trainerJob, token))}>
-                {busy === 'progression:trainer' ? 'Applying...' : 'Unlock trainer'}
-              </button>
-            </div>
+{tool.id === 'trainers' && <div className="space-y-3">
+  <p className="text-xs text-text-muted">Complete a trainer’s contracts and unlock their skill tree. Takes effect on next launch.</p>
+  <TrainerUnlockList trainers={SOLO_TRAINERS} busy={busy === 'progression:trainer'}
+    disabled={!canMutateActiveProfile || gameRunning}
+    onUnlock={(job, name) => void runProgressionAction('trainer', 'Unlock ' + name + ' training', token => unlockSoloTrainer(job, token))} />
 <ProgressionActionCard
               icon="Sparkles"
               title="Enable all skills"
@@ -2406,7 +2233,7 @@ export function SoloMode() {
               </button>
             </div>
 </div>}
-</div></details>)}
+</CharacterActionRow>)}
 </div>
 </>}
 
@@ -2476,26 +2303,73 @@ export function SoloMode() {
           ) : (
             <>
               {settingsState.data && <div className="wr-shell">
-                <p className="break-all text-sm text-text-muted">{settingsState.data.path} · Close the game before applying settings.</p>
-                <GameplaySettings key={statusState.data?.profileToken} solo custom={{
-                  fields: settingsState.data.entries.filter(e => worldMenu.has(e.key) && isSoloSettingVisible(e.key)).map((entry): RetailServerSetting => {
-                    const control = getSoloSettingControl(entry.key)
-                    const preset = entry.key === 'DifficultyLevel' ? settingsState.data?.difficulty : undefined
-                    const value = preset?.value ?? entry.value
-                    return { ...entry, ...preset, value, displayValue: value, label: worldMenu.get(entry.key)?.name ?? entry.key,
-                      group: worldMenu.get(entry.key)?.group ?? 'World', inverted: false, valid: true, validationError: '',
-                      editable: true, supported: true, readOnly: false,
-                      type: preset || control.type === 'select' ? 'select' : control.type === 'boolean' ? 'bool'
-                        : control.type === 'number' && control.step === 1 ? 'int' : 'float',
-                      options: control.type === 'select' ? control.options.map(o => o.value) : [] }
-                  }),
-                  values: draft, dirty: Object.keys(changedSettings), busy: !canMutateActiveProfile || gameRunning,
-                  change: (key, value) => setDraft(previous => ({ ...previous, [key]: value })),
-                  refresh: () => void settingsState.refresh(),
-                }} game={{ schema: [], values: {}, originals: {}, dirty: [], ready: true, error: null,
-                  change: () => {}, complex: () => null, refresh: () => {} }} />
-              </div>}
-              <CollapsibleCard id="solo-settings-blueprint-build" title="Blueprint building" icon="Wrench">
+                <div className="wr-heading flex-wrap" role="region" aria-label="Settings actions">
+                  <h2>Solo Settings</h2>
+                  <button className="btn-primary" type="button"
+                    disabled={!canMutateActiveProfile || gameRunning || settingsReview || !settingEdits}
+                    onClick={() => setSettingsReview(true)}>
+                    {busy === 'settings' ? 'Applying settings…' : 'Save settings'}{settingEdits > 0 && ' (' + settingEdits + ')'}
+                  </button>
+                </div>
+                <SettingsSections sections={['official', 'advanced', 'tools']} active={settingsSection}
+                  disabled={busy !== null || settingsReview} onChange={setSettingsSection} />
+                <fieldset disabled={busy !== null || settingsReview} className="min-w-0">
+                  <div hidden={settingsSection === 'tools'}>
+                    <GameplaySettings key={activeProfileToken} solo world={settingsSection === 'official'}
+                      onWorld={world => setSettingsSection(world ? 'official' : 'advanced')} custom={{
+                        fields: settingsState.data.entries.filter(e => !SOLO_GAME_FIELDS[e.key] && !extraGameFields.has(e.key) && isSoloSettingVisible(e.key)).map((entry): RetailServerSetting => {
+                          const control = getSoloSettingControl(entry.key)
+                          const preset = entry.key === 'DifficultyLevel' ? settingsState.data?.difficulty : undefined
+                          const value = preset?.value ?? entry.value
+                          const editable = !!preset || !SOLO_READ_ONLY_SETTINGS.has(entry.key)
+                          return { ...entry, ...preset, value, displayValue: value,
+                            label: worldMenu.get(entry.key)?.name ?? entry.key,
+                            group: worldMenu.get(entry.key)?.group ?? 'World rules', inverted: false, valid: true, validationError: '',
+                            editable, supported: true, readOnly: !editable,
+                            type: preset || control.type === 'select' ? 'select' : control.type === 'boolean' ? 'bool'
+                              : control.type === 'number' && control.step === 1 ? 'int' : 'float',
+                            options: control.type === 'select' ? control.options.map(option => option.value) : [] }
+                        }),
+                        values: draft, dirty: Object.keys(changedSettings), busy: !canMutateActiveProfile || gameRunning,
+                        change: (key, value) => setDraft(previous => ({ ...previous, [key]: value })),
+                        refresh: () => void settingsState.refresh(),
+                      }} game={{
+                        panels: status?.channel === 'FLS_retail' && activeProfileToken ? {
+                          crossMapRestore: <CrossMapRestorePanel key={activeProfileToken}
+                            soloProfileToken={activeProfileToken} vmRunning={canMutateActiveProfile && !gameRunning} />,
+                        } : undefined,
+                        schema: [
+                          ...extraGameGroups,
+                          ...settingsState.data.entries.flatMap(entry => {
+                            const spec = SOLO_GAME_FIELDS[entry.key]
+                            if (!spec) return []
+                            const { category, ...field } = spec
+                            return [{ category, fields: [{ ...field, key: entry.key, file: 'game' as const,
+                              default: entry.key === BACKUP_MAPS_KEY && entry.present ? '' : field.default }] }]
+                          }),
+                          ...(consoleSettingsState.data?.entries ?? []).map(entry => ({
+                            category: entry.category || (entry.key.startsWith('Vehicle.') || entry.key.startsWith('dw.Vehicle') ? 'Vehicles'
+                              : entry.key === 'Hydration.SunExposureEnabled' ? 'Hydration'
+                                : entry.key === 'Dune.DisableShieldOnShooting' ? 'Combat & Shields' : 'Building'),
+                            fields: [{ section: 'ConsoleVariables', key: entry.key, file: 'engine' as const, label: entry.label,
+                              type: entry.type, default: entry.default, help: entry.help, min: entry.min ?? undefined, max: entry.max ?? undefined }],
+                          })),
+                        ],
+                        values: { ...draft, ...consoleDraft },
+                        originals: Object.fromEntries([...settingsState.data.entries, ...(consoleSettingsState.data?.entries ?? [])]
+                          .map(entry => [entry.key, entry.value])),
+                        dirty: [...Object.keys(changedSettings), ...Object.keys(changedConsoleSettings)],
+                        ready: canMutateActiveProfile && !gameRunning, error: consoleSettingsState.error,
+                        change: (key, value) => {
+                          const setter = SOLO_GAME_FIELDS[key] || extraGameFields.has(key) ? setDraft : setConsoleDraft
+                          setter(previous => ({ ...previous, [key]: value }))
+                        },
+                        complex: () => null, refresh: () => void consoleSettingsState.refresh(),
+                      }} />
+                  </div>
+                  <div hidden={settingsSection !== 'tools'}>
+                    <SettingsTools label="Specialized Controls" items={[{
+                      name: 'Blueprint building', hint: 'Manage instant blueprint placement.', icon: 'Wrench', panel: <>
                 {blueprintSettingsState.error ? (
                   <div className="text-sm text-danger">
                     {blueprintSettingsState.error}
@@ -2516,197 +2390,27 @@ export function SoloMode() {
                     </button>
                   </div>
                 )}
-              </CollapsibleCard>
-              <CollapsibleCard id="solo-settings-retail-engine" title="Retail Engine settings" icon="Gauge">
-                {consoleSettingsState.error ? (
-                  <div className="rounded border border-danger/30 bg-danger/5 p-3 text-sm text-danger">
-                    <div>Could not load Retail Engine.ini settings: {consoleSettingsState.error}</div>
-                    <button
-                      className="btn-secondary mt-3"
-                      onClick={() => void consoleSettingsState.refresh()}
-                      disabled={consoleSettingsState.loading}
-                    >
-                      Retry
-                    </button>
+                      </>,
+                    }]} />
                   </div>
-                ) : !consoleSettingsState.data ? (
-                  <div className="text-sm text-text-muted">Loading Retail Engine.ini settings...</div>
-                ) : !consoleSettingsState.data.supported ? (
-                  <div className="rounded border border-warning/30 bg-warning/5 p-3 text-sm text-text-muted">
-                    {status?.channel === 'Xbox' ? 'Xbox Engine settings are unavailable in this preview while platform configuration support is being verified.' : <>These controls require a verified Retail <span className="font-mono">FLS_retail</span> profile.</>}
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    <div className="rounded border border-warning/30 bg-warning/5 p-3 text-xs text-text-muted">
-                      Writes only <span className="font-mono">{status?.channel === 'Xbox' ? 'Config\\WinGDK\\Engine.ini' : 'Config\\Windows\\Engine.ini'}</span> under the
-                      game settings directory. Unset vehicle controls do not change the file.
+                </fieldset>
+              </div>}
+              {settingsReview && <ConfirmationModal title="Review Solo settings"
+                description="DST will save these settings for your next Solo launch. Close Dune before saving."
+                confirmLabel="Save settings" onCancel={() => setSettingsReview(false)}
+                onConfirm={() => { setSettingsReview(false); void saveSettings() }}>
+                <div className="space-y-3 text-sm">
+                  {Object.entries({ ...changedSettings, ...changedConsoleSettings }).map(([key, value]) => {
+                    const engine = (consoleSettingsState.data?.entries ?? []).find(entry => entry.key === key)
+                    const previous = engine?.value ?? settingsState.data?.entries.find(entry => entry.key === key)?.value
+                    return <div key={key} className="border-b border-border pb-2">
+                      <strong>{worldMenu.get(key)?.name ?? SOLO_GAME_FIELDS[key]?.label ?? extraGameFields.get(key)?.label ?? engine?.label ?? key}</strong>
+                      <div className="text-xs text-text-muted">{engine ? 'Engine.ini' : SOLO_GAME_FIELDS[key] || extraGameFields.has(key) ? 'Game.ini' : 'ServerCustomSettings.ini'}</div>
+                      <div className="break-all font-mono text-xs">{previous || '(unset)'} → {value || '(unset)'}</div>
                     </div>
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                      {consoleSettingsState.data.entries.map(entry => (
-                        <div key={entry.key} className="block rounded border border-border bg-surface-2/40 p-3">
-                          <span className="flex items-center justify-between gap-2 text-xs text-text-muted">
-                            <span>{entry.label}</span>
-                          </span>
-                          {entry.key === 'dw.EnableBuildablePlacementAlwaysFilled' ? (
-                            <label className="flex items-center gap-2 mt-2 text-sm">
-                              <input
-                                type="checkbox"
-                                checked={(consoleDraft[entry.key] ?? entry.value) === '1'}
-                                disabled={!canMutateActiveProfile || gameRunning}
-                                onChange={event => setConsoleDraft(current => ({
-                                  ...current,
-                                  [entry.key]: event.target.checked ? '1' : '0',
-                                }))}
-                              />
-                              Skip hologram placement
-                            </label>
-                          ) : entry.type === 'bool01' ? (
-                            <SoloBooleanControl
-                              value={consoleDraft[entry.key] ?? entry.value}
-                              on="1"
-                              off="0"
-                              disabled={!canMutateActiveProfile || gameRunning}
-                              label={entry.label}
-                              onChange={value => setConsoleDraft(current => ({
-                                ...current,
-                                [entry.key]: value,
-                              }))}
-                            />
-                          ) : (
-                            <SoloNumericSettingInput
-                              aria-label={entry.label}
-                              integer={entry.type === 'int'}
-                              precisionSource={entry.value}
-                              step={entry.type === 'float' ? 'any' : 1}
-                              min={entry.min ?? undefined}
-                              max={entry.max ?? undefined}
-                              className={`${SOLO_INPUT_CLASS} mt-2 font-mono`}
-                              value={consoleDraft[entry.key] ?? entry.value}
-                              onValueChange={value => setConsoleDraft(current => ({
-                                ...current,
-                                [entry.key]: value,
-                              }))}
-                              disabled={!canMutateActiveProfile || gameRunning}
-                            />
-                          )}
-                          <span className="block text-[11px] text-text-dim mt-2">{entry.help}</span>
-                          <span className="block text-[10px] font-mono text-text-dim mt-1">{entry.key}</span>
-                        </div>
-                      ))}
-                    </div>
-                    <button
-                      className={`btn-primary w-full justify-center ${SOLO_DISABLED_PRIMARY_CLASS}`}
-                      onClick={() => void saveConsoleSettings()}
-                      disabled={
-                        !canMutateActiveProfile
-                        || gameRunning
-                        || Object.keys(changedConsoleSettings).length === 0
-                      }
-                    >
-                      <Icon
-                        name={busy === 'console-settings' ? 'LoaderCircle' : 'Save'}
-                        size={14}
-                        className={busy === 'console-settings' ? 'animate-spin' : ''}
-                      />
-                      Apply Retail Engine settings
-                    </button>
-                  </div>
-                )}
-              </CollapsibleCard>
-              {SETTING_GROUPS.map(group => ({ ...group, keys: group.keys.filter(key => !worldMenu.has(key) && isSoloSettingVisible(key)) })).filter(group => group.keys.length > 0).map(group => (
-                <CollapsibleCard key={group.title} id={`solo-settings-${group.title.toLowerCase().replaceAll(' ', '-')}`} title={group.title} icon="SlidersHorizontal">
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                    {group.keys.filter(isSoloSettingVisible).map(key => {
-                      const value = draft[key] ?? ''
-                      const control = getSoloSettingControl(key)
-                      const disabled = SOLO_READ_ONLY_SETTINGS.has(key)
-                      const inputId = `solo-setting-${key}`
-                      const guidance = key === 'm_DayLengthMinutes'
-                        ? { label: 'Day length (minutes)', effect: 'Default: 30 minutes. Leave blank to remove the override and use the game default. Apply with the game closed, then relaunch.' }
-                        : key === 'm_NodeValueToSpiceResourceRatio'
-                        ? { label: 'Spice harvest yield: lower gives more', effect: 'Default ratio: 10. Lower values give more spice; higher values give less. Try 5 for increased yield or 20 for reduced yield. This is a conversion ratio, not a direct multiplier; exact scaling needs an in-game comparison. Saved to Game.ini. Apply with the game closed, then relaunch.' }
-                        : key === 'm_bAreSecurityZonesEnabled'
-                        ? { label: 'Enable security zones', effect: 'Disable to remove Kanly security-zone restrictions in Solo, including tool restrictions in cities. Saved to this profile’s Game.ini. Re-enable to restore security zones.' }
-                        : RESPAWN_SETTING_GUIDANCE[key]
-                      const update = (next: string) => setDraft(current => ({ ...current, [key]: next }))
-                      return (
-                        <div key={key} className="block">
-                          <label htmlFor={control.type === 'boolean' ? undefined : inputId} className="text-xs text-text-muted">
-                            {guidance?.label ?? key}{disabled ? ' (set in game)' : ''}
-                          </label>
-                          {guidance && <p className="mt-1 text-xs text-text-dim"><span className="font-mono">{key}</span> — {guidance.effect}</p>}
-                          {control.type === 'boolean' ? (
-                            <SoloBooleanControl
-                              value={value}
-                              on="True"
-                              off="False"
-                              disabled={disabled}
-                              label={guidance?.label ?? key}
-                              onChange={update}
-                            />
-                          ) : control.type === 'select' ? (
-                            <select
-                              id={inputId}
-                              className={`${SOLO_INPUT_CLASS} mt-1 text-xs`}
-                              style={{ colorScheme: 'inherit' }}
-                              value={value}
-                              onChange={event => update(event.target.value)}
-                              disabled={disabled}
-                            >
-                              {!control.options.some(option => option.value === value) && (
-                                <option value={value}>{value || 'Not currently written'}</option>
-                              )}
-                              {control.options.map(option => (
-                                <option key={option.value} value={option.value}>{option.label}</option>
-                              ))}
-                            </select>
-                          ) : control.type === 'number' ? (
-                            <SoloNumericSettingInput
-                              id={inputId}
-                              integer={control.step === 1}
-                              precisionSource={settingsByKey.get(key)?.value ?? value}
-                              step={control.step}
-                              className={`${SOLO_INPUT_CLASS} mt-1 font-mono text-xs`}
-                              value={value}
-                              onValueChange={update}
-                              placeholder={settingsByKey.get(key)?.present ? '' : 'Not currently written'}
-                              disabled={disabled}
-                            />
-                          ) : (
-                            <input
-                              id={inputId}
-                              type="text"
-                              className={`${SOLO_INPUT_CLASS} mt-1 font-mono text-xs`}
-                              value={value}
-                              onChange={event => update(event.target.value)}
-                              placeholder={settingsByKey.get(key)?.present ? '' : 'Not currently written'}
-                              disabled={disabled}
-                            />
-                          )}
-                        </div>
-                      )
-                    })}
-                  </div>
-                </CollapsibleCard>
-              ))}
-              <div className="sticky bottom-0">
-
-                <div className="card p-3 flex items-center justify-between gap-3 bg-surface/95 backdrop-blur">
-                  <div className="text-xs text-text-muted">
-                    {gameRunning
-                      ? 'Close Dune: Awakening before applying settings.'
-                      : `${Object.keys(changedSettings).length} setting(s) need applying. Apply retains INI backups and verifies the required writes.`}
-                  </div>
-                  <button
-                    className={`btn-primary shrink-0 ${SOLO_DISABLED_PRIMARY_CLASS}`}
-                    onClick={() => void saveSettings()}
-                    disabled={!canMutateActiveProfile || gameRunning || Object.keys(changedSettings).length === 0}
-                  >
-                    <Icon name={busy === 'settings' ? 'LoaderCircle' : 'Save'} size={14} className={busy === 'settings' ? 'animate-spin' : ''} />
-                    Apply Solo settings
-                  </button>
+                  })}
                 </div>
-              </div>
+              </ConfirmationModal>}
             </>
           )}
         </div>
@@ -2745,7 +2449,7 @@ export function SoloMode() {
           </div>
           <div className="flex gap-3 flex-wrap mb-4">
             <input aria-label="Search backups" className="min-w-0 flex-1 rounded-lg border border-border bg-surface-2 px-3 py-2" placeholder="Find a backup by date or name…" value={backupSearch} onChange={event => { setBackupSearch(event.target.value); setBackupPage(0) }} />
-            <select aria-label="Backup order" className="rounded-lg border border-border bg-surface-2 px-3 py-2" value={backupSort} onChange={event => { setBackupSort(event.target.value as 'newest' | 'oldest'); setBackupPage(0) }}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select>
+            <select aria-label="Backup order" className="rounded-lg border border-border bg-surface-2 px-3 py-2" value={backupSort} onChange={event => { setBackupSort(event.target.value as typeof backupSort); setBackupPage(0) }}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="largest">Largest first</option><option value="smallest">Smallest first</option><option value="name">Name (A→Z)</option></select>
           </div>
           {backupsState.data?.archiveUnavailable && <p role="alert" className="text-sm text-warning mb-4">An archive folder is unavailable. Local backups are being preserved.</p>}
           {backupView === 'archive' && <p className="text-sm text-text-muted mb-4">Archived backups are preserved. Choose Restore to load an older save.</p>}
@@ -2779,33 +2483,48 @@ export function SoloMode() {
                 </button>
                 <span>{selectedBackupPaths.size} selected</span>
               </div>}
-              <div className="divide-y divide-border">
-              {visibleBackups.map(backup => (
-                <div key={backup.relativePath} className="py-3 flex flex-wrap items-center justify-between gap-4">
-                  <div className="min-w-0 flex items-start gap-3">
-                    {backupView === 'local' && <input
-                      type="checkbox"
-                      className="mt-1 accent-ibad"
-                      aria-label={`Select ${backup.name}`}
-                      checked={selectedBackupPaths.has(backup.relativePath)}
-                      disabled={!canMutateActiveProfile}
-                      onChange={event => setSelectedBackupPaths(current => {
-                        const next = new Set(current)
-                        if (event.target.checked) next.add(backup.relativePath)
+              <BackupTable selectAll={backupView === 'local' && (
+                <input type="checkbox" aria-label="Select all shown" disabled={!canMutateActiveProfile}
+                  checked={visibleBackups.every(backup => selectedBackupPaths.has(backup.relativePath))}
+                  onChange={event => {
+                    const checked = event.target.checked
+                    setSelectedBackupPaths(current => {
+                      const next = new Set(current)
+                      for (const backup of visibleBackups) {
+                        if (checked) next.add(backup.relativePath)
                         else next.delete(backup.relativePath)
-                        return next
-                      })}
-                    />}
-                    <div className="min-w-0">
-                    <div className="font-medium text-sm break-all">{backup.name}</div>
-                    <div className="text-xs text-text-muted">{backup.characterName ? `Character: ${backup.characterName}` : 'Character name unavailable for this backup'}</div>
-                    <div className="text-xs text-text-muted">
-                      {formatBytes(backup.bytes)} - {new Date(backup.modifiedAt).toLocaleString()}
-                    </div>
-                    <div className="text-[11px] text-text-dim font-mono truncate">{backup.relativePath}</div>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                      }
+                      return next
+                    })
+                  }} />
+              )}>
+                {visibleBackups.map(backup => (
+                  <tr key={backup.relativePath} className="border-t border-border hover:bg-surface-2/50">
+                    {backupView === 'local' && <td className="py-1 px-2">
+                      <input type="checkbox" aria-label={'Select ' + backup.name}
+                        checked={selectedBackupPaths.has(backup.relativePath)} disabled={!canMutateActiveProfile}
+                        onChange={event => {
+                          const checked = event.target.checked
+                          setSelectedBackupPaths(current => {
+                            const next = new Set(current)
+                            if (checked) next.add(backup.relativePath)
+                            else next.delete(backup.relativePath)
+                            return next
+                          })
+                        }} />
+                    </td>}
+                    <BackupDateCell value={backup.modifiedAt} />
+                    <td className="py-1 px-2 text-text-muted text-right whitespace-nowrap">{formatBytes(backup.bytes)}</td>
+                    <td className="py-1 px-2 text-text-dim truncate" title={backup.relativePath}>
+                      <div className="truncate text-text">{backup.name}</div>
+                      <div className="truncate">{backup.characterName ? 'Character: ' + backup.characterName : 'Character name unavailable for this backup'}</div>
+                    </td>
+                    <td className="py-1 px-2"><div className="flex items-center justify-end gap-2">
+                    <button type="button" className="text-info hover:text-info-bright disabled:opacity-40"
+                      aria-label={'Download ' + backup.name} title="Download backup" disabled={!canMutateActiveProfile}
+                      onClick={() => downloadBackup(backup)}>
+                      <Icon name="Download" size={14} />
+                    </button>
                     <button
                       className="btn-secondary"
                       disabled={!canMutateActiveProfile || gameRunning}
@@ -2822,10 +2541,10 @@ export function SoloMode() {
                       <Icon name={busy === `delete:${backup.relativePath}` ? 'LoaderCircle' : 'Trash2'} size={14} className={busy === `delete:${backup.relativePath}` ? 'animate-spin' : ''} />
                       Delete
                     </button>}
-                  </div>
-                </div>
-              ))}
-              </div>
+                    </div></td>
+                  </tr>
+                ))}
+              </BackupTable>
             </div>
           )}
         </div>

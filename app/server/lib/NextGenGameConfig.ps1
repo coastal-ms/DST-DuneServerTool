@@ -54,6 +54,15 @@ function Save-DuneNextGenIniUpdates {
     param([string]$World, [object[]]$Updates, [switch]$Lab, $Snapshot)
 
     if (-not $Snapshot) { $Snapshot = Invoke-DuneNextGenRequest -Action ini-read -ExpectedWorld $World }
+    $hasLandsraadEdit = Test-DuneUpdatesHaveLandsraadMember -Updates $Updates
+    if ($hasLandsraadEdit) {
+        try { $defaults = Invoke-DuneNextGenRequest -Action ini-defaults -ExpectedWorld $World }
+        catch {
+            throw ('Cannot safely save Landsraad settings because the current server defaults could not be read. No INI files were changed. Start Hagga Basin once and retry. Details: ' + $_.Exception.Message)
+        }
+        $gameDefaults = [string]$defaults.defaults.game
+        Assert-DuneLandsraadSaveDefaults -DefaultsRaw $gameDefaults
+    }
     $changes = @{}
     foreach ($file in @('game','engine')) {
         $fileUpdates = @($Updates | Where-Object file -eq $file)
@@ -61,7 +70,10 @@ function Save-DuneNextGenIniUpdates {
         $raw = [string]$snapshot.files.$file
         if ($Lab) { Assert-DuneLabPathsUnchanged -Raw $raw -Updates $fileUpdates }
         $folded = Convert-DuneSpicefieldUpdates -Raw $raw -Updates $fileUpdates -DefaultsRaw $raw
-        $folded = Convert-DuneStructUpdates -Raw $raw -Updates $folded -DefaultsRaw $raw
+        # The saved file can still have legacy Data. The installed defaults
+        # identify the struct the server reads and supply its required members.
+        $structDefaults = if ($file -eq 'game' -and $hasLandsraadEdit) { $gameDefaults } else { $raw }
+        $folded = Convert-DuneStructUpdates -Raw $raw -Updates $folded -DefaultsRaw $structDefaults
         $changes[$file] = ConvertTo-DuneIniManaged -Raw $raw -Updates $folded -QuotedKeys (Get-DuneGameConfigQuotedKeys)
     }
     if (-not $changes.Count) { throw 'No supported INI changes were provided.' }
@@ -76,7 +88,28 @@ function Save-DuneNextGenIniUpdates {
     $result.applied = $Updates.Count
     $result.backup = $saved.backup
     $result.restartRequired = $true
+    $landsraadApply = Update-DuneLandsraadGoalFromConfig -World $World -Updates $Updates -DeferUntilStart:($Snapshot.stopped -eq $true)
+    if ($landsraadApply.deferredGoal) { $landsraadApply.deferredGoal = [string]$result.game.effectiveByKey.m_TaskGoalAmount }
+    if ($landsraadApply) { $result.landsraadGoalApply = $landsraadApply }
     return $result
+}
+
+function Complete-DuneNextGenLandsraadGoal {
+    param([string]$World, [string]$ExpectedGoal)
+
+    try {
+        $snapshot = Get-DuneNextGenIniSnapshot -World $World
+        $values = Get-DuneIniEffectiveByKey -Raw ([string]$snapshot.files.game)
+        $goal = [string]$values.m_TaskGoalAmount
+        if ($goal -cne $ExpectedGoal) {
+            return @{ ok = $false; error = 'The saved Task Goal Amount changed before the current term could be updated.' }
+        }
+        Update-DuneLandsraadGoalFromConfig -World $World -Updates @(
+            @{file='game'; section=$script:DuneGcSecLandsraad; key='m_TaskGoalAmount'; value=$goal}
+        )
+    } catch {
+        @{ ok = $false; error = "Landsraad goal update failed: $($_.Exception.Message)" }
+    }
 }
 
 function Save-DuneNextGenTwilightLock {

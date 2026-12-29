@@ -60,6 +60,20 @@ function submit(name: string) {
   fireEvent.click(within(screen.getByRole('region', {name: 'Player tools'})).getAllByRole('button', {name, exact: true}).find(button => !button.hasAttribute('aria-expanded'))!)
 }
 describe('Player workspace', () => {
+  it('explains that maxing attributes requires a crafted augment in the character inventory', async () => {
+    await selectPlayer()
+    const tools = await findTool('max augment', /^Max Augment Attributes/)
+    expect(within(tools).getByText(/learn it and craft the augment first/)).toBeVisible()
+  })
+
+  it('keeps blueprint import available from the selected player', async () => {
+    await selectPlayer()
+    fireEvent.click(screen.getByRole('button', { name: 'Items', exact: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'Blueprints', exact: true }))
+    expect(screen.queryByRole('link', { name: 'Open Base Builder' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Import blueprint' })).toBeInTheDocument()
+  })
+
   it('uses the displayed roster for faction and map totals even when the old summary disagrees', async () => {
     window.history.replaceState(null, '', window.location.pathname)
     vi.mocked(getPlayers).mockResolvedValue({

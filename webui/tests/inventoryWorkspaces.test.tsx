@@ -1,11 +1,12 @@
 import React from 'react'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BrowserRouter } from '../src/router'
 import PlayersWorkspace from '../src/pages/workspaces/PlayersWorkspace'
 import BasesWorkspace from '../src/pages/workspaces/BasesWorkspace'
 import VehiclesWorkspace from '../src/pages/workspaces/VehiclesWorkspace'
 import EconomyWorkspace from '../src/pages/workspaces/EconomyWorkspace'
+import { downloadBlueprintFile, exportBlueprint, getBlueprints } from '../src/api/gameplay'
 
 vi.mock('../src/pages/gameplay/PlayersTab', () => ({
   PlayersTab: () => <div>Player admin fixture</div>,
@@ -23,8 +24,9 @@ vi.mock('../src/pages/gameplay/BasesTab', () => ({
   BasesTab: () => <div>Bases fixture</div>,
 }))
 
-vi.mock('../src/pages/gameplay/BlueprintsTab', () => ({
-  BlueprintsTab: () => <div>Blueprints fixture</div>,
+vi.mock('../src/api/gameplay', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/api/gameplay')>(),
+  getBlueprints: vi.fn(), exportBlueprint: vi.fn(), downloadBlueprintFile: vi.fn(),
 }))
 
 vi.mock('../src/components/inventory/SharedInventoryExplorer', () => ({
@@ -76,18 +78,29 @@ describe('inventory workspace embedding', () => {
     expect(new URLSearchParams(window.location.search).get('section')).toBe('inventory')
   })
 
-  it('makes the existing Blueprints tools discoverable from Bases', () => {
+  it('puts Base Builder beside blueprint export in the Bases workspace', async () => {
+    const blueprint = { name: 'Export fixture', instances: [], placeables: [], pentashields: [] }
+    vi.mocked(getBlueprints).mockResolvedValue({
+      source: 'live', total: 1, blueprints: [{ id: 17, name: blueprint.name, owner_name: 'Fixture owner', item_id: 23, pieces: 8, placeables: 0 }],
+    })
+    vi.mocked(exportBlueprint).mockResolvedValue({ source: 'live', blueprint, filename: 'export-fixture.json' })
     window.history.replaceState(null, '', '/bases')
-    const view = render(<BrowserRouter><BasesWorkspace /></BrowserRouter>)
+    render(<BrowserRouter><BasesWorkspace /></BrowserRouter>)
     expect(screen.getByText('Bases fixture')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Blueprints' })).toHaveAttribute('href', '/bases?view=blueprints')
     expect(screen.queryByRole('link', { name: 'Storage inventory' })).not.toBeInTheDocument()
 
-    view.unmount()
-    window.history.replaceState(null, '', '/bases?view=blueprints')
-    render(<BrowserRouter><BasesWorkspace /></BrowserRouter>)
-    expect(screen.getByText('Blueprints fixture')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: 'Blueprints' }))
     expect(screen.getByRole('link', { name: 'Blueprints' })).toHaveAttribute('aria-current', 'page')
+    const card = within(screen.getByRole('region', { name: 'Dune Base Builder' }))
+    expect(card.getByRole('link', { name: 'Open Base Builder' })).toHaveAttribute('href', 'https://tinkertownhq.com/dune-base-builder')
+    expect(card.getByText('Experimental')).toBeVisible()
+    expect(card.getByText(/may skip pieces it doesn’t support/)).toBeVisible()
+    expect(card.getByText('Save / load → Load file')).toBeVisible()
+    fireEvent.click(within(await screen.findByRole('row', { name: /Export fixture/ })).getByRole('button', { name: 'Export' }))
+    expect(await screen.findByText('Exported export-fixture.json.')).toBeVisible()
+    expect(exportBlueprint).toHaveBeenCalledWith(17, false)
+    expect(downloadBlueprintFile).toHaveBeenCalledWith(blueprint, 'export-fixture.json')
   })
 
   it('requires a vehicle selection before opening read-only cargo', () => {

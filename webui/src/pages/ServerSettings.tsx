@@ -1,4 +1,5 @@
 import { GameplaySettings } from './gameconfig/GameplaySettings'
+import { SettingsSections } from './gameconfig/SettingsSections'
 import { SettingsTools } from './gameconfig/SettingsTools'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, PlayerGuardCancelledError, withOnlinePlayerGuard } from '../api/client'
@@ -54,8 +55,10 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
   const drafts = useRef(new Map<string, SettingsDraft>())
   const [summary, setSummary] = useState<{ changes: SettingsDraft['changes']; ready: boolean }>({ changes: [], ready: false })
   const [reviewOpen, setReviewOpen] = useState(false)
+  const [checkingReview, setCheckingReview] = useState(false)
   const applyOperation = useSettingsApplyOperation()
   const applying = applyOperation.running
+  const settingsLocked = applying || checkingReview || reviewOpen
   const stopError = applyOperation.error ?? localStopError
   const stopMessage = applyOperation.message ?? localStopMessage
   const reviewingRef = useRef(false)
@@ -73,16 +76,21 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
   const review = useCallback(async () => {
     if (applying || reviewingRef.current) return
     reviewingRef.current = true
+    setCheckingReview(true)
     clearSettingsApplyResult()
     setStopError(null)
+    setStopMessage(null)
     try {
+      for (const draft of drafts.current.values()) {
+        if (draft.changes.length > 0) await draft.validateLocal?.()
+      }
       const preference = await api<{ enabled: boolean }>('/api/gameconfig/retail-startup-sync')
       if (typeof preference.enabled !== 'boolean') throw new Error('Configuration management status is unavailable. Try again before applying.')
       setManaged(preference.enabled)
       setStartAfterApply(preference.enabled)
       setReviewOpen(true)
     } catch (e) { setStopError(e instanceof Error ? e.message : String(e)) }
-    finally { reviewingRef.current = false }
+    finally { setCheckingReview(false); reviewingRef.current = false }
   }, [applying])
 
   const applyReviewed = async () => {
@@ -93,6 +101,7 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
       .map(([id, draft]) => [id, draft.snapshot?.() ?? draft] as const)
     await runSettingsApply(async update => {
       const saved: string[] = []
+      let landsraadGoalAfterStart: string | undefined
       let stoppedForApply = false
       let writesAttempted = false
       try {
@@ -109,7 +118,10 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
             await draft.apply()
             saved.push(id)
           }
-          update({ message: managed ? 'Settings staged. They will deploy the next time the maps start.' : 'Settings staged. Enable DST configuration management to deploy them at startup.' })
+          const stagedMessage = managed
+            ? 'Settings staged. They will deploy the next time the maps start.'
+            : 'Settings staged. Enable DST configuration management to deploy them at startup.'
+          update({ message: saved.length ? stagedMessage : 'No new settings to stage.' })
           return
         }
         if (!current.vm?.running || !['running', 'stopped'].includes(current.bg?.state ?? '')) throw new Error('Wait until the battlegroup is running or fully stopped, then review again.')
@@ -133,18 +145,21 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
         for (const [id, draft] of selected) {
           update({ stage: 'saving', message: `Battlegroup stopped. Saving reviewed ${id} settings…` })
           writesAttempted = true
-          await draft.apply(); saved.push(id)
+          const result = await draft.apply()
+          if (result) landsraadGoalAfterStart = result.landsraadGoalAfterStart
+          saved.push(id)
         }
         if (managed && startAfterApply) {
           update({ stage: 'starting', message: 'Settings saved. Applying configuration and starting the battlegroup…' })
           const result = await withOnlinePlayerGuard(force => api<{ message: string }>(`/api/gameconfig/reload-pods${force ? '?force=true' : ''}`, {
-            method: 'POST', body: JSON.stringify({ startStopped: true }),
+            method: 'POST', body: JSON.stringify({ startStopped: true, landsraadGoalAfterStart }),
           }))
         update({ message: `${saved.length ? 'Reviewed settings saved. ' : ''}${result.message} Check Server Overview for readiness.` })
       } else {
-        update({ message: managed
+        const stoppedMessage = managed
           ? 'Reviewed settings saved. The battlegroup remains stopped; use Save settings with Start afterward when ready.'
-          : 'Settings saved to files only. DST management is off; deployment remains under your manual control. The battlegroup remains stopped.' })
+          : 'Settings saved to files only. DST management is off; deployment remains under your manual control. The battlegroup remains stopped.'
+        update({ message: saved.length ? stoppedMessage : 'The existing settings files are ready. The battlegroup remains stopped.' })
       }
       try { await forceRefresh() } catch { update({ error: 'The apply sequence finished, but status refresh failed. Check Server Overview for readiness.' }) }
     } catch (e) {
@@ -160,9 +175,9 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
   const bgState = status?.bg?.state ?? 'unknown'
   const serverPodCount = status?.bg?.gameServers?.length ?? null
   const fullyStopped = bgState === 'stopped' && serverPodCount === 0
-  const canStop = !applying && !launchingStop && !launchingStart && !stopRequested && !startRequested
+  const canStop = !settingsLocked && !launchingStop && !launchingStart && !stopRequested && !startRequested
   const settingsRefreshKey = `${bgState}:${serverPodCount ?? 'unknown'}`
-  const canStart = !applying
+  const canStart = !settingsLocked
     && !settingsBusy
     && !tankSetupBusy
     && !launchingStop
@@ -314,7 +329,7 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
         <h2>Server Settings</h2>
         <div ref={setMapActions} hidden={!mapOnly} />
         {!mapOnly && (
-          <button className="btn-primary" type="button" disabled={!vmRunning || !summary.ready || applying || reviewOpen || launchingStart || launchingStop || stopRequested || startRequested || tankSetupBusy} onClick={() => void review()}>{applying ? 'Applying settings…' : 'Save settings'}{summary.changes.length > 0 ? ` (${summary.changes.length})` : ''}</button>
+          <button className="btn-primary" type="button" disabled={!vmRunning || !summary.ready || settingsLocked || launchingStart || launchingStop || stopRequested || startRequested || tankSetupBusy} onClick={() => void review()}>{applying ? 'Applying settings…' : checkingReview ? 'Checking settings…' : summary.changes.length ? 'Save settings' : 'Apply saved settings'}{summary.changes.length > 0 ? ` (${summary.changes.length})` : ''}</button>
         )}
           {stopError && (
             <div className="flex w-full min-w-0 items-start gap-2 rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm text-danger" role="alert">
@@ -327,16 +342,11 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
             </div>
           )}
       </div>
-      <div className="wr-sections" aria-label="Settings sections">
-        {(['official','advanced','client','tools','maintenance','files'] as const).map(key =>
-          <button key={key} type="button" aria-pressed={section === key} disabled={applying || reviewOpen}
-            onClick={() => { setPlayerFile(undefined); setSection(key) }}>
-            {({ official: 'World Rules', advanced: 'Additional Rules', client: 'Player Compatibility', tools: 'Specialized Controls', maintenance: 'Management & Recovery', files: 'File Tools' })[key]}
-          </button>)}
-      </div>
+      <SettingsSections sections={['official','advanced','client','tools','maintenance','files']} active={section}
+        disabled={settingsLocked} onChange={value => { setPlayerFile(undefined); setSection(value) }} />
       <div>
-      <SettingsApplyContext.Provider value={{ register, review: () => void review(), locked: applying || reviewOpen }}>
-      <fieldset disabled={applying || reviewOpen} className="min-w-0">
+      <SettingsApplyContext.Provider value={{ register, review: () => void review(), locked: settingsLocked }}>
+      <fieldset disabled={settingsLocked} className="min-w-0">
       <div hidden={section !== 'maintenance'}>
         <SettingsTools label="Management & Recovery" items={[
           { name: 'Battlegroup', hint: 'Start or stop all maps and check their current state.', icon: 'Power', panel: <>
@@ -410,7 +420,7 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
         {custom => <GameConfig embedded playerFile={playerFile} section={section === 'client' ? 'client' : section === 'tools' ? 'tools' : 'advanced'} showFile={section === 'client'}>
           {game => <>
             <div hidden={section !== 'official' && section !== 'advanced'}>
-              <WindowsPerMapSettings actions={mapOnly ? mapActions : null} target={mapTarget} onTargetChange={setMapTarget} disabled={applying || reviewOpen}>
+              <WindowsPerMapSettings actions={mapOnly ? mapActions : null} target={mapTarget} onTargetChange={setMapTarget} disabled={settingsLocked}>
                 {map => <GameplaySettings onPlayerFile={file => { setPlayerFile(file); setSection('client') }} custom={custom} game={game} map={map} world={section === 'official'} onWorld={world => setSection(world ? 'official' : 'advanced')} />}
               </WindowsPerMapSettings>
             </div>

@@ -543,35 +543,61 @@ RETURNING task_id;
 }
 
 
-# Set landsraad_tasks.goal_amount for every house in the CURRENT term. Called
-# whenever Game Config's m_TaskGoalAmount is saved so the change takes effect on
-# the running term instead of only future terms (which is what Funcom's own INI
-# read does at term-creation time). Best-effort: skips silently and returns a
-# helpful message when there's no active term or no DB.
-function Set-DuneLandsraadCurrentTermGoal {
-    param([string]$Ip, [long]$Goal)
-    if ($Goal -lt 0) { return @{ ok = $false; error = 'goal must be >= 0.' } }
-    $term = Get-DuneLandsraadCurrentTermId -Ip $Ip
-    if (-not $term.ok) { return @{ ok = $false; skipped = $true; error = $term.error } }
-    if ($term.term_id -le 0) {
-        return @{ ok = $true; skipped = $true; message = 'No active Landsraad term — goal will apply to the next term.' }
-    }
+# Apply an explicit saved goal to the current term. The INI supplies the value
+# at term creation, so only touch live rows when this setting was saved.
+function Update-DuneLandsraadGoalFromConfig {
+    param([string]$Ip, [string]$World, [object[]]$Updates, [switch]$DeferUntilStart)
+    $edit = $Updates | Where-Object {
+        $_.file -eq 'game' -and $_.section -eq '/Script/DuneSandbox.LandsraadSettings' -and $_.key -eq 'm_TaskGoalAmount'
+    } | Select-Object -Last 1
+    if (-not $edit -or $edit.remove -eq $true -or [string]::IsNullOrWhiteSpace([string]$edit.value)) { return }
 
+    $value = 0.0
+    if (-not [double]::TryParse([string]$edit.value, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$value) -or
+        [double]::IsNaN($value) -or $value -lt 0 -or $value -gt [int]::MaxValue) {
+        return @{ ok = $false; error = 'Task Goal Amount is outside the live database range.' }
+    }
+    if ($DeferUntilStart) {
+        return @{ ok = $true; skipped = $true; deferredGoal = [string]$edit.value; message = 'The saved goal can be applied to the current term when the battlegroup starts.' }
+    }
+    try {
+        Set-DuneLandsraadCurrentTermGoal -Ip $Ip -World $World -Goal ([int][math]::Floor($value))
+    } catch {
+        @{ ok = $false; error = "Landsraad goal update failed: $($_.Exception.Message)" }
+    }
+}
+
+function Set-DuneLandsraadCurrentTermGoal {
+    param([string]$Ip, [string]$World, [int]$Goal)
+    if ($Goal -lt 0) { return @{ ok = $false; error = 'goal must be >= 0.' } }
+    # Resolve the current term and count the changes in the same statement.
     $sql = @"
-UPDATE dune.landsraad_tasks
-SET goal_amount = $Goal::int
-WHERE term_id = $($term.term_id)::bigint;
+WITH current_term AS (
+    SELECT term_id FROM dune.landsraad_load_current_term()
+), changed AS (
+    UPDATE dune.landsraad_tasks SET goal_amount = $Goal::int
+    WHERE term_id = (SELECT term_id FROM current_term)
+    RETURNING 1
+)
+SELECT (SELECT term_id FROM current_term) AS term_id, count(*) AS updated FROM changed;
 "@
-    $r = Invoke-DuneSqlQuery -Ip $Ip -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
+    $r = Invoke-DuneLandsraadQuery -Ip $Ip -World $World -Sql $sql -ReadOnly $false -MaxRows 1 -TimeoutSec 30
     if (-not $r.ok) { return @{ ok = $false; error = "set goal_amount: $($r.error)" } }
+    $receipt = ConvertTo-DuneRowMaps -Result $r
+    if ($receipt.Count -ne 1) { return @{ ok = $false; error = 'The current Landsraad goal update could not be verified.' } }
+    $termId = [long](ConvertTo-DuneInt $receipt[0]['term_id'])
+    $updated = [int](ConvertTo-DuneInt $receipt[0]['updated'])
+    if ($termId -le 0 -or $updated -eq 0) {
+        return @{ ok = $true; skipped = $true; message = 'No current House tasks to update. The goal was saved for future terms.' }
+    }
 
     return @{
         ok           = $true
         skipped      = $false
-        term_id      = [long]$term.term_id
+        term_id      = $termId
         goal_amount  = [long]$Goal
-        updated      = [int]$r.rowCount
-        message      = "Set goal_amount = $Goal for $([int]$r.rowCount) house(s) in term $($term.term_id)."
+        updated      = $updated
+        message      = "Set the contribution goal to $Goal for $updated House tasks in term $termId."
     }
 }
 

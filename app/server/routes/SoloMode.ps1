@@ -79,6 +79,23 @@ Register-DuneRoute -Method POST -Path '/api/solo/codex/grant' -LocalOnly -Handle
     }
 }
 
+Register-DuneRoute -Method GET -Path '/api/solo/journey' -LocalOnly -Handler {
+    param($req, $res, $routeParams, $body)
+    try {
+        $result = Invoke-WithDuneLock -Name 'solo-profile-data' -Script {
+            Assert-DuneSoloSupportedPlatform
+            $expectedToken = [string]$req.QueryString['expectedProfileToken']
+            Assert-DuneSoloExpectedProfile -ExpectedProfileToken $expectedToken
+            $profile = Get-DuneSoloProfile
+            $journey = Invoke-DuneSoloHelper -Command 'journey-nodes' -Arguments @{input=$profile.dbPath}
+            @{nodes=@($journey.nodes);profileToken=$expectedToken}
+        }
+        Write-DuneJson -Response $res -Body $result
+    } catch {
+        Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message
+    }
+}
+
 Register-DuneRoute -Method GET -Path '/api/solo/status' -LocalOnly -Handler {
     param($req, $res, $routeParams, $body)
     try {
@@ -211,6 +228,22 @@ Register-DuneRoute -Method GET -Path '/api/solo/backups' -LocalOnly -Handler {
     } catch {
         Write-DuneError -Response $res -Status 500 -Message $_.Exception.Message
     }
+}
+
+Register-DuneRoute -Method GET -Path '/api/solo/backups/download' -LocalOnly -Handler {
+    param($req, $res, $routeParams, $body)
+    $path = try {
+        Invoke-WithDuneLock -Name 'solo-profile-data' -Script {
+            Assert-DuneSoloExpectedProfile -ExpectedProfileToken ([string]$req.QueryString['expectedProfileToken'])
+            Resolve-DuneSoloBackupReference -RelativePath ([string]$req.QueryString['relativePath'])
+        }
+    } catch {
+        Write-DuneError -Response $res -Status 400 -Message $_.Exception.Message
+        return
+    }
+    $name = [IO.Path]::GetFileName($path) -replace '[^A-Za-z0-9_.-]', '_'
+    $res.Headers['Content-Disposition'] = 'attachment; filename="' + $name + '"'
+    Write-DuneFile -Response $res -Path $path
 }
 
 Register-DuneRoute -Method GET -Path '/api/solo/backup-policy' -LocalOnly -Handler {
@@ -379,6 +412,36 @@ Register-DuneRoute -Method POST -Path '/api/solo/items/delete' -LocalOnly -Handl
     } catch {
         $status = if ($_.Exception.Message -like '*still running*' -or $_.Exception.Message -like '*active Solo save changed*') { 409 } else { 400 }
         Write-DuneError -Response $res -Status $status -Message $_.Exception.Message
+    }
+}
+
+Register-DuneRoute -Method GET -Path '/api/solo/cross-map-restore' -LocalOnly -Handler {
+    param($req, $res, $routeParams, $body)
+    try {
+        $result = Invoke-WithDuneLock -Name 'solo-profile-data' -Script {
+            Assert-DuneSoloExpectedProfile -ExpectedProfileToken ([string]$req.QueryString['expectedProfileToken'])
+            Invoke-DuneSoloCrossMapRestore
+        }
+        Write-DuneJson -Response $res -Body $result
+    } catch {
+        Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message
+    }
+}
+
+Register-DuneRoute -Method PUT -Path '/api/solo/cross-map-restore' -LocalOnly -Handler {
+    param($req, $res, $routeParams, $body)
+    if ($body -isnot [hashtable] -or $body['enabled'] -isnot [bool]) {
+        Write-DuneError -Response $res -Status 400 -Message 'enabled must be a JSON boolean.'
+        return
+    }
+    try {
+        $result = Invoke-WithDuneLock -Name 'solo-profile-data' -Script {
+            Assert-DuneSoloExpectedProfile -ExpectedProfileToken ([string]$body['expectedProfileToken'])
+            Invoke-DuneSoloCrossMapRestore -Save -Enabled $body['enabled']
+        }
+        Write-DuneJson -Response $res -Body $result
+    } catch {
+        Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message
     }
 }
 

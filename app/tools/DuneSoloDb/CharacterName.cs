@@ -113,7 +113,7 @@ internal static partial class Program
                 return new { characterName = name, pickerBackup };
             }, requireGameClosed: requireGameClosed, beforeReplace: () =>
             {
-                if (requireGameClosed) AssertSoloGameClosedForMutation();
+                if (requireGameClosed) AssertSoloGameClosedForMutation(input);
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(pickerBackup))!);
                 using (var backup = new FileStream(pickerBackup, FileMode.CreateNew, FileAccess.Write))
                     backup.Write(originalPicker);

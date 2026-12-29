@@ -6,7 +6,7 @@ export const BACKUP_MAPS_KEY = 'm_BaseBackupToolMapRestriction'
 const maps = [...LANDCLAIM_MAPS].sort((a,b) => a.label.localeCompare(b.label))
 
 // Only edit complete name tuples. Retain editor, test and future map entries.
-function parseList(value: string) {
+export function parseBackupMapList(value: string) {
   const text = value.trim()
   if (!/^\(\s*(?:\(\s*Name\s*=\s*"[^"]+"\s*\)\s*(?:,\s*\(\s*Name\s*=\s*"[^"]+"\s*\)\s*)*)?\)$/i.test(text)) return null
   return Array.from(text.matchAll(/\(\s*Name\s*=\s*"([^"]+)"\s*\)/gi), match => ({
@@ -14,10 +14,16 @@ function parseList(value: string) {
   }))
 }
 
-export function BackupMaps({ row, undo }: { row: Control; undo: () => void }) {
-  const entries = parseList(row.value || row.base)
-  const original = parseList(row.saved || row.base)
-  if (!entries) return <p role="alert">This list uses an unfamiliar format. Review the INI value under Advanced backup settings before changing it.</p>
+type BackupMapsProps = {
+  row: Pick<Control, 'value' | 'saved' | 'base' | 'disabled' | 'change'>
+  undo: () => void
+  solo?: boolean
+}
+
+export function BackupMaps({ row, undo, solo = false }: BackupMapsProps) {
+  const entries = parseBackupMapList(row.value || row.base)
+  const original = parseBackupMapList(row.saved || row.base)
+  if (!entries) return <p role="alert">This list uses an unfamiliar format. Review {solo ? 'the list in Game.ini' : 'the INI value under Advanced backup settings'} before changing it.</p>
   const enabled = (id: string) => entries.some(entry => entry.id === id.toLowerCase())
   function setMap(id: string, on: boolean) {
     if (!entries || enabled(id) === on) return
@@ -41,6 +47,6 @@ export function BackupMaps({ row, undo }: { row: Control; undo: () => void }) {
         </button>)}
       </div>
     </div>)}
-    {enabled('DeepDesert') && <p className="wr-fine">Check Base protection in Specialized Controls before the next Deep Desert reset. Unprotected backups can be lost.</p>}
+    {!solo && enabled('DeepDesert') && <p className="wr-fine">Check Base protection in Specialized Controls before the next Deep Desert reset. Unprotected backups can be lost.</p>}
   </>
 }

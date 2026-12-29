@@ -2,6 +2,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CrossMapRestorePanel } from '../src/pages/gameconfig/CrossMapRestorePanel'
 import { getCrossMapRestore, saveCrossMapRestore } from '../src/api/gameconfig'
+import { api } from '../src/api/client'
+
+vi.mock('../src/api/client', () => ({ api: vi.fn() }))
 
 vi.mock('../src/api/gameconfig', () => ({
   getCrossMapRestore: vi.fn(),
@@ -25,7 +28,7 @@ describe('cross-map base restoration', () => {
     let confirmSavedState!: (value: typeof enabled) => void
     vi.mocked(getCrossMapRestore).mockReturnValueOnce(new Promise(resolve => { confirmSavedState = resolve }))
     render(<CrossMapRestorePanel vmRunning />)
-    expect(screen.getByRole('status')).toHaveTextContent('Checking battlegroup settings')
+    expect(screen.getByRole('status')).toHaveTextContent('Checking cross-map restoration')
     expect(screen.queryByRole('checkbox', { name })).not.toBeInTheDocument()
 
     confirmSavedState(enabled)
@@ -48,6 +51,20 @@ describe('cross-map base restoration', () => {
     fireEvent.click(toggle)
     await waitFor(() => expect(toggle).not.toBeChecked())
     expect(saveCrossMapRestore).toHaveBeenNthCalledWith(2, false)
+  })
+
+  it('uses the same checkbox for the whole Solo profile', async () => {
+    const disabled = { available: true, supported: true, enabled: false, applied: false }
+    vi.mocked(api).mockResolvedValueOnce(disabled).mockResolvedValueOnce({ ...disabled, enabled: true, applied: true })
+    render(<CrossMapRestorePanel vmRunning soloProfileToken="solo-profile" />)
+    const toggle = await screen.findByRole('checkbox', { name: 'Allow cross-map base restoration' })
+    fireEvent.click(toggle)
+    await waitFor(() => expect(toggle).toBeChecked())
+    expect(api).toHaveBeenNthCalledWith(2, '/api/solo/cross-map-restore', {
+      method: 'PUT', body: JSON.stringify({ enabled: true, expectedProfileToken: 'solo-profile' }),
+    })
+    expect(getCrossMapRestore).not.toHaveBeenCalled()
+    expect(screen.queryByText('Prepare restore')).not.toBeInTheDocument()
   })
 
   it('shows changed database definitions and keeps the current preference visible', async () => {

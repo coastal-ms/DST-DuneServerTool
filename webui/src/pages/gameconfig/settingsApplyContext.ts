@@ -4,7 +4,8 @@ export type SettingsChange = { label: string; before: string; after: string; tar
 export type SettingsDraft = {
   changes: SettingsChange[]
   ready: boolean
-  apply: () => Promise<void>
+  apply: () => Promise<{ landsraadGoalAfterStart: string } | void>
+  validateLocal?: () => Promise<void>
   validate?: () => Promise<void>
   snapshot?: () => SettingsDraft
 }
@@ -30,6 +31,7 @@ export function useSettingsDraft(id: string, draft: SettingsDraft) {
     register(id, {
       changes, ready,
       apply: () => latest.current.apply(),
+      validateLocal: () => latest.current.validateLocal?.() ?? Promise.resolve(),
       validate: () => latest.current.validate?.() ?? Promise.resolve(),
       snapshot: () => latest.current,
     })

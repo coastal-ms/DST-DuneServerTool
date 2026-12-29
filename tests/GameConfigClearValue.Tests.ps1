@@ -2,6 +2,7 @@ BeforeAll {
     . (Join-Path $PSScriptRoot '_TestHelpers.ps1')
     Import-DstLib 'Config.ps1'
     Import-DstLib 'GameConfig.ps1'
+    Import-DstLib 'Landsraad.ps1'
     Import-DstLib 'NextGenGameConfig.ps1'
     $script:ReadActualGameConfig = (Get-Command Get-DuneGameConfig).ScriptBlock
     function Invoke-V6Ssh { param($Ip,$Cmd,$StdinData,$TimeoutSec) throw 'Unmocked SSH' }
@@ -176,6 +177,20 @@ Describe 'Clearing server INI scalar overrides' {
         Mock Save-DuneGameConfigLocked { $script:SavedClearUpdates = $Updates }
         Mock Get-DuneGameConfig { @{source='installed';game=@{};engine=@{}} }
         Mock Save-DuneGameConfigClient { throw 'Server save must not write local player INIs' }
+        Mock Set-DuneLandsraadCurrentTermGoal { throw 'Unexpected current-term goal update' }
+    }
+
+    It 'applies the saved Windows Kubernetes House goal to the current term after saving' {
+        Mock Write-DuneJson { $script:GoalSaveResponse = $Body }
+        Mock Set-DuneLandsraadCurrentTermGoal {
+            $script:SavedClearUpdates[0].key | Should -Be 'm_TaskGoalAmount'
+            @{ok=$true;term_id=12;goal_amount=5500;updated=25}
+        }
+
+        & $script:ClearRouteHandler $null $null @{} @{updates=@{m_TaskGoalAmount='5500'}}
+
+        Should -Invoke Set-DuneLandsraadCurrentTermGoal -Times 1 -Exactly -ParameterFilter { $Ip -eq '192.0.2.1' -and !$World -and $Goal -eq 5500 }
+        $script:GoalSaveResponse.landsraadGoalApply.goal_amount | Should -Be 5500
     }
 
     It 'persists landclaim inheritance with the resolved map values through the save and migration paths' {
@@ -194,6 +209,7 @@ Describe 'Clearing server INI scalar overrides' {
         $server['Unrelated||Keep'] | Should -Be '7'
         $migrated = Get-DuneGameConfigMigrationUpdates -GameRaw $serverRaw -EngineRaw ''
         ($migrated | Where-Object key -eq 'InheritedLandclaimSegments').value | Should -BeExactly $inherited
+        Should -Invoke Set-DuneLandsraadCurrentTermGoal -Times 0 -Exactly
         Should -Invoke Save-DuneGameConfigClient -Times 0
     }
 

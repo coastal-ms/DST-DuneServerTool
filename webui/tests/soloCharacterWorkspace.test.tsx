@@ -24,8 +24,10 @@ it('refreshes the saved identity when the game closes', () => {
 })
 
 it.each([
-  ['lost harvest', 'Journey', 'Progression', 'Unlocks & rewards'],
+  ['lost harvest', 'Journey', 'Progression', 'Journey'],
   ['backpack', 'Character Inventory', 'Items', 'Character Inventory'],
+  ['chests', 'Storage containers', 'Items', 'Storage containers'],
+  ['bank', 'Bank', 'Items', 'Bank'],
   ['repair', 'Give & repair', 'Items', 'Give & repair'],
   ['swatch', 'Appearance', 'Items', 'Appearance'],
   ['blueprint', 'Import Blueprint', 'Items', 'Blueprints'],
@@ -62,25 +64,31 @@ it('organizes character tools into the shared sections and returns recovery to t
   expect(screen.getByText('Character snapshot')).toBeInTheDocument()
   fireEvent.click(nav.getByRole('button', { name: 'Items', exact: true }))
   const itemViews = within(screen.getByRole('navigation', { name: 'Solo Items views' }))
-  expect(itemViews.getAllByRole('button').map(button => button.textContent)).toEqual(['Character Inventory', 'Give & repair', 'Appearance', 'Blueprints', 'Vehicles'])
+  expect(itemViews.getAllByRole('button').map(button => button.textContent)).toEqual(['Character Inventory', 'Storage containers', 'Give & repair', 'Appearance', 'Blueprints', 'Vehicles', 'Bank'])
   expect(screen.queryByText('Character fillables')).not.toBeInTheDocument()
   fireEvent.click(itemViews.getByRole('button', { name: 'Give & repair', exact: true }))
   expect(screen.getByText('Character fillables')).toBeInTheDocument()
   expect(screen.getByText('Repair equipment')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Max Augment Attributes', exact: true }))
+  expect(screen.getByText(/learn it and craft the augment first/)).toBeVisible()
   fireEvent.click(itemViews.getByRole('button', { name: 'Vehicles', exact: true }))
   expect(screen.getByText('Give Vehicle Kit')).toBeInTheDocument()
   expect(screen.queryByText('Character fillables')).not.toBeInTheDocument()
   fireEvent.click(itemViews.getByRole('button', { name: 'Blueprints', exact: true }))
   expect(screen.getByRole('button', { name: 'Import blueprint', exact: true })).toBeInTheDocument()
+  const exportSection = within(screen.getByRole('region', { name: 'Export Base Blueprint' }))
+  expect(exportSection.getByRole('link', { name: 'Open Base Builder' })).toHaveAttribute('href', 'https://tinkertownhq.com/dune-base-builder')
   expect(screen.queryByText('Currencies')).not.toBeInTheDocument()
   fireEvent.click(nav.getByRole('button', { name: 'Progression', exact: true }))
   const progressionViews = within(screen.getByRole('navigation', { name: 'Solo Progression views' }))
-  expect(progressionViews.getAllByRole('button').map(button => button.textContent)).toEqual(['Specializations', 'Unlocks & rewards'])
+  expect(progressionViews.getAllByRole('button').map(button => button.textContent)).toEqual(['Specializations', 'Journey', 'Unlocks & rewards'])
   fireEvent.click(progressionViews.getByRole('button', { name: 'Unlocks & rewards', exact: true }))
-  for (const label of ['Complete Story','Trainers and Skills','Complete Codex','Complete Tutorials','Faction Progression Unlocks']) expect(screen.getByText(label, {selector:'summary'})).toBeInTheDocument()
-  fireEvent.click(screen.getByText('Complete Story', {selector:'summary'}))
-  expect(screen.getByText('Complete Story', {selector:'summary'}).closest('details')).toHaveAttribute('open')
-  expect(screen.getByRole('heading', {name:'Reset to Post-NPE (keep skills & points)'})).toBeInTheDocument()
+  for (const name of ['Complete Story','Trainers and Skills','Complete Codex','Complete Tutorials','Faction Progression Unlocks']) {
+    expect(screen.getByRole('button', { name, exact: true })).toBeInTheDocument()
+  }
+  fireEvent.click(progressionViews.getByRole('button', { name: 'Journey', exact: true }))
+  expect(screen.getByPlaceholderText('Search node id…')).toBeVisible()
+  expect(screen.queryByRole('button', {name:'Complete Tutorials',exact:true})).not.toBeInTheDocument()
   expect(screen.getByRole('button', {name:'Reset to Post-NPE (keep skills & points)'})).toBeDisabled()
   expect(screen.queryByRole('button', {name:/Back to unlocks/})).not.toBeInTheDocument()
   expect(screen.queryByText('Character tags')).not.toBeInTheDocument()
@@ -107,7 +115,8 @@ it('expands Solo item tools inline while keeping sibling cards accessible', () =
   expect(screen.queryByRole('button', { name: 'Back to give & repair', exact: true })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Repair equipment', exact: true })).toHaveAttribute('aria-expanded','true')
   fireEvent.click(screen.getByRole('button', { name: 'Give Item', exact: true }))
-  expect(screen.getByRole('button', { name: 'Give item', exact: true })).toBeDisabled()
+  expect(screen.getByRole('combobox', { name: 'Grade' })).toBeDisabled()
+  expect(screen.getAllByRole('button', { name: 'Give Item', exact: true }).find(button => !button.hasAttribute('aria-expanded'))).toBeDisabled()
   expect(screen.queryByRole('button', { name: 'Repair all carried equipment', exact: true })).not.toBeInTheDocument()
   fireEvent.click(views.getByRole('button', { name: 'Character Inventory', exact: true }))
   fireEvent.click(views.getByRole('button', { name: 'Give & repair', exact: true }))
@@ -121,9 +130,11 @@ it('groups trainer unlock and all skills under one Trainers and Skills card', ()
   fireEvent.click(screen.getByRole('button',{name:'Character tools',exact:true}))
   fireEvent.click(screen.getByRole('button',{name:'Progression',exact:true}))
   fireEvent.click(screen.getByRole('button',{name:'Unlocks & rewards',exact:true}))
-  const card=screen.getByText('Trainers and Skills',{selector:'summary'}).closest('details')!
-  fireEvent.click(within(card).getByText('Trainers and Skills',{selector:'summary'}))
-  expect(within(card).getByRole('button',{name:'Unlock trainer',exact:true})).toBeDisabled()
+  const toggle=screen.getByRole('button',{name:'Trainers and Skills',exact:true})
+  const card=toggle.closest('.card') as HTMLElement
+  fireEvent.click(toggle)
+  expect(within(card).getAllByRole('button',{name:'Unlock',exact:true})).toHaveLength(5)
+  expect(within(card).getAllByRole('button',{name:'Unlock',exact:true})[0]).toBeDisabled()
   expect(within(card).getByRole('heading',{name:'Enable all skills',exact:true})).toBeInTheDocument()
   expect(within(card).getByText('Connect and inspect a Solo save to read skill totals.')).toBeInTheDocument()
   expect(screen.queryByText('Enable all skills',{selector:'summary'})).not.toBeInTheDocument()

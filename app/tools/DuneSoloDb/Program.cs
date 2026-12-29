@@ -188,6 +188,11 @@ internal static partial class Program
                     Require(options, "adapter"),
                     ParseBalance(RequireValue(options, "skill-points"), "Skill points"),
                     ParseBalance(RequireValue(options, "intel"), "Intel points")),
+                "journey-nodes" => ReadJourneyNodes(Require(options, "input")),
+                "cross-map-restore-status" => SoloCrossMapStatus(Require(options, "input")),
+                "cross-map-restore-save" => SetSoloCrossMapRestore(
+                    Require(options, "input"), Require(options, "safety-backup"),
+                    bool.Parse(RequireValue(options, "enabled"))),
                 "self-test-post-npe" => SelfTest(postNpeOnly: true),
                 "self-test" => SelfTest(options.GetValueOrDefault("adapter"), shippedCatalogPath: options.GetValueOrDefault("catalog")),
                 _ => throw new ArgumentException($"Unknown command: {command}")
@@ -456,7 +461,7 @@ internal static partial class Program
             File.WriteAllBytes(temp, replacementBytes);
             if (requireGameClosed)
             {
-                AssertSoloGameClosedForMutation();
+                AssertSoloGameClosedForMutation(target);
             }
             if (expectedTargetBytes is not null
                 && !CryptographicOperations.FixedTimeEquals(
@@ -1093,6 +1098,7 @@ internal static partial class Program
         if (!postNpeOnly) { SelfTestCosmeticOwnership(); SelfTestLegitimateCustomizations(); }
         var root = Path.Combine(Path.GetTempPath(), $"dune-solo-self-test-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
+        selfTestFixtureRoot = root;
         try
         {
             var sqlitePath = Path.Combine(root, "fixture.sqlite");
@@ -2813,6 +2819,7 @@ internal static partial class Program
         }
         finally
         {
+            selfTestFixtureRoot = null;
             try
             {
                 if (Directory.Exists(root))
@@ -2897,8 +2904,32 @@ internal static partial class Program
         throw new IOException("Solo save changed while it was being copied. Try again after the game finishes saving.");
     }
 
-    private static void AssertSoloGameClosedForMutation()
+    private static string? selfTestFixtureRoot;
+
+    private static bool IsSelfTestFixture(string path)
     {
+        // The CLI cannot select this root. Only SelfTest creates and scopes it.
+        if (selfTestFixtureRoot is not { } root)
+            return false;
+        var full = Path.GetFullPath(path);
+        var relative = Path.GetRelativePath(root, full);
+        if (relative is "." or ".." || Path.IsPathRooted(relative) ||
+            relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            return false;
+
+        // A fixture must remain a real file below the generated directory.
+        for (string? part = full; part is not null; part = Path.GetDirectoryName(part))
+        {
+            if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0)
+                return false;
+        }
+        return true;
+    }
+
+    private static void AssertSoloGameClosedForMutation(string path)
+    {
+        if (IsSelfTestFixture(path))
+            return;
         var running = new List<string>();
         foreach (var name in new[] { "DuneSandbox", "DuneSandbox_BE", "DuneSandbox-Win64-Shipping" })
         {
@@ -2913,7 +2944,7 @@ internal static partial class Program
         if (running.Count > 0)
         {
             throw new InvalidOperationException(
-                $"Dune: Awakening started while weapon ammo was being prepared: {string.Join(", ", running)}. Nothing was replaced.");
+                $"Dune: Awakening is running: {string.Join(", ", running)}. Nothing was replaced.");
         }
     }
 

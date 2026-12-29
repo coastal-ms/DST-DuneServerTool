@@ -130,8 +130,8 @@ function isComplex(r: Control) { return !!r.field && (r.type === 'string' || r.k
 
 type PlayerFileLink = { onPlayerFile?: (file: 'Game.ini' | 'Engine.ini') => void }
 
-function Details({ r, onPlayerFile, rows, game, map, custom, jump, conflictingDraft }: PlayerFileLink & {
-  conflictingDraft: boolean; r: Control; rows: Control[]; game: GameplayEditor; map?: MapEditor; custom: CustomEditor; jump: (r: Control) => void
+function Details({ r, onPlayerFile, rows, game, map, custom, jump, conflictingDraft, solo }: PlayerFileLink & {
+  conflictingDraft: boolean; solo: boolean; r: Control; rows: Control[]; game: GameplayEditor; map?: MapEditor; custom: CustomEditor; jump: (r: Control) => void
 }) {
   const file = r.field?.file === 'engine' ? 'Engine.ini' : 'Game.ini'
   const pairs = related.filter(g => g.keys.includes(r.key))
@@ -156,7 +156,7 @@ function Details({ r, onPlayerFile, rows, game, map, custom, jump, conflictingDr
       {profileData(map ?? custom).profileError && <p role="alert">{profileData(map ?? custom).profileError}</p>}
       {conflictingDraft && <p>Save or undo edits to rules this preset would replace before switching.</p>}
     </>}
-    {backupMaps ? <BackupMaps row={r} undo={() => game.change(r.key, r.saved)}/> : isComplex(r) && r.field && <fieldset disabled={r.disabled}>{game.complex(r.field, true)}</fieldset>}
+    {backupMaps ? <BackupMaps solo={solo} row={r} undo={() => game.change(r.key, r.saved)}/> : isComplex(r) && r.field && <fieldset disabled={r.disabled}>{game.complex(r.field, true)}</fieldset>}
     {backupMaps && !map && game.panels?.crossMapRestore}
     <div className="wr-meta">
       <span>{source}{!r.value && !isComplex(r) && r.base && !otherSet && !r.experimental && !preset && ' · Default ' + display(r,r.base)}{r.dirty ? ' · Edited' : ''}</span>
@@ -199,8 +199,11 @@ function Details({ r, onPlayerFile, rows, game, map, custom, jump, conflictingDr
 
 export type RuleView = { inGame: boolean; category: string; query: string; selected: string }
 export function GameplaySettings({ solo = false, custom, game, map, view, world, onWorld, onPlayerFile }: PlayerFileLink & { solo?: boolean; world?: boolean; onWorld?: (world: boolean) => void; view?: React.RefObject<RuleView | null>; custom: CustomEditor; game: GameplayEditor; map?: MapEditor }) {
-  const rows = buildControls(custom,game,map)
-  if (solo) for (const row of rows) { row.source = 'Active Solo profile'; row.file = 'ServerCustomSettings.ini' }
+  const rows = buildControls(custom,game,map).filter(row => !solo || !row.experimental)
+  if (solo) for (const row of rows) {
+    row.source = 'Solo settings'
+    row.file = row.field ? (row.field.file === 'engine' ? 'Engine.ini' : 'Game.ini') : 'ServerCustomSettings.ini'
+  }
   const preset = rows.find(r => r.key === 'DifficultyLevel')
   const editor = map ?? custom
   const { profiles, customValues, profileError } = profileData(editor)
@@ -219,7 +222,7 @@ export function GameplaySettings({ solo = false, custom, game, map, view, world,
     preset.change(name === 'Custom' && !preset.saved ? '' : name)
   }
   for (const row of rows) {
-    if (row.field || row === preset) continue
+    if (row.field || row === preset || (solo && !covered(row.key))) continue
     if (named && covered(row.key)) row.disabled = true
     const change = row.change
     row.change = value => {
@@ -228,7 +231,7 @@ export function GameplaySettings({ solo = false, custom, game, map, view, world,
     }
   }
   const [localWorld, setInGame] = useState(() => view?.current?.inGame ?? true)
-  const inGame = solo || (world ?? localWorld)
+  const inGame = world ?? localWorld
   const [category, choose] = useState(() => view?.current?.category ?? 'Preset')
   const [queries, setQueries] = useState(() => ({ world: inGame ? view?.current?.query ?? '' : '', additional: inGame ? '' : view?.current?.query ?? '' }))
   const scope = inGame ? 'world' : 'additional'
@@ -279,13 +282,13 @@ export function GameplaySettings({ solo = false, custom, game, map, view, world,
   const [worm, engine] = ['bAllowSandworms','sandworm.dune.Enabled'].map(key => rows.find(r => r.key === key))
   // Map-specific rules may intentionally differ from the global engine switch.
   const conflict = !map && worm?.value && engine?.value && display(worm,worm.value) !== display(engine,engine.value)
-  const toolsFound = !inGame && q && tools.filter(name => name.toLowerCase().includes(q))
+  const toolsFound = !solo && !inGame && q && tools.filter(name => name.toLowerCase().includes(q))
   return <div className="wr">
     <div className="wr-top">
       {!solo && world === undefined && [true,false].map(kind => <button type="button" key={String(kind)} aria-pressed={kind === inGame}
         onClick={() => jump(kind)}>{kind ? 'In-game settings' : 'Additional settings'}
         {rows.some(r => r.dirty && menu.has(r.key) === kind) && ' •'}</button>)}
-      {world !== undefined && <span className="wr-context">{inGame ? 'World Rules' : 'Additional Rules'} · {pool.length} · Applies at next map start</span>}
+      {world !== undefined && <span className="wr-context">{inGame ? 'World Rules' : 'Additional Rules'} · {pool.length} · {solo ? 'Applies when you relaunch Dune' : 'Applies at next map start'}</span>}
       <label><Icon name="Search" size={16} /><input type="search" aria-label={inGame ? 'Search world rules' : 'Search additional rules'}
         placeholder={inGame ? 'Search World Rules' : 'Search Additional Rules'} value={query}
         onChange={e => { search(e.target.value); select(''); setFilter('all'); if (list.current) list.current.scrollTop = 0 }} /></label>
@@ -322,7 +325,7 @@ export function GameplaySettings({ solo = false, custom, game, map, view, world,
               onChange={e => selectPreset(e.target.value)}>
               {Object.entries(presetNames).map(([value,name]) => <option key={value} value={value}>{name}</option>)}
             </select> : r.key === worldSeed ? <button type="button">{display(r,r.value || r.base)} ›</button> : isComplex(r) ? <button type="button">Details ›</button> : <Input row={input} />}
-            {focused && <Details onPlayerFile={onPlayerFile} conflictingDraft={conflictingDraft} r={{...r, disabled: input.disabled}} game={game} custom={custom} map={map} rows={rows} jump={other => jump(menu.has(other.key),group(other),other.key)} />}
+            {focused && <Details solo={solo} onPlayerFile={onPlayerFile} conflictingDraft={conflictingDraft} r={{...r, disabled: input.disabled}} game={game} custom={custom} map={map} rows={rows} jump={other => jump(menu.has(other.key),group(other),other.key)} />}
           </div>
         })}
       </div>

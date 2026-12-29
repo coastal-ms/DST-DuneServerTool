@@ -7,6 +7,8 @@ import { useSettingsDraft } from '../src/pages/gameconfig/settingsApplyContext'
 
 const state = vi.hoisted(() => ({
   managed: true, stopped: false, outsideEdit: false, fail: '', events: [] as string[],
+  gameOpen: false, advancedNeedsLocalFile: false, localChecks: 0,
+  landsraadGoalAfterStart: '' as string,
   api: vi.fn(),
 }))
 vi.mock('../src/hooks/useStatus', () => ({ useStatus: () => ({
@@ -22,14 +24,24 @@ vi.mock('../src/pages/GameConfig', () => ({ GameConfig: () => <Draft id="advance
 
 function Draft({ id }: { id: string }) {
   const [value, setValue] = useState('old')
+  const validateLocal = async () => {
+    if (id !== 'advanced' || !state.advancedNeedsLocalFile) return
+    state.localChecks++
+    if (state.gameOpen) throw new Error('Close Dune: Awakening before applying client Game.ini settings.')
+  }
   useSettingsDraft(id, {
     ready: true,
     changes: value === 'old' ? [] : [{ label: id, before: 'old', after: value, target: 'Server only' }],
-    validate: async () => { if (state.outsideEdit) throw new Error('Outside edit detected') },
+    validateLocal,
+    validate: async () => {
+      await validateLocal()
+      if (state.outsideEdit) throw new Error('Outside edit detected')
+    },
     apply: async () => {
       state.events.push(`save:${id}:${value}`)
       if (state.fail === id) throw new Error(`${id} write failed`)
       setValue('old')
+      if (id === 'advanced' && state.landsraadGoalAfterStart) return { landsraadGoalAfterStart: state.landsraadGoalAfterStart }
     },
   })
   return <input aria-label={`${id} value`} value={value} onChange={e => setValue(e.target.value)} />
@@ -38,12 +50,18 @@ function Draft({ id }: { id: string }) {
 beforeEach(() => {
   clearSettingsApplyResult()
   state.managed = true; state.stopped = false; state.outsideEdit = false; state.fail = ''; state.events = []
+  state.gameOpen = false; state.advancedNeedsLocalFile = false; state.localChecks = 0
+  state.landsraadGoalAfterStart = ''
   state.api.mockReset().mockImplementation(async (path: string, options?: RequestInit) => {
     if (path === '/api/map-settings') return { targets: [] }
     if (path === '/api/gameconfig/retail-startup-sync') return { enabled: state.managed }
     if (path === '/api/status/refresh') return { vm: { running: true }, bg: { state: state.stopped ? 'stopped' : 'running', gameServers: state.stopped ? [] : [{}] } }
     if (path.startsWith('/api/commands/run/stop')) { state.events.push('stop'); state.stopped = true; return { ok: true } }
-    if (path.startsWith('/api/gameconfig/reload-pods')) { state.events.push('deploy:start'); expect(JSON.parse(options?.body as string)).toEqual({ startStopped: true }); return { message: 'Start launched' } }
+    if (path.startsWith('/api/gameconfig/reload-pods')) {
+      state.events.push('deploy:start')
+      expect(JSON.parse(options?.body as string)).toEqual({ startStopped: true, ...(state.landsraadGoalAfterStart ? { landsraadGoalAfterStart: state.landsraadGoalAfterStart } : {}) })
+      return { message: state.landsraadGoalAfterStart ? 'Start launched. Updated the current term goal.' : 'Start launched' }
+    }
     throw new Error(`Unexpected ${path}`)
   })
 })
@@ -68,6 +86,58 @@ it('reviews both drafts, preserves them across tabs, and stops before writing an
   await waitFor(() => expect(state.events).toEqual(['stop', 'save:official:official draft', 'save:advanced:advanced draft', 'deploy:start']), { timeout: 4000 })
   expect(await screen.findByRole('status')).toHaveTextContent('Start launched')
   expect(within(screen.getByRole('region', { name: 'Settings actions' })).getByRole('status')).toHaveTextContent('Start launched')
+})
+
+it('blocks Save before review with Dune open for local edits, and retries the same draft after it closes', async () => {
+  state.gameOpen = true
+  state.advancedNeedsLocalFile = true
+  render(<ServerSettings />)
+  fireEvent.click(screen.getByRole('button', { name: 'Additional Rules' }))
+  fireEvent.change(screen.getByLabelText('advanced value'), { target: { value: 'advanced draft' } })
+  fireEvent.click(screen.getByRole('button', { name: /Save settings/ }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Close Dune: Awakening')
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  expect(screen.getByLabelText('advanced value')).toHaveValue('advanced draft')
+  expect(state.events).toEqual([])
+
+  state.gameOpen = false
+  fireEvent.click(screen.getByRole('button', { name: /Save settings/ }))
+  const dialog = await screen.findByRole('alertdialog')
+  expect(dialog).toHaveTextContent('old → advanced draft')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save & start battlegroup' }))
+  await waitFor(() => expect(state.events).toEqual(['stop', 'save:advanced:advanced draft', 'deploy:start']), { timeout: 4000 })
+})
+
+it('passes the saved Landsraad goal to startup only after the reviewed edits are saved', async () => {
+  state.landsraadGoalAfterStart = '5000'
+  render(<ServerSettings />)
+  const dialog = await editBothAndReview()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save & start battlegroup' }))
+  await waitFor(() => expect(within(screen.getByRole('region', { name: 'Settings actions' })).getByRole('status')).toHaveTextContent('Updated the current term goal'), { timeout: 4000 })
+  expect(state.events).toEqual(['stop', 'save:official:official draft', 'save:advanced:advanced draft', 'deploy:start'])
+})
+
+it('still reviews server-only settings while Dune is open', async () => {
+  state.gameOpen = true
+  state.advancedNeedsLocalFile = true
+  render(<ServerSettings />)
+  fireEvent.change(screen.getByLabelText('official value'), { target: { value: 'server draft' } })
+  fireEvent.click(screen.getByRole('button', { name: /Save settings/ }))
+
+  expect(await screen.findByRole('alertdialog')).toHaveTextContent('old → server draft')
+  expect(state.localChecks).toBe(0)
+})
+
+it('blocks the approved save before stopping if Dune opens during review', async () => {
+  state.advancedNeedsLocalFile = true
+  render(<ServerSettings />)
+  const dialog = await editBothAndReview()
+  state.gameOpen = true
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save & start battlegroup' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Close Dune: Awakening')
+  expect(state.events).toEqual([])
 })
 
 it('keeps manual mode off, saves files only and leaves the battlegroup stopped', async () => {
@@ -133,7 +203,7 @@ it('leaves a managed battlegroup stopped when the user deliberately unchecks sta
 it.each([true, false])('deploys saved timer settings without new drafts (stopped: %s)', async stopped => {
   state.stopped = stopped
   render(<ServerSettings />)
-  fireEvent.click(screen.getByRole('button', { name: /Save settings/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Apply saved settings' }))
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog).toHaveTextContent('Apply saved server settings')
   expect(dialog).toHaveTextContent('including changes saved by specialized controls such as the land-claim timer')

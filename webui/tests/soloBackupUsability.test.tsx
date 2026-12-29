@@ -28,10 +28,11 @@ it('labels older unrecorded characters without assigning them to the connected c
   fireEvent.click(screen.getByRole('button', { name: 'Backups', exact: true }))
   expect(screen.getAllByText('Character name unavailable for this backup')).toHaveLength(25)
 })
-it('shows the Solo reset directly in Progression without expanding story completion', () => {
+it('shows the Solo reset next to the Journey filters without expanding story completion', () => {
   render(<SoloMode />)
   fireEvent.click(screen.getByRole('button', { name: 'Character tools', exact: true }))
   fireEvent.click(within(screen.getByRole('navigation', { name: 'Solo character sections' })).getByRole('button', { name: 'Progression', exact: true }))
+  fireEvent.click(screen.getByRole('button', { name: 'Journey', exact: true }))
   expect(screen.getByRole('button', { name: 'Reset to Post-NPE (keep skills & points)' })).toBeVisible()
 })
 it('browses archived backups without exposing delete controls and restores the selected archive reference',async()=>{

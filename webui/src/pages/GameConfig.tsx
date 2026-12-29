@@ -1212,9 +1212,9 @@ export function GameConfig({ children, playerFile, fileFilter, showFile = true, 
         }
 
       }
-      setSavedMsg(msg)
       if (localSaved) msg += ' Required local compatibility entries were also saved and backed up.'
       setSavedMsg(msg)
+      if (lg?.deferredGoal) return { landsraadGoalAfterStart: lg.deferredGoal }
     } catch (err) {
       setSavedMsg(null)
       setSaveError(err instanceof Error ? err.message : String(err))
@@ -1222,6 +1222,10 @@ export function GameConfig({ children, playerFile, fileFilter, showFile = true, 
     } finally {
       setSaving(false)
     }
+  }
+
+  async function validateRequiredLocalFiles() {
+    if (propagationItems.length > 0) await saveLabLocal(propagationItems, true)
   }
 
   const applyController = useSettingsDraft('advanced', {
@@ -1235,6 +1239,7 @@ export function GameConfig({ children, playerFile, fileFilter, showFile = true, 
         target: `${propagationItems.some(item => item.key === key) ? 'Server + this PC’s local game file' : 'Server'} · ${field?.file === 'engine' ? 'UserEngine.ini' : 'UserGame.ini'} · ${key === 'm_TaskGoalAmount' ? 'also updates current Landsraad goals on save' : 'after start/restart'}${field?.consoleVar ? ' · startup command' : ''}`,
       }
     }),
+    validateLocal: validateRequiredLocalFiles,
     validate: async () => {
       if (landclaimChanged && !landclaimPlan) {
         throw new Error('Enter a valid global landclaim limit and review the per-map INI list before applying.')
@@ -1249,7 +1254,7 @@ export function GameConfig({ children, playerFile, fileFilter, showFile = true, 
           throw new Error(`${field.label}: enter a valid ${field.type === 'int' ? 'whole number' : 'number'} within the displayed limits before applying.`)
         }
       }
-      if (propagationItems.length > 0) await saveLabLocal(propagationItems, true)
+      await validateRequiredLocalFiles()
       const current = await getGameConfig()
       if (!current.available || current.source !== cfg?.source || current.game.raw !== cfg.game.raw || current.engine.raw !== cfg.engine.raw) {
         throw new Error('Advanced server settings changed outside this form. Refresh and review them before applying; your draft is still here.')

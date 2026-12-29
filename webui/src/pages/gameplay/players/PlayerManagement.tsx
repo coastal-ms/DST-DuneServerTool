@@ -56,7 +56,7 @@ export function PlayerManagement(props: SectionProps & { initialSection?: Sectio
   const tools = useMemo(() => getPlayerActionTools(isPlayer), [isPlayer])
   const views: Record<PlayerHome, string[]> = {
     Overview: ['Snapshot', 'Currency & identity'],
-    Items: [CHARACTER_ITEM_VIEWS[0], 'Storage containers', ...CHARACTER_ITEM_VIEWS.slice(1, 4), ...(tools.some(item => item.group === 'Vehicle') ? [CHARACTER_ITEM_VIEWS[4]] : []), 'Bank'],
+    Items: CHARACTER_ITEM_VIEWS.filter(item => item !== 'Vehicles' || tools.some(tool => tool.group === 'Vehicle')),
     Progression: [...CHARACTER_PROGRESSION_VIEWS, ...(canAccessOwnerSurfaces ? ['Landsraad'] : [])],
     Activity: ['History', 'Dungeon runs'], Advanced: ['Character tags', 'Session controls', 'Identity & resets', 'All tools'],
     'Teleport Locations': ['Teleport Locations'],
@@ -64,9 +64,7 @@ export function PlayerManagement(props: SectionProps & { initialSection?: Sectio
   const destinations = [
     ...characterToolDestinations('self-host').filter(item => item.view !== 'Vehicles' || tools.some(tool => tool.group === 'Vehicle')),
     { label: 'Teleport Locations', home: 'Teleport Locations' as const, view: 'Teleport Locations', keywords: 'teleport tp bookmark private shared location' },
-    { label: 'Bank', home: 'Items' as const, view: 'Bank', keywords: 'bank storage' },
     { label: 'Last dungeon clears', home: 'Activity' as const, view: 'Dungeon runs', keywords: 'clear time difficulty testing stations quarry facility' },
-    { label: 'Storage containers', home: 'Items' as const, view: 'Storage containers', keywords: 'inventory chests bases' },
     ...(canAccessOwnerSurfaces ? [{ label: 'Landsraad', home: 'Progression' as const, view: 'Landsraad', keywords: 'house contributions' }] : []),
   ]
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
@@ -108,7 +106,8 @@ export function PlayerManagement(props: SectionProps & { initialSection?: Sectio
     const section: SectionId | undefined = ({ Specializations: 'specs', Journey: 'journey', Landsraad: 'landsraad', History: 'history', 'Character tags': 'tags' } as Record<string, SectionId>)[view]
     if (section) { const Component = SECTION_COMPONENTS[section]; body = <Component {...shared} /> }
     else if (view === 'Dungeon runs') body = <LastDungeonRuns key={props.player.controller_id} {...shared} />
-    else if (view === 'Blueprints') body = <BlueprintImport key={props.player.id} player={props.player} canWrite={props.canWrite} onChanged={props.onChanged} onRefresh={props.onRefresh} />
+    else if (view === 'Blueprints') body = <BlueprintImport key={props.player.id} player={props.player} canWrite={props.canWrite}
+      onChanged={props.onChanged} onRefresh={props.onRefresh} />
     else if (view === 'Character Inventory') body = <InventorySection {...shared} key={props.player.id} embedded initialView="tools" />
     else {
       const list = tools.filter(item => {
