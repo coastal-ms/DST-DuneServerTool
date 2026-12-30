@@ -4,7 +4,13 @@ import { desktopServerTarget } from '../../util/viewer'
 import { LandsraadSimulationCard, type RegentSettings } from './LandsraadSimulationCard'
 
 type Turn = { at: number; term: number; a: number; h: number; captures: string | null }
+type Installation = 'missing' | 'legacy' | 'current' | 'upgrade' | 'retained'
+type SetupAction = 'install' | 'migrate' | 'repair' | 'restore' | 'uninstall' | 'upgrade'
 type Snapshot = {
+  canSetup?: boolean
+  kind?: Installation
+  target?: string
+  revision?: string
   manage?: boolean
   hostLive: boolean
   scheduler: boolean
@@ -27,7 +33,9 @@ function Report({ snapshot, onResult, setChanging, saving }: {
   onResult: (result: Snapshot | undefined, message: string) => void
 }) {
 
-  const { hostLive, scheduler, data: d } = snapshot
+  const { hostLive, scheduler, data } = snapshot
+  if (!data) return null
+  const d = data
   const mismatch = hostLive !== d.live
   const live = hostLive && d.live && d.enabled
   const title = mismatch ? 'Scoring switches disagree' : !live ? 'Scoring paused'
@@ -49,11 +57,11 @@ function Report({ snapshot, onResult, setChanging, saving }: {
       next.atreides_pct, next.harkonnen_pct, next.pause_empty, next.minutes, next.allow_win].join(':')
     try {
       const result = await api<Snapshot>('/api/gameplay/landsraad/regent/manage', {
-        method: 'POST', body: JSON.stringify({ request, confirm: operation }),
+        method: 'POST', body: JSON.stringify({ request, confirm: operation, target: snapshot.target }),
       })
       const expected = action === 'enable'
       const saved = result.data
-      if (result.hostLive !== expected || saved.live !== expected ||
+      if (!saved || result.hostLive !== expected || saved.live !== expected ||
         (action !== 'pause' && (Object.keys(next) as (keyof RegentSettings)[]).some(k => next[k] !== saved[k]))) {
         throw new Error('Server returned unexpected settings.')
       }
@@ -68,7 +76,6 @@ function Report({ snapshot, onResult, setChanging, saving }: {
       <h3 className={live && scheduler && d.ready ? 'text-success font-semibold' : 'text-accent font-semibold'}>{title}</h3>
       {manage && (hostLive || d.live) && <button type="button" className="btn-secondary mt-3"
         disabled={saving} onClick={() => void change('pause', d)}>Pause scoring</button>}
-      {saving && <p role="status">Updating Regent…</p>}
       {!scheduler && <p role="alert">Unable to verify the scheduler.</p>}
       {!d.ready && <p role="alert">Game server or player count unavailable.</p>}
       <Facts items={[
@@ -80,7 +87,7 @@ function Report({ snapshot, onResult, setChanging, saving }: {
       ]} />
     </section>
     <LandsraadSimulationCard settings={d} saving={saving} paused={!hostLive && !d.live}
-      blocked={mismatch || !d.ready || !d.enabled} scheduled={scheduler}
+      blocked={snapshot.kind === 'upgrade' || mismatch || !d.ready || !d.enabled} scheduled={scheduler}
       onChangeSettings={manage ? change : undefined} />
     <section className="card p-4 mb-4">
       <h3 className="font-semibold">Scoring history</h3>
@@ -110,6 +117,50 @@ function Report({ snapshot, onResult, setChanging, saving }: {
   </>
 }
 
+const actions: Record<SetupAction, [string, string]> = {
+  install: ['Install Regent', 'Install Regent and its scheduled task? Scoring starts paused. Both factions use Normal (8%), Players only and 15-minute turns. Players keep the winning capture.'],
+  migrate: ['Migrate to Regent', 'Replace the Edrilia v0.7 runner and scheduled task? Regent keeps the saved settings, victory permission and scoring history. Use Regent for future management.'],
+  restore: ['Reinstall Regent', 'Restore the retained settings and history and reinstall the scheduled task? Check victory permission before resuming.'],
+  upgrade: ['Upgrade Regent', 'Update the runner, database routines and scheduled task? Regent keeps the saved settings and history.'],
+  repair: ['Repair installation', 'Reinstall the bundled runner, database routines and scheduled task using the saved settings and history?'],
+  uninstall: ['Uninstall Regent', 'Remove the runner, scheduled task and scoring routines? Saved settings and scoring history stay in the database for reinstall. Existing game points remain unchanged.'],
+}
+
+function InstallationPanel({ snapshot, busy, onSetup }: {
+  snapshot: Snapshot
+  busy: boolean
+  onSetup: (action: SetupAction) => void
+}) {
+  const { kind, target, hostLive, data } = snapshot
+  if (!kind || !target) return null
+  const live = hostLive || data?.live
+  const button = (action: SetupAction) => <button type="button" className="btn-secondary"
+    disabled={snapshot.canSetup === false || busy || live} onClick={() => onSetup(action)}>{actions[action][0]}</button>
+  const title = {
+    legacy: 'Edrilia v0.7 detected', current: 'Regent v0.8.0 installed', missing: 'Regent is not installed',
+    retained: 'Saved Regent settings and history found', upgrade: 'Regent update available',
+  }[kind]
+  const controls = <>
+    <p className="text-sm text-text-muted mt-2">Battlegroup · {target}</p>
+    {kind === 'missing' && <p className="text-sm mt-2">Both factions · Normal (8%) · Players only · 15 min · Victory protected</p>}
+    {kind === 'legacy' && <p className="text-sm mt-2">Migration keeps saved settings and scoring history. Close older bot dashboards before migrating.</p>}
+    {kind === 'retained' && <p className="text-sm mt-2">Reinstall to use the saved settings and history again.</p>}
+    <p className="text-sm text-text-muted mt-2">{live ? 'Pause scoring before changing the installation.' :
+      'Setup leaves scoring paused. Only saved settings carry over.'}</p>
+    <div className="flex flex-wrap gap-2 mt-3">
+      {kind === 'missing' && button('install')}
+      {kind === 'retained' && button('restore')}
+      {kind === 'legacy' && button('migrate')}
+      {kind === 'current' && button('repair')}
+      {kind === 'upgrade' && button('upgrade')}
+      {(kind === 'current' || kind === 'upgrade') && button('uninstall')}
+    </div>
+  </>
+  return kind === 'current'
+    ? <details className="card p-4 mt-4"><summary className="cursor-pointer font-semibold">Installation · {title}</summary>{controls}</details>
+    : <section className="card p-4 mb-4"><h3 className="font-semibold">{title}</h3>{controls}</section>
+}
+
 export function RegentTab() {
   const supported = desktopServerTarget() === 'windows'
   const [revision, refresh] = useState(0)
@@ -126,6 +177,31 @@ export function RegentTab() {
     return () => { active = false }
   }, [revision, supported])
 
+  async function setup(action: SetupAction) {
+    if (!snapshot?.kind || !snapshot.target || !snapshot.revision || changing) return
+    const prompt = actions[action][1] + '\n\nBattlegroup · ' + snapshot.target + '\nScoring will stay off.'
+    if (!window.confirm(prompt)) return
+    setChanging(true)
+    setNotice('')
+    try {
+      const result = await api<Snapshot>('/api/gameplay/landsraad/regent/manage', {
+        method: 'POST',
+        body: JSON.stringify({ confirm: action, target: snapshot.target,
+          request: [action, snapshot.kind, snapshot.revision].join(':') }),
+      })
+      const removed = action === 'uninstall'
+      if (result.target !== snapshot.target || result.kind !== (removed ? 'retained' : 'current') ||
+          result.hostLive || result.data?.live || (!removed && (!result.data || !result.scheduler))) {
+        throw new Error('Setup could not be verified.')
+      }
+      setSnapshot(result)
+      setNotice(removed ? 'Regent removed. Settings and history retained.' : 'Regent v0.8.0 is ready. Scoring is paused.')
+    } catch (e) {
+      setSnapshot(undefined)
+      setError((e instanceof Error ? e.message : 'Setup could not be verified.') + ' Refresh before retrying.')
+    } finally { setChanging(false) }
+  }
+  const panel = snapshot && <InstallationPanel snapshot={snapshot} busy={changing} onSetup={setup} />
   const loading = supported && !snapshot && !error
   return <div>
     <section className="card p-4 mb-4">
@@ -138,16 +214,25 @@ export function RegentTab() {
       </div>
       <p className="text-sm text-text-muted mt-2">Regent scores for Atreides, Harkonnen, or both.
         Each turn it targets houses to build a line of five or block a rival.</p>
-      <p className="text-xs text-text-muted mt-1">Created by MDC54 · {snapshot?.manage ? 'Management' : 'Read-only'} · Refresh discards unsaved changes.</p>
+      <p className="text-xs text-text-muted mt-1">
+        Created by <a className="text-accent-bright underline underline-offset-2" href="https://github.com/MDC54"
+          target="_blank" rel="noopener noreferrer" aria-label="MDC54 on GitHub (opens in a new tab)">MDC54</a>
+        {' · '}{snapshot?.manage ? 'Management' : snapshot?.kind && snapshot.canSetup !== false ? 'Setup' : 'Read-only'} · Refresh discards unsaved changes.
+      </p>
     </section>
+    {changing && <p role="status" className="mb-3">Updating Regent…</p>}
     {notice && <p className="mb-3 text-success" role="status">{notice}</p>}
     {!supported ? <p>Regent requires a local standard Windows VM connection in DST.</p>
-      : snapshot ? <Report key={snapshot.data.revision} snapshot={snapshot} saving={changing} setChanging={setChanging}
+      : snapshot ? <>
+        {snapshot.kind !== 'current' && panel}
+        {snapshot.data ? <Report key={snapshot.kind + ':' + snapshot.data.revision} snapshot={snapshot} saving={changing} setChanging={setChanging}
         onResult={(result, message) => {
           setSnapshot(result)
           setNotice(result ? message : '')
           setError(result ? '' : message)
-        }} />
+        }} /> : <LandsraadSimulationCard saving={changing} />}
+        {snapshot.kind === 'current' && panel}
+      </>
       : error && <>
         <p role="alert" className="text-accent mb-4">{error} Live status is unverified.</p>
         <LandsraadSimulationCard />

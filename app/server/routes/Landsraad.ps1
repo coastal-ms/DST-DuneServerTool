@@ -341,12 +341,17 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/landsraad/regent/manage' -H
         }
         $requestText = Get-DuneBodyValue -Body $body -Name 'request'
         $confirmation = Get-DuneBodyValue -Body $body -Name 'confirm'
-        if ($requestText -isnot [string] -or $confirmation -isnot [string] -or
-            -not (Test-DuneRegentRequest $requestText $confirmation)) {
+        $target = Get-DuneBodyValue -Body $body -Name 'target'
+        if ($target -isnot [string] -or $requestText -isnot [string] -or $confirmation -isnot [string] -or
+            (-not (Test-DuneRegentRequest $requestText $confirmation) -and -not (Test-DuneRegentSetup $requestText $confirmation))) {
             Write-DuneError -Response $res -Status 400 -Message 'Invalid Regent settings or confirmation.'
             return
         }
-        $status = Set-DuneRegentState -Ip $ctx.ip -RequestText $requestText -Confirmation $confirmation
+        $status = Set-DuneRegentState -Ip $ctx.ip -Target $target -RequestText $requestText -Confirmation $confirmation
+        if (-not $status.ok) {
+            Write-DuneError -Response $res -Status 409 -Message $status.error
+            return
+        }
         Write-DuneJson -Response $res -Body $status
     } catch {
         Write-DuneError -Response $res -Status 409 -Message 'Could not confirm the change. Scoring may be paused.'

@@ -64,19 +64,12 @@ Describe 'Landsraad simulation preview' {
 Describe 'Regent status' {
     BeforeAll {
         . (Join-Path $PSScriptRoot '../app/server/lib/Landsraad.ps1')
-        function Invoke-DuneBackupShell {
-            param($Ip,$Script,$TimeoutSec)
-            if ($Ip -eq 'unknown') { return @{rc=1;out=''} }
-            return @{rc=0;out='off running'}
-        }
-        function Invoke-DuneLandsraadQuery {
-            param($Ip,$Sql,$ReadOnly,$MaxRows,$TimeoutSec)
-            if ($ReadOnly -ne $true -or $Sql -notmatch 'LIMIT 12') { throw 'Expected bounded read' }
-            return @{ok=$true;truncated=($Ip -eq 'partial')}
-        }
-        function ConvertTo-DuneRowMaps {
-            param($Result)
-            return ,@(@{snapshot='{"live":false,"history":[]}'})
+        function Invoke-DuneRegentPackage {
+            param($Ip,$CommandText)
+            if ($CommandText -cne 'status') { throw 'Unexpected write' }
+            if ($Ip -eq 'unknown') { return @{ok=$false;error='Unsupported'} }
+            if ($Ip -eq 'partial') { return @{ok=$true;text='{"ok":true}'} }
+            return @{ok=$true;text='{"ok":true,"kind":"current","manage":true,"target":"demo:15432","hostLive":false,"scheduler":true,"data":{"revision":"12","live":false,"history":[]}}'}
         }
     }
     It 'reports a paused host independently of the scheduler' {
@@ -98,7 +91,7 @@ Describe 'Regent management' {
         function Invoke-V6Ssh { throw 'Unexpected SSH invocation' }
         function Get-DuneRegentStatus {
             param($Ip)
-            return @{ok=$true;hostLive=$false;data=@{revision='12';live=$false}}
+            return @{ok=$true;manage=$true;target='demo:15432';hostLive=$false;data=@{revision='12';live=$false}}
         }
     }
     It 'accepts explicit split saves and victory confirmation' {
@@ -113,6 +106,38 @@ Describe 'Regent management' {
         Test-DuneRegentRequest "pause:12:0:0:Both:2:12:true:30:false`n" pause | Should -BeFalse
     }
     It 'rejects stale state before sending a mutation' {
-        { Set-DuneRegentState test 'save:11:0:0:Both:2:12:false:15:false' save } | Should -Throw '*state changed*'
+        { Set-DuneRegentState test 'save:11:0:0:Both:2:12:false:15:false' save 'demo:15432' } | Should -Throw '*state changed*'
+    }
+}
+
+Describe 'Regent setup' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '../app/server/lib/Landsraad.ps1')
+        function Get-DuneRegentStatus {
+            param($Ip)
+            return @{ok=$true;target='demo:15432';kind='legacy';revision='45';hostLive=$true;data=@{live=$true}}
+        }
+        function Invoke-DuneRegentPackage { throw 'Unexpected mutation' }
+    }
+    It 'packages the turn engine with normalized line endings' {
+        $text = Get-DuneRegentPackage
+        $text | Should -Not -Match '@@'
+        $text.Contains("`r") | Should -BeFalse
+        $text | Should -Match 'CREATE OR REPLACE FUNCTION regent_landsraad.apply_turn'
+        $text | Should -Not -Match 'DROP SCHEMA|CASCADE|192\.168\.'
+    }
+    It 'accepts only matching setup actions and confirmations' {
+        foreach ($item in @('install:missing:0','restore:retained:1','migrate:legacy:2','repair:current:3','upgrade:upgrade:4','uninstall:current:5')) {
+            Test-DuneRegentSetup $item ($item.Split(':')[0]) | Should -BeTrue
+            Test-DuneRegentSetup $item pause | Should -BeFalse
+        }
+        Test-DuneRegentSetup 'uninstall:legacy:5' uninstall | Should -BeFalse
+        Test-DuneRegentSetup 'install:missing:0;whoami' install | Should -BeFalse
+    }
+    It 'blocks migration until both switches are paused' {
+        { Set-DuneRegentState test 'migrate:legacy:45' migrate 'demo:15432' } | Should -Throw '*Pause*'
+    }
+    It 'rejects a different target before sending a command' {
+        { Set-DuneRegentState test 'migrate:legacy:45' migrate 'other:15432' } | Should -Throw '*state changed*'
     }
 }

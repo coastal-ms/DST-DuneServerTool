@@ -937,63 +937,48 @@ FROM plan ORDER BY faction,pick
     return @{ok=$true; candidates=$rows}
 }
 
-# Inspect the existing v0.7 installation. Never invoke the bot or change its switches.
+# The fixed payload comes from the application distribution. No HTTP input is
+# accepted as SQL, a file name, a VM address or an executable command.
+function Get-DuneRegentPackage {
+    $dir = Join-Path (Split-Path -Parent $PSScriptRoot) 'regent'
+    $bundle = [IO.File]::ReadAllText((Join-Path $dir 'admin.sh'))
+    foreach ($file in @('runner.sh','tick.sql','status.sql','schema.sql')) {
+        $tag = '@@' + ($file.Split('.')[0]).ToUpperInvariant() + '@@'
+        $bundle = $bundle.Replace($tag, [IO.File]::ReadAllText((Join-Path $dir $file)).TrimEnd())
+    }
+    if ($bundle.Contains('@@')) { throw 'Incomplete Regent package.' }
+    return $bundle.Replace("`r",'').TrimEnd() + "`n"
+}
+
+function Invoke-DuneRegentPackage {
+    param([string]$Ip, [string]$CommandText)
+    $port = [int](Get-V6DbPort)
+    if ($port -lt 1 -or $port -gt 65535 -or $CommandText -cnotmatch '^[a-zA-Z0-9:-]{1,200}\z') {
+        throw 'Invalid Regent target or command.'
+    }
+    $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-DuneRegentPackage)))
+    # Use stdin and a single invocation. A failed write must never be retried automatically.
+    $reply = Invoke-V6Ssh -Ip $Ip -Cmd "base64 -d | sudo -n bash -s -- $port '$CommandText'" `
+        -StdinData ($payload + "`n") -TimeoutSec 75 -SeparateStreams
+    if ($reply.exitCode -ne 0) {
+        $message = 'Regent could not verify the VM, installation or database.'
+        if ([string]$reply.stderr -cmatch '(?m)^REGENT: ([A-Za-z0-9 .,/-]{1,140})\r?$') { $message = $Matches[1] }
+        return @{ok=$false;error=$message}
+    }
+    return @{ok=$true;text=([string]$reply.stdout).Trim()}
+}
+
 function Get-DuneRegentStatus {
     param([Parameter(Mandatory)][string]$Ip)
-    $probe = @'
-set -eu
-test -f /usr/local/sbin/edrilia-bot || exit 1
-test "$(sha256sum /usr/local/sbin/edrilia-bot | cut -d ' ' -f1)" = '1bcdc6b602f680aa79843eecba6cc4ea0bfd930170f266b954588b64a0b4eb27' || exit 1
-host=off
-scheduler=unknown
-if test -f /etc/edrilia-bot-live; then host=on; fi
-if rc-service crond status >/dev/null 2>&1 && crontab -l | grep -Fxq '* * * * * /usr/local/sbin/edrilia-bot tick >/dev/null 2>&1 # Edrilia-Landsraad-v0.4'; then
-    scheduler=running
-fi
-printf '%s %s\n' "$host" "$scheduler"
-'@
-    $result = Invoke-DuneBackupShell -Ip $Ip -Script $probe -TimeoutSec 12
-    if ($result.rc -ne 0 -or ([string]$result.out).Trim() -cnotmatch '^(on|off) (running|unknown)$') {
-        return @{ok=$false; error='Could not verify an installed Regent v0.7 on the selected VM.'}
+    $result = Invoke-DuneRegentPackage -Ip $Ip -CommandText 'status'
+    if (-not $result.ok) { return $result }
+    $status = ConvertFrom-Json -InputObject $result.text -ErrorAction Stop
+    if ($status.ok -ne $true -or $status.target -cnotmatch '^[a-z0-9][a-z0-9-]*:[0-9]{1,5}\z' -or
+        $status.kind -cnotin @('current','legacy','upgrade','retained','missing') -or
+        ($status.manage -and -not $status.data.revision)) {
+        return @{ok=$false;error='Incomplete Regent status response.'}
     }
-    $hostLive = $Matches[1] -eq 'on'
-    $scheduler = $Matches[2] -eq 'running'
-    $sql = @'
-SELECT jsonb_build_object(
-  'revision',c.xmin::text,'side',c.side,'atreides_pct',coalesce(c.atreides_pct,c.pct),'harkonnen_pct',coalesce(c.harkonnen_pct,c.pct),
-  'pause_empty',c.pause_empty,'minutes',c.minutes,'allow_win',c.allow_win,
-  'live',c.live,'enabled',c.enabled,
-  'ready',EXISTS (SELECT FROM dune.farm_state WHERE alive AND ready AND map='Survival_1')
-          AND NOT EXISTS (SELECT FROM dune.farm_state WHERE alive AND ready AND connected_players IS NULL),
-  'history',COALESCE((
-    SELECT jsonb_agg(jsonb_build_object(
-      'term',h.term_id,'at',floor(extract(epoch FROM h.applied_at)*1000),
-      'a',COALESCE(t.a,0),'h',COALESCE(t.h,0),'captures',t.captures
-    ) ORDER BY h.applied_at DESC)
-    FROM (SELECT term_id,applied_at,moves FROM edrilia_landsraad.history ORDER BY applied_at DESC LIMIT 12) h
-    CROSS JOIN LATERAL (
-      SELECT sum((m->>'proposed_add')::bigint) FILTER (WHERE m->>'faction'='Atreides') AS a,
-             sum((m->>'proposed_add')::bigint) FILTER (WHERE m->>'faction'='Harkonnen') AS h,
-             string_agg(m->>'house',', ') FILTER (WHERE (m->>'would_capture')::boolean) AS captures
-      FROM jsonb_array_elements(h.moves) m
-    ) t
-  ),'[]'::jsonb)
-) AS snapshot
-FROM edrilia_landsraad.config c WHERE singleton AND difficulty='Normal' AND NOT scale_players
-  AND targets=3 AND strategic AND defensive AND activity AND variance=25
-  AND coalesce(atreides_pct,pct) IN (2,4,8,12,20) AND coalesce(harkonnen_pct,pct) IN (2,4,8,12,20)
-  AND EXISTS (SELECT FROM pg_constraint WHERE conrelid='edrilia_landsraad.config'::regclass
-              AND conname='edrilia_split_presets_v07')
-'@
-    $query = Invoke-DuneLandsraadQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 2 -TimeoutSec 15
-    if ($query.ok -and -not $query.truncated) {
-        $rows = ConvertTo-DuneRowMaps -Result $query
-        if ($rows.Count -eq 1 -and $rows[0]['snapshot']) {
-            $data = ConvertFrom-Json -InputObject $rows[0]['snapshot'] -ErrorAction Stop
-            return @{ok=$true; manage=$true; hostLive=$hostLive; scheduler=$scheduler; data=$data}
-        }
-    }
-    return @{ok=$false; error='Could not read a compatible Regent v0.7 configuration and history.'}
+    return $status
 }
 
 function Test-DuneRegentRequest {
@@ -1006,88 +991,39 @@ function Test-DuneRegentRequest {
     return $true
 }
 
+function Test-DuneRegentSetup {
+    param([string]$RequestText,[string]$Confirmation)
+    if ($RequestText -cnotmatch '^(install:missing|restore:retained|migrate:legacy|upgrade:upgrade|repair:current|uninstall:(current|upgrade)):[0-9]{1,10}\z') {
+        return $false
+    }
+    return $RequestText.Split(':')[0] -ceq $Confirmation
+}
+
 function Set-DuneRegentState {
-    param([string]$Ip, [string]$RequestText, [string]$Confirmation)
-    if (-not (Test-DuneRegentRequest $RequestText $Confirmation)) { throw 'Invalid Regent action.' }
+    param([string]$Ip, [string]$RequestText, [string]$Confirmation, [string]$Target)
+    $setup = Test-DuneRegentSetup $RequestText $Confirmation
+    if (-not $setup -and -not (Test-DuneRegentRequest $RequestText $Confirmation)) { throw 'Invalid Regent action.' }
     $before = Get-DuneRegentStatus -Ip $Ip
+    if (-not $before.ok -or $Target -cne $before.target -or $Target -cnotmatch '^[a-z0-9][a-z0-9-]*:[0-9]{1,5}\z') {
+        throw 'Regent state changed.'
+    }
     $fields = $RequestText.Split(':')
-    if (-not $before.ok -or $before.data.revision -cne $fields[1] -or
+    if ($setup) {
+        if ($before.kind -cne $fields[1] -or $before.revision -cne $fields[2] -or
+            $before.hostLive -or ($before.data -and $before.data.live)) { throw 'Pause and refresh before setup.' }
+    } elseif (-not $before.manage -or $before.data.revision -cne $fields[1] -or
         [int]$before.hostLive -ne [int]$fields[2] -or [int]$before.data.live -ne [int]$fields[3]) {
         throw 'Regent state changed.'
     }
-    # No transport retry on mutations. The only input is the validated settings tuple.
-    $scriptText = @'
-set -euo pipefail
-export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-bin=/usr/local/sbin/edrilia-bot
-armed=/etc/edrilia-bot-live
-[[ -f "$bin" && ! -L "$bin" && "$(sha256sum "$bin" | cut -d ' ' -f1)" == 1bcdc6b602f680aa79843eecba6cc4ea0bfd930170f266b954588b64a0b4eb27 ]] || exit 1
-bg=$(sed -n 's/^bg=//p' "$bin")
-[[ "$bg" =~ ^[a-z0-9-]+$ ]] || exit 1
-[[ "$1" =~ ^(pause|save|enable|enable-victory):[0-9]{1,10}:[01]:[01]:(Atreides|Harkonnen|Both):(2|4|8|12|20):(2|4|8|12|20):(true|false):[1-9][0-9]{0,3}:(true|false)$ ]] || exit 1
-IFS=: read -r op rev host live side a h pause minutes win <<< "$1"
-(( minutes <= 1440 )) || exit 1
-db(){
- timeout 15 k3s kubectl exec -i -n "funcom-seabass-$bg" "$bg-db-dbdepl-sts-0" -- psql -X -qAt -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 15432 -U dune -d dune
-}
-mkdir /run/regent-dst.lock
-trap 'rmdir /run/regent-dst.lock' EXIT
-actual=0
-if [[ -f "$armed" ]]; then actual=1; fi
-[[ "$host" == "$actual" ]] || exit 1
-# Confirm the exact saved row and v0.7 schema on the bot's own database.
-guard="singleton AND xmin::text='$rev' AND live=($live=1)
- AND EXISTS (SELECT FROM pg_constraint WHERE conrelid='edrilia_landsraad.config'::regclass AND conname='edrilia_split_presets_v07')"
-if [[ "$op" == pause ]]; then
- [[ "$(db <<< "SELECT 1 FROM edrilia_landsraad.config WHERE $guard;")" == 1 ]] || exit 1
- "$bin" disable </dev/null >/dev/null
-else
- [[ "$host" == "$live" ]] || exit 1
- guard="$guard AND enabled AND difficulty='Normal' AND NOT scale_players AND targets=3
- AND strategic AND defensive AND activity AND variance=25
- AND EXISTS (SELECT FROM dune.farm_state WHERE alive AND ready AND map='Survival_1')
- AND NOT EXISTS (SELECT FROM dune.farm_state WHERE alive AND ready AND connected_players IS NULL)
- AND EXISTS (SELECT FROM edrilia_landsraad.preview WHERE term_id IS NOT NULL AND players IS NOT NULL)"
- if [[ "$op" == save ]]; then
-   rates="atreides_pct=$a,harkonnen_pct=$h"
-   if [[ "$a" == "$h" ]]; then rates="pct=$a,atreides_pct=NULL,harkonnen_pct=NULL"; fi
-   # Pause the database and save in one conditional write. Never arm on save.
-   result=$(db <<SQL
-BEGIN;
-SET LOCAL lock_timeout='2s';
-SET LOCAL statement_timeout='8s';
-UPDATE edrilia_landsraad.config SET live=false,side='$side',$rates,
- minutes=$minutes,pause_empty=$pause,allow_win=$win WHERE $guard RETURNING 1;
-COMMIT;
-SQL
-)
-   [[ "$result" == 1 ]] || exit 1
-   rm -f "$armed"
- else
-   [[ "$live" == 0 && "$op:$win" =~ ^(enable:false|enable-victory:true)$ ]] || exit 1
-   result=$(db <<< "SELECT 1 FROM edrilia_landsraad.config WHERE $guard
-     AND side='$side' AND coalesce(atreides_pct,pct)=$a AND coalesce(harkonnen_pct,pct)=$h
-     AND pause_empty=$pause AND minutes=$minutes AND allow_win=$win;")
-   [[ "$result" == 1 ]] || exit 1
-   if [[ "$win" == true ]]; then
-     DST_REVISION="$rev" "$bin" enable-victory CONFIRM </dev/null >/dev/null
-   else
-     DST_REVISION="$rev" "$bin" enable-live </dev/null >/dev/null
-   fi
- fi
-fi
-echo REGENT_OK
-'@
-    $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($scriptText -replace "`r",'')))
-    $remote = "base64 -d | sudo -n bash -s -- '$RequestText'"
-    $reply = Invoke-V6Ssh -Ip $Ip -Cmd $remote -StdinData ($payload + "`n") -TimeoutSec 45 -SeparateStreams
-    if ($reply.exitCode -ne 0 -or ([string]$reply.stdout).Trim() -cne 'REGENT_OK') {
-        throw 'Regent action not confirmed.'
-    }
+    $reply = Invoke-DuneRegentPackage -Ip $Ip -CommandText ("${Target}:$RequestText")
+    if (-not $reply.ok) { return $reply }
+    if ($reply.text -cne 'REGENT_OK') { throw 'Unverified action.' }
     $after = Get-DuneRegentStatus -Ip $Ip
     $expected = $Confirmation -cin @('enable','enable-victory')
-    if (-not $after.ok -or $after.hostLive -ne $expected -or $after.data.live -ne $expected) {
-        throw 'Regent switches not confirmed.'
-    }
+    if (-not $after.ok -or $after.target -cne $Target -or $after.hostLive -ne $expected) { throw 'Refresh status.' }
+    if ($Confirmation -ceq 'uninstall') {
+        if ($after.kind -cne 'retained') { throw 'Removal unverified.' }
+    } elseif (-not $after.data -or $after.data.live -ne $expected -or
+        ($setup -and ($after.kind -cne 'current' -or -not $after.scheduler))) { throw 'Scoring state unverified.' }
     return $after
 }
