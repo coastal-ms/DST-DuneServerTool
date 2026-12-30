@@ -20,10 +20,46 @@ type Move = {
 const presets = { Casual: 2, Easy: 4, Normal: 8, Hard: 12, Extreme: 20 }
 const number = (value: string) => Number(value).toLocaleString()
 
+// This preference belongs to the viewer. It never authorizes a server action.
+const preferenceKey = 'dst.landsraad.preview.v1'
+const defaults = { side: 'Both', Atreides: 'Normal', Harkonnen: 'Normal', mode: 'players' }
+
+function loadPreview() {
+  try {
+    const raw = window.localStorage.getItem(preferenceKey)
+    if (!raw) return null
+    const { side, Atreides, Harkonnen, mode } = JSON.parse(raw) as typeof defaults
+    const valid = (value: string) => typeof value === 'string' && Object.keys(presets).includes(value)
+    if (['Both', 'Atreides', 'Harkonnen'].includes(side) && valid(Atreides) &&
+        valid(Harkonnen) && ['players', 'persistent'].includes(mode)) {
+      return { side, Atreides, Harkonnen, mode }
+    }
+  } catch { /* Blocked storage and malformed preferences must leave preview usable. */ }
+  return null
+}
+
 export function LandsraadSimulationCard() {
-  const [side, setSide] = useState('Both')
-  const [levels, setLevels] = useState({ Atreides: 'Normal', Harkonnen: 'Normal' })
-  const [mode, setMode] = useState('players')
+  const [saved, setSaved] = useState(loadPreview)
+  const initial = saved ?? defaults
+  const [side, setSide] = useState(initial.side)
+  const [levels, setLevels] = useState({ Atreides: initial.Atreides, Harkonnen: initial.Harkonnen })
+  const [mode, setMode] = useState(initial.mode)
+  const [storageError, setStorageError] = useState('')
+  const changed = saved && (saved.side !== side || saved.Atreides !== levels.Atreides ||
+    saved.Harkonnen !== levels.Harkonnen || saved.mode !== mode)
+
+  function savePreview(remember: boolean) {
+    const next = remember ? { side, ...levels, mode } : null
+    try {
+      if (next) window.localStorage.setItem(preferenceKey, JSON.stringify(next))
+      else window.localStorage.removeItem(preferenceKey)
+      setSaved(next)
+      setStorageError('')
+    } catch {
+      setStorageError('Could not change browser storage. You can still preview this turn.')
+    }
+  }
+
   const [moves, setMoves] = useState<Move[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -58,8 +94,8 @@ export function LandsraadSimulationCard() {
         Faction simulation <span className="text-xs text-accent">Read-only preview</span>
       </summary>
       <p className="mt-2 text-sm text-text-muted">
-        Model one 15-minute turn on the current board. These choices are temporary.
-        No points are awarded or saved. A running bot may already have scored this turn.
+        Model one 15-minute turn on the current board. Settings apply only to this preview.
+        The live bot and game scores stay unchanged. A running bot may already have scored this turn.
       </p>
       <fieldset disabled={busy} onChange={clear} className="mt-3 flex flex-wrap items-end gap-3 text-sm">
         <label>Faction
@@ -87,6 +123,27 @@ export function LandsraadSimulationCard() {
           {busy ? 'Reading board…' : 'Preview turn'}
         </button>
       </fieldset>
+      <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={!!saved} disabled={busy}
+            onChange={e => savePreview(e.target.checked)} />
+          Remember preview settings in this browser
+        </label>
+        {changed && <button type="button" className="btn-secondary" disabled={busy}
+          onClick={() => savePreview(true)}>Save changes</button>}
+        {changed && saved && <button type="button" className="btn-secondary" disabled={busy}
+          onClick={() => {
+            setSide(saved.side)
+            setLevels({ Atreides: saved.Atreides, Harkonnen: saved.Harkonnen })
+            setMode(saved.mode)
+            setStorageError('')
+            clear()
+          }}>Restore saved</button>}
+        <span className="text-text-muted" role="status">
+          {changed ? 'Unsaved changes' : saved ? 'Saved locally' : 'Defaults on next visit'}
+        </span>
+      </div>
+      {storageError && <p className="text-danger mt-2" role="alert">{storageError}</p>}
       {error && <p role="alert" className="text-danger mt-3">{error}</p>}
       {first && <div className="mt-4 overflow-x-auto text-sm" aria-live="polite">
         <p className="text-text-muted">
