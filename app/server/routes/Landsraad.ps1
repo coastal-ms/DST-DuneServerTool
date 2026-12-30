@@ -275,7 +275,11 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/landsraad/simulation/preview
             # Original single-preset clients.
             $atreides = $harkonnen = Get-DuneQ $req 'preset'
         }
-        $preview = Get-DuneLandsraadSimulation -Ip $ctx.ip -Side (Get-DuneQ $req 'side') `
+        $minutes = Get-DuneQ $req 'minutes'
+        $victory = Get-DuneQ $req 'victory'
+        if (-not $minutes) { $minutes = '15' }
+        if (-not $victory) { $victory = 'false' }
+        $preview = Get-DuneLandsraadSimulation -Minutes $minutes -Victory $victory -Ip $ctx.ip -Side (Get-DuneQ $req 'side') `
             -Atreides $atreides -Harkonnen $harkonnen -Mode (Get-DuneQ $req 'mode')
         if (-not $preview.ok) {
             $status = if ($preview.invalid) { 400 } else { 503 }
@@ -285,5 +289,66 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/landsraad/simulation/preview
         Write-DuneJson -Response $res -Body $preview
     } catch {
         Write-DuneError -Response $res -Status 500 -Message 'Landsraad preview unavailable.'
+    }
+}
+
+Register-DuneRoute -Method GET -Path '/api/gameplay/landsraad/regent/status' -Handler {
+    param($req, $res, $routeParams, $body)
+    try {
+        if (-not (Test-DuneLocalOnlyRequest $req) -or (Test-DuneSoloInstallation) -or
+            (Get-DuneSelectedNextGenWorld $req) -or (Test-DuneDemoRequested $req)) {
+            Write-DuneError -Response $res -Status 403 -Message 'Regent requires a local standard VM connection.'
+            return
+        }
+        $lane = Get-DuneBackupLane
+        if ($lane.pending -or $lane.target -cne 'windows') {
+            Write-DuneError -Response $res -Status 409 -Message 'Check the selected server before reading Regent.'
+            return
+        }
+        $ctx = Get-DuneDbContext -SkipGuestRecovery
+        if (-not $ctx.ok) {
+            Write-DuneError -Response $res -Status 503 -Message 'DST cannot reach the selected game VM.'
+            return
+        }
+        $status = Get-DuneRegentStatus -Ip $ctx.ip
+        if (-not $status.ok) {
+            Write-DuneError -Response $res -Status 503 -Message $status.error
+            return
+        }
+        Write-DuneJson -Response $res -Body $status
+    } catch {
+        Write-DuneError -Response $res -Status 503 -Message 'Could not verify Regent on the selected VM.'
+    }
+}
+
+Register-DuneRoute -Method POST -Path '/api/gameplay/landsraad/regent/manage' -Handler {
+    param($req, $res, $routeParams, $body)
+    try {
+        if (-not (Test-DuneLocalOnlyRequest $req) -or (Test-DuneSoloInstallation) -or
+            (Get-DuneSelectedNextGenWorld $req) -or (Test-DuneDemoRequested $req)) {
+            Write-DuneError -Response $res -Status 403 -Message 'Regent requires a local standard VM connection.'
+            return
+        }
+        $lane = Get-DuneBackupLane
+        if ($lane.pending -or $lane.target -cne 'windows') {
+            Write-DuneError -Response $res -Status 409 -Message 'Check the selected server before changing Regent.'
+            return
+        }
+        $ctx = Get-DuneDbContext -SkipGuestRecovery
+        if (-not $ctx.ok) {
+            Write-DuneError -Response $res -Status 503 -Message 'DST cannot reach the selected game VM.'
+            return
+        }
+        $requestText = Get-DuneBodyValue -Body $body -Name 'request'
+        $confirmation = Get-DuneBodyValue -Body $body -Name 'confirm'
+        if ($requestText -isnot [string] -or $confirmation -isnot [string] -or
+            -not (Test-DuneRegentRequest $requestText $confirmation)) {
+            Write-DuneError -Response $res -Status 400 -Message 'Invalid Regent settings or confirmation.'
+            return
+        }
+        $status = Set-DuneRegentState -Ip $ctx.ip -RequestText $requestText -Confirmation $confirmation
+        Write-DuneJson -Response $res -Body $status
+    } catch {
+        Write-DuneError -Response $res -Status 409 -Message 'Could not confirm the change. Scoring may be paused.'
     }
 }

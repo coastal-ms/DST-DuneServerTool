@@ -10,7 +10,6 @@ import {
 } from '../../api/gameplay'
 import { SourceBadge, DemoNotice, fmtNum } from './shared'
 import { LandsraadControlCard } from './LandsraadControlCard'
-import { LandsraadSimulationCard } from './LandsraadSimulationCard'
 
 // Default Funcom thresholds and example "5k goal" replacements.
 const DEFAULT_THRESHOLDS = [700, 3500, 7000, 10500, 14000]
@@ -131,7 +130,6 @@ export function LandsraadTab() {
     <div>
       {/* Landsraad holder + decree control, above the house/reward editor. */}
       <LandsraadControlCard />
-      {source === 'live' && !loading && !error && <LandsraadSimulationCard key={termId} />}
 
       {/* Header info */}
       <div className="card p-4 mb-4">

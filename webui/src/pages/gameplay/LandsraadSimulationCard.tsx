@@ -20,45 +20,39 @@ type Move = {
 const presets = { Casual: 2, Easy: 4, Normal: 8, Hard: 12, Extreme: 20 }
 const number = (value: string) => Number(value).toLocaleString()
 
-// This preference belongs to the viewer. It never authorizes a server action.
-const preferenceKey = 'dst.landsraad.preview.v1'
-const defaults = { side: 'Both', Atreides: 'Normal', Harkonnen: 'Normal', mode: 'players' }
-
-function loadPreview() {
-  try {
-    const raw = window.localStorage.getItem(preferenceKey)
-    if (!raw) return null
-    const { side, Atreides, Harkonnen, mode } = JSON.parse(raw) as typeof defaults
-    const valid = (value: string) => typeof value === 'string' && Object.keys(presets).includes(value)
-    if (['Both', 'Atreides', 'Harkonnen'].includes(side) && valid(Atreides) &&
-        valid(Harkonnen) && ['players', 'persistent'].includes(mode)) {
-      return { side, Atreides, Harkonnen, mode }
-    }
-  } catch { /* Blocked storage and malformed preferences must leave preview usable. */ }
-  return null
+export type RegentSettings = {
+  side: string
+  atreides_pct: number
+  harkonnen_pct: number
+  pause_empty: boolean
+  minutes: number
+  allow_win: boolean
 }
 
-export function LandsraadSimulationCard() {
-  const [saved, setSaved] = useState(loadPreview)
-  const initial = saved ?? defaults
-  const [side, setSide] = useState(initial.side)
-  const [levels, setLevels] = useState({ Atreides: initial.Atreides, Harkonnen: initial.Harkonnen })
-  const [mode, setMode] = useState(initial.mode)
-  const [storageError, setStorageError] = useState('')
-  const changed = saved && (saved.side !== side || saved.Atreides !== levels.Atreides ||
-    saved.Harkonnen !== levels.Harkonnen || saved.mode !== mode)
+function preset(rate?: number) {
+  return Object.entries(presets).find(([, value]) => rate === value)?.[0] ?? 'Normal'
+}
 
-  function savePreview(remember: boolean) {
-    const next = remember ? { side, ...levels, mode } : null
-    try {
-      if (next) window.localStorage.setItem(preferenceKey, JSON.stringify(next))
-      else window.localStorage.removeItem(preferenceKey)
-      setSaved(next)
-      setStorageError('')
-    } catch {
-      setStorageError('Could not change browser storage. You can still preview this turn.')
-    }
-  }
+const defaults: RegentSettings = {
+  side: 'Both', atreides_pct: 8, harkonnen_pct: 8, minutes: 15, pause_empty: true, allow_win: false,
+}
+
+export function LandsraadSimulationCard({ settings, saving, paused, blocked, scheduled, onChangeSettings }: {
+  settings?: RegentSettings
+  saving?: boolean
+  paused?: boolean
+  blocked?: boolean
+  scheduled?: boolean
+  onChangeSettings?: ((action: 'save' | 'enable', next: RegentSettings) => Promise<void>) | undefined
+}) {
+  const [side, setSide] = useState(settings?.side ?? 'Both')
+  const [levels, setLevels] = useState({
+    Atreides: preset(settings?.atreides_pct), Harkonnen: preset(settings?.harkonnen_pct),
+  })
+  const [mode, setMode] = useState(settings && !settings.pause_empty ? 'persistent' : 'players')
+  const [minutes, setMinutes] = useState(String(settings?.minutes ?? 15))
+  const [victory, setVictory] = useState(settings?.allow_win ?? false)
+  const valid = /^[1-9][0-9]{0,3}$/.test(minutes) && Number(minutes) <= 1440
 
   const [moves, setMoves] = useState<Move[]>([])
   const [busy, setBusy] = useState(false)
@@ -74,7 +68,7 @@ export function LandsraadSimulationCard() {
     clear()
     setBusy(true)
     try {
-      const query = new URLSearchParams({ side, mode, atreides: levels.Atreides, harkonnen: levels.Harkonnen })
+      const query = new URLSearchParams({ side, mode, minutes, victory: String(victory), atreides: levels.Atreides, harkonnen: levels.Harkonnen })
       const data = await api<{ candidates: Move[] }>(
         `/api/gameplay/landsraad/simulation/preview?${query}`, { cache: 'no-store' }
       )
@@ -87,17 +81,36 @@ export function LandsraadSimulationCard() {
     }
   }
 
+  function restore(value: RegentSettings) {
+    setSide(value.side)
+    setLevels({ Atreides: preset(value.atreides_pct), Harkonnen: preset(value.harkonnen_pct) })
+    setMode(value.pause_empty ? 'players' : 'persistent')
+    setMinutes(String(value.minutes))
+    setVictory(value.allow_win)
+    clear()
+  }
+  const draft: RegentSettings = {
+    side, minutes: Number(minutes), pause_empty: mode === 'players', allow_win: victory,
+    atreides_pct: presets[levels.Atreides as keyof typeof presets],
+    harkonnen_pct: presets[levels.Harkonnen as keyof typeof presets],
+  }
+  const dirty = !valid || !settings || (Object.keys(draft) as (keyof RegentSettings)[]).some(k => draft[k] !== settings[k])
+  const locked = !!(busy || saving)
   const first = moves[0]
   return (
-    <details className="card p-4 mb-4">
-      <summary className="cursor-pointer text-text font-semibold">
-        Faction simulation <span className="text-xs text-accent">Read-only preview</span>
-      </summary>
+    <section className="card p-4 mb-4">
+      <h3 className="text-text font-semibold">
+        {onChangeSettings ? 'Scoring settings' : 'Faction simulation · Read-only preview'}
+      </h3>
       <p className="mt-2 text-sm text-text-muted">
-        Model one 15-minute turn on the current board. Settings apply only to this preview.
-        The live bot and game scores stay unchanged. A running bot may already have scored this turn.
+        {onChangeSettings ? 'Saving leaves scoring paused. Enable scoring separately.' : 'Changes apply only to this preview.'}
+        {' '}Previewing never adds points. The bot may already have scored this turn.
       </p>
-      <fieldset disabled={busy} onChange={clear} className="mt-3 flex flex-wrap items-end gap-3 text-sm">
+      {settings && onChangeSettings && <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" className="btn-secondary" disabled={locked} onClick={() => restore(defaults)}>Load Defaults</button>
+        <button type="button" className="btn-secondary" disabled={locked || !dirty} onClick={() => restore(settings)}>Revert</button>
+      </div>}
+      <fieldset disabled={locked} onChange={clear} className="mt-3 flex flex-wrap items-end gap-3 text-sm">
         <label>Faction
           <select className="block mt-1 bg-surface-2 text-text rounded border border-border px-3 py-2" value={side} onChange={e => setSide(e.target.value)}>
             <option>Both</option><option>Atreides</option><option>Harkonnen</option>
@@ -119,31 +132,38 @@ export function LandsraadSimulationCard() {
             <option value="persistent">Persistent</option>
           </select>
         </label>
-        <button className="btn-secondary" type="button" onClick={preview}>
+        <label>Minutes
+          <input className="block mt-1 w-24 bg-surface-2 text-text rounded border border-border px-3 py-2"
+            type="number" min={1} max={1440} value={minutes} onChange={e => setMinutes(e.target.value)} />
+        </label>
+        <button className="btn-secondary" type="button" disabled={!valid} onClick={preview}>
           {busy ? 'Reading board…' : 'Preview turn'}
         </button>
       </fieldset>
-      <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={!!saved} disabled={busy}
-            onChange={e => savePreview(e.target.checked)} />
-          Remember preview settings in this browser
-        </label>
-        {changed && <button type="button" className="btn-secondary" disabled={busy}
-          onClick={() => savePreview(true)}>Save changes</button>}
-        {changed && saved && <button type="button" className="btn-secondary" disabled={busy}
-          onClick={() => {
-            setSide(saved.side)
-            setLevels({ Atreides: saved.Atreides, Harkonnen: saved.Harkonnen })
-            setMode(saved.mode)
-            setStorageError('')
-            clear()
-          }}>Restore saved</button>}
-        <span className="text-text-muted" role="status">
-          {changed ? 'Unsaved changes' : saved ? 'Saved locally' : 'Defaults on next visit'}
-        </span>
-      </div>
-      {storageError && <p className="text-danger mt-2" role="alert">{storageError}</p>}
+      {!valid && <p role="alert">Enter 1 to 1440 whole minutes.</p>}
+      <label className="mt-3 flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={victory} disabled={locked}
+          onChange={e => { setVictory(e.target.checked); clear() }} />
+        Allow term victory{!onChangeSettings && ' in preview'}
+      </label>
+      <p className="text-xs text-text-muted mt-1">
+        When enabled, Regent can target the fifth house in a row, column or diagonal.
+        Otherwise it leaves that winning capture to players.
+      </p>
+      <details className="mt-2 text-sm text-text-muted">
+        <summary className="text-accent cursor-pointer">How does this affect players?</summary>
+        <p className="mt-2">Off · Regent still captures houses and blocks rivals. It skips any house that would complete its own winning line, even if that house needs more points.</p>
+        <p className="mt-2">On · Regent can finish the line. In Persistent mode this can happen while everyone is offline. Players only requires someone online, even if they never contribute.</p>
+        <p className="mt-2">For example, if Atreides holds four houses in the top row, enabling this lets Regent pursue the fifth and win the term.</p>
+      </details>
+      {onChangeSettings && <div className="flex flex-wrap items-center gap-3 mt-4">
+        <button className="btn-primary" type="button" disabled={locked || blocked || !valid || !dirty}
+          onClick={() => void onChangeSettings('save', draft)}>Save changes</button>
+        {paused && <button className="btn-secondary" type="button" disabled={locked || blocked || dirty || !scheduled}
+          onClick={() => void onChangeSettings('enable', draft)}>Enable live scoring</button>}
+        <span role="status" className="text-sm text-text-muted">{blocked ? 'Check server status before saving.'
+          : dirty ? 'Unsaved changes' : 'No unsaved changes'}</span>
+      </div>}
       {error && <p role="alert" className="text-danger mt-3">{error}</p>}
       {first && <div className="mt-4 overflow-x-auto text-sm" aria-live="polite">
         <p className="text-text-muted">
@@ -170,6 +190,6 @@ export function LandsraadSimulationCard() {
         })}
         <p className="mt-2 text-xs text-text-muted">Each side plans independently. Both can target the same house.</p>
       </div>}
-    </details>
+    </section>
   )
 }

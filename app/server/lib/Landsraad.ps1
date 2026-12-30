@@ -798,7 +798,12 @@ function Invoke-DuneLandsraadBgRestart {
 
 # One hypothetical 15-minute turn. Use only fixed literals in this query.
 function Get-DuneLandsraadSimulation {
-    param([string]$Ip, [string]$Side, [string]$Atreides, [string]$Mode, [string]$Harkonnen)
+    param([string]$Ip, [string]$Side, [string]$Atreides, [string]$Mode, [string]$Harkonnen,
+          [string]$Minutes='15', [string]$Victory='false')
+    if ($Minutes -notmatch '^[1-9][0-9]{0,3}\z' -or [int]$Minutes -gt 1440 -or
+        $Victory -cnotin @('true','false')) {
+        return @{ok=$false; invalid=$true; error='Invalid preview interval or victory option.'}
+    }
     $rates = @{ Casual=2; Easy=4; Normal=8; Hard=12; Extreme=20 }
     $sides = @{ Atreides='Atreides'; Harkonnen='Harkonnen'; Both='Both' }
     if (-not $sides.ContainsKey($Side) -or -not $rates.ContainsKey($Atreides) -or
@@ -810,7 +815,7 @@ function Get-DuneLandsraadSimulation {
     $sql = @'
 WITH settings AS (
   SELECT '@SIDE@'::text AS side, @PAUSE@ AS pause_empty,
-         15 AS minutes, 25 AS variance, 3 AS targets
+         @MINUTES@ AS minutes, 25 AS variance, 3 AS targets
 ), population AS (
   SELECT CASE WHEN bool_or(map='Survival_1') AND bool_and(connected_players IS NOT NULL)
               THEN sum(greatest(connected_players,0)) END AS players
@@ -870,7 +875,7 @@ WITH settings AS (
   WINDOW w AS (PARTITION BY bot,task)
 ), houses AS (
   SELECT DISTINCT ON (bot,task) *
-  FROM choices WHERE NOT winning
+  FROM choices WHERE @VICTORY@ OR NOT winning
   ORDER BY bot,task,priority DESC,ours DESC,path
 ), ranked AS (
   SELECT *, row_number() OVER (PARTITION BY bot ORDER BY priority DESC,
@@ -890,7 +895,7 @@ WITH settings AS (
 ), turns AS (
   SELECT d.*,
     CASE WHEN term_id IS NULL THEN 'No valid active board'
-         WHEN players IS NULL THEN 'Hagga offline or population unknown'
+         WHEN players IS NULL THEN 'Game server or player count unavailable'
          WHEN pause_empty AND players=0 THEN 'Paused'
          WHEN get_byte(rolls,0)<51 THEN 'Idle'
          WHEN get_byte(rolls,0)>=230 THEN 'Burst'
@@ -909,6 +914,7 @@ SELECT faction,term_id,players,mode,pick,
   to_timestamp((slot*minutes*60)::double precision) AT TIME ZONE 'UTC' AS turn_utc,
   replace(house_name,'DA_House','') AS house,
   CASE WHEN task IS NULL THEN 'No eligible target'
+       WHEN priority=5 THEN 'Complete ' || path
        WHEN priority=4 THEN 'Block ' || path
        WHEN priority=3 THEN 'Extend ' || path
        WHEN priority=2 THEN 'Start a line (' || open_lines || ' open lines)'
@@ -916,6 +922,7 @@ SELECT faction,term_id,players,mode,pick,
   points AS current_points,delta AS proposed_add,points+delta AS projected,goal
 FROM plan ORDER BY faction,pick
 '@
+    $sql = $sql.Replace('@MINUTES@',[string][int]$Minutes).Replace('@VICTORY@',$Victory)
     $sql = $sql.Replace('@SIDE@',$sides[$Side]).Replace('@PAUSE@',$pause)
     $sql = $sql.Replace('@ATREIDES@',[string]$rates[$Atreides]).Replace('@HARKONNEN@',[string]$rates[$Harkonnen])
     $result = Invoke-DuneLandsraadQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 7 -TimeoutSec 15
@@ -928,4 +935,159 @@ FROM plan ORDER BY faction,pick
         return @{ok=$false; error='Unexpected faction data. Preview unavailable.'}
     }
     return @{ok=$true; candidates=$rows}
+}
+
+# Inspect the existing v0.7 installation. Never invoke the bot or change its switches.
+function Get-DuneRegentStatus {
+    param([Parameter(Mandatory)][string]$Ip)
+    $probe = @'
+set -eu
+test -f /usr/local/sbin/edrilia-bot || exit 1
+test "$(sha256sum /usr/local/sbin/edrilia-bot | cut -d ' ' -f1)" = '1bcdc6b602f680aa79843eecba6cc4ea0bfd930170f266b954588b64a0b4eb27' || exit 1
+host=off
+scheduler=unknown
+if test -f /etc/edrilia-bot-live; then host=on; fi
+if rc-service crond status >/dev/null 2>&1 && crontab -l | grep -Fxq '* * * * * /usr/local/sbin/edrilia-bot tick >/dev/null 2>&1 # Edrilia-Landsraad-v0.4'; then
+    scheduler=running
+fi
+printf '%s %s\n' "$host" "$scheduler"
+'@
+    $result = Invoke-DuneBackupShell -Ip $Ip -Script $probe -TimeoutSec 12
+    if ($result.rc -ne 0 -or ([string]$result.out).Trim() -cnotmatch '^(on|off) (running|unknown)$') {
+        return @{ok=$false; error='Could not verify an installed Regent v0.7 on the selected VM.'}
+    }
+    $hostLive = $Matches[1] -eq 'on'
+    $scheduler = $Matches[2] -eq 'running'
+    $sql = @'
+SELECT jsonb_build_object(
+  'revision',c.xmin::text,'side',c.side,'atreides_pct',coalesce(c.atreides_pct,c.pct),'harkonnen_pct',coalesce(c.harkonnen_pct,c.pct),
+  'pause_empty',c.pause_empty,'minutes',c.minutes,'allow_win',c.allow_win,
+  'live',c.live,'enabled',c.enabled,
+  'ready',EXISTS (SELECT FROM dune.farm_state WHERE alive AND ready AND map='Survival_1')
+          AND NOT EXISTS (SELECT FROM dune.farm_state WHERE alive AND ready AND connected_players IS NULL),
+  'history',COALESCE((
+    SELECT jsonb_agg(jsonb_build_object(
+      'term',h.term_id,'at',floor(extract(epoch FROM h.applied_at)*1000),
+      'a',COALESCE(t.a,0),'h',COALESCE(t.h,0),'captures',t.captures
+    ) ORDER BY h.applied_at DESC)
+    FROM (SELECT term_id,applied_at,moves FROM edrilia_landsraad.history ORDER BY applied_at DESC LIMIT 12) h
+    CROSS JOIN LATERAL (
+      SELECT sum((m->>'proposed_add')::bigint) FILTER (WHERE m->>'faction'='Atreides') AS a,
+             sum((m->>'proposed_add')::bigint) FILTER (WHERE m->>'faction'='Harkonnen') AS h,
+             string_agg(m->>'house',', ') FILTER (WHERE (m->>'would_capture')::boolean) AS captures
+      FROM jsonb_array_elements(h.moves) m
+    ) t
+  ),'[]'::jsonb)
+) AS snapshot
+FROM edrilia_landsraad.config c WHERE singleton AND difficulty='Normal' AND NOT scale_players
+  AND targets=3 AND strategic AND defensive AND activity AND variance=25
+  AND coalesce(atreides_pct,pct) IN (2,4,8,12,20) AND coalesce(harkonnen_pct,pct) IN (2,4,8,12,20)
+  AND EXISTS (SELECT FROM pg_constraint WHERE conrelid='edrilia_landsraad.config'::regclass
+              AND conname='edrilia_split_presets_v07')
+'@
+    $query = Invoke-DuneLandsraadQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 2 -TimeoutSec 15
+    if ($query.ok -and -not $query.truncated) {
+        $rows = ConvertTo-DuneRowMaps -Result $query
+        if ($rows.Count -eq 1 -and $rows[0]['snapshot']) {
+            $data = ConvertFrom-Json -InputObject $rows[0]['snapshot'] -ErrorAction Stop
+            return @{ok=$true; manage=$true; hostLive=$hostLive; scheduler=$scheduler; data=$data}
+        }
+    }
+    return @{ok=$false; error='Could not read a compatible Regent v0.7 configuration and history.'}
+}
+
+function Test-DuneRegentRequest {
+    param([string]$RequestText, [string]$Confirmation)
+    if ($RequestText -cnotmatch '^(pause|save|enable|enable-victory):[0-9]{1,10}:[01]:[01]:(Atreides|Harkonnen|Both):(2|4|8|12|20):(2|4|8|12|20):(true|false):[1-9][0-9]{0,3}:(true|false)\z') { return $false }
+    $fields = $RequestText.Split(':')
+    if ($Confirmation -cne $fields[0] -or [int]$fields[8] -gt 1440) { return $false }
+    if ($Confirmation -ceq 'enable') { return $fields[9] -ceq 'false' }
+    if ($Confirmation -ceq 'enable-victory') { return $fields[9] -ceq 'true' }
+    return $true
+}
+
+function Set-DuneRegentState {
+    param([string]$Ip, [string]$RequestText, [string]$Confirmation)
+    if (-not (Test-DuneRegentRequest $RequestText $Confirmation)) { throw 'Invalid Regent action.' }
+    $before = Get-DuneRegentStatus -Ip $Ip
+    $fields = $RequestText.Split(':')
+    if (-not $before.ok -or $before.data.revision -cne $fields[1] -or
+        [int]$before.hostLive -ne [int]$fields[2] -or [int]$before.data.live -ne [int]$fields[3]) {
+        throw 'Regent state changed.'
+    }
+    # No transport retry on mutations. The only input is the validated settings tuple.
+    $scriptText = @'
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+bin=/usr/local/sbin/edrilia-bot
+armed=/etc/edrilia-bot-live
+[[ -f "$bin" && ! -L "$bin" && "$(sha256sum "$bin" | cut -d ' ' -f1)" == 1bcdc6b602f680aa79843eecba6cc4ea0bfd930170f266b954588b64a0b4eb27 ]] || exit 1
+bg=$(sed -n 's/^bg=//p' "$bin")
+[[ "$bg" =~ ^[a-z0-9-]+$ ]] || exit 1
+[[ "$1" =~ ^(pause|save|enable|enable-victory):[0-9]{1,10}:[01]:[01]:(Atreides|Harkonnen|Both):(2|4|8|12|20):(2|4|8|12|20):(true|false):[1-9][0-9]{0,3}:(true|false)$ ]] || exit 1
+IFS=: read -r op rev host live side a h pause minutes win <<< "$1"
+(( minutes <= 1440 )) || exit 1
+db(){
+ timeout 15 k3s kubectl exec -i -n "funcom-seabass-$bg" "$bg-db-dbdepl-sts-0" -- psql -X -qAt -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 15432 -U dune -d dune
+}
+mkdir /run/regent-dst.lock
+trap 'rmdir /run/regent-dst.lock' EXIT
+actual=0
+if [[ -f "$armed" ]]; then actual=1; fi
+[[ "$host" == "$actual" ]] || exit 1
+# Confirm the exact saved row and v0.7 schema on the bot's own database.
+guard="singleton AND xmin::text='$rev' AND live=($live=1)
+ AND EXISTS (SELECT FROM pg_constraint WHERE conrelid='edrilia_landsraad.config'::regclass AND conname='edrilia_split_presets_v07')"
+if [[ "$op" == pause ]]; then
+ [[ "$(db <<< "SELECT 1 FROM edrilia_landsraad.config WHERE $guard;")" == 1 ]] || exit 1
+ "$bin" disable </dev/null >/dev/null
+else
+ [[ "$host" == "$live" ]] || exit 1
+ guard="$guard AND enabled AND difficulty='Normal' AND NOT scale_players AND targets=3
+ AND strategic AND defensive AND activity AND variance=25
+ AND EXISTS (SELECT FROM dune.farm_state WHERE alive AND ready AND map='Survival_1')
+ AND NOT EXISTS (SELECT FROM dune.farm_state WHERE alive AND ready AND connected_players IS NULL)
+ AND EXISTS (SELECT FROM edrilia_landsraad.preview WHERE term_id IS NOT NULL AND players IS NOT NULL)"
+ if [[ "$op" == save ]]; then
+   rates="atreides_pct=$a,harkonnen_pct=$h"
+   if [[ "$a" == "$h" ]]; then rates="pct=$a,atreides_pct=NULL,harkonnen_pct=NULL"; fi
+   # Pause the database and save in one conditional write. Never arm on save.
+   result=$(db <<SQL
+BEGIN;
+SET LOCAL lock_timeout='2s';
+SET LOCAL statement_timeout='8s';
+UPDATE edrilia_landsraad.config SET live=false,side='$side',$rates,
+ minutes=$minutes,pause_empty=$pause,allow_win=$win WHERE $guard RETURNING 1;
+COMMIT;
+SQL
+)
+   [[ "$result" == 1 ]] || exit 1
+   rm -f "$armed"
+ else
+   [[ "$live" == 0 && "$op:$win" =~ ^(enable:false|enable-victory:true)$ ]] || exit 1
+   result=$(db <<< "SELECT 1 FROM edrilia_landsraad.config WHERE $guard
+     AND side='$side' AND coalesce(atreides_pct,pct)=$a AND coalesce(harkonnen_pct,pct)=$h
+     AND pause_empty=$pause AND minutes=$minutes AND allow_win=$win;")
+   [[ "$result" == 1 ]] || exit 1
+   if [[ "$win" == true ]]; then
+     DST_REVISION="$rev" "$bin" enable-victory CONFIRM </dev/null >/dev/null
+   else
+     DST_REVISION="$rev" "$bin" enable-live </dev/null >/dev/null
+   fi
+ fi
+fi
+echo REGENT_OK
+'@
+    $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($scriptText -replace "`r",'')))
+    $remote = "base64 -d | sudo -n bash -s -- '$RequestText'"
+    $reply = Invoke-V6Ssh -Ip $Ip -Cmd $remote -StdinData ($payload + "`n") -TimeoutSec 45 -SeparateStreams
+    if ($reply.exitCode -ne 0 -or ([string]$reply.stdout).Trim() -cne 'REGENT_OK') {
+        throw 'Regent action not confirmed.'
+    }
+    $after = Get-DuneRegentStatus -Ip $Ip
+    $expected = $Confirmation -cin @('enable','enable-victory')
+    if (-not $after.ok -or $after.hostLive -ne $expected -or $after.data.live -ne $expected) {
+        throw 'Regent switches not confirmed.'
+    }
+    return $after
 }
