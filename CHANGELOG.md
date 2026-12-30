@@ -13,6 +13,9 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+- Manage Regent, an optional Landsraad bot, from Gameplay Admin → Economy → Landsraad Bot. Configure independent faction difficulties, scoring intervals, activity modes, and term victory permissions.
+- Preview scoring without affecting the game, review scoring history, and manage Regent installation and live scoring directly from DST.
+
 ## [17.0.6.1]
 
 - Use the same World Rules and Additional Rules layout to configure your Solo world, with a review before settings are saved.
