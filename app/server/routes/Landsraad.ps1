@@ -249,3 +249,41 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/landsraad/restart-bg' -Hand
         Write-DuneError -Response $res -Status 500 -Message "Landsraad battlegroup restart failed: $($_.Exception.Message)"
     }
 }
+
+# Local standard VM only. Never fall back from another target or supply demo scores.
+Register-DuneRoute -Method GET -Path '/api/gameplay/landsraad/simulation/preview' -Handler {
+    param($req, $res, $routeParams, $body)
+    try {
+        if (-not (Test-DuneLocalOnlyRequest $req) -or (Test-DuneSoloInstallation) -or
+            (Get-DuneSelectedNextGenWorld $req) -or (Test-DuneDemoRequested $req)) {
+            Write-DuneError -Response $res -Status 403 -Message 'Preview requires a local standard VM connection.'
+            return
+        }
+        $lane = Get-DuneBackupLane
+        if ($lane.pending -or $lane.target -cne 'windows') {
+            Write-DuneError -Response $res -Status 409 -Message 'Check the selected server before previewing.'
+            return
+        }
+        $ctx = Get-DuneDbContext
+        if (-not $ctx.ok) {
+            Write-DuneError -Response $res -Status 503 -Message 'Database unavailable.'
+            return
+        }
+        $atreides = Get-DuneQ $req 'atreides'
+        $harkonnen = Get-DuneQ $req 'harkonnen'
+        if (-not $atreides -and -not $harkonnen) {
+            # Original single-preset clients.
+            $atreides = $harkonnen = Get-DuneQ $req 'preset'
+        }
+        $preview = Get-DuneLandsraadSimulation -Ip $ctx.ip -Side (Get-DuneQ $req 'side') `
+            -Atreides $atreides -Harkonnen $harkonnen -Mode (Get-DuneQ $req 'mode')
+        if (-not $preview.ok) {
+            $status = if ($preview.invalid) { 400 } else { 503 }
+            Write-DuneError -Response $res -Status $status -Message $preview.error
+            return
+        }
+        Write-DuneJson -Response $res -Body $preview
+    } catch {
+        Write-DuneError -Response $res -Status 500 -Message 'Landsraad preview unavailable.'
+    }
+}
