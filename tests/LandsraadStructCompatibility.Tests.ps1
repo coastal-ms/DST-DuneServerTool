@@ -2,8 +2,12 @@
     . (Join-Path $PSScriptRoot '_TestHelpers.ps1')
     Import-DstLib 'Config.ps1'
     Import-DstLib 'GameConfig.ps1'
+    Import-DstLib 'Gameplay.ps1'
+    Import-DstLib 'GameplayWorld.ps1'
     Import-DstLib 'Landsraad.ps1'
+    Import-DstLib 'NextGenGameConfig.ps1'
     function Invoke-V6Ssh { param($Ip, $Cmd, $StdinData, $TimeoutSec) throw 'Unexpected unmocked SSH call.' }
+    function Invoke-DuneNextGenRequest { param($Action, $ExpectedWorld, $Payload) throw 'Unexpected unmocked NextGen request.' }
     $script:Section = '/Script/DuneSandbox.LandsraadSettings'
     $script:CurrentDefaults = "[$script:Section]`n" + 'DedicatedServerData=(m_TaskGoalAmount=70000,m_LandsraadContractsAbandonCooldownSeconds=3600,m_NumberOfWeeksTermRetention=4,m_TermStartedMessage=(Name="Default"),m_BoardLayouts=((Houses=2)),m_ExtraNewMember=True)' + "`nListenServerData=(m_TaskGoalAmount=500)`n"
     $script:Edit = @{file='game';section=$script:Section;key='m_LandsraadContractsAbandonCooldownSeconds';value='5'}
@@ -107,5 +111,111 @@ Describe 'Landsraad current-default production write' {
         $script:CapturedWrite | Should -Match 'm_BoardLayouts=\(\(Houses=2\)\)'
         $script:CapturedWrite | Should -Match 'm_ExtraNewMember=True'
         Assert-MockCalled Get-DuneGameConfigDefaults -Times 1 -Exactly -ParameterFilter { $Force }
+    }
+}
+
+Describe 'Landsraad saves on the selected NextGen world' {
+    BeforeEach {
+        $script:World = 'sh-abc-fixtur'
+        $script:LegacyLine = 'Data=(m_TaskGoalAmount=57000,m_LandsraadContractsAbandonCooldownSeconds=10,m_LandsraadContractsPerVotingBlock=12)'
+        $script:Snapshot = @{revision='reviewed';files=@{game="[$script:Section]`n$script:LegacyLine`n[Unrelated]`nKeep=7`n";engine=''}}
+        Mock Invoke-DuneNextGenRequest {
+            switch ($Action) {
+                'ini-read' { return $script:Snapshot }
+                'ini-defaults' { return @{defaults=@{game=$script:CurrentDefaults}} }
+                'ini-write' {
+                    $Payload.revision | Should -Be 'reviewed'
+                    return @{files=$Payload.files;backup='previous-ini'}
+                }
+                default { throw "Unexpected NextGen request: $Action" }
+            }
+        }
+    }
+
+    It 'writes the reviewed count and cooldown to the installed DedicatedServerData struct' {
+        $edits = @(
+            @{file='game';section=$script:Section;key='m_LandsraadContractsAbandonCooldownSeconds';value='10'}
+            @{file='game';section=$script:Section;key='m_LandsraadContractsPerVotingBlock';value='12'}
+        )
+        $saved = Save-DuneNextGenIniUpdates -World $script:World -Updates $edits
+        $doc = ConvertFrom-DuneIniDoc -Raw $saved.game.raw
+        $struct = Get-DuneStructBlobFromDoc -Doc $doc -Section $script:Section -StructKey 'DedicatedServerData'
+        $struct | Should -Match 'm_TaskGoalAmount=57000'
+        $struct | Should -Match 'm_LandsraadContractsAbandonCooldownSeconds=10'
+        $struct | Should -Match 'm_LandsraadContractsPerVotingBlock=12'
+        $struct | Should -Match 'm_BoardLayouts=\(\(Houses=2\)\)'
+        (Get-DuneIniEffective -Raw $saved.game.raw)['Unrelated||Keep'] | Should -Be '7'
+        $saved.game.raw | Should -Match ([regex]::Escape($script:LegacyLine))
+        $saved.backup | Should -Be 'previous-ini'
+        $saved.ContainsKey('landsraadGoalApply') | Should -BeFalse
+        Assert-MockCalled Invoke-DuneNextGenRequest -Times 0 -Exactly -ParameterFilter { $Action -eq 'db-query' }
+        Assert-MockCalled Invoke-DuneNextGenRequest -Times 1 -Exactly -ParameterFilter { $Action -eq 'ini-defaults' -and $ExpectedWorld -eq $script:World }
+    }
+
+    It 'applies an explicit saved goal to the current term in the same world' {
+        $edit = @{file='game';section=$script:Section;key='m_TaskGoalAmount';value='5000'}
+        Mock Invoke-DuneNextGenRequest {
+            @{query=@{ok=$true;columns=@('term_id','updated');rows=,@('12','25');rowCount=1}}
+        } -ParameterFilter { $Action -eq 'db-query' }
+
+        $saved = Save-DuneNextGenIniUpdates -World $script:World -Updates @($edit)
+
+        $saved.game.effectiveByKey.m_TaskGoalAmount | Should -Be '5000'
+        $saved.landsraadGoalApply.term_id | Should -Be 12
+        $saved.landsraadGoalApply.updated | Should -Be 25
+        Assert-MockCalled Invoke-DuneNextGenRequest -Times 1 -Exactly -ParameterFilter {
+            $Action -eq 'db-query' -and $ExpectedWorld -eq $script:World -and -not $Payload.readOnly -and
+            $Payload.sql -match 'landsraad_load_current_term' -and $Payload.sql -match 'SET goal_amount = 5000::int'
+        }
+    }
+
+    It 'reports a failed current-term apply without discarding the saved goal' {
+        $edit = @{file='game';section=$script:Section;key='m_TaskGoalAmount';value='5000'}
+        Mock Invoke-DuneNextGenRequest { throw 'Database unavailable' } -ParameterFilter { $Action -eq 'db-query' }
+
+        $saved = Save-DuneNextGenIniUpdates -World $script:World -Updates @($edit)
+
+        $saved.ok | Should -BeTrue
+        $saved.game.effectiveByKey.m_TaskGoalAmount | Should -Be '5000'
+        $saved.landsraadGoalApply.ok | Should -BeFalse
+        $saved.landsraadGoalApply.error | Should -Match 'Database unavailable'
+    }
+
+    It 'defers the current-term update when the battlegroup is stopped and applies the matching saved goal after startup' {
+        $script:Snapshot.stopped = $true
+        $edit = @{file='game';section=$script:Section;key='m_TaskGoalAmount';value='5000'}
+        $saved = Save-DuneNextGenIniUpdates -World $script:World -Updates @($edit)
+        $saved.landsraadGoalApply.deferredGoal | Should -Be '5000'
+        Assert-MockCalled Invoke-DuneNextGenRequest -Times 0 -Exactly -ParameterFilter { $Action -eq 'db-query' }
+
+        $script:Snapshot.files.game = $saved.game.raw
+        Mock Get-DuneNextGenIniSnapshot { $script:Snapshot }
+        Mock Invoke-DuneNextGenRequest {
+            @{query=@{ok=$true;columns=@('term_id','updated');rows=,@('12','25');rowCount=1}}
+        } -ParameterFilter { $Action -eq 'db-query' }
+        $done = Complete-DuneNextGenLandsraadGoal -World $script:World -ExpectedGoal $saved.landsraadGoalApply.deferredGoal
+        $done.updated | Should -Be 25
+        (Complete-DuneNextGenLandsraadGoal -World $script:World -ExpectedGoal '70000').ok | Should -BeFalse
+        Assert-MockCalled Invoke-DuneNextGenRequest -Times 1 -Exactly -ParameterFilter { $Action -eq 'db-query' }
+    }
+
+    It 'leaves live targets alone if the saved INI does not match the requested write' {
+        $edit = @{file='game';section=$script:Section;key='m_TaskGoalAmount';value='5000'}
+        Mock Invoke-DuneNextGenRequest { $script:Snapshot } -ParameterFilter { $Action -eq 'ini-write' }
+
+        { Save-DuneNextGenIniUpdates -World $script:World -Updates @($edit) } | Should -Throw '*Could not verify*'
+        Assert-MockCalled Invoke-DuneNextGenRequest -Times 0 -Exactly -ParameterFilter { $Action -eq 'db-query' }
+    }
+
+    It 'leaves the saved configuration intact when installed defaults are unavailable' {
+        Mock Invoke-DuneNextGenRequest { throw 'No readable defaults' } -ParameterFilter { $Action -eq 'ini-defaults' }
+        { Save-DuneNextGenIniUpdates -World $script:World -Updates @($script:Edit) } | Should -Throw '*No INI files were changed*'
+        Assert-MockCalled Invoke-DuneNextGenRequest -Times 0 -Exactly -ParameterFilter { $Action -eq 'ini-write' }
+    }
+
+    It 'leaves the saved configuration intact when the installed defaults omit Landsraad' {
+        Mock Invoke-DuneNextGenRequest { @{defaults=@{game='[Unrelated]'}} } -ParameterFilter { $Action -eq 'ini-defaults' }
+        { Save-DuneNextGenIniUpdates -World $script:World -Updates @($script:Edit) } | Should -Throw '*contain no Landsraad struct*'
+        Assert-MockCalled Invoke-DuneNextGenRequest -Times 0 -Exactly -ParameterFilter { $Action -eq 'ini-write' }
     }
 }

@@ -17,7 +17,7 @@ internal static partial class Program
     private static object EditInventoryItem(string input, string backup, string catalogPath, long itemId,
         string expectedRevision, string field, string valuesJson, bool requireGameClosed = true)
     {
-        if (requireGameClosed) AssertSoloGameClosedForMutation();
+        if (requireGameClosed) AssertSoloGameClosedForMutation(input);
         if (itemId <= 0 || expectedRevision.Length != 64) throw new InvalidDataException("Refresh the selected inventory item before editing.");
         var catalog = ReadCatalog(catalogPath);
         var values = JsonNode.Parse(valuesJson) as JsonObject ?? throw new InvalidDataException("Invalid item values.");

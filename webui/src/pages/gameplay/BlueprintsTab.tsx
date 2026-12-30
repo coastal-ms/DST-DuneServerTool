@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { BlueprintFileInput } from '../../components/BlueprintFileInput'
+import { DuneBaseBuilderCard } from '../../components/DuneBaseBuilderCard'
 import { parseBlueprintFile } from '../../util/blueprintFile'
 import { Icon } from '../../components/Icon'
 import {
@@ -77,6 +78,8 @@ export function BlueprintsTab() {
         <StatCard label="Total pieces" value={fmtNum(totalPieces)} icon="Blocks" />
         <StatCard label="Owners" value={fmtNum(new Set(blueprints.map(b => b.owner_name).filter(Boolean)).size)} icon="Users" />
       </section>
+
+      <div className="mb-4"><DuneBaseBuilderCard /></div>
 
       <div className="card p-3 mb-4 flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[200px]">

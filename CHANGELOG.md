@@ -13,6 +13,16 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.6.1]
+
+- Use the same World Rules and Additional Rules layout to configure your Solo world, with a review before settings are saved.
+- Choose which maps allow the Base Backup Tool, and enable cross-map restoration for stored bases with one Solo setting.
+- Find Solo journey tools in the Journey view, and search, sort, and download save backups from the shared backup table.
+- Keep backup dates readable beside file sizes in the backup table.
+- Close Dune before saving server settings that require local player file changes. DST keeps your pending edits so you can retry.
+- Save Landsraad rules in the configuration used by NextGen. Changing the House task goal also updates the current term.
+- Export a blueprint and open it in the experimental Dune Base Builder from Gameplay Admin → Bases → Blueprints or Solo’s Export Base Blueprint section.
+
 ## [17.0.6]
 
 - Enable cross-map base restoration in Base backups to place stored bases on another allowed map in the same battlegroup.

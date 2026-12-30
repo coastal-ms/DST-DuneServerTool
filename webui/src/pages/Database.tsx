@@ -1,3 +1,4 @@
+import { BackupDateCell, BackupTable, BackupTimestamp } from '../components/BackupTable'
 import { useState, useEffect, useMemo, useCallback, useId, useRef } from 'react'
 import { PageHeader } from '../components/PageHeader'
 import { Icon } from '../components/Icon'
@@ -1822,25 +1823,12 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, nextGen, showToast 
         ) : visibleBackups.length === 0 ? (
           <p className="text-xs text-text-dim italic">No backups match “{search}”.</p>
         ) : (
-          <div className="border border-border rounded max-h-72 overflow-auto">
-            <table className="w-full min-w-[32rem] table-fixed text-xs font-mono">
-              <thead className="sticky top-0 bg-surface-2 text-text-muted">
-                <tr>
-                  <th className="w-8 py-1 px-2 text-left">
-                    <input
-                      type="checkbox"
-                      checked={visibleBackups.length > 0 && visibleBackups.every(f => selected.has(f.path))}
-                      onChange={toggleSelectAllVisible}
-                      title="Select all shown"
-                    />
-                  </th>
-                  <th className="w-48 py-1 px-2 text-left font-semibold">Date</th>
-                  <th className="w-20 py-1 px-2 text-right font-semibold">Size</th>
-                  <th className="py-1 px-2 text-left font-semibold">File</th>
-                  <th className="w-24 py-1 px-2 text-right font-semibold">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
+          <BackupTable selectAll={<input
+            type="checkbox"
+            checked={visibleBackups.length > 0 && visibleBackups.every(f => selected.has(f.path))}
+            onChange={toggleSelectAllVisible}
+            title="Select all shown"
+          />}>
                 {visibleBackups.map(f => (
                   <tr key={f.path} className="border-t border-border hover:bg-surface-2/50">
                     <td className="py-1 px-2">
@@ -1850,7 +1838,7 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, nextGen, showToast 
                         onChange={() => toggleSelect(f.path)}
                       />
                     </td>
-                    <td className="py-1 px-2 text-text whitespace-nowrap">{f.mtimeIso}</td>
+                    <BackupDateCell value={f.mtimeIso} />
                     <td className="py-1 px-2 text-text-muted text-right whitespace-nowrap">{(f.sizeBytes / (1024 * 1024)).toFixed(1)} MB</td>
                     <td className="py-1 px-2 text-text-dim truncate" title={f.path}>{backupRelName(f.path)}</td>
                     <td className="py-1 px-2">
@@ -1885,13 +1873,11 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, nextGen, showToast 
                     </td>
                   </tr>
                 ))}
-              </tbody>
-            </table>
-          </div>
+          </BackupTable>
         )}
         {lastBackup && (
           <p className="text-xs text-text-dim mt-2">
-            Last backup at <span className="font-mono">{lastBackup.mtimeIso}</span> ({relativeFromNow(lastBackup.mtimeEpoch)}).
+            Last backup at <span className="font-mono"><BackupTimestamp value={lastBackup.mtimeIso} /></span> ({relativeFromNow(lastBackup.mtimeEpoch)}).
           </p>
         )}
       </div>

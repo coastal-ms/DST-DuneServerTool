@@ -18,15 +18,15 @@ describe('Solo faction controls', () => {
     const onRun = vi.fn()
     render(<SoloFactionProgression onComplete={vi.fn()} disabled={false} onRun={onRun} />)
     fireEvent.change(screen.getByLabelText('Faction'), { target: { value: 'harkonnen' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Apply Progression Unlock' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply Unlock' }))
     expect(onRun).toHaveBeenCalledWith('harkonnen', 'rank19_eligible', 0)
   })
   it('offers Rank 20 and submits it only after confirmation', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     const onRun = vi.fn()
     render(<SoloFactionProgression onComplete={vi.fn()} disabled={false} onRun={onRun} />)
-    fireEvent.change(screen.getByLabelText('Progression stage'), { target: { value: 'rank20' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Apply Progression Unlock' }))
+    fireEvent.change(screen.getByLabelText('Stage'), { target: { value: 'rank20' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Apply Unlock' }))
     expect(onRun).toHaveBeenCalledWith('atreides', 'rank20', 0)
   })
 
@@ -42,7 +42,7 @@ describe('Solo faction controls', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false)
     const onRun = vi.fn()
     render(<SoloFactionProgression onComplete={vi.fn()} disabled={false} onRun={onRun} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Apply Progression Unlock' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply Unlock' }))
     expect(onRun).not.toHaveBeenCalled()
   })
   it('distinguishes adding reputation from replacing it', () => {

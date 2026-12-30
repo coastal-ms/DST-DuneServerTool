@@ -496,6 +496,10 @@ describe('Game Config advanced client compatibility action', () => {
     expect(saveGameConfig).not.toHaveBeenCalled()
     const draft = drafts.get('advanced')!
     expect(draft.changes).toEqual([expect.objectContaining({ label: 'Starting Inventory Slots', before: '70', after: '85', target: expect.stringContaining('Server + this PC’s local game file · UserGame.ini') })])
+    await draft.validateLocal!()
+    expect(saveLabLocal).toHaveBeenCalledExactlyOnceWith([
+      { file: 'game', section: '/Script/DuneSandbox.InventorySystemSettings', key: 'PlayerInventoryStartingSize', value: '85' },
+    ], true)
     vi.mocked(getGameConfig).mockResolvedValueOnce({ ...config, game: { ...config.game, raw: 'manual edit' } })
     await expect(draft.validate!()).rejects.toThrow('changed outside this form')
     expect(saveGameConfig).not.toHaveBeenCalled()

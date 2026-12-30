@@ -10,7 +10,8 @@ internal static partial class Program
         // Fixture callers exercise skills independently; the product command requires the trainer catalog.
         if (tagsPath is null) return EnableAllSkillsCore(input, safetyBackup, adapterPath, skillsPath);
         var original = ReadStable(input);
-        var root = Path.Combine(Path.GetTempPath(), "dune-solo-trainer-skills-" + Guid.NewGuid().ToString("N"));
+        var stagingParent = IsSelfTestFixture(input) ? selfTestFixtureRoot! : Path.GetTempPath();
+        var root = Path.Combine(stagingParent, "dune-solo-trainer-skills-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {

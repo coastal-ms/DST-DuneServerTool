@@ -3200,6 +3200,16 @@ function Test-DuneUpdatesHaveStructMember {
     return $false
 }
 
+function Test-DuneUpdatesHaveLandsraadMember {
+    param([object[]]$Updates)
+    $structFields = Get-DuneSchemaStructFieldMap
+    foreach ($update in $Updates) {
+        $field = $structFields["$($update.key)"]
+        if ($field -and $field.section -eq $script:DuneGcSecLandsraad) { return $true }
+    }
+    return $false
+}
+
 function Test-DuneUpdatesHaveSpicefieldMember {
     param([object[]]$Updates)
     if (-not $Updates) { return $false }
@@ -3240,6 +3250,16 @@ function Get-DuneLandsraadStructKey {
         }
     }
     return 'Data'
+}
+
+function Assert-DuneLandsraadSaveDefaults {
+    param([string]$DefaultsRaw)
+    $doc = ConvertFrom-DuneIniDoc -Raw $DefaultsRaw
+    $key = Get-DuneLandsraadStructKey -DefaultsDoc $doc
+    $blob = Get-DuneStructBlobFromDoc -Doc $doc -Section $script:DuneGcSecLandsraad -StructKey $key
+    if ([string]::IsNullOrWhiteSpace($blob)) {
+        throw 'Cannot safely save Landsraad settings: the installed server defaults contain no Landsraad struct. No INI files were changed.'
+    }
 }
 
 # Preserve whole top-level members, including nested arrays, messages and paths.
@@ -3500,11 +3520,7 @@ function Save-DuneGameConfig {
     # Landsraad writes require fresh defaults and refuse to write on read failure.
     # Other struct edits retain their existing best-effort behaviour.
     $defaults = $null
-    $structFields = Get-DuneSchemaStructFieldMap
-    $hasLandsraadEdit = @($Updates | Where-Object {
-        $structFields.ContainsKey("$($_.key)") -and
-        $structFields["$($_.key)"].section -eq $script:DuneGcSecLandsraad
-    }).Count -gt 0
+    $hasLandsraadEdit = Test-DuneUpdatesHaveLandsraadMember -Updates $Updates
     if ((Test-DuneUpdatesHaveStructMember -Updates $Updates) -or
         (Test-DuneUpdatesHaveSpicefieldMember -Updates $Updates)) {
         try { $defaults = Get-DuneGameConfigDefaults -Ip $Ip -Force:$hasLandsraadEdit } catch {
@@ -3515,12 +3531,7 @@ function Save-DuneGameConfig {
         }
     }
     if ($hasLandsraadEdit) {
-        $defaultsDoc = ConvertFrom-DuneIniDoc -Raw "$($defaults.game)"
-        $defaultKey = Get-DuneLandsraadStructKey -DefaultsDoc $defaultsDoc
-        $defaultBlob = Get-DuneStructBlobFromDoc -Doc $defaultsDoc -Section $script:DuneGcSecLandsraad -StructKey $defaultKey
-        if ([string]::IsNullOrWhiteSpace($defaultBlob)) {
-            throw 'Cannot safely save Landsraad settings: the installed server defaults contain no Landsraad struct. No INI files were changed.'
-        }
+        Assert-DuneLandsraadSaveDefaults -DefaultsRaw ([string]$defaults.game)
     }
 
     $wroteAny = $false

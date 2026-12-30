@@ -73,7 +73,13 @@ def faction_surfaces():
         branches = set()
     guard = re.search(r"\$Faction -notin @\(([^)]+)\)", solo_backend)
     allowed = set(re.findall(r"'([^']+)'", guard[1])) if guard else set()
-    solo_options = set(re.findall(r'<option value="([^"]+)"', solo))
+    solo_options = set()
+    if ("import { ProgressionUnlockForm } from '../ProgressionUnlockForm'" in solo
+            and re.search(r'<ProgressionUnlockForm\b[^>]*\bselectedFaction=\{faction\}\s+onFactionChange=\{setFaction\}', solo)):
+        form_source = (ROOT / 'webui/src/components/ProgressionUnlockForm.tsx').read_text(encoding='utf-8')
+        selector = re.search(r'<select\s+aria-label="Faction".*?</select>', form_source, re.S)
+        if selector:
+            solo_options = set(re.findall(r'<option value="([^"]+)"', selector[0]))
     return {'self-hosted': options & branches, 'solo': solo_options & allowed}
 
 

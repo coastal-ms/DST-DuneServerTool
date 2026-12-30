@@ -2,7 +2,9 @@
 . (Join-Path $PSScriptRoot 'SoloBlueprintSettings.ps1')
 . (Join-Path $PSScriptRoot 'SoloXbox.ps1')
 $script:DuneSoloSection = '/Script/DuneSandbox.UserServerCustomSettings'
+$script:DuneSoloBackupMapsKey = 'm_BaseBackupToolMapRestriction'
 $script:DuneSoloSettingKeys = @(
+    $script:DuneSoloBackupMapsKey
     'm_DayLengthMinutes',
     'm_NodeValueToSpiceResourceRatio',
     'm_bAreSecurityZonesEnabled',
@@ -118,6 +120,18 @@ $script:DuneSoloConsoleSettings = @(
         key = 'dw.VehicleDurabilityDamageMultiplier'; type = 'float'; min = 0; max = 2147483647; default = ''
         label = 'Vehicle Durability Damage Multiplier'
         help = 'Coastal tested 0.01 in Solo. Unset leaves game behavior unchanged.'; status = 'Confirmed'
+    },
+    [ordered]@{
+        key = 'Dune.GlobalMiningOutputMultiplier'; type = 'float'; min = 0; max = 2147483647; default = '1.0'
+        label = 'Global Mining Multiplier'; help = 'Scales hand-mining resource output.'; status = 'Available'
+    },
+    [ordered]@{
+        key = 'Dune.GlobalVehicleMiningOutputMultiplier'; type = 'float'; min = 0; max = 2147483647; default = '1.0'
+        label = 'Vehicle Mining Multiplier'; help = 'Scales vehicle-mining resource output.'; status = 'Available'
+    },
+    [ordered]@{
+        key = 'dw.FuelBurningMultiplier'; type = 'float'; min = 0; max = 2147483647; default = '1.0'
+        label = 'Fuel Burning Duration'; help = 'Scales how long fuel burns. Relaunch Dune to apply.'; status = 'Available'
     },
     [ordered]@{
         key = 'Vehicle.RelocationEnabled'; type = 'bool01'; default = ''
@@ -606,7 +620,7 @@ function Assert-DuneSoloGameClosed {
 
 function Invoke-DuneSoloHelper {
     param(
-        [Parameter(Mandatory)][ValidateSet('inspect','diagnostics','codex','activity','grant-codex','character-xp','faction-progression','set-specialization','reset-specialization-rewards','backup','backup-character','backup-characters','restore','grant-items','delete-item','edit-item','delete-item-group','import-blueprint','list-blueprints','export-blueprint','set-currencies','rename-character','fill-water','set-weapon-ammo','repair-equipment','max-augment-attributes','max-specializations','complete-fremen','complete-npe','reset-post-npe','enable-skills','set-progression-points','unlock-main-quest','unlock-trainer','unlock-testing-stations','grant-legitimate-customization')][string]$Command,
+        [Parameter(Mandatory)][ValidateSet('inspect','diagnostics','journey-nodes','codex','activity','grant-codex','character-xp','faction-progression','set-specialization','reset-specialization-rewards','backup','backup-character','backup-characters','restore','grant-items','delete-item','edit-item','delete-item-group','import-blueprint','list-blueprints','export-blueprint','cross-map-restore-status','cross-map-restore-save','set-currencies','rename-character','fill-water','set-weapon-ammo','repair-equipment','max-augment-attributes','max-specializations','complete-fremen','complete-npe','reset-post-npe','enable-skills','set-progression-points','unlock-main-quest','unlock-trainer','unlock-testing-stations','grant-legitimate-customization')][string]$Command,
         [Parameter(Mandatory)][hashtable]$Arguments
     )
 
@@ -617,7 +631,7 @@ function Invoke-DuneSoloHelper {
     }
     foreach ($key in @('input','target')) {
         if ($Arguments[$key] -and (Get-DuneSoloXboxBlob -Path ([string]$Arguments[$key]))) {
-            if ($Command -notin @('inspect','diagnostics','codex','activity','backup','backup-character','backup-characters','list-blueprints','export-blueprint')) {
+            if ($Command -notin @('inspect','diagnostics','journey-nodes','codex','activity','backup','backup-character','backup-characters','list-blueprints','export-blueprint')) {
                 $prepared = New-DuneSoloXboxMutation -Command $Command -Arguments $Arguments
                 $committed = Commit-DuneSoloXboxMutation -Prepared $prepared
                 $result = $prepared.result
@@ -1111,6 +1125,27 @@ function Remove-DuneSoloInventoryGroup {
     }
 }
 
+function Invoke-DuneSoloCrossMapRestore {
+    param([switch]$Save, [bool]$Enabled)
+
+    Assert-DuneSoloSupportedPlatform
+    Assert-DuneSoloGameClosed
+    $profile = Get-DuneSoloProfile
+    if (-not $profile.dbPath -or (Get-DuneSoloAdapterDescriptor -DbPath $profile.dbPath).channel -ne 'FLS_retail') {
+        return @{ok=$true;available=$false;message='This Solo save does not have a verified cross-map restore adapter.'}
+    }
+    if (-not $Save) {
+        return Invoke-DuneSoloHelper -Command 'cross-map-restore-status' -Arguments @{input=$profile.dbPath}
+    }
+
+    $backupRoot = Get-DuneSoloProfileBackupRoot -DbPath $profile.dbPath
+    return Invoke-DuneSoloHelper -Command 'cross-map-restore-save' -Arguments @{
+        input=$profile.dbPath
+        enabled=[string]$Enabled
+        'safety-backup'=Join-Path $backupRoot "game-before-cross-map-$([guid]::NewGuid().ToString('N')).db"
+    }
+}
+
 function Get-DuneSoloBlueprints {
     Assert-DuneSoloSupportedPlatform
     $profile = Get-DuneSoloProfile
@@ -1398,6 +1433,30 @@ function Get-DuneSoloDifficulty {
     return $difficulty
 }
 
+function Get-DuneSoloSharedGameFields {
+    # These scalar controls use their native local Game.ini section in Retail Solo.
+    if (-not (Get-Command Get-DuneGameConfigSchemaApi -ErrorAction SilentlyContinue)) { return }
+    $keys = @(
+        'UpdateRateInSeconds', 'm_bCrossMapRespawnDropItems',
+        'm_bHydrationEnabled', 'm_BiomeTierUpdateRateSeconds',
+        'm_bShouldPlayersDropLootOnDeath', 'm_bShouldPlayersLoseItemsOnDeath',
+        'm_bShouldNpcDropLootOnDeath', 'm_RepairCostWeight', 'm_RecyclerOutputWeight',
+        'm_BuildingBlueprintMaxExtensions', 'm_bBuildingRestrictionLimitsEnabled',
+        'm_BaseBackupToolTimeRestrictionInSeconds', 'm_BaseBackupMaxExtensions',
+        'm_BuildingBlueprintSnapToOriginBaseBackupMaxAllowedDistance',
+        'PlayerInventoryStartingVolumeCapacity',
+        'm_PrimeRateInSeconds', 'm_bIsSpiceAddictionEnabled', 'm_bIsSpiceVisionEnabled',
+        'm_bSpawningActive', 'm_bPlayerMustWitnessBloom', 'm_bAreRandomEncountersEnabled'
+    )
+    foreach ($group in Get-DuneGameConfigSchemaApi) {
+        $fields = @($group.fields | Where-Object {
+            $_.file -eq 'game' -and $_.key -in $keys -and -not $_.structKey -and
+                $group.category -notlike 'Experimental*' -and $_.label -notmatch '\(Experimental\)'
+        })
+        if ($fields.Count) { @{category=$group.category;fields=$fields} }
+    }
+}
+
 function Read-DuneSoloSettings {
     param([string]$Path = '', [switch]$NativeValues)
 
@@ -1423,15 +1482,28 @@ function Read-DuneSoloSettings {
         $Path -eq (Get-DuneSoloNativeSettingsPath -Profile $settingsProfile))) { $configPath = [string]$settingsProfile.settingsPath }
     $gamePath = Join-Path (Split-Path -Parent $configPath) 'Game.ini'
     $landclaimOverrides = @()
+    $allowedBackupMaps = ''
+    $backupMapsPresent = $false
     $retailOverrides = $settingsProfile.dbPath -and (Get-DuneSoloAdapterDescriptor -DbPath $settingsProfile.dbPath).channel -in @('FLS_retail','Xbox')
     if (Test-Path -LiteralPath $gamePath -PathType Leaf) {
         $inside = $false
         $landclaimOverrides = @(foreach ($line in [IO.File]::ReadAllLines($gamePath)) {
             if ($line -match '^\s*\[(.+)\]\s*$') { $inside = ($Matches[1] -eq '/Script/DuneSandbox.BuildingSettings') }
             elseif ($inside -and $line -match '^\s*m_MaxNumLandclaimSegments\s*=(.*)$') { $Matches[1].Trim() }
+            elseif ($inside -and $line -match '^\s*m_BaseBackupToolMapRestriction\s*=(.*)$') {
+                $allowedBackupMaps = $Matches[1].Trim()
+                $backupMapsPresent = $true
+            }
         })
     }
+    $sharedGroups = if ($retailOverrides) { @(Get-DuneSoloSharedGameFields) } else { @() }
     $entries = foreach ($key in $script:DuneSoloSettingKeys) {
+        if ($key -eq $script:DuneSoloBackupMapsKey) {
+            if ($retailOverrides) {
+                [pscustomobject]@{ key = $key; value = $allowedBackupMaps; present = $backupMapsPresent; needsApply = $false }
+            }
+            continue
+        }
         if ($key -eq 'm_DayLengthMinutes') {
             $dayLength = ''
             $dayLengthPresent = $false
@@ -1492,6 +1564,17 @@ function Read-DuneSoloSettings {
                 ($landclaimOverrides.Count -ne 1 -or -not $values.ContainsKey($key) -or $effectiveValue -ne [string]$values[$key]))
         }
     }
+    if ($sharedGroups.Count) {
+        $gameOverrides = if (Test-Path -LiteralPath $gamePath -PathType Leaf) {
+            Get-DuneIniEffective -Raw ([IO.File]::ReadAllText($gamePath))
+        } else { @{} }
+        $entries = @($entries) + @(foreach ($group in $sharedGroups) {
+            foreach ($field in $group.fields) {
+                $qualified = "$($field.section)||$($field.key)"
+                [pscustomobject]@{key=$field.key;value=[string]$gameOverrides[$qualified];present=$gameOverrides.ContainsKey($qualified);needsApply=$false}
+            }
+        })
+    }
     $difficulty = $null
     if (Get-Command Get-DuneWorldProfiles -ErrorAction SilentlyContinue) {
         $raw = if (Test-Path -LiteralPath $Path -PathType Leaf) { [IO.File]::ReadAllText($Path) } else { '' }
@@ -1503,6 +1586,7 @@ function Read-DuneSoloSettings {
         exists = (Test-Path -LiteralPath $Path -PathType Leaf)
         section = $script:DuneSoloSection
         difficulty = $difficulty
+        additionalGameFields = @($sharedGroups)
         entries = @($entries)
     }
 }
@@ -1524,6 +1608,16 @@ function Set-DuneSoloSettings {
 
     $allowed = @{}
     foreach ($key in $script:DuneSoloSettingKeys) { $allowed[$key] = $true }
+    $shared = @{}
+    if ((Get-DuneSoloAdapterDescriptor -DbPath $profile.dbPath).channel -in @('FLS_retail','Xbox')) {
+        foreach ($group in Get-DuneSoloSharedGameFields) {
+            foreach ($field in $group.fields) {
+                $shared[$field.key] = $field
+                $allowed[$field.key] = $true
+            }
+        }
+    }
+    $fileEdits = @()
     $choice = $Settings['DifficultyLevel']
     if ($Settings.ContainsKey('DifficultyLevel') -and $choice -cnotin @('Easy','Medium','Hard','Custom')) {
         throw 'Choose a supported Solo difficulty.'
@@ -1535,10 +1629,38 @@ function Set-DuneSoloSettings {
         $name = [string]$key
         if (-not $allowed.ContainsKey($name)) { throw "Unsupported Solo setting: $name" }
         $value = [string]$Settings[$key]
+        if ($name -eq $script:DuneSoloBackupMapsKey) {
+            $tuple = '\([ \t]*Name[ \t]*=[ \t]*"[^"\x00-\x1F]+"[ \t]*\)'
+            if ($value.Length -gt 4096 -or $value -notmatch "\A[ \t]*\([ \t]*(?:$tuple(?:[ \t]*,[ \t]*$tuple)*)?[ \t]*\)[ \t]*\z") {
+                throw 'Choose a valid list of maps for the Solo Base Backup Tool.'
+            }
+            $normalized[$name] = $value.Trim()
+            continue
+        }
         if ($value.Length -gt 128 -or $value -match '[\r\n\x00-\x08\x0B\x0C\x0E-\x1F]') {
             throw "Invalid value for Solo setting $name."
         }
         $trimmed = $value.Trim()
+        if ($shared.ContainsKey($name)) {
+            $field = $shared[$name]
+            if ($trimmed -ne '') {
+                if ($field.type -eq 'bool' -and $trimmed -cnotin @('True','False')) {
+                    throw "$($field.label) must be True or False."
+                }
+                if ($field.type -in @('int','float')) {
+                    $number = 0.0
+                    if (-not [double]::TryParse($trimmed, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$number) -or
+                        [double]::IsNaN($number) -or [double]::IsInfinity($number) -or
+                        ($field.type -eq 'int' -and ($trimmed -notmatch '^-?\d+$' -or $number -lt [int]::MinValue -or $number -gt [int]::MaxValue)) -or
+                        ($field.ContainsKey('min') -and $number -lt $field.min) -or
+                        ($field.ContainsKey('max') -and $number -gt $field.max)) {
+                        throw "$($field.label) is outside the supported range."
+                    }
+                }
+            }
+            $fileEdits += @{section=$field.section;key=$field.key;value=$trimmed;remove=($trimmed -eq '')}
+            continue
+        }
         if ($name -eq 'm_DayLengthMinutes' -and $trimmed -eq '') {
             $normalized[$name] = ''
             continue
@@ -1571,7 +1693,50 @@ function Set-DuneSoloSettings {
         }
         $normalized[$name] = $trimmed
     }
+    if ($fileEdits.Count) {
+        $gamePath = Join-Path (Split-Path -Parent (@(Get-DuneSoloEnginePaths -Profile $profile)[0])) 'Game.ini'
+        Assert-DuneSoloConfigPath -Path $gamePath
+        $other = if ($normalized.Count) { Set-DuneSoloSettings -Settings $normalized -Confirm $Confirm } else { $null }
+        Assert-DuneSoloGameClosed
+        $existing = Test-Path -LiteralPath $gamePath -PathType Leaf
+        $bytes = if ($existing) { [IO.File]::ReadAllBytes($gamePath) } else { [byte[]]@() }
+        $text = (New-Object Text.UTF8Encoding($false, $true)).GetString([byte[]]$bytes).TrimStart([char]0xFEFF)
+        $backup = ''
+        if ($existing) {
+            $backupDir = Join-Path (Get-DuneSoloBackupRoot) 'settings'
+            New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
+            $backup = Join-Path $backupDir "Game-$([guid]::NewGuid().ToString('N')).ini"
+            [IO.File]::WriteAllBytes($backup, [byte[]]$bytes)
+        }
+        $bom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xef -and $bytes[1] -eq 0xbb -and $bytes[2] -eq 0xbf
+        $updated = Set-DuneIniValuesInPlace -Raw $text -Updates $fileEdits -QuotedKeys @{}
+        $effective = Get-DuneIniEffective -Raw $updated
+        foreach ($edit in $fileEdits) {
+            if ([string]$effective["$($edit.section)||$($edit.key)"] -cne $edit.value) {
+                throw "Unable to verify the staged Solo setting $($edit.key)."
+            }
+        }
+        if ($existing -ne (Test-Path -LiteralPath $gamePath -PathType Leaf) -or
+            ($existing -and (Get-FileHash -LiteralPath $gamePath).Hash -cne (Get-FileHash -LiteralPath $backup).Hash)) {
+            throw 'Game.ini changed during the Solo settings update. Refresh settings before applying again.'
+        }
+        Write-DuneSoloBlueprintFile -Path $gamePath -Text $updated -Bom $bom
+        return @{ok=$true;settings=(Read-DuneSoloSettings);backupPath=$backup;paths=@($other.paths | Where-Object { $_ }) + @($gamePath);backupPaths=@($other.backupPaths | Where-Object { $_ }) + @($backup | Where-Object { $_ })}
+    }
     if ($normalized.Count -eq 0) { throw 'No Solo settings were provided.' }
+    if ($normalized.ContainsKey($script:DuneSoloBackupMapsKey)) {
+        $gamePath = Join-Path (Split-Path -Parent (@(Get-DuneSoloEnginePaths -Profile $profile)[0])) 'Game.ini'
+        Assert-DuneSoloConfigPath -Path $gamePath
+        $allowedMaps = [string]$normalized[$script:DuneSoloBackupMapsKey]
+        $normalized.Remove($script:DuneSoloBackupMapsKey)
+        $otherResult = if ($normalized.Count) { Set-DuneSoloSettings -Settings $normalized -Confirm $Confirm } else { $null }
+        Assert-DuneSoloGameClosed
+        $gameBackup = Set-DuneSoloLandclaimOverride -Path $gamePath -Value $allowedMaps -Key $script:DuneSoloBackupMapsKey
+        $settings = Read-DuneSoloSettings
+        $backupMapsEntry = $settings.entries | Where-Object key -eq $script:DuneSoloBackupMapsKey
+        if ($backupMapsEntry.value -cne $allowedMaps) { throw 'Base backup map settings verification failed.' }
+        return @{ ok = $true; settings = $settings; backupPath = $gameBackup; paths = @($otherResult.paths) + @($gamePath); backupPaths = @($otherResult.backupPaths) + @($gameBackup | Where-Object { $_ }) }
+    }
     if ($normalized.ContainsKey('m_DayLengthMinutes')) {
         $dayLength = [string]$normalized['m_DayLengthMinutes']
         $dayPath = Join-Path (Split-Path -Parent (@(Get-DuneSoloEnginePaths -Profile $profile)[0])) 'Game.ini'
@@ -1851,7 +2016,7 @@ function Assert-DuneSoloConfigPath {
 function Set-DuneSoloLandclaimOverride {
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][AllowEmptyString()][string]$Value,
         [ValidateSet('/Script/DuneSandbox.TimeOfDaySettings','/Script/DuneSandbox.BuildingSettings','/Script/DuneSandbox.InventorySystemSettings','/Script/DuneSandbox.SecurityZonesSubsystem','/Script/DuneSandbox.SpiceHarvestingSystem')][string]$Section = '/Script/DuneSandbox.BuildingSettings',
-        [ValidateSet('m_DayLengthMinutes','m_MaxNumLandclaimSegments','PlayerInventoryStartingSize','m_bAreSecurityZonesEnabled','m_NodeValueToSpiceResourceRatio')][string]$Key = 'm_MaxNumLandclaimSegments',
+        [ValidateSet('m_BaseBackupToolMapRestriction','m_DayLengthMinutes','m_MaxNumLandclaimSegments','PlayerInventoryStartingSize','m_bAreSecurityZonesEnabled','m_NodeValueToSpiceResourceRatio')][string]$Key = 'm_MaxNumLandclaimSegments',
         [switch]$Remove)
     if ($Remove -and -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
     $parent = Split-Path -Parent $Path
@@ -1966,8 +2131,19 @@ function Read-DuneSoloConsoleSettings {
             }
         }
     }
+    $sharedConsole = @{}
+    if (Get-Command Get-DuneGameConfigSchemaApi -ErrorAction SilentlyContinue) {
+        foreach ($group in Get-DuneGameConfigSchemaApi) {
+            foreach ($field in $group.fields) {
+                if ($field.file -eq 'engine' -and $field.section -eq $script:DuneSoloConsoleSection) {
+                    $sharedConsole[$field.key] = @{label=$field.label;category=$group.category}
+                }
+            }
+        }
+    }
     $entries = foreach ($field in $script:DuneSoloConsoleSettings) {
         $key = [string]$field.key
+        $sharedField = $sharedConsole[$key]
         [pscustomobject]@{
             key = $key
             value = if ($values.ContainsKey($key)) { [string]$values[$key] } else { [string]$field.default }
@@ -1976,7 +2152,8 @@ function Read-DuneSoloConsoleSettings {
             default = [string]$field.default
             min = if ($field.Contains('min')) { [double]$field.min } else { $null }
             max = if ($field.Contains('max')) { [double]$field.max } else { $null }
-            label = [string]$field.label
+            label = if ($sharedField) { [string]$sharedField.label } else { [string]$field.label }
+            category = if ($sharedField) { [string]$sharedField.category } else { '' }
             help = [string]$field.help
             status = [string]$field.status
         }
@@ -2018,6 +2195,10 @@ function Set-DuneSoloConsoleSettings {
         if (-not $schema.ContainsKey($key)) { throw "Unsupported Solo console setting: $key" }
         $value = ([string]$Settings[$rawKey]).Trim()
         $field = $schema[$key]
+        if ($value -eq '') {
+            $normalized[$key] = ''
+            continue
+        }
         if ($field.type -eq 'bool01') {
             if ($value -notin @('0', '1')) { throw "$key must be 0 or 1." }
         } elseif ($field.type -eq 'int') {
@@ -2103,7 +2284,7 @@ function Set-DuneSoloConsoleSettings {
             if ($inside) {
                 foreach ($key in $normalized.Keys) {
                     if (-not $written.ContainsKey($key)) {
-                        $result.Add("$key=$($normalized[$key])")
+                        if ($normalized[$key] -ne '') { $result.Add("$key=$($normalized[$key])") }
                         $written[$key] = $true
                     }
                 }
@@ -2117,7 +2298,7 @@ function Set-DuneSoloConsoleSettings {
             $key = $Matches[1].Trim()
             if ($normalized.ContainsKey($key)) {
                 if (-not $written.ContainsKey($key)) {
-                    $result.Add("$key=$($normalized[$key])")
+                    if ($normalized[$key] -ne '') { $result.Add("$key=$($normalized[$key])") }
                     $written[$key] = $true
                 }
                 continue
@@ -2128,15 +2309,15 @@ function Set-DuneSoloConsoleSettings {
     if ($inside) {
         foreach ($key in $normalized.Keys) {
             if (-not $written.ContainsKey($key)) {
-                $result.Add("$key=$($normalized[$key])")
+                if ($normalized[$key] -ne '') { $result.Add("$key=$($normalized[$key])") }
                 $written[$key] = $true
             }
         }
     }
-    if (-not $foundSection) {
+    if (-not $foundSection -and @($normalized.Values | Where-Object { $_ -ne '' }).Count) {
         if ($result.Count -gt 0 -and $result[$result.Count - 1] -ne '') { $result.Add('') }
         $result.Add("[$script:DuneSoloConsoleSection]")
-        foreach ($key in $normalized.Keys) { $result.Add("$key=$($normalized[$key])") }
+        foreach ($key in $normalized.Keys) { if ($normalized[$key] -ne '') { $result.Add("$key=$($normalized[$key])") } }
     }
 
     $backupRoot = Join-Path (Get-DuneSoloBackupRoot) 'settings'
@@ -2168,8 +2349,9 @@ function Set-DuneSoloConsoleSettings {
         $verified = Read-DuneSoloConsoleSettings -Path $path
         foreach ($key in $normalized.Keys) {
             $entry = @($verified.entries | Where-Object key -eq $key)
-            if ($entry.Count -ne 1 -or -not $entry[0].present -or
-                [string]$normalized[$key] -ne [string]$entry[0].value) {
+            $expectedPresent = $normalized[$key] -ne ''
+            if ($entry.Count -ne 1 -or [bool]$entry[0].present -ne $expectedPresent -or
+                ($expectedPresent -and [string]$normalized[$key] -ne [string]$entry[0].value)) {
                 throw "Solo console setting verification failed for $key."
             }
             $occurrences = 0
@@ -2184,7 +2366,7 @@ function Set-DuneSoloConsoleSettings {
                     $occurrences++
                 }
             }
-            if ($occurrences -ne 1) {
+            if ($occurrences -ne [int]$expectedPresent) {
                 throw "Solo console setting verification found $occurrences copies of $key."
             }
         }

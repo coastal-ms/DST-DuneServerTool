@@ -16,8 +16,9 @@ it('shows allocated skill points even when no skill is at level seven, without e
   fireEvent.click(screen.getByRole('button',{name:'Character tools',exact:true}))
   fireEvent.click(screen.getByRole('button',{name:'Progression',exact:true}))
   fireEvent.click(screen.getByRole('button',{name:'Unlocks & rewards',exact:true}))
-  const card=screen.getByText('Trainers and Skills',{selector:'summary'}).closest('details')!
-  fireEvent.click(within(card).getByText('Trainers and Skills',{selector:'summary'}))
+  const toggle=screen.getByRole('button',{name:'Trainers and Skills',exact:true})
+  const card=toggle.closest('.card') as HTMLElement
+  fireEvent.click(toggle)
   expect(within(card).getByText('11 skill points spent · 5 unspent · 0/143 skills at level 7 · 23 Intel')).toBeVisible()
   expect(vi.mocked(api).mock.calls.some(([,options])=>options?.method&&options.method!=='GET')).toBe(false)
 })

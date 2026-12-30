@@ -7,7 +7,7 @@ internal static partial class Program
 {
     private static object RepairEquipment(string input, string safetyBackup, string catalogPath, string destination = "carried", bool requireGameClosed = true)
     {
-        if (requireGameClosed) AssertSoloGameClosedForMutation();
+        if (requireGameClosed) AssertSoloGameClosedForMutation(input);
         var catalog = ReadCatalog(catalogPath);
         var original = ReadStable(input);
         EnsureWritableInspection(InspectBytes(original, input, catalog));

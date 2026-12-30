@@ -514,6 +514,7 @@ export type GameConfigSaveResponse = {
   landsraadGoalApply?: {
     ok: boolean
     skipped?: boolean
+    deferredGoal?: string
     term_id?: number
     goal_amount?: number
     updated?: number

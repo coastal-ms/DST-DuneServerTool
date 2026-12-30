@@ -8,7 +8,7 @@ export const CHARACTER_HOMES = [
   { id: 'Advanced', label: 'Advanced', icon: 'SlidersHorizontal' },
 ] as const
 export type CharacterHome = typeof CHARACTER_HOMES[number]['id']
-export const CHARACTER_ITEM_VIEWS = ['Character Inventory', 'Give & repair', 'Appearance', 'Blueprints', 'Vehicles'] as const
+export const CHARACTER_ITEM_VIEWS = ['Character Inventory', 'Storage containers', 'Give & repair', 'Appearance', 'Blueprints', 'Vehicles', 'Bank'] as const
 export type CharacterItemView = typeof CHARACTER_ITEM_VIEWS[number]
 export const CHARACTER_PROGRESSION_VIEWS = ['Specializations', 'Journey', 'Unlocks & rewards'] as const
 export type CharacterProgressionView = typeof CHARACTER_PROGRESSION_VIEWS[number]

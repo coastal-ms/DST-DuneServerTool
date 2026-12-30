@@ -93,6 +93,7 @@ export function SoloInventoryExplorer({
   items,
   inventories,
   connected,
+  title = 'Current inventory',
   disabled,
   busyItemId,
   onDelete,
@@ -104,6 +105,7 @@ export function SoloInventoryExplorer({
   items: SoloInventoryItemGroup[]
   inventories: SoloInventoryDestination[]
   connected: boolean
+  title?: string
   disabled: boolean
   busyItemId: number | null
   onRefresh?: () => void
@@ -175,7 +177,7 @@ export function SoloInventoryExplorer({
   return (
     <CollapsibleCard
       id="solo-current-inventory"
-      title="Current inventory"
+      title={title}
       icon="PackageSearch"
       subtitle="Close Dune before editing. Unequip equipment before deleting it."
       headerRight={

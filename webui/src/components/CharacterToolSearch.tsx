@@ -18,6 +18,8 @@ export function characterToolDestinations(mode: 'solo' | 'self-host'): Character
     { label: 'Character snapshot', home: 'Overview', view: 'Snapshot', keywords: 'stats health level experience xp' },
     { label: 'Currencies', home: 'Overview', view: 'Currency & identity', keywords: 'solari money intel spice' },
     { label: 'Character Inventory', home: 'Items', view: 'Character Inventory', itemView: 'Character Inventory', keywords: 'backpack inventory bag equipment reserve recover restore durability stack water ammunition emotes contract items' },
+    { label: 'Storage containers', home: 'Items', view: 'Storage containers', itemView: 'Storage containers', keywords: 'inventory chests bases' },
+    { label: 'Bank', home: 'Items', view: 'Bank', itemView: 'Bank', keywords: 'banking storage vault' },
     { label: 'Give & repair', home: 'Items', view: 'Give & repair', itemView: 'Give & repair', keywords: 'give grant item package repair equipment water refill augment' },
     { label: 'Appearance', home: 'Items', view: 'Appearance', itemView: 'Appearance', keywords: 'cosmetic building set armor weapon vehicle skin dye swatch customization' },
     { label: 'Import Blueprint', home: 'Items', view: 'Blueprints', itemView: 'Blueprints', keywords: 'blueprint import base layout json solido' },
