@@ -1,6 +1,8 @@
-# Regent 0.8.0
+# Regent 0.8.1
 
 Open Gameplay Admin → Economy → Landsraad Bot on the local DST desktop. The Windows VM connection must already work. Setup uses the selected VM, its configured PostgreSQL port and the existing DST SSH helper. No separate dashboard or credentials are required.
+
+Regent 0.8.1 requires a positive goal on every one of the 25 tasks. A zero, negative or missing goal blocks the entire turn in both preview and live scoring. On 0.8.0, pause scoring and choose **Upgrade Regent** to update the installed database routines.
 
 ## Before installation
 

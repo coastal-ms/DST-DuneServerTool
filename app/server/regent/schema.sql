@@ -87,7 +87,7 @@ WITH settings AS (SELECT * FROM regent_landsraad.config
   SELECT term_id FROM board GROUP BY term_id
   HAVING count(*)=25 AND count(DISTINCT board_index)=25
      AND min(board_index)=0 AND max(board_index)=24
-     AND count(*) FILTER (WHERE sysselraad)=0
+     AND count(*) FILTER (WHERE sysselraad)=0 AND count(*) FILTER (WHERE goal_amount>0)=25
 ), cells AS (
   SELECT b.id AS bot, b.name, b.pct, t.term_id, t.id AS task,
          t.board_index AS pos, t.house_name, t.goal_amount AS goal,

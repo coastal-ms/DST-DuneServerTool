@@ -55,6 +55,14 @@ Describe 'Landsraad simulation preview' {
         $sql | Should -Match '30 AS minutes'
         $sql | Should -Match 'WHERE true OR NOT winning'
     }
+    It 'requires all 25 goals to be positive in both board validators' {
+        $preview = (Get-DuneLandsraadSimulation test Both Normal persistent Normal).candidates[0].sql
+        $schema = Get-Content (Join-Path $PSScriptRoot '../app/server/regent/schema.sql') -Raw
+        $pattern = '(?s)board AS \(.*?\), cells AS'
+        $validation = [regex]::Match($preview, $pattern).Value -replace '\s+', ' '
+        $validation | Should -Match 'count\(\*\) FILTER \(WHERE goal_amount>0\)=25'
+        ([regex]::Match($schema, $pattern).Value -replace '\s+', ' ') | Should -BeExactly $validation
+    }
     It 'rejects invalid intervals and victory flags' {
         foreach ($invalid in @('0','1441','1.5','1 OR 1')) {
             (Get-DuneLandsraadSimulation test Both Normal players Normal $invalid false).invalid | Should -BeTrue

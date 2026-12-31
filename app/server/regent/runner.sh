@@ -1,12 +1,12 @@
 #!/bin/bash
-# Regent 0.8.0. DST embeds the matching turn query at packaging time.
+# Regent 0.8.1. DST embeds the matching turn query at packaging time.
 set -euo pipefail
 umask 077
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 bin=/usr/local/sbin/regent-bot
 armed=/etc/regent-live
 receipt=/etc/regent.release
-release=800
+release=801
 fail(){ echo "REGENT: $*" >&2; exit 1; }
 digest(){ sha256sum "$1" | cut -d ' ' -f1; }
 discover(){

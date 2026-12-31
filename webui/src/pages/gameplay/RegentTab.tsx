@@ -137,7 +137,7 @@ function InstallationPanel({ snapshot, busy, onSetup }: {
   const button = (action: SetupAction) => <button type="button" className="btn-secondary"
     disabled={snapshot.canSetup === false || busy || live} onClick={() => onSetup(action)}>{actions[action][0]}</button>
   const title = {
-    legacy: 'Edrilia v0.7 detected', current: 'Regent v0.8.0 installed', missing: 'Regent is not installed',
+    legacy: 'Edrilia v0.7 detected', current: 'Regent v0.8.1 installed', missing: 'Regent is not installed',
     retained: 'Saved Regent settings and history found', upgrade: 'Regent update available',
   }[kind]
   const controls = <>
@@ -195,7 +195,7 @@ export function RegentTab() {
         throw new Error('Setup could not be verified.')
       }
       setSnapshot(result)
-      setNotice(removed ? 'Regent removed. Settings and history retained.' : 'Regent v0.8.0 is ready. Scoring is paused.')
+      setNotice(removed ? 'Regent removed. Settings and history retained.' : 'Regent v0.8.1 is ready. Scoring is paused.')
     } catch (e) {
       setSnapshot(undefined)
       setError((e instanceof Error ? e.message : 'Setup could not be verified.') + ' Refresh before retrying.')
