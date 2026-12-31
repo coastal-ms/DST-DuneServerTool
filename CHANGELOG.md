@@ -15,6 +15,7 @@ here cover everything those tags shipped.
 
 ## [17.0.6.3]
 
+- Resume scheduled NextGen backups after a VM restart or server switch. Database now warns when a saved schedule is inactive and verifies the timer when you save.
 - Reduce NextGen CPU usage when the Director tries to stop idle maps protected by Keep Warm.
 - Paste an item list from the Dune Awakening Database into Give Package without editing names or quantities. Review the items before saving.
 

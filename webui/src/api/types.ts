@@ -778,6 +778,7 @@ export type BackupPreset = {
 }
 
 export type BackupSchedule = {
+  laneActive?: boolean
   enabled: boolean
   preset: string
   keepLast: number

@@ -57,12 +57,46 @@ function Get-DunePairedBackupWorld {
     return [string]$profile.worldId
 }
 
+function Test-DuneNextGenBackupSchedule {
+    param($Schedule)
+    if ($Schedule.laneActive -isnot [bool] -or -not $Schedule.laneActive) { return $false }
+    if ($Schedule.preset -ceq 'Off') { return ($Schedule.enabled -is [bool] -and -not $Schedule.enabled) }
+    return ($Schedule.preset -and $Schedule.enabled -is [bool] -and $Schedule.enabled -and
+        $Schedule.crondRunning -is [bool] -and $Schedule.crondRunning)
+}
+
+function Save-DuneNextGenBackupSchedule {
+    param([string]$World, [string]$Preset, $KeepLast)
+    # Called under backup-backend. Save the new preference before resuming
+    # so the old schedule and retention can never run in between.
+    Assert-DuneActiveBackupLane -World $World
+    $saved = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action backup-schedule-save -Payload @{
+        preset=$Preset; keepLast=$KeepLast
+    }
+    if ($saved.preset -cne $Preset -or $null -eq $saved.keepLast -or $saved.keepLast -ne $KeepLast) {
+        throw 'Could not verify the saved backup settings. Refresh before trying again.'
+    }
+    if ($Preset -cne 'Off' -and $saved.laneActive -is [bool] -and -not $saved.laneActive) {
+        Set-DuneBackupLaneTarget -Target $World -Active $true
+    }
+    $actual = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action backup-schedule
+    if ($actual.preset -cne $Preset -or $null -eq $actual.keepLast -or $actual.keepLast -ne $KeepLast -or
+        ($Preset -ceq 'Off' -and ($actual.enabled -isnot [bool] -or $actual.enabled)) -or
+        ($Preset -cne 'Off' -and -not (Test-DuneNextGenBackupSchedule $actual))) {
+        throw 'Could not verify the backup schedule. Check the timer and create a manual backup now.'
+    }
+    return $actual
+}
+
 function Set-DuneBackupLaneTarget {
     param([string]$Target, [bool]$Active)
     if ($Target -ne 'windows') {
         $reply = Invoke-DuneNextGenRequest -Action backup-lane -ExpectedWorld $Target -Payload @{active=$Active}
         if ($reply.laneActive -isnot [bool] -or $reply.laneActive -ne $Active) {
             throw 'The selected NextGen guest did not verify its backup schedule.'
+        }
+        if ($Active -and -not (Test-DuneNextGenBackupSchedule $reply)) {
+            throw 'NextGen could not verify the backup timer. Create a manual backup now.'
         }
         return
     }
@@ -125,7 +159,9 @@ function Update-DuneNextGenBackupSchedules {
             Set-DuneBackupLaneTarget -Target $Selection.target -Active $true
             $resumeNextGen = $false
         } catch {
-            # The selected VM can resume its schedule when it is reachable.
+            if (Get-Command Write-DuneLog -ErrorAction SilentlyContinue) {
+                Write-DuneLog 'NextGen backup schedule has not resumed. Will retry when the guest is reachable.' 'WARN'
+            }
         }
     }
     if ($pauseWindows -ne $Selection.pauseWindows -or $resumeNextGen -ne $Selection.resumeNextGen) {
@@ -136,14 +172,17 @@ function Update-DuneNextGenBackupSchedules {
 function Suspend-DuneNextGenBackupForShutdown {
     param([string]$World)
     $selection = Get-DuneBackupLane
-    Set-DuneBackupLaneTarget -Target $World -Active $false
+    # Record the retry before pausing the selected guest. A lost SSH reply
+    # after disabling its timer must not strand it on the next boot.
     $pauseNextGen = if ($selection.pauseNextGen -cne $World) { $selection.pauseNextGen }
     $state = @{
         Target=$selection.target; Pending=$selection.pending; ResumeWindows=$selection.resumeWindows; PauseWindows=$selection.pauseWindows
         PauseNextGen=$pauseNextGen
         ResumeNextGen=$selection.resumeNextGen -or $selection.target -ceq $World
     }
-    Save-DuneBackupLane @state
+    if ($selection.target -ceq $World) { Save-DuneBackupLane @state }
+    Set-DuneBackupLaneTarget -Target $World -Active $false
+    if ($selection.target -cne $World) { Save-DuneBackupLane @state }
 }
 
 function Update-DuneSelectedBackupSchedules {
@@ -195,7 +234,7 @@ function Set-DuneBackupBackend {
         if ($selection.saved -and -not $selection.pending -and $selection.target -ceq $Target -and -not $selection.resumeNextGen) {
             try {
                 $schedule = Invoke-DuneNextGenRequest -Action backup-schedule -ExpectedWorld $Target
-                if ($schedule.laneActive -eq $true) {
+                if (Test-DuneNextGenBackupSchedule $schedule) {
                     Update-DuneNextGenBackupSchedules -Selection $selection
                     return Get-DuneBackupLane
                 }
