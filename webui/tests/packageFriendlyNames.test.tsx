@@ -20,6 +20,37 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 describe('Package friendly item names', () => {
+  it('imports copied names and x quantities into an editable draft without saving or granting anything', async () => {
+    const give = vi.fn()
+    vi.mocked(getItemCatalog).mockResolvedValue([
+      { template_id: 'ChromiumIngot', name: 'Chromium Ingot', category: 'Resources' },
+      { template_id: 'Silicone', name: 'Silicone Block', category: 'Resources' },
+    ])
+    render(<GivePackageForm busy={false} onGive={give} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Import', exact: true }))
+    const input = screen.getByLabelText('Paste item list')
+    const pasted = 'Chromium Ingot\nx270\nSilicone Block\nx340'
+    fireEvent.change(input, { target: { value: pasted + '\nUnknown item\nx3' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Import to editor' }))
+    expect(await screen.findByText(/Unknown item/)).toBeInTheDocument()
+    expect(input).toHaveValue(pasted + '\nUnknown item\nx3')
+    fireEvent.change(input, { target: { value: pasted } })
+    fireEvent.click(screen.getByRole('button', { name: 'Import to editor' }))
+    expect(await screen.findByDisplayValue('Chromium Ingot')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Silicone Block')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('270')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('340')).toBeInTheDocument()
+    expect(saveItemPackage).not.toHaveBeenCalled()
+    expect(give).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /Save/ }))
+    await waitFor(() => expect(saveItemPackage).toHaveBeenCalledWith({
+      id: undefined, name: 'Imported package', items: [
+        { template: 'ChromiumIngot', qty: 270, quality: 0 },
+        { template: 'Silicone', qty: 340, quality: 0 },
+      ],
+    }))
+    expect(give).not.toHaveBeenCalled()
+  })
   it('previews an imported file as a new package and saves only after review, ignoring the sender ID', async () => {
     render(<GivePackageForm busy={false} onGive={vi.fn()} />)
     await screen.findByText('Test Armor')
