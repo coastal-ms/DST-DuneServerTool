@@ -13,6 +13,11 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.6.3]
+
+- Reduce NextGen CPU usage when the Director tries to stop idle maps protected by Keep Warm.
+- Paste an item list from the Dune Awakening Database into Give Package without editing names or quantities. Review the items before saving.
+
 ## [17.0.6.2]
 
 - Restore missing Atreides and Harkonnen vendor unlocks by reapplying your faction rank. Changing reputation also updates vendor access.

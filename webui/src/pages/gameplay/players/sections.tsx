@@ -45,7 +45,7 @@ import {
   setFactionTier, setSkillPoints,
   setStarterClass, spawnVehicle, teleportToPlayer, teleportToLocation, setRespawn, getTeleportDestinations, getPlayers, updatePlayerTags, wipeCodex, resetFaction, snapshotBuilds, getFreshStartSnapshots, restoreBuilds, grantAllSkills,
   chatWhisper, isValidTemplateId, getItemCatalog, getCosmeticsCatalog, getPlayerOwnedCosmetics, filterCosmeticsCatalog, getHouseSwatchCosmetics, type CosmeticEntry,
-  grantReviewedCustomization, getReviewedGrantCounts, isReviewedGrantPreview, parseTcnoPackageText, grantHouseSwatches, grantBuildingSets, getBuildingSetCosmetics, grantSkins, getSkinCosmetics, type HouseSwatchKind,
+  grantReviewedCustomization, getReviewedGrantCounts, isReviewedGrantPreview, parseItemPackageText, grantHouseSwatches, grantBuildingSets, getBuildingSetCosmetics, grantSkins, getSkinCosmetics, type HouseSwatchKind,
   giveItems, getItemPackages, saveItemPackage, deleteItemPackage,
   getLandsraadOverview, getLandsraadPlayerContributions, setLandsraadContribution,
   getPlayerJourneyNodes, completeJourneyNode, resetJourneyNode,
@@ -1850,6 +1850,7 @@ export function GivePackageForm({ busy, giveDisabled = false, playerName, target
   const [draftName, setDraftName] = useState('')
   const [draftRows, setDraftRows] = useState<PkgDraftRow[]>([])
   const [importText, setImportText] = useState('')
+  const importTextId = useId()
   const [overflow, setOverflow] = useState(true)
   const [saving, setSaving]     = useState(false)
 
@@ -1930,7 +1931,7 @@ export function GivePackageForm({ busy, giveDisabled = false, playerName, target
     setSaving(true); setErr(null)
     try {
       const catalog = await getItemCatalog()
-      const parsed = parseTcnoPackageText(importText, catalog)
+      const parsed = parseItemPackageText(importText, catalog)
       if (parsed.warnings.length > 0) {
         setErr(parsed.warnings.join(' '))
         return
@@ -1980,7 +1981,7 @@ export function GivePackageForm({ busy, giveDisabled = false, playerName, target
           <input ref={packageFileInput} type="file" aria-label="Import a shared DST package" accept=".json,application/json" disabled={saving} className="hidden"
             onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void importSharedPackage(file) }} />
         </div>
-        <p className="text-xs text-text-muted">Or paste a tcno.co item list below.</p>
+        <p className="text-xs text-text-muted">Paste a Dune Awakening Database table (gaming.tools) or a tcno.co list.</p>
         <div>
           <label className="block text-[11px] uppercase tracking-wider text-text-dim mb-1">Package name</label>
           <input type="text" value={draftName} disabled={saving} maxLength={80}
@@ -1989,13 +1990,13 @@ export function GivePackageForm({ busy, giveDisabled = false, playerName, target
             className="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border text-text text-sm focus:outline-none focus:ring-2 focus:ring-ibad focus:border-ibad/50" />
         </div>
         <div>
-          <label className="block text-[11px] uppercase tracking-wider text-text-dim mb-1">Paste tcno.co item list</label>
-          <textarea value={importText} disabled={saving} rows={10}
-            placeholder={'Complex Machinery:\n50\nDuraluminum Ingot:\n150'}
+          <label htmlFor={importTextId} className="block text-[11px] uppercase tracking-wider text-text-dim mb-1">Paste item list</label>
+          <textarea id={importTextId} aria-describedby={importTextId + '-hint'} value={importText} disabled={saving} rows={10}
+            placeholder={'Chromium Ingot    x270\nSilicone Block    x340\nIndustrial Thermocore    x55'}
             onChange={e => setImportText(e.target.value)}
             className="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border text-text text-sm font-mono focus:outline-none focus:ring-2 focus:ring-ibad focus:border-ibad/50" />
-          <div className="mt-1 text-[11px] text-text-dim">
-            Format: item name line ending with ":" followed by quantity on the next line.
+          <div id={importTextId + '-hint'} className="mt-1 text-xs text-text-muted">
+            Keep the x before each quantity. Names and quantities can be on the same line or separate lines. Review before saving.
           </div>
         </div>
         {err && <div className="text-xs text-error">{err}</div>}
