@@ -53,11 +53,19 @@ class NextGenServerNameTests(unittest.TestCase):
         return read
 
     def test_stopped_rename_preserves_profile_fields_and_does_not_start(self):
-        result = control.invoke("server-rename", self.world_id, None, "172.27.188.26", {"name": " Renamed "})
+        result = control.invoke("server-rename", self.world_id, None, "172.27.188.26", {"name": " Renamed ", "stoppedOnly": True})
         self.assertEqual(result["newName"], "Renamed")
         self.assertEqual(json.loads(self.profile_file.read_text()), {**self.profile, "name": "Renamed"})
         self.assertEqual(self.run.call_count, 1)
         self.assertEqual(self.run.call_args.args[0][:2], ["podman", "ps"])
+
+    def test_stale_stopped_rename_cannot_restart_a_running_world(self):
+        self.run.return_value = SimpleNamespace(stdout="dst-" + "0" * 32 + "-gateway|running|5")
+        with self.assertRaisesRegex(ValueError, "no longer stopped"):
+            control.invoke("server-rename", self.world_id, None, "172.27.188.26",
+                           {"name": "Renamed", "stoppedOnly": True})
+        self.assertEqual(self.run.call_count, 1)
+        self.assertEqual(json.loads(self.profile_file.read_text()), self.profile)
 
     def test_invalid_name_refused_before_guest_operations(self):
         with self.assertRaisesRegex(ValueError, "printable characters"):
@@ -99,6 +107,55 @@ class NextGenServerNameTests(unittest.TestCase):
             control.invoke("restart", self.world_id, None, "172.27.188.26", {"operator": True})
         self.assertEqual(stop.call_args.args[1], [game])
         self.assertIn("start", self.run.call_args.args[0])
+
+    def test_failed_map_stop_recovers_original_profile_for_name_and_access(self):
+        prefix = "dst-" + "0" * 32
+        running = {prefix + "-gateway": ("running", 5)}
+        for action, payload in [("server-rename", {"name": "Renamed"}),
+                                ("player-access-save", {"publicAddress": "8.8.4.4"})]:
+            with self.subTest(action=action), \
+                    patch.object(control.world, "container_states", side_effect=[running, running, {}]), \
+                    patch.object(control, "stop_battlegroup_containers", side_effect=control.MapShutdownError("partition 1")), \
+                    patch.object(control.warm_maps, "reset_queue"), patch.object(control.warm_maps, "queue"):
+                self.run.reset_mock()
+                self.run.return_value = SimpleNamespace(returncode=0, stderr="")
+                with self.assertRaisesRegex(ValueError, "partition 1.*starting with its previous settings"):
+                    control.invoke(action, self.world_id, None, "172.27.188.26", payload)
+                self.run.assert_called_once()
+                self.assertIn("start", self.run.call_args.args[0])
+                self.assertEqual(json.loads(self.profile_file.read_text()), self.profile)
+
+    def test_unclean_map_exit_and_failed_recovery_leave_original_name(self):
+        prefix = "dst-" + "0" * 32
+        running = {prefix + "-gateway": ("running", 5), prefix + "-game-1": ("running", 5)}
+        stopped = {prefix + "-game-1": ("exited", 5)}
+        self.run.return_value = SimpleNamespace(returncode=1, stderr="")
+        with patch.object(control.world, "lifecycle_partitions", return_value={1: "Survival_1"}), \
+                patch.object(control.world, "container_states", side_effect=[running, running, stopped]), \
+                patch.object(control.map_demand, "map_is_empty", return_value=True), \
+                patch.object(control.world, "owned", side_effect=[
+                    {"State": {"Running": True}}, {"State": {"Running": True}},
+                    {"State": {"Running": False, "Status": "exited", "ExitCode": 137}},
+                ]), patch.object(control.world, "podman") as podman, \
+                patch.object(control.warm_maps, "reset_queue"):
+            with self.assertRaisesRegex(ValueError, "partitions: 1.*No settings were changed.*Start Battlegroup"):
+                control.invoke("server-rename", self.world_id, None, "172.27.188.26", {"name": "Renamed"})
+            self.assertEqual([call.args[-1] for call in podman.call_args_list], list(running))
+            self.run.assert_called_once()
+            self.assertEqual(json.loads(self.profile_file.read_text()), self.profile)
+
+    def test_incomplete_shutdown_does_not_start_over_active_map(self):
+        prefix = "dst-" + "0" * 32
+        running = {prefix + "-gateway": ("running", 5)}
+        with patch.object(control.world, "lifecycle_partitions", return_value={1: "Survival_1"}), \
+                patch.object(control.world, "container_states", side_effect=[
+                    running, running, {prefix + "-game-1": ("running", 5)}]), \
+                patch.object(control, "stop_battlegroup_containers", side_effect=control.MapShutdownError("partition 1")), \
+                patch.object(control.warm_maps, "reset_queue"):
+            with self.assertRaisesRegex(ValueError, "Check Server Overview"):
+                control.invoke("server-rename", self.world_id, None, "172.27.188.26", {"name": "Renamed"})
+            self.run.assert_not_called()
+            self.assertEqual(json.loads(self.profile_file.read_text()), self.profile)
 
     def test_failed_restart_restores_original_profile_and_restarts(self):
         prefix = "dst-" + "0" * 32

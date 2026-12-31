@@ -13,6 +13,14 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.8]
+
+- Update DST directly from the Windows update banner with either an Ubuntu or Kubernetes world selected.
+- Rename a stopped Ubuntu world without restarting it. If a map fails to stop during a rename or player access change, DST keeps the previous settings and attempts to restore service once all maps have exited.
+- Find the masked server login password beside the server name. Player access now shows the saved network mode and explains how to complete a change.
+- Choose whether to restart an Ubuntu battlegroup now or save settings for the next restart. If shutdown fails, DST explains how to retry.
+- Keep Settings open while editing Player access on an existing Ubuntu world.
+
 ## [17.0.7]
 
 - NextGen now uses standard in-game messages for scheduled restart warnings and cancellations.

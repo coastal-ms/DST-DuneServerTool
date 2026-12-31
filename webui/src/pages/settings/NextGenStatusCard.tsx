@@ -81,6 +81,8 @@ const input = 'rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm te
 
 export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
   const [target, setTarget] = useState<Target | null>(null)
+  const [connectionAttempt, setConnectionAttempt] = useState(0)
+  const [requestedInstall, setRequestedInstall] = useState(false)
   const [mode, setMode] = useState(setup || desktopServerTarget()?.startsWith('sh-') ||
     new URLSearchParams(window.location.search).get('backend') === 'nextgen' ? 'nextgen' : 'hyperv')
   const [endpoint, setEndpoint] = useState('')
@@ -125,6 +127,7 @@ export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
   const [ddnsHostname, setDdnsHostname] = useState('')
   const [resolvingHostname, setResolvingHostname] = useState(false)
   const [savingAccess, setSavingAccess] = useState(false)
+  const [accessError, setAccessError] = useState('')
   const [accessNotice, setAccessNotice] = useState('')
   const [checkingConnection, setCheckingConnection] = useState(false)
   const [checkResult, setCheckResult] = useState<{ worldId: string; result: ConnectionCheck } | null>(null)
@@ -145,11 +148,14 @@ export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
     setAccessMode(savedPublicAddress ? 'public' : 'private')
     setPublicAddress(savedPublicAddress ?? '')
     setDetection('idle')
+    setAccessError('')
     setCheckResult(null)
     setCheckError('')
   }, [pairedWorld, savedPublicAddress])
 
-  const showPairing = mode === 'nextgen' && (editing || target?.configured !== true || !target.control)
+  // A completed installation can outlive the page. Wait for the saved connection
+  // before treating this as a new setup, even if provisioning would respond first.
+  const showPairing = mode === 'nextgen' && (editing || (target !== null && (!target.configured || !target.control)))
   const provisionMatchesLocation = provision && (location === 'local'
     ? provision.local === true
     : provision.local !== true && provision.lanHost === lanHost.trim())
@@ -195,6 +201,7 @@ export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
     if (mode !== 'nextgen') return
     const controller = new AbortController()
     api<Target>('/api/setup/nextgen/connection', { signal: controller.signal }).then(result => {
+      if (controller.signal.aborted) return
       setTarget(result)
       if (result.configured) {
         if (result.lanHost) {
@@ -210,7 +217,7 @@ export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
       if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : String(failure))
     })
     return () => controller.abort()
-  }, [mode])
+  }, [mode, connectionAttempt])
 
   useEffect(() => {
     if (mode !== 'nextgen' || editing || busy || !target?.configured || target.reachable !== false) return
@@ -243,6 +250,7 @@ export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
 
   async function savePlayerAccess() {
     if (!target?.configured || savingAccess) return
+    setAccessError('')
     setSavingAccess(true)
     setAccessNotice('')
     setError('')
@@ -261,13 +269,14 @@ export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
         ? 'Player access saved. The battlegroup is starting with the new settings.'
         : 'Player access saved. These settings will apply when the battlegroup starts.')
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure))
+      setAccessError(failure instanceof Error ? failure.message : String(failure))
     } finally {
       setSavingAccess(false)
     }
   }
 
   async function resolveHostname() {
+    setAccessError('')
     setResolvingHostname(true)
     setError('')
     setAccessNotice('')
@@ -276,7 +285,7 @@ export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
         method: 'POST', body: JSON.stringify({ hostname: ddnsHostname.trim() }),
       })
       if (result.candidates.length > 1) {
-        setError('This hostname has multiple public IPv4 addresses. Enter the address that forwards to this VM.')
+        setAccessError('This hostname has multiple public IPv4 addresses. Enter the address that forwards to this VM.')
         return
       }
       editedPublicAddress.current = true
@@ -285,7 +294,7 @@ export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
       setDetection('idle')
       setAccessNotice('Public IP filled from the hostname. Save Player Access to apply it.')
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure))
+      setAccessError(failure instanceof Error ? failure.message : String(failure))
     } finally {
       setResolvingHostname(false)
     }
@@ -384,7 +393,7 @@ export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
   }
 
   useEffect(() => {
-    if ((location === 'lan' && !lanHost.trim()) || !showPairing) return
+    if ((location === 'lan' && !lanHost.trim()) || !showPairing || startingInstall) return
     const controller = new AbortController()
     let timer: number | undefined
     async function check() {
@@ -425,11 +434,12 @@ export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
 
   useEffect(() => {
     const readyWorld = provision?.phase === 'ready' ? provision.pairing?.worldId : undefined
-    if (readyWorld && automaticPairing.current !== readyWorld && provision && provisionMatchesLocation && showPairing) {
+    if ((requestedInstall || target?.configured === false) && readyWorld && automaticPairing.current !== readyWorld &&
+        provision && provisionMatchesLocation && showPairing) {
       automaticPairing.current = readyWorld
       void completeProvision(provision)
     }
-  }, [completeProvision, provision, provisionMatchesLocation, showPairing])
+  }, [completeProvision, provision, provisionMatchesLocation, showPairing, requestedInstall, target?.configured])
 
   async function chooseWorldBackup() {
     setChoosingBackup(true)
@@ -458,6 +468,7 @@ export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
         }),
       })
       setProvision(result)
+      setRequestedInstall(true)
       setServerToken('')
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure))
@@ -519,12 +530,29 @@ export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
           Backend
           <select className={input} value={mode} onChange={event => {
             setError('')
+            setEditing(false)
+            setTarget(null)
+            setProvision(null)
+            setRequestedInstall(false)
             setMode(event.target.value)
           }}>
             <option value="hyperv">Kubernetes</option>
             <option value="nextgen">NextGen</option>
           </select>
         </label>}
+        {mode === 'nextgen' && !target && !editing && (error
+          ? <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-secondary" onClick={() => {
+                setError('')
+                setConnectionAttempt(value => value + 1)
+              }}>Retry connection</button>
+              <button type="button" className="btn-secondary" onClick={() => {
+                setError('')
+                setEditing(true)
+                setManual(true)
+              }}>Change connection</button>
+            </div>
+          : <p role="status">Checking the saved connection…</p>)}
         {mode === 'nextgen' && target?.configured && !showPairing &&
           <div className="space-y-2">
             <p className="text-sm text-text-muted">{target.name || target.worldId} · {target.endpoint}{target.lanHost && ' · Hyper-V over LAN (' + target.lanHost + ')'}{' '}
@@ -540,11 +568,17 @@ export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
               {findingSaved ? 'Finding saved VM…' : 'Find saved VM'}
             </button>}
             {target.playerAccess && (
-              <fieldset className="space-y-2 rounded-lg border border-border p-3" disabled={busy || savingAccess || target.reachable === false}>
+              <fieldset className="space-y-2 rounded-lg border border-border p-3" disabled={busy || savingAccess || target.reachable === false}
+                onKeyDown={event => {
+                  // Text input must never implicitly submit the enclosing Save backend form.
+                  if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault()
+                }}>
                 <legend className="px-1 text-sm font-semibold">Player access</legend>
+                <p className="text-sm text-text-muted">Saved mode: {savedPublicAddress ? 'Public (internet)' : 'Private (local network)'}</p>
                 <label className="flex flex-col gap-1 text-sm">
                   Network mode
                   <select className={input} value={accessMode} onChange={event => {
+                    setAccessError('')
                     setAccessMode(event.target.value === 'public' ? 'public' : 'private')
                     setAccessNotice('')
                     setDetection('idle')
@@ -559,7 +593,8 @@ export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
                     <input className={input} value={publicAddress} maxLength={15} inputMode="decimal"
                       onChange={event => {
                         editedPublicAddress.current = true
-                        setPublicAddress(event.target.value)
+                        setAccessError('')
+                      setPublicAddress(event.target.value)
                         setDetection('idle')
                         setAccessNotice('')
                       }} />
@@ -567,22 +602,25 @@ export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
                   {detection !== 'idle' && <p className="text-sm text-text-muted" role="status">
                     {detection === 'detecting' ? 'Detecting the VM’s public IPv4 address…' : 'Detection failed. Enter the VM’s public IPv4 address.'}
                   </p>}
+                  {detection === 'idle' && !publicAddress.trim() && <p className="text-sm text-warning">Enter your public IPv4 address or resolve a DDNS hostname below to enable saving.</p>}
+                  {publicAddress.trim() && publicAddress.trim() !== savedPublicAddress && <p className="text-sm text-text-muted">Check this address, then select Save player access to make the change.</p>}
                   <p className="text-sm text-text-muted">Reserve {target.endpoint} for this VM{target.vmMac ? ' (MAC ' + (target.vmMac.match(/.{2}/g) ?? []).join(':') + ')' : ''} on your router. Forward TCP 31982 and {target.playerAccess.mapUdpPorts ? 'UDP ' + target.playerAccess.mapUdpPorts : 'the game map UDP ports'} to that address.</p>
                   <div className="flex flex-wrap items-end gap-2">
                     <label className="flex flex-col gap-1 text-sm">
                       DDNS hostname
                       <input className={input} value={ddnsHostname} maxLength={253} autoCapitalize="none"
-                        spellCheck={false} onChange={event => setDdnsHostname(event.target.value)} />
+                        spellCheck={false} onChange={event => { setAccessError(''); setDdnsHostname(event.target.value) }} />
                     </label>
                     <button type="button" className="btn-secondary" disabled={!ddnsHostname.trim() || resolvingHostname}
                       onClick={() => void resolveHostname()}>{resolvingHostname ? 'Resolving…' : 'Resolve hostname'}</button>
                   </div>
                 </>}
-                <p className="text-sm text-text-muted">If the battlegroup is running, DST restarts it after all players have signed out.</p>
+                <p className="text-sm text-text-muted">If the battlegroup is running, have everyone log out before saving. Saving restarts it. A stopped battlegroup stays stopped.</p>
                 <button className="btn-secondary" type="button"
                   disabled={(accessMode === 'public' && !publicAddress.trim()) ||
                     (accessMode === 'public' ? publicAddress.trim() : '') === savedPublicAddress}
                   onClick={() => { void savePlayerAccess() }}>{savingAccess ? 'Applying player access…' : 'Save player access'}</button>
+                {accessError && <p className="text-sm text-danger" role="alert">{accessError}</p>}
                 {savingAccess && <p className="text-sm text-text-muted" role="status">Applying settings and restarting the battlegroup if it was running.</p>}
                 {accessNotice && <p className="text-sm text-text-muted" role="status">{accessNotice}</p>}
                 <div className="space-y-2 border-t border-border pt-3">
@@ -602,6 +640,7 @@ export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
                     </p>}
                     {connectionCheck.repairAddress && <button type="button" className="btn-secondary" onClick={() => {
                       editedPublicAddress.current = true
+                      setAccessError('')
                       setAccessMode('public')
                       setPublicAddress(connectionCheck.repairAddress)
                       setDetection('idle')
@@ -737,7 +776,7 @@ export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
                 ? ` (${provision.guestPercent}%)` : '…'}
             </p>}
             {provision?.phase === 'error' && <p role="alert" className="text-sm text-danger">{provision.error}</p>}
-            {provision?.phase === 'ready' && error && !finishingInstall &&
+            {provision?.phase === 'ready' && provision.pairing && automaticPairing.current === provision.pairing.worldId && error && !finishingInstall &&
               <button type="button" className="btn-secondary" onClick={() => void completeProvision(provision)}>Retry pairing</button>}
             {localGuest && !localGuest.found && !localGuest.issue && useExport &&
               <div className="space-y-2 rounded-lg border border-border p-3">
