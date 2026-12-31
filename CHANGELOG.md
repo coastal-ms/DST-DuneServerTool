@@ -13,6 +13,12 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.8-test2]
+
+- Fix an issue that could leave players queued when joining a password-protected Ubuntu world.
+- Restore Player access immediately after reconnecting to a VM and explain which Hyper-V switch to use for LAN and VLAN setups.
+- Show why a map failed to stop and keep more recent login events in diagnostics.
+
 ## [17.0.8]
 
 - Update DST directly from the Windows update banner with either an Ubuntu or Kubernetes world selected.

@@ -64,6 +64,8 @@ it('guides a fresh local installation and submits pairing without manual connect
   render(<NextGenStatusCard setup />)
   const install = await screen.findByRole('button', { name: 'Install NextGen on this PC' })
   expect(install).toBeDisabled()
+  expect(screen.getByLabelText('Hyper-V network switch')).toHaveValue('Default Switch')
+  expect(screen.getByText(/Default Switch shares/)).toHaveTextContent('external switch')
   fireEvent.change(screen.getByLabelText('Funcom self-hosting token for the new world'), { target: { value: 'fixture.header.signature' } })
   fireEvent.click(install)
   expect(api).toHaveBeenCalledWith('/api/setup/nextgen/provision', {
@@ -78,6 +80,26 @@ it('guides a fresh local installation and submits pairing without manual connect
 })
 
 describe('NextGen public address prefill', () => {
+  it('shows the verified switch, world and Player access immediately after finding a moved VM', async () => {
+    const previous = { configured: true, control: true, reachable: false, name: 'Old name',
+      endpoint: '172.25.0.9', worldId: world, switchName: 'Default Switch' }
+    vi.mocked(api).mockImplementation(async path => {
+      if (path === '/api/setup/nextgen/connection') return previous
+      if (path === '/api/setup/nextgen/reconnect') return {
+        ...previous, reachable: true, name: 'Moved world', endpoint: '192.168.50.100', switchName: 'External LAN',
+        playerAccess: { publicAddress: '', mapUdpPorts: '7777-7810' },
+      }
+      throw new Error('Unexpected request: ' + path)
+    })
+    render(<NextGenStatusCard />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Find saved VM' }))
+    expect(await screen.findByText('Saved Hyper-V switch: External LAN')).toBeVisible()
+    expect(screen.getByText(/Moved world · 192.168.50.100/)).toBeVisible()
+    expect(screen.getByLabelText('Network mode')).toHaveValue('private')
+    expect(screen.queryByText(/Default Switch shares/)).toBeNull()
+    expect(api).not.toHaveBeenCalledWith('/api/setup/nextgen/profile', expect.anything())
+  })
+
   it('does not replay a completed installation while reading an existing connection or editing it', async () => {
     const pairing = { endpoint: '192.168.4.30', worldId: world, hostKey: 'fixture-key' }
     const target = { ...pairing, configured: true, control: true, playerAccess: { publicAddress: '', mapUdpPorts: '' } }
