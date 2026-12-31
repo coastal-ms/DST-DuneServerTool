@@ -60,3 +60,12 @@ it('refreshes a failure without replacing an unsaved schedule edit', async () =>
   await waitFor(() => expect(api.get).toHaveBeenCalled())
   expect(screen.getByLabelText('Daily restart time')).toHaveValue('06:30')
 })
+
+it('explains NextGen disconnections and previews the scheduled warning', async () => {
+  api.get.mockResolvedValue({ ...schedule(), backend: 'nextgen', updateFailure: null })
+  render(<ScheduledRestarts />)
+  fireEvent.click(await screen.findByRole('button', { name: /Scheduled restarts/i }))
+  expect(await screen.findByText(/then disconnect all players/)).toBeVisible()
+  expect(screen.getByText(/Server restart scheduled in 10 minutes. All players will be disconnected./)).toBeVisible()
+  expect(screen.queryByText(/zero-player report/)).not.toBeInTheDocument()
+})

@@ -221,7 +221,7 @@ export function ScheduledRestarts() {
         <div className="mt-4">
           <div className="flex items-start gap-2 text-xs text-warning bg-warning/10 border border-warning/30 rounded-md px-3 py-2 mb-4">
             <Icon name="Info" size={14} className="mt-0.5 shrink-0" />
-            {nextGen ? <span>A restart runs on the guest and waits for a fresh zero-player report on every active map. The schedule uses this PC’s timezone.</span> : <span>
+            {nextGen ? <span>Scheduled restarts wait for active backups to finish, then disconnect all players. The schedule uses this PC’s timezone.</span> : <span>
               Daily restart/update maintenance runs from the VM cron even while DST is closed.
               DST checks and repairs that VM automation whenever it starts. Advance in-game and
               Discord warnings still require <span className="font-semibold">DST to be open</span>.
@@ -296,9 +296,11 @@ export function ScheduledRestarts() {
             {lead > 0 && (
               <div className="text-xs text-text-dim bg-bg-dim border border-border/50 rounded-md px-3 py-2">
                 <div className="font-semibold text-text-muted mb-0.5">In-game notice preview</div>
-                <div className="font-mono text-[11px]"><span className="text-accent">Game Server Restart</span> — The game
+                <div className="font-mono text-[11px]"><span className="text-accent">Game Server Restart</span> — {nextGen ? (
+                    <>Server restart scheduled in {lead} minute{lead === 1 ? '' : 's'}. All players will be disconnected.</>
+                  ) : (<>The game
                   server will be restarting in {numberWords(lead)} minute{lead === 1 ? '' : 's'} for our scheduled daily BG
-                  maintenance.</div>
+                  maintenance.</>)}</div>
               </div>
             )}
 

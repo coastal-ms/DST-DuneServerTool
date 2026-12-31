@@ -121,6 +121,25 @@ def export_logs(names):
 def invoke(action, expected, partition, address, payload=None):
     if os.geteuid() != 0 or socket.gethostname() != world.OWNER:
         raise ValueError("Control requires the local NextGen guest.")
+    # Serialize timer jobs with each other and with on-demand backups. Take
+    # this lock before reading the world or acquiring control.lock, so a
+    # waiting job holds no resources needed by the job already in progress.
+    # Other administrative actions keep their normal fail-fast behavior.
+    if action in ("backup-create", "backup-tick", "restart-tick", "restart-notice"):
+        queued_at = time.monotonic()
+        with (world.PRIVATE / "backup-restart.lock").open("a") as queue:
+            mode = fcntl.LOCK_EX
+            if action == "backup-create":
+                mode |= fcntl.LOCK_NB
+            try:
+                fcntl.flock(queue, mode)
+            except BlockingIOError:
+                raise ValueError("A NextGen operation is already in progress.") from None
+            return _invoke(action, expected, partition, address, payload, queued_at)
+    return _invoke(action, expected, partition, address, payload)
+
+
+def _invoke(action, expected, partition, address, payload, queued_at=None):
     if (world.PRIVATE / "world-id").read_text().strip() != expected:
         raise ValueError("The requested world does not match this guest.")
     project = (world.PRIVATE / "project-id").read_text().strip()
@@ -135,6 +154,17 @@ def invoke(action, expected, partition, address, payload=None):
     address = profile["address"]
     game_broker = f"{prefix}-rmq-game"
     services = [f"{prefix}-{role}" for role in ("gateway", "director", "text-router", "rmq-game", "rmq-admin", "postgres")]
+
+    def scheduled_status():
+        # Scheduled maintenance disconnects all players. Only lifecycle state
+        # is needed here, even if the roster or heartbeat is unavailable.
+        containers = world.container_states()
+        return {
+            "gatewayRunning": containers.get(services[0], ("", 0))[0] == "running",
+            "maps": [{"partition": part,
+                      "state": containers.get(f"{prefix}-game-{part}", ("not-created", 0))[0]}
+                     for part in maps_by_partition],
+        }
 
     def report():
         containers = world.container_states()
@@ -259,6 +289,15 @@ def invoke(action, expected, partition, address, payload=None):
             raise ValueError("NextGen startup failed. Check the guest runtime before retrying.")
         if partition is None:
             warm_maps.queue(expected, maps_by_partition)
+
+    def stop_for_scheduled_update():
+        # Staging can take minutes. Refresh the map list before stopping.
+        current = scheduled_status()
+        if not current["gatewayRunning"] or any(
+                row["state"] not in INACTIVE_STATES and row["state"] != "running" for row in current["maps"]):
+            raise ValueError("The battlegroup changed state while staging the scheduled update.")
+        warm_maps.reset_queue()
+        stop_targets([row for row in current["maps"] if row["state"] == "running"])
 
     def stop_for_maintenance(database):
         current = report()
@@ -718,7 +757,7 @@ def invoke(action, expected, partition, address, payload=None):
                 raise ValueError("This map is no longer selected for Keep Warm.")
             parallel_warm_start = not state.get("sequence", True)
             action = "start"
-        status = report()
+        status = scheduled_status() if action in ("restart-notice", "restart-tick") else report()
         if parallel_warm_start:
             target = next(row for row in status["maps"] if row["partition"] == partition)
             if target["state"] != "running":
@@ -900,17 +939,27 @@ def invoke(action, expected, partition, address, payload=None):
             schedule = restart_schedule.settings()
             if not schedule["enabled"] or not status["gatewayRunning"]:
                 return {**identity, "skipped": True}
-            notice = {"shutdownType": "Restart", "frequency": 0, "duration": 0,
-                      "delayMinutes": schedule["broadcastLeadMinutes"], "cancel": False}
+            lead = schedule["broadcastLeadMinutes"]
             if action == "restart-notice":
-                restart_schedule.notify(schedule, "notice", profile["name"],
-                                        f"Restart scheduled in {notice['delayMinutes']} minutes.")
-                return {**identity, **game_broadcast.publish(game_broker, "shutdown", notice)}
-            if any(row["state"] not in INACTIVE_STATES and not map_demand.map_is_empty(row, time.time())
+                # Use plain text rather than starting a client shutdown timer.
+                minutes = lead - int((time.monotonic() - queued_at) // 60)
+                if minutes <= 0:
+                    return {**identity, "skipped": True}
+                unit = "minute" if minutes == 1 else "minutes"
+                message = f"Server restart scheduled in {minutes} {unit}. All players will be disconnected."
+                restart_schedule.notify(schedule, "notice", profile["name"], message)
+                return {**identity, **game_broadcast.publish(game_broker, "generic", {
+                    "title": "Game Server Restart", "body": message, "durationSec": 10,
+                })}
+            if any(row["state"] not in INACTIVE_STATES and row["state"] != "running"
                    for row in status["maps"]):
-                restart_schedule.write_result("Skipped because a map had players or its player count could not be verified.")
-                if schedule["broadcastLeadMinutes"]:
-                    game_broadcast.publish(game_broker, "shutdown", {**notice, "cancel": True, "delayMinutes": 0})
+                restart_schedule.write_result("Skipped because a map was changing state.")
+                if lead:
+                    game_broadcast.publish(game_broker, "generic", {
+                        "title": "Game Server Restart Cancelled",
+                        "body": "The scheduled restart was cancelled. The server will stay online.",
+                        "durationSec": 10,
+                    })
                 return {**identity, "skipped": True}
             checked = restart_schedule.pending_update(schedule)
             if checked:
@@ -922,7 +971,7 @@ def invoke(action, expected, partition, address, payload=None):
                 try:
                     restart_schedule.notify(schedule, "restarting", profile["name"], "Applying the scheduled server update.")
                     result = update_install.apply(expected, database, f"{prefix}-network",
-                        lambda: stop_for_maintenance(database), start_targets, True, check=lambda: checked)
+                        stop_for_scheduled_update, start_targets, True, check=lambda: checked)
                 except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
                     restart_schedule.write_result("Scheduled server update did not complete. Review the server update status.")
                     restart_schedule.notify(schedule, "failed", profile["name"], "Review the server update status in DST.")
@@ -931,7 +980,7 @@ def invoke(action, expected, partition, address, payload=None):
                 if result.get("ok"):
                     restart_schedule.notify(schedule, "online", profile["name"], "Gateway is running. Maps may still be loading.")
                 return {**identity, **result}
-            if not notice["delayMinutes"]:
+            if not lead:
                 restart_schedule.notify(schedule, "notice", profile["name"], "The scheduled restart is starting.")
             action = "restart"
         if action in ("vehicle-delete", "base-water", "destroy-claim"):
@@ -1164,7 +1213,7 @@ def invoke(action, expected, partition, address, payload=None):
             if manual_map and running and type(running[0].get("players")) is int and running[0]["players"] > 0 and not force_map_stop:
                 return {**identity, "ok": False, "playersOnline": running[0]["players"],
                         "requiresConfirmation": True, "message": "Players are connected to the map."}
-            operator_stop = partition is None and payload == {"operator": True}
+            operator_stop = partition is None and (scheduled_restart or payload == {"operator": True})
             if not operator_stop and not force_map_stop and any(
                     not map_demand.map_is_empty(row, time.time()) for row in running):
                 raise ValueError("Stop requires a fresh zero-player report and an empty roster for each affected map.")
@@ -1199,6 +1248,7 @@ def invoke(action, expected, partition, address, payload=None):
             warm_maps.save(partition, change_warm, maps_by_partition)
         if scheduled_restart:
             restart_schedule.write_result("Battlegroup restarted. Maps are loading.")
+            return {**identity, "ok": True, "restarted": True}
         if enable_management:
             return {**identity, "enabled": True, "restartStarted": True}
         if manual_map:

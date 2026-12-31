@@ -13,6 +13,11 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.7]
+
+- NextGen now uses standard in-game messages for scheduled restart warnings and cancellations.
+- NextGen scheduled restarts wait for backups to finish, then disconnect all players and restart the battlegroup. Scheduled backups also wait for a scheduled restart to finish.
+
 ## [17.0.6.3]
 
 - Resume scheduled NextGen backups after a VM restart or server switch. Database now warns when a saved schedule is inactive and verifies the timer when you save.
