@@ -34,7 +34,7 @@ def service_specs(plan,template,credentials,transfer_settings=None,director_sour
         'run/secrets/kubernetes.io/serviceaccount/ca.crt':{'data':credentials['tls']['ca.pem']},
         'run/secrets/kubernetes.io/serviceaccount/token':{'data':'dst-native-no-kubernetes-api','mode':0o400},
         'run/secrets/kubernetes.io/serviceaccount/namespace':{'data':identity}}
-    def wrapper(command):
+    def wrapper(command, setup=''):
         # Funcom's small .NET images include the trust bundle but omit the
         # distribution's update-ca-certificates utility. Build a public bundle
         # for this process without adding a package manager or changing stock CA.
@@ -43,7 +43,7 @@ def service_specs(plan,template,credentials,transfer_settings=None,director_sour
                 'export SSL_CERT_FILE=/tmp/dst-ca-bundle.pem\n'
                 'export REQUESTS_CA_BUNDLE=/tmp/dst-ca-bundle.pem\n'
                 'export CURL_CA_BUNDLE=/tmp/dst-ca-bundle.pem\n'
-                'exec '+command+' "$@"\n','mode':0o555}
+                +setup+'exec '+command+' "$@"\n','mode':0o555}
     director_ini = director_source if director_source is not None else director_settings.overlay(
         director_settings.stock_settings(template), transfer_settings or {})
     director_env={}
@@ -58,11 +58,18 @@ def service_specs(plan,template,credentials,transfer_settings=None,director_sour
             'run/secrets/kubernetes.io/serviceaccount/token':{'data':scaler['token'],'mode':0o400},
         }
         director_ini=director_config(director_ini,{row['map'] for row in plan['maps']})
+    login_setup = (
+        'if [ -z "${SERVER_LOGIN_PASSWORD_SECRET:-}" ]; then\n'
+        '  SERVER_LOGIN_PASSWORD_SECRET=$(cat /dst-director-login.secret)\n'
+        '  export SERVER_LOGIN_PASSWORD_SECRET\n'
+        'fi\n'
+    )
+    director_files['dst-director-login.secret'] = {'data': credentials['directorLogin'], 'mode': 0o400}
     result={
         'director':{'environment':{**common,**director_env,**database,'ASPNETCORE_URLS':'http://0.0.0.0:11717'},
                     'command':rmq_args,'entrypoint':['/dst-component.sh'],
                     'ports':[{'container':11717,'host':plan['ports']['director'],'ip':'127.0.0.1'}],
-                    'files':{**ca,**director_files,'dst-component.sh':wrapper('./Director'),
+                    'files':{**ca,**director_files,'dst-component.sh':wrapper('./Director', login_setup),
                              DIRECTOR_CONFIG_PATH:{'data':director_ini}}},
         'text-router':{'environment':{**common,**database,'BATTLEGROUP_LANGUAGE':'en-US','ASPNETCORE_URLS':'http://0.0.0.0:5059'},
                        'command':rmq_args,'ports':[{'container':5059,'host':plan['ports']['text-router'],'ip':'127.0.0.1'}],

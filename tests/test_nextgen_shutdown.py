@@ -1,4 +1,5 @@
 import os
+from tempfile import TemporaryDirectory
 from pathlib import Path
 import sys
 from threading import Barrier
@@ -12,6 +13,30 @@ if os.name == "nt":
         import control
 else:
     import control
+
+
+class DiagnosticExportTests(unittest.TestCase):
+    def test_director_snapshots_do_not_displace_login_events(self):
+        snapshot = '2026-12-31T22:10:00Z {"apiVersion":"example","kind":"BattleGroup","data":"' + 'x' * 62000 + '"}\n'
+        log = '2026-12-31T22:09:58Z login request fixture-private director-private\n' + snapshot * 3 + '2026-12-31T22:12:00Z queue status'
+        with TemporaryDirectory() as tmp, patch.object(control.world, "PRIVATE", Path(tmp)), \
+                patch.object(control.world, "owned", return_value=True), \
+                patch.object(control.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout=log.encode())) as run:
+            Path(tmp, "gateway-api.key").write_text("fixture-private")
+            Path(tmp, "director-login.secret").write_text("director-private")
+            result = control.export_logs(["example-director", "example-gateway"])
+        self.assertIn("2000", run.call_args_list[0].args[0])
+        self.assertIn("250", run.call_args_list[1].args[0])
+        self.assertIn("login request [redacted]", result)
+        self.assertNotIn("fixture-private", result)
+        self.assertNotIn("director-private", result)
+        self.assertEqual(result.count("snapshot omitted"), 3)
+        self.assertEqual(result.count("queue status"), 2)
+        self.assertLess(len(result), 129 * 1024)
+
+    def test_preserves_other_json_and_incomplete_lines(self):
+        log = 'time {"kind":"BattleGroup","error":\ntime {"kind":"Login","name":"BattleGroup"}'
+        self.assertEqual(control.director_diagnostic_log(log), log)
 
 
 class NextGenShutdownTests(unittest.TestCase):
@@ -53,11 +78,28 @@ class NextGenShutdownTests(unittest.TestCase):
         self.assertCountEqual(self.stopped[1:4], self.maps)
         self.assertEqual(self.stopped[4:], self.services[1:])
 
+    def test_reports_timeout_and_confirmed_memory_kill_separately(self):
+        self.states[self.maps[0]]["OOMKilled"] = True
+        def timed_stop(*args, **kwargs):
+            if args[-1] == self.maps[1]:
+                self.ready_to_exit.wait()
+                raise control.subprocess.TimeoutExpired("stop", 75)
+            self.stop(*args, **kwargs)
+        self.podman.side_effect = timed_stop
+        with self.assertRaises(control.MapShutdownError) as error:
+            control.stop_battlegroup_containers(self.services, self.maps)
+        self.assertIn("1: out of memory", str(error.exception))
+        self.assertIn("2: timed out", str(error.exception))
+        self.assertTrue(all(self.states[service]["Running"] for service in self.services[1:]))
+
     def test_waits_for_all_maps_and_keeps_services_when_any_fail(self):
         self.exit_codes[self.maps[0]] = 137
         self.command_errors.add(self.maps[1])
-        with self.assertRaisesRegex(ValueError, "partitions: 1, 2.*Shared services were left running"):
+        with self.assertRaisesRegex(ValueError, "partitions: 1, 2.*Shared services were left running") as error:
             control.stop_battlegroup_containers(self.services, self.maps)
+        self.assertIn("1: exit code 137", str(error.exception))
+        self.assertNotIn("out of memory", str(error.exception))
+        self.assertIn("2: stop command failed", str(error.exception))
         self.assertEqual(self.podman.call_count, 1 + len(self.maps))
         self.assertIn(self.maps[2], self.stopped)
         self.assertTrue(all(self.states[service]["Running"] for service in self.services[1:]))

@@ -17,6 +17,7 @@ type Target = { configured: false } | {
   keyPath?: string
   lanHost?: string
   vmMac?: string
+  switchName?: string
   playerAccess?: { publicAddress: string; mapUdpPorts: string }
 }
 
@@ -78,6 +79,14 @@ type ConnectionCheck = {
 }
 
 const input = 'rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-text'
+
+function SwitchHint({ name }: { name: string }) {
+  return <p className="text-sm text-text-muted">
+    {name === 'Default Switch'
+      ? 'Default Switch shares this PC’s network through NAT. For a physical LAN or VLAN, choose an external switch connected to that network.'
+      : 'For a physical LAN or VLAN, use an external switch connected to that network. Check the VM adapter’s VLAN in Hyper-V Manager.'}
+  </p>
+}
 
 export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
   const [target, setTarget] = useState<Target | null>(null)
@@ -562,6 +571,8 @@ export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
                 setError('')
               }}>Change connection</button>
             </p>
+            {target.switchName && <p className="text-sm text-text-muted">Saved Hyper-V switch: {target.switchName}</p>}
+            {target.switchName === 'Default Switch' && <SwitchHint name={target.switchName} />}
             {target.issue && target.issue !== error && <p className="text-sm text-text-muted" role="status">{target.issue}</p>}
             {target.reachable === false && <button className="btn-secondary" type="button"
               disabled={findingSaved || busy} onClick={() => void findSavedTarget()}>
@@ -707,12 +718,13 @@ export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
             {localGuest && canCreateGuest && !localGuest.issue && !localGuest.prerequisites && !windowsRestartRequired && !useExport && !installRunning &&
               <div className="space-y-2 rounded-lg border border-border p-3">
                 <p className="text-sm text-text-muted">DST creates the VM, installs Ubuntu and the Dune server through SteamCMD, and pairs it automatically.</p>
-                {localGuest.switches && localGuest.switches.length > 1 && <label className="flex flex-col gap-1 text-sm">
+                {!!localGuest.switches?.length && <label className="flex flex-col gap-1 text-sm">
                   Hyper-V network switch
                   <select className={input} value={importSwitch} onChange={event => setImportSwitch(event.target.value)}>
                     {localGuest.switches.map(name => <option key={name}>{name}</option>)}
                   </select>
                 </label>}
+                {!!localGuest.switches?.length && <SwitchHint name={importSwitch} />}
                 <label className="flex flex-col gap-1 text-sm">
                   World setup
                   <select className={input} value={moveWorld ? 'move' : 'new'} onChange={event => {
@@ -799,6 +811,7 @@ export function NextGenStatusCard({ setup = false }: { setup?: boolean } = {}) {
                     {localGuest.switches.map(name => <option key={name} value={name}>{name}</option>)}
                   </select>
                 </label>}
+                {!!localGuest.switches?.length && <SwitchHint name={importSwitch} />}
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={startAfterImport} onChange={event => setStartAfterImport(event.target.checked)} disabled={importing} />
                   Start the imported VM

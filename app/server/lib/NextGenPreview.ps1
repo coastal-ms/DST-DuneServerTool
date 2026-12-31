@@ -494,6 +494,7 @@ function Get-DuneNextGenConnection {
     $connection = @{
         configured=$true; reachable=$false; control=$profile.control -eq $true
         name=[string]$profile.name; endpoint=[string]$profile.endpoint; worldId=[string]$profile.worldId
+        switchName=[string]$profile.switchName
         keyPath=[string]$profile.sshKeyPath; lanHost=[string]$profile.lanHost; vmMac=[string]$profile.vmMac
     }
     try { $connection.hostKey = Get-DuneNextGenHostPin -Path $path -Profile $profile } catch {}
@@ -572,6 +573,9 @@ function Update-DuneNextGenConnection {
                 [IO.File]::Replace($candidate, $Path, $previous)
                 $saved = $true
                 $Connection.endpoint = $address
+                $Connection.switchName = $SwitchName
+                if ($status.name) { $Connection.name = $status.name }
+                if ($status.playerAccess) { $Connection.playerAccess = $status.playerAccess }
                 $Connection.reachable = $true
                 $Connection.Remove('issue')
                 return $Connection

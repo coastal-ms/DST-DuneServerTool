@@ -60,8 +60,18 @@ def stop_map_for_shutdown(name):
         world.podman("stop", "--time", str(grace), name, timeout=grace + 15)
     container = world.owned("container", name)
     state = container["State"] if container else {}
-    return (state.get("Status") in ("exited", "stopped") and not state.get("Running")
-            and not state.get("OOMKilled") and state.get("ExitCode") in (0, 143))
+    if not state:
+        return "container status unavailable"
+    if state.get("Running"):
+        return "still running"
+    if state.get("OOMKilled"):
+        return "out of memory"
+    if state.get("Status") not in ("exited", "stopped"):
+        return "stop not confirmed"
+    code = state.get("ExitCode")
+    if type(code) is not int:
+        return "exit code unavailable"
+    return None if code in (0, 143) else f"exit code {code}"
 
 
 class MapShutdownError(ValueError):
@@ -70,29 +80,51 @@ class MapShutdownError(ValueError):
 
 def stop_battlegroup_containers(services, maps):
     stop_running_container(services[0])
-    failed = []
+    failed = {}
     if maps:
         with ThreadPoolExecutor(max_workers=len(maps)) as executor:
             jobs = {name: executor.submit(stop_map_for_shutdown, name) for name in maps}
             for name, job in jobs.items():
                 try:
-                    if job.result():
-                        continue
+                    reason = job.result()
+                except subprocess.TimeoutExpired:
+                    reason = "timed out"
                 except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
-                    pass
-                failed.append(name.rsplit("-", 1)[-1])
+                    reason = "stop command failed or status unavailable"
+                if reason:
+                    failed[name.rsplit("-", 1)[-1]] = reason
     if failed:
-        raise MapShutdownError(f"Maps did not stop cleanly (partitions: {', '.join(failed)}). Shared services were left running.")
+        details = "; ".join(f"{partition}: {reason}" for partition, reason in failed.items())
+        raise MapShutdownError(f"Maps did not stop cleanly (partitions: {', '.join(failed)}). "
+                               f"Shared services were left running. {details}.")
 
     for name in services[1:]:
         stop_running_container(name)
+
+
+def director_diagnostic_log(log):
+    # Full IGWO snapshots can take over 60 KB each. Keep the timestamp and
+    # make the omission visible without copying config into the support ZIP.
+    lines = []
+    for line in log.splitlines():
+        stamp, _, message = line.partition(" ")
+        if message.startswith('{') and '"BattleGroup"' in message[:160]:
+            try:
+                snapshot = json.loads(message)
+            except ValueError:
+                pass
+            else:
+                if snapshot.get("kind") == "BattleGroup":
+                    line = f"{stamp} [Battlegroup snapshot omitted]"
+        lines.append(line)
+    return "\n".join(lines)
 
 
 def export_logs(names):
     sections = []
     private_values = []
     for filename in ("funcom-lab-token", "server-commands.auth", "dune-app.password",
-                     "postgres-admin.password", "gateway-api.key", "rmq-auth.secret"):
+                     "postgres-admin.password", "gateway-api.key", "rmq-auth.secret", "director-login.secret"):
         try:
             value = (world.PRIVATE / filename).read_text().strip()
         except FileNotFoundError:
@@ -104,7 +136,8 @@ def export_logs(names):
             continue
         try:
             result = subprocess.run(
-                ["podman", "logs", "--tail", "250", "--timestamps", name],
+                ["podman", "logs", "--tail", "2000" if name.endswith("-director") else "250",
+                 "--timestamps", name],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=3,
             )
         except subprocess.TimeoutExpired:
@@ -114,6 +147,8 @@ def export_logs(names):
             sections.append(f"=== {name} ===\nLogs unavailable.")
             continue
         log = result.stdout.decode("utf-8", errors="replace")
+        if name.endswith("-director"):
+            log = director_diagnostic_log(log)
         for value in private_values:
             log = log.replace(value, "[redacted]")
         sections.append(f"=== {name} ===\n{log[-128 * 1024:]}")

@@ -188,10 +188,15 @@ Describe 'A paired NextGen local Hyper-V guest' {
             Mock Get-DuneNextGenPreviewStatus {
                 if ($ProfilePath -eq $script:profilePath) { throw 'Unavailable' }
                 $candidate = Get-Content -LiteralPath $ProfilePath -Raw | ConvertFrom-Json
-                @{configured=$true;worldId=$ExpectedWorld;endpoint=$candidate.endpoint}
+                @{configured=$true;worldId=$ExpectedWorld;endpoint=$candidate.endpoint;name='Moved world'
+                  playerAccess=@{publicAddress='';mapUdpPorts='7777-7810'}}
             }
             $connection = Get-DuneNextGenConnection -Reconnect
             $connection.reachable | Should -BeTrue
+            $connection.playerAccess.mapUdpPorts | Should -Be '7777-7810'
+            $connection.playerAccess.publicAddress | Should -Be ''
+            $connection.name | Should -Be 'Moved world'
+            $connection.switchName | Should -Be 'Orbi Switch'
             $connection.hostKey | Should -Be $script:pin
             $saved = Get-Content -LiteralPath $script:profilePath -Raw | ConvertFrom-Json
             $saved.switchName | Should -Be 'Orbi Switch'

@@ -1,5 +1,7 @@
 from pathlib import Path
 import sys
+import base64
+from unittest.mock import patch
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -26,6 +28,55 @@ class DirectorSettingsTests(unittest.TestCase):
     def read(self, payload=None):
         return director_settings.snapshot(self.world, self.template, self.director, payload)
 
+    def test_director_login_survives_restart_and_updates_only_stopped_director(self):
+        import world
+        with patch.object(world, "PRIVATE", self.private):
+            value = world.director_login_secret()
+            self.assertEqual(len(base64.b64decode(value, validate=True)), 64)
+            self.assertTrue(world.director_login_secret() == value)
+            plan = {"profile": {"address": "192.168.1.10", "name": "Fixture", "region": "Europe"},
+                    "databaseName": "db", "names": {"rmq-game": "game", "rmq-admin": "admin"},
+                    "ports": {"director": 37800, "text-router": 37801, "rmq-game": 5672, "rmq-game-http": 15672}}
+            credentials = {"worldId": "sh-aaa-abcdef", "token": "test", "rmqSecret": "test", "apiKey": "test",
+                           "dbPassword": "test", "directorLogin": value, "tls": {"ca.pem": "test"}}
+            specs = service_specs(plan, self.template, credentials)
+            spec = specs["director"]
+            self.assertFalse(any(value in repr(s) for k, s in specs.items() if k != "director"))
+            self.assertFalse(value in repr(spec["environment"]))
+            self.assertFalse(value in spec["files"]["dst-component.sh"]["data"])
+            self.assertIn("export SERVER_LOGIN_PASSWORD_SECRET", spec["files"]["dst-component.sh"]["data"])
+            folder = self.private / "components" / self.director
+            ini = folder / DIRECTOR_CONFIG_PATH
+            ini.parent.mkdir(parents=True)
+            ini.write_bytes(spec["files"][DIRECTOR_CONFIG_PATH]["data"].encode())
+            current = {"ImageName": "image", "State": {"Running": True},
+                       "Config": {"Env": [f"{k}={v}" for k, v in spec["environment"].items()]}}
+            with patch.object(world, "owned", side_effect=[current, current, None, current]), \
+                    patch.object(world, "podman") as podman, patch.object(world.os, "chown", create=True):
+                world.component(self.director, "image", spec, "bridge", replace_image=True)
+                podman.assert_not_called()
+                current["State"]["Running"] = False
+                world.component(self.director, "image", spec, "bridge", replace_image=True)
+                self.assertEqual([c.args[0] for c in podman.call_args_list], ["rename", "create", "rm"])
+                path = folder / "dst-director-login.secret"
+                self.assertTrue(path.read_text() == value)
+                self.assertIn(f"{path}:/dst-director-login.secret:ro", podman.call_args_list[1].args)
+                if sys.platform == "linux":
+                    self.assertEqual(path.stat().st_mode & 0o777, 0o400)
+                    self.assertEqual((self.private / "director-login.secret").stat().st_mode & 0o777, 0o600)
+                current["Mounts"] = [{"Source": str(path), "Destination": "/dst-director-login.secret"}]
+                podman.reset_mock()
+                world.component(self.director, "image", spec, "bridge", replace_image=True)
+                podman.assert_not_called()
+
+    def test_invalid_director_login_data_is_preserved(self):
+        import world
+        path = self.private / "director-login.secret"
+        path.write_text("invalid")
+        with patch.object(world, "PRIVATE", self.private), self.assertRaises(ValueError):
+            world.director_login_secret()
+        self.assertEqual(path.read_text(), "invalid")
+
     def test_saved_values_survive_restart_and_are_rendered_in_startup_config(self):
         first = self.read()
         updated = self.read({"revision": first["revision"],
@@ -36,7 +87,7 @@ class DirectorSettingsTests(unittest.TestCase):
                 "databaseName": "db", "names": {"rmq-game": "game", "rmq-admin": "admin"},
                 "ports": {"director": 37800, "text-router": 37801, "rmq-game": 5672, "rmq-game-http": 15672}}
         credentials = {"worldId": "sh-aaa-abcdef", "token": "test", "rmqSecret": "test", "apiKey": "test",
-                       "dbPassword": "test", "tls": {"ca.pem": "test"}}
+                       "dbPassword": "test", "directorLogin": "fixture", "tls": {"ca.pem": "test"}}
         launch_config = service_specs(plan, self.template, credentials,
                                       director_settings.read_saved(self.private))["director"]["files"]
         rendered = launch_config[DIRECTOR_CONFIG_PATH]["data"]
