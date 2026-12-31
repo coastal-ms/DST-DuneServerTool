@@ -1,3 +1,4 @@
+import { inactiveBackupTimer } from './backupTimer'
 import { BackupDateCell, BackupTable, BackupTimestamp } from '../components/BackupTable'
 import { useState, useEffect, useMemo, useCallback, useId, useRef } from 'react'
 import { PageHeader } from '../components/PageHeader'
@@ -1321,6 +1322,10 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, nextGen, showToast 
         keepLastPods: draftKeepDumpPods,
         keepDaysPods: draftKeepDumpDays,
       })
+      if (nextGen && (updated.preset !== draftPreset || inactiveBackupTimer(updated))) {
+        throw new Error('The requested schedule could not be verified. Create a manual backup now.')
+      }
+      setErr(null)
       setSchedule(updated)
       setDraftPreset(updated.preset === 'Custom' ? 'Off' : updated.preset)
       setDraftKeepLast(updated.keepLast > 0 ? updated.keepLast : (updated.preset === 'Off' ? 8 : 0))
@@ -1332,6 +1337,10 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, nextGen, showToast 
       void getBackupHistory({ recent: 200, logLines: 50 }).then(setHistory).catch(() => {})
       void getBackupDumpPods().then(setDumpPods).catch(() => {})
     } catch (e) {
+      if (nextGen) {
+        setSchedule(null)
+        setErr('Backup schedule unverified. Refresh to check the timer and create a manual backup now.')
+      }
       showToast('err', `Save failed: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
       setSaving(false)
@@ -1598,6 +1607,7 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, nextGen, showToast 
     { id: 'WeeklyMonUtc04', label: 'Weekly, Monday 04:00' },
   ]
 
+  const inactive = nextGen && schedule && inactiveBackupTimer(schedule)
   const tzLabel = schedule?.vmTimezone || 'UTC'
   const lastBackup = history?.recent?.[0]
 
@@ -1612,7 +1622,8 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, nextGen, showToast 
       headerClassName="px-5 pt-5 pb-2"
       bodyClassName="px-5 pb-5 flex flex-col"
       headerRight={
-        !nextGen && <span className="text-xs text-text-muted hidden md:block">
+        nextGen ? (inactive || err) && <strong className="text-danger">Check scheduled backups</strong> :
+        <span className="text-xs text-text-muted hidden md:block">
           Runs on the VM via root crontab. Edits write to <span className="font-mono">/etc/crontabs/root</span>.
         </span>
       }
@@ -1638,11 +1649,14 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, nextGen, showToast 
         </p>
       )}
 
-      {schedule && !schedule.crondRunning && (
+      {schedule && (nextGen ? inactive : !schedule.crondRunning) && (
         <p className="text-xs text-warning mb-3 flex items-start gap-1.5">
           <Icon name="AlertTriangle" size={12} className="mt-0.5 shrink-0" />
           <span>
-            {nextGen ? 'The backup timer is inactive. Save the schedule again to restart it.' : <>
+            {nextGen ? <strong role="alert" className="text-danger">
+              Scheduled backups are inactive. The saved {schedule.preset} schedule is not running.
+              Create a manual backup now, then save the schedule and check for a new scheduled backup.
+            </strong> : <>
               crond does not appear to be running on the VM — schedule entries will not fire.
               Start it with <span className="font-mono">sudo rc-service crond start</span> (and{' '}
               <span className="font-mono">sudo rc-update add crond default</span> to enable at boot).
@@ -1727,7 +1741,7 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, nextGen, showToast 
           <button
             type="button"
             onClick={() => void save()}
-            disabled={!vmRunning || loading || saving}
+            disabled={!vmRunning || loading || saving || !schedule}
             className="btn-primary"
             title={dirty ? 'Install the new schedule on the VM' : 'Re-write the schedule on the VM (no unsaved changes)'}
           >
@@ -1740,7 +1754,7 @@ function BackupScheduleCard({ vmRunning, battlegroupStopped, nextGen, showToast 
       {schedule && (
         <p className="text-xs text-text-dim mb-3">
           Currently installed:{' '}
-          {schedule.enabled
+          {inactive ? <strong className="text-danger">Inactive</strong> : schedule.enabled
             ? <>
                 <strong className="text-text">{schedule.preset}</strong>
                 {schedule.keepLast > 0

@@ -87,11 +87,13 @@ def backup_schedule(expected, request=None, lane_active=None):
             raise
         current = updated
     enabled = current["preset"] != "Off" and current.get("laneActive", True)
-    active = not enabled or systemctl("is-active", "--quiet", timer.name, check=False).returncode == 0
+    active = (enabled and systemctl("is-active", "--quiet", timer.name, check=False).returncode == 0
+              and systemctl("is-enabled", "--quiet", timer.name, check=False).returncode == 0)
+    status = "Ready" if active else "Off" if current["preset"] == "Off" else "Backup timer is inactive"
     return {
         **current, "enabled": enabled, "laneActive": current.get("laneActive", True), "keepLastPods": 0, "keepDaysPods": 0,
         "vmTimezone": "UTC", "vmNowUtc": datetime.now(timezone.utc).isoformat(),
-        "crondRunning": active, "crondStatusRaw": "Ready" if active else "Backup timer is inactive",
+        "crondRunning": active, "crondStatusRaw": status,
         "presets": [{"id": preset, "label": spec[0]} for preset, spec in SCHEDULES.items()],
     }
 

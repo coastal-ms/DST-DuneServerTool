@@ -1273,6 +1273,18 @@ function New-DuneSchedulerInitialSessionState {
         }
     }
 
+    # HttpServer owns the lock registry. The scheduler loads only lib scripts,
+    # so share its two helpers and the same semaphores used by API workers.
+    if (Get-Command Get-DuneLock -CommandType Function -ErrorAction SilentlyContinue) {
+        if (-not $script:DuneApiLockTable) { $script:DuneApiLockTable = [hashtable]::Synchronized(@{}) }
+        foreach ($name in @('Get-DuneLock', 'Invoke-WithDuneLock')) {
+            $definition = (Get-Command $name -CommandType Function -ErrorAction Stop).Definition
+            $iss.Commands.Add([System.Management.Automation.Runspaces.SessionStateFunctionEntry]::new($name, $definition))
+        }
+        $iss.Variables.Add([System.Management.Automation.Runspaces.SessionStateVariableEntry]::new(
+            'DuneApiLockTable', $script:DuneApiLockTable, 'Shared HTTP and scheduler locks'))
+    }
+
     # Propagate the active log file into the runspace so Write-DuneLog actually
     # writes there. The runspace dot-sources DuneLog.ps1 but never runs
     # Initialize-DuneLog, so without this its $script:DuneLogPath stays $null and
