@@ -38,6 +38,34 @@ describe('Solo faction controls', () => {
     expect(onComplete).toHaveBeenCalledWith('atreides', true)
   })
 
+  it('offers either War Profiteer ending only for Atreides contracts and resets after use', () => {
+    const onComplete = vi.fn()
+    render(<SoloFactionProgression onComplete={onComplete} disabled={false} onRun={vi.fn()} />)
+    expect(screen.queryByLabelText('The War Profiteer')).toBeNull()
+    fireEvent.click(screen.getByLabelText('Include faction contracts'))
+    for (const value of ['no-poison', 'poison']) {
+      const picker = screen.getByLabelText('The War Profiteer')
+      expect(picker).toHaveValue('')
+      fireEvent.change(picker, { target: { value } })
+      fireEvent.click(screen.getByRole('button', { name: 'Complete faction journeys and contracts' }))
+      expect(onComplete).toHaveBeenLastCalledWith('atreides', true, value)
+    }
+    fireEvent.change(screen.getByLabelText('Faction'), {target:{value:'harkonnen'}})
+    expect(screen.queryByLabelText('The War Profiteer')).toBeNull()
+  })
+
+  it('sends the selected journal action without changing faction or completing a preset', () => {
+    const onComplete = vi.fn(), onRun = vi.fn()
+    render(<SoloFactionProgression onComplete={onComplete} disabled={false} onRun={onRun} />)
+    fireEvent.click(screen.getByLabelText('Include faction contracts'))
+    expect(screen.queryByText('Clear stuck card')).toBeNull()
+    fireEvent.change(screen.getByLabelText('The War Profiteer'), { target: { value: 'no-poison' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Clear stuck card' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Restore history' }))
+    expect(onComplete.mock.calls).toEqual([['atreides', true, 'clear-journal'], ['atreides', true, 'restore-journal']])
+    expect(onRun).not.toHaveBeenCalled()
+  })
+
   it('does not write when a progression unlock is cancelled', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false)
     const onRun = vi.fn()

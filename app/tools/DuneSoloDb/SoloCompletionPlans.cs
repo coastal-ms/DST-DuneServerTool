@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace DuneSoloDb;
 internal static partial class Program
 {
-    private static object CompleteSoloPlan(string input, string backup, string adapterPath, string tagsPath, string plan, bool includeFactionContracts = false)
+    private static object CompleteSoloPlan(string input, string backup, string adapterPath, string tagsPath, string plan, bool includeFactionContracts, string warProfiteer)
     {
         var roots = plan == "act2_complete" ? new[] { "DA_MQ_AssassinsHandbook", "DA_MQ_TheGreatConvention" } : Array.Empty<string>();
         var contracts = plan == "scourge_complete" ? new[] {
@@ -28,13 +28,14 @@ internal static partial class Program
             .Where(p => roots.Any(root => p.Name == root || p.Name.StartsWith(root + ".", StringComparison.Ordinal)))
             .SelectMany(p => p.Value.EnumerateArray().Select(v => v.GetString()!)).ToArray();
         var atreides = plan == "faction_atreides_complete";
+        const string ambroseStart = "DA_CT_Fac_Atre_Rank03_07_Ambrose_P1";
         if (includeFactionContracts)
         {
             var faction = atreides ? "Atre" : "Hark";
             var pattern = new Regex($@"^DA_CT_Fac_{faction}_Rank[0-9]{{2}}(?:_|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             contracts = catalog.GetProperty("contract_tags").EnumerateObject().Select(p => p.Name)
                 .Where(id => pattern.IsMatch(id) && !id.Contains("_Betrayal", StringComparison.OrdinalIgnoreCase)
-                    && !id.Contains("_Ambrose_P2_", StringComparison.OrdinalIgnoreCase)
+                    && id != ambroseStart && !id.Contains("_Ambrose_P2_", StringComparison.OrdinalIgnoreCase)
                     && (Values("contract_tags", id).Length > 0 || Values("contract_remove_tags", id).Length > 0)).ToArray();
             if (contracts.Length == 0) throw new InvalidDataException("Faction contract catalog is unavailable.");
             var chains = atreides ? new[] { "The Absent Colonel", "Payload", "The Tisiphone" }
@@ -49,18 +50,37 @@ internal static partial class Program
             using var db = OpenWritable(sqlitePath); var identity = ReadIdentity(db); BeginImmediate(db);
             try {
                 var activeContracts = contracts;
+                var endingOpen = false;
                 if (includeFactionContracts && atreides)
                 {
-                    // The two Ambrose outcomes are mutually exclusive. Only complete the accepted branch.
-                    var ambrose = ReadStrings(db, """
-                        SELECT DISTINCT 'DA_CT_' || json_extract(stats,'$.FContractItemStats[1].ContractName.Name')
+                    const string spared = "Fac_Atre_Rank03_08_Ambrose_P2_DidNotUsePoison";
+                    const string poisoned = "Fac_Atre_Rank03_09_Ambrose_P2_UsedPoison";
+                    var saved = ReadStrings(db, """
+                        SELECT json_extract(stats,'$.FContractItemStats[1].ContractName.Name')
                         FROM items WHERE template_id='ContractItem'
                           AND inventory_id IN (SELECT id FROM inventories WHERE actor_id=$pawn AND inventory_type=29)
-                          AND json_extract(stats,'$.FContractItemStats[1].ContractName.Name') IN (
-                            'Fac_Atre_Rank03_08_Ambrose_P2_DidNotUsePoison', 'Fac_Atre_Rank03_09_Ambrose_P2_UsedPoison');
-                        """, ("$pawn", identity.PawnId));
-                    if (ambrose.Length > 1) throw new InvalidDataException("The character has conflicting Ambrose contracts.");
-                    activeContracts = contracts.Concat(ambrose).ToArray();
+                          AND json_extract(stats,'$.FContractItemStats[1].ContractName.Name') IN ($spared, $poisoned)
+                        UNION
+                        SELECT CASE WHEN tag IN ('DialogueFlags.Factions.UsedPoison', 'Contract.Tracking.FactionStory.HideAmbroseLucifera',
+                                                 'Contract.Tracking.Completed.' || $poisoned)
+                                    THEN $poisoned ELSE $spared END
+                        FROM player_tags WHERE character_id=$character AND tag IN (
+                            'Contract.Tracking.Completed.' || $spared, 'Contract.Tracking.Completed.' || $poisoned,
+                            'DialogueFlags.Factions.DidNotUsePoison', 'DialogueFlags.Factions.DidNotUsePoisonComplete',
+                            'DialogueFlags.Factions.UsedPoison', 'Contract.Tracking.FactionStory.HideAmbroseLucifera');
+                        """, ("$pawn", identity.PawnId), ("$character", identity.CharacterId), ("$spared", spared), ("$poisoned", poisoned));
+                    if (saved.Length > 1) throw new InvalidDataException("The character has conflicting War Profiteer endings.");
+                    var ending = warProfiteer switch { "poison" => poisoned, "no-poison" => spared, _ => saved.FirstOrDefault() };
+                    if (saved.Length == 1 && saved[0] != ending)
+                        throw new InvalidDataException("The War Profiteer already has a different ending. Keep the recorded choice.");
+                    if (ending == null) endingOpen = true;
+                    else
+                    {
+                        var id = "DA_CT_" + ending;
+                        if (!Values("contract_tags", id).Contains("Contract.Tracking.Completed." + ending))
+                            throw new InvalidDataException("Missing War Profiteer ending in the contract catalog.");
+                        activeContracts = contracts.Append(id).ToArray();
+                    }
                 }
                 var tags = journeyTags.Concat(activeContracts.SelectMany(c => Values("contract_tags", c)))
                     .Distinct(StringComparer.Ordinal).ToArray();
@@ -120,7 +140,11 @@ internal static partial class Program
                 if (roots.Length > 0 && completed == 0) throw new InvalidDataException("No selected journeys are present in this save. No changes were saved.");
                 foreach (var tag in remove) ExecuteNonQuery(db, "DELETE FROM player_tags WHERE character_id=$character AND tag=$tag;", ("$character", identity.CharacterId), ("$tag", tag));
                 foreach (var tag in tags) ExecuteNonQuery(db, "INSERT INTO player_tags(character_id,tag) VALUES($character,$tag) ON CONFLICT(character_id,tag) DO NOTHING;", ("$character", identity.CharacterId), ("$tag", tag));
-                foreach (var contract in activeContracts) ExecuteNonQuery(db, "DELETE FROM items WHERE template_id='ContractItem' AND inventory_id IN (SELECT id FROM inventories WHERE actor_id=$pawn AND inventory_type=29) AND json_extract(stats,'$.FContractItemStats[1].ContractName.Name')=$name;", ("$pawn", identity.PawnId), ("$name", contract[6..]));
+                // Dismiss the opening item on either ending, without adding
+                // the obsolete Part 1 completion marker to the saved journal.
+                var dismiss = includeFactionContracts && atreides && !endingOpen
+                    ? activeContracts.Append(ambroseStart) : activeContracts;
+                foreach (var contract in dismiss) ExecuteNonQuery(db, "DELETE FROM items WHERE template_id='ContractItem' AND inventory_id IN (SELECT id FROM inventories WHERE actor_id=$pawn AND inventory_type=29) AND json_extract(stats,'$.FContractItemStats[1].ContractName.Name')=$name;", ("$pawn", identity.PawnId), ("$name", contract[6..]));
                 if (activeContracts.Length > 0) {
                     var properties = ReadActorProperties(db, identity.PawnId);
                     if (properties["ContractsCoordinatorComponent"] is JsonObject coordinator && coordinator["m_TrackedContractItemUid"] is JsonValue tracked && tracked.TryGetValue<string>(out var uid) && uid != "!!itm#0") {
@@ -130,7 +154,7 @@ internal static partial class Program
                 }
                 if (tags.Any(t => ScalarLong(db, "SELECT COUNT(*) FROM player_tags WHERE character_id=$character AND tag=$tag;", ("$character", identity.CharacterId), ("$tag", t)) != 1) || remove.Any(t => ScalarLong(db, "SELECT COUNT(*) FROM player_tags WHERE character_id=$character AND tag=$tag;", ("$character", identity.CharacterId), ("$tag", t)) != 0)) throw new InvalidDataException("Completion tag verification failed.");
                 AssertJourneyRewardState(db, rewards); ValidateDatabase(db); Commit(db);
-                return new { plan, nodes = completed, contracts = activeContracts.Length, tags = tags.Length };
+                return new { plan, nodes = completed, contracts = activeContracts.Length, tags = tags.Length, endingOpen };
             } catch { Rollback(db); throw; }
         }, requireGameClosed: true);
     }

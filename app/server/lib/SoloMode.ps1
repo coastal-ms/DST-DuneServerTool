@@ -725,7 +725,7 @@ function Invoke-DuneSoloProgressionAction {
 }
 
 function Unlock-DuneSoloMainQuest {
-    param([Parameter(Mandatory)][string]$Quest, [string]$Confirm, [switch]$IncludeFactionContracts)
+    param([Parameter(Mandatory)][string]$Quest, [string]$Confirm, [switch]$IncludeFactionContracts, [ValidateSet('auto','poison','no-poison','clear-journal','restore-journal')][string]$WarProfiteer = 'auto')
     Assert-DuneSoloSupportedPlatform
     if ($Confirm -ne 'UNLOCK SOLO MAIN QUEST') { throw 'Confirm the Solo Journey unlock before continuing.' }
     Assert-DuneSoloGameClosed
@@ -742,6 +742,7 @@ function Unlock-DuneSoloMainQuest {
         tags = Get-DuneSoloDataFilePath -Name 'dune-tags.json'
         quest = $Quest
         'include-faction-contracts' = ([bool]$IncludeFactionContracts).ToString()
+        'war-profiteer' = $WarProfiteer
     }
 }
 

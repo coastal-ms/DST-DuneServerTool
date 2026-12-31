@@ -109,6 +109,27 @@ class ItemCoverageTests(unittest.TestCase):
             issues = tool.audit(ROOT / 'app/data', ui_root=root)['issues']
             self.assertIn('Emote_Wave_01', [i['template'] for i in issues if i['issue'] == 'missing-emote-grant-entry'])
 
+    def test_solo_form_accepts_shared_imports_with_types(self):
+        for source in (
+            "import { ProgressionUnlockForm } from '../ProgressionUnlockForm'",
+            "import { ProgressionUnlockForm, type CompleteFaction } from '../ProgressionUnlockForm'",
+            'import {\n  type CompleteFaction,\n  ProgressionUnlockForm,\n} from "../ProgressionUnlockForm"',
+        ):
+            with self.subTest(source=source):
+                self.assertTrue(tool.imports_progression_form(source))
+
+    def test_solo_form_requires_the_runtime_binding_from_the_shared_module(self):
+        for source in (
+            "import type { ProgressionUnlockForm } from '../ProgressionUnlockForm'",
+            "import { type ProgressionUnlockForm } from '../ProgressionUnlockForm'",
+            "import { ProgressionUnlockForm as Other } from '../ProgressionUnlockForm'",
+            "import { ProgressionUnlockForm } from './Other'",
+            "// import { ProgressionUnlockForm } from '../ProgressionUnlockForm'",
+            "/*\nimport { ProgressionUnlockForm } from '../ProgressionUnlockForm'\n*/",
+        ):
+            with self.subTest(source=source):
+                self.assertFalse(tool.imports_progression_form(source))
+
     def test_reputation_token_without_a_selectable_backend_workflow_is_reported_per_mode(self):
         supported = {mode: values - {'atreides'} for mode, values in tool.faction_surfaces().items()}
         with patch.object(tool, 'faction_surfaces', return_value=supported):

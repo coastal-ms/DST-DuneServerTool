@@ -13,6 +13,11 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.6.2]
+
+- Restore missing Atreides and Harkonnen vendor unlocks by reapplying your faction rank. Changing reputation also updates vendor access.
+- Choose how to finish The War Profiteer in Atreides progression. DST keeps any recorded choice and tells you when the ending is still open. If the completed no-poison card stays visible, you can clear or restore its contract history separately.
+
 ## [17.0.6.1]
 
 - Use the same World Rules and Additional Rules layout to configure your Solo world, with a review before settings are saved.

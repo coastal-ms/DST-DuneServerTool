@@ -53,6 +53,17 @@ def runtime_catalogs(data_root):
     return _runtime_cache[digest]
 
 
+def imports_progression_form(source):
+    """Require the runtime binding even when the import also lists types."""
+    source = re.sub(r'/\*.*?\*/|//[^\n]*', ' ', source, flags=re.S)
+    imports = re.findall(
+        r"""^\s*import\s*\{([^{}]+)\}\s*from\s*(['"])\.\./ProgressionUnlockForm\2""",
+        source, re.M,
+    )
+    return any(name.strip() == 'ProgressionUnlockForm'
+               for names, _ in imports for name in names.split(','))
+
+
 def faction_surfaces():
     """Inspect the actual selectable values and backend branches; fail closed on drift."""
     shared = (ROOT / 'webui/src/pages/gameplay/players/sections.tsx').read_text(encoding='utf-8')
@@ -74,7 +85,7 @@ def faction_surfaces():
     guard = re.search(r"\$Faction -notin @\(([^)]+)\)", solo_backend)
     allowed = set(re.findall(r"'([^']+)'", guard[1])) if guard else set()
     solo_options = set()
-    if ("import { ProgressionUnlockForm } from '../ProgressionUnlockForm'" in solo
+    if (imports_progression_form(solo)
             and re.search(r'<ProgressionUnlockForm\b[^>]*\bselectedFaction=\{faction\}\s+onFactionChange=\{setFaction\}', solo)):
         form_source = (ROOT / 'webui/src/components/ProgressionUnlockForm.tsx').read_text(encoding='utf-8')
         selector = re.search(r'<select\s+aria-label="Faction".*?</select>', form_source, re.S)

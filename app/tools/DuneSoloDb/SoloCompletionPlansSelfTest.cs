@@ -8,7 +8,11 @@ internal static partial class Program
         var path = Path.Combine(root,"completion-plan.db"); var seed = Path.Combine(root,"completion-plan.sqlite");
         File.WriteAllBytes(seed,Unwrap(File.ReadAllBytes(original)).SqliteBytes);
         var contracts = new[] { "Week1_01","Week1_02","Week1_03","Week2_01","Week2_01_Funnel","Week2_02","Week3_01","Week3_01_Funnel","Week3_02" }.Select(s=>"DA_CT_Halloween_"+s).ToArray();
+        const string start = "DA_CT_Fac_Atre_Rank03_07_Ambrose_P1";
+        const string spared = "DA_CT_Fac_Atre_Rank03_08_Ambrose_P2_DidNotUsePoison";
+        const string poisoned = "DA_CT_Fac_Atre_Rank03_09_Ambrose_P2_UsedPoison";
         var factionContracts = new[] {
+            start, spared, poisoned,
             "DA_CT_Fac_Atre_Rank03_Test", "DA_CT_Fac_Hark_Rank03_Test",
             "DA_CT_Fac_Atre_Rank03_Betrayal_Test", "DA_CT_PolarCap_Funnel_ElaraWaterWars"
         };
@@ -29,9 +33,18 @@ internal static partial class Program
         var catalog=Path.Combine(root,"completion-plan-tags.json");File.WriteAllText(catalog,JsonSerializer.Serialize(new {
             completion_plans=new Dictionary<string,string[]>{{"faction_atreides_complete",new[]{"DA_FQ_ClimbTheRanks.Rank20_Mission_Atreides","DA_FQ_ClimbTheRanks.Absent"}}},
             journey_node_tags=new Dictionary<string,string[]>{{"DA_MQ_TheGreatConvention",new[]{"Act2.Completed"}}},
-            contract_tags=contracts.Concat(factionContracts).ToDictionary(c=>c,c=>new[]{"Completed."+c}),
+            contract_tags=contracts.Concat(factionContracts).ToDictionary(c=>c,c=>c switch {
+                spared => new[]{"Contract.Tracking.Completed."+c[6..],"DialogueFlags.Factions.DidNotUsePoison","DialogueFlags.Factions.DidNotUsePoisonComplete"},
+                poisoned => new[]{"Contract.Tracking.Completed."+c[6..],"DialogueFlags.Factions.UsedPoison"},
+                start => new[]{"Contract.Tracking.Completed."+c[6..]},
+                _ => new[]{"Completed."+c}
+            }),
             contract_chains=new Dictionary<string,string[]>(),
-            contract_remove_tags=new Dictionary<string,string[]>{{contracts[0],new[]{"Event.Active"}}}
+            contract_remove_tags=new Dictionary<string,string[]>{
+                {contracts[0],new[]{"Event.Active"}},
+                {spared,new[]{"Contract.Tracking.Completed."+start[6..]}},
+                {poisoned,new[]{"Contract.Tracking.Completed."+start[6..]}}
+            }
         }));
         foreach(var plan in new[]{"act2_complete","scourge_complete","faction_atreides_complete"}) {
             var before=File.ReadAllBytes(path);var backup=Path.Combine(root,plan+"-plan-before.db");UnlockMainQuest(path,backup,adapter,catalog,plan);
@@ -45,7 +58,48 @@ internal static partial class Program
                 throw new InvalidOperationException("Faction contracts changed without opt-in.");
         }
         var contractBackup = Path.Combine(root, "faction-contracts-before.db");
-        UnlockMainQuest(path, contractBackup, adapter, catalog, "faction_atreides_complete", includeFactionContracts: true);
+        var pending = UnlockMainQuest(path, contractBackup, adapter, catalog, "faction_atreides_complete", includeFactionContracts: true);
+        if (!JsonSerializer.SerializeToElement(pending).GetProperty("details").GetProperty("endingOpen").GetBoolean())
+            throw new InvalidOperationException("Unchosen War Profiteer ending was reported as complete.");
+        foreach (var choice in new[] { "poison", "no-poison" })
+        {
+            var branch = Path.Combine(root, choice + ".db");
+            File.WriteAllBytes(seed, Unwrap(File.ReadAllBytes(path)).SqliteBytes);
+            using (var prior = OpenWritable(seed))
+            {
+                var character = ReadIdentity(prior).CharacterId;
+                if (ScalarLong(prior, "SELECT COUNT(*) FROM player_tags WHERE character_id=$id AND tag LIKE '%Ambrose%';", ("$id",character)) != 0)
+                    throw new InvalidOperationException("No choice should leave the opening stage alone.");
+                ExecuteNonQuery(prior, "INSERT INTO player_tags(character_id,tag) VALUES($id,$tag);",
+                    ("$id",character), ("$tag","Contract.Tracking.Completed."+start[6..]));
+                if (choice == "no-poison")
+                    ExecuteNonQuery(prior, "INSERT INTO player_tags(character_id,tag) VALUES($id,$tag);",
+                        ("$id",character), ("$tag","Contract.Tracking.Completed."+spared[6..]));
+            }
+            WrapSqlite(seed, branch);
+            var wanted = choice == "poison" ? poisoned : spared;
+            var other = choice == "poison" ? "no-poison" : "poison";
+            UnlockMainQuest(branch, branch + ".before", adapter, catalog, "faction_atreides_complete", true, choice);
+            var repeated = UnlockMainQuest(branch, branch + ".repeat", adapter, catalog, "faction_atreides_complete", true);
+            if (JsonSerializer.SerializeToElement(repeated).GetProperty("details").GetProperty("endingOpen").GetBoolean())
+                throw new InvalidOperationException("Saved ending was lost.");
+            var beforeConflict = File.ReadAllBytes(branch);
+            try
+            {
+                UnlockMainQuest(branch, branch + ".conflict", adapter, catalog, "faction_atreides_complete", true, other);
+                throw new InvalidOperationException("Conflicting War Profiteer outcome accepted.");
+            }
+            catch (InvalidDataException ex) when (ex.Message.Contains("different ending")) { }
+            if (!File.ReadAllBytes(branch).SequenceEqual(beforeConflict)) throw new InvalidOperationException("Conflict changed the save.");
+            File.WriteAllBytes(seed, Unwrap(beforeConflict).SqliteBytes);
+            using var db = OpenWritable(seed);
+            var actual = ReadStrings(db, "SELECT tag FROM player_tags WHERE character_id=$id AND tag LIKE 'Contract.Tracking.Completed.%Ambrose%' ORDER BY tag;", ("$id", ReadIdentity(db).CharacterId));
+            var dialogue = choice == "poison" ? "UsedPoison" : "DidNotUsePoisonComplete";
+            if (!actual.SequenceEqual(new[] { "Contract.Tracking.Completed." + wanted[6..] })
+                || ScalarLong(db, "SELECT COUNT(*) FROM player_tags WHERE character_id=$id AND tag=$tag;",
+                    ("$id",ReadIdentity(db).CharacterId), ("$tag","DialogueFlags.Factions."+dialogue)) != 1)
+                throw new InvalidOperationException("Incorrect War Profiteer completion flags.");
+        }
         if (!File.ReadAllBytes(contractBackup).SequenceEqual(noContracts))
             throw new InvalidOperationException("Faction contract backup changed.");
         File.WriteAllBytes(seed,Unwrap(File.ReadAllBytes(path)).SqliteBytes);

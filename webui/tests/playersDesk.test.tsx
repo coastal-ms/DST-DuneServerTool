@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PlayersTab } from '../src/pages/gameplay/PlayersTab'
-import { getPlayers, getPlayerSummary, getPlayerStats, giveSolari, deleteAccount, unlockTestingStations, grantAllSkills, getTrainerCatalog, getTrainerStatus, getContracts, completeContract, type Player } from '../src/api/gameplay'
+import { getPlayers, getPlayerSummary, getPlayerStats, giveSolari, deleteAccount, unlockTestingStations, grantAllSkills, getTrainerCatalog, getTrainerStatus, getContracts, completeContract, applyProgressionPreset, type Player } from '../src/api/gameplay'
 import { getPlayerActionTools } from '../src/pages/gameplay/players/sections'
 import { playerToolHome } from '../src/pages/gameplay/players/PlayerManagement'
 import { COMMAND_DECK_KEY } from '../src/hooks/useCommandDeck'
@@ -11,7 +11,7 @@ vi.mock('../src/pages/gameplay/players/base-water', () => ({ BaseWaterAdmin: () 
 vi.mock('../src/api/gameplay', async importOriginal => ({
   ...await importOriginal<typeof import('../src/api/gameplay')>(),
   getPlayers: vi.fn(), getPlayerSummary: vi.fn(), getPlayerStats: vi.fn(), giveSolari: vi.fn(), deleteAccount: vi.fn(), unlockTestingStations: vi.fn(), grantAllSkills: vi.fn(), getTrainerCatalog: vi.fn(), getTrainerStatus: vi.fn(),
-  getContracts: vi.fn(), completeContract: vi.fn(),
+  getContracts: vi.fn(), completeContract: vi.fn(), applyProgressionPreset: vi.fn(),
 }))
 const players: Player[] = [
   { id: 41, account_id: 51, controller_id: 61, name: 'Aster', class: 'Mentat', map: 'Survival_1', faction_id: 1, faction_name: 'Atreides', online_status: 'Offline' },
@@ -292,6 +292,39 @@ it('keeps contracts separate and routes skill search to the combined trainers ca
   expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('20 spendable skill points'))
   expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('Intel to 100'))
   expect(window.confirm).not.toHaveBeenCalledWith(expect.stringContaining('AFTER'))
+})
+
+it('distinguishes Part 1 from the two War Profiteer endings', async () => {
+  const contracts = ['07_Ambrose_P1', '08_Ambrose_P2_DidNotUsePoison', '09_Ambrose_P2_UsedPoison']
+    .map(stage => ({ id: 'DA_CT_Fac_Atre_Rank03_' + stage, name: 'The War Profiteer' }))
+  vi.mocked(getContracts).mockResolvedValue({ ok: true, total: 3, contracts })
+  vi.mocked(completeContract).mockResolvedValue({ ok: true, message: 'Completed.' })
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  await selectPlayer()
+  await findTool('Complete Contracts', /Complete Contracts/)
+  const list = await screen.findByRole('listbox', { name: 'Contract' })
+  expect(within(list).getByRole('option', { name: /Part 1 only/ })).toHaveValue(contracts[0].id)
+  expect(within(list).getByRole('option', { name: /Finish using poison/ })).toHaveValue(contracts[2].id)
+  fireEvent.change(list, { target: { value: contracts[1].id } })
+  submit('Complete Contract')
+  await waitFor(() => expect(completeContract).toHaveBeenCalledExactlyOnceWith(51, contracts[1].id))
+})
+
+it('offers journal cleanup separately from completion only for the spared ending', async () => {
+  const contracts = ['07_Ambrose_P1', '08_Ambrose_P2_DidNotUsePoison', '09_Ambrose_P2_UsedPoison']
+    .map(stage => ({ id: 'DA_CT_Fac_Atre_Rank03_' + stage, name: 'The War Profiteer' }))
+  vi.mocked(getContracts).mockResolvedValue({ ok: true, total: 3, contracts })
+  vi.mocked(applyProgressionPreset).mockResolvedValue({ ok: true, message: 'History updated.' })
+  await selectPlayer()
+  await findTool('Complete Contracts', /Complete Contracts/)
+  const list = await screen.findByRole('listbox', { name: 'Contract' })
+  fireEvent.change(list, { target: { value: contracts[2].id } })
+  expect(screen.queryByRole('button', { name: 'Clear stuck card' })).toBeNull()
+  fireEvent.change(list, { target: { value: contracts[1].id } })
+  expect(screen.getByText(/six entries from contract history/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Clear stuck card' }))
+  await waitFor(() => expect(applyProgressionPreset).toHaveBeenCalledExactlyOnceWith(51, 'faction_atreides_complete', true, 'clear-journal'))
+  expect(completeContract).not.toHaveBeenCalled()
 })
 
 it('finds contracts by game name and completes the selected internal ID', async () => {
