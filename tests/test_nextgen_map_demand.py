@@ -128,6 +128,81 @@ class MapDemandTests(unittest.TestCase):
         self.demand.status.assert_called_once()
         self.assertFalse(self.demand.activity)
 
+    def test_keep_warm_reports_the_running_scale_without_repeated_full_status(self):
+        partitions = {8: "DeepDesert_1", 38: "PolarCap_1"}
+        rows = [{"partition": p, "state": "running"} for p in partitions]
+        summary = lambda: {"gatewayRunning": True, "maps": rows}
+        with patch.object(warm_maps.world, "PRIVATE", self.private):
+            for partition in partitions:
+                warm_maps.save(partition, True, partitions)
+            full = Mock(side_effect=AssertionError("unexpected full status"))
+            demand = map_demand.Demand(self.private, self.identity, {}, partitions, full, self.invoke,
+                                       summary, read_warm=lambda: warm_maps.preferences(partitions))
+            with patch.object(demand, "persist") as persist:
+                for i in range(61):
+                    partition = 38 if i % 2 == 0 else 8
+                    key = map_demand.resource_name(self.identity, partitions[partition])
+                    result = demand.update(map_demand.SCALES + key, change([]))
+                    self.assertEqual(result["kind"], "ServerSetScale")
+                    self.assertEqual(result["metadata"]["name"], key)
+                    self.assertEqual(result["metadata"]["resourceVersion"], "0")
+                    self.assertEqual(result["spec"]["replicas"], 1)
+                    self.assertEqual(result["spec"]["partitions"], [partition])
+                persist.assert_not_called()
+            full.assert_not_called()
+            self.assertFalse(demand.activity)
+            self.assertFalse(self.calls)
+
+    def test_warm_policy_changes_apply_without_restarting_and_cannot_authorize_a_stop(self):
+        row = self.rows[19]
+        row.update(state="running", gameReady=True, players=1, keepWarm=True,
+                   observedAt=time.time(), heartbeatEmpty=True, databaseEmpty=False)
+        self.demand.read_status = Mock(side_effect=self.status)
+        self.demand.status = Mock(side_effect=self.status)
+        self.demand.read_warm = Mock(return_value={19})
+        self.assertEqual(self.demand.update(self.resource, change([]))["spec"]["partitions"], [19])
+        self.demand.status.assert_not_called()
+
+        # Unpin, then re-pin between the summary and the full check.
+        self.demand.read_warm.return_value = set()
+        with self.assertRaisesRegex(ValueError, "stay available"):
+            self.demand.update(self.resource, change([]))
+        row["keepWarm"] = False
+        with self.assertRaisesRegex(ValueError, "occupied"):
+            self.demand.update(self.resource, change([]))
+        row.update(players=0, databaseEmpty=True)
+        self.demand.update(self.resource, change([]))
+        self.assertEqual(self.demand.status.call_count, 3)
+        self.assertEqual(self.demand.activity[19]["phase"], "Stopping")
+        self.assertFalse(self.calls)
+
+    def test_warm_shortcut_never_applies_to_invalid_mixed_or_pending_changes(self):
+        self.rows[19].update(state="running", keepWarm=True)
+        self.demand.maps[self.station].append(20)
+        self.rows[20] = {"partition": 20, "state": "running", "keepWarm": False,
+                         "players": 0, "observedAt": time.time(), "heartbeatEmpty": True,
+                         "databaseEmpty": True, "gameReady": True}
+        self.demand.read_status = Mock(side_effect=self.status)
+        self.demand.status = Mock(side_effect=self.status)
+        self.demand.read_warm = Mock(return_value={19})
+        for invalid in (change([20, 20]), change([1]), change([True]), change([])[:1],
+                        [{"op": "replace", "path": "/spec/replicas", "value": False}, change([])[1]]):
+            with self.assertRaisesRegex(ValueError, "partitions"):
+                self.demand.update(self.resource, invalid)
+        with self.assertRaisesRegex(ValueError, "stay available"):
+            self.demand.update(self.resource, change([]))
+        self.assertFalse(self.demand.activity)
+        self.assertEqual(self.demand.update(self.resource, change([20]))["spec"]["partitions"], [19, 20])
+        self.demand.activity[19] = {"phase": "Starting", "at": time.time()}
+        with self.assertRaisesRegex(ValueError, "stay available"):
+            self.demand.update(self.resource, change([20]))
+        with self.assertRaisesRegex(ValueError, "Primary"):
+            self.demand.update(self.primary, change([]))
+        self.gateway = False
+        with self.assertRaisesRegex(ValueError, "not accepting"):
+            self.demand.update(self.resource, change([20]))
+        self.assertFalse(self.calls)
+
     def test_repeated_travel_launches_one_container_and_exposes_pending(self):
         self.assertEqual(self.demand.read(self.resource)["spec"]["partitions"],[])
         for _ in range(2):

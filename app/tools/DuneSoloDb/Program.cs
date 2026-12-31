@@ -155,7 +155,8 @@ internal static partial class Program
                 "unlock-main-quest" => UnlockMainQuest(
                     Require(options, "input"), Require(options, "safety-backup"),
                     Require(options, "adapter"), Require(options, "tags"),
-                    RequireValue(options, "quest"), bool.Parse(options.GetValueOrDefault("include-faction-contracts", "false"))),
+                    RequireValue(options, "quest"), bool.Parse(options.GetValueOrDefault("include-faction-contracts", "false")),
+                    options.GetValueOrDefault("war-profiteer", "auto")),
                 "unlock-testing-stations" => UnlockTestingStations(
                     Require(options, "input"), Require(options, "safety-backup"),
                     Require(options, "adapter"), RequireValue(options, "station"),

@@ -178,12 +178,13 @@ def prepare(world, project, bridge):
 
 
 class Demand:
-    def __init__(self, private, identity, blueprint, partitions, status, invoke, read_status=None):
+    def __init__(self, private, identity, blueprint, partitions, status, invoke, read_status=None, *, read_warm=None):
         self.private = private
         self.identity = identity
         self.blueprint = blueprint
         self.status = status
         self.read_status = read_status or status
+        self.read_warm = read_warm
         self.invoke = invoke
         self.maps = {}
         for partition, name in partitions.items():
@@ -229,6 +230,17 @@ class Demand:
                 return self.scale(self.resources[resource[len(SCALES):]], rows)
             raise KeyError(resource)
 
+    def scale_changes(self, name, current, overrides):
+        desired = {**current, **overrides}
+        wanted, count = desired["partitions"], desired["replicas"]
+        if (not isinstance(wanted, list) or type(count) is not int or count != len(wanted)
+                or any(type(partition) is not int or partition not in self.maps[name] for partition in wanted)
+                or count != len(set(wanted))):
+            raise ValueError("The requested partitions do not match this map.")
+        additions = set(wanted) - set(current["partitions"])
+        removals = set(current["partitions"]) - set(wanted)
+        return additions, removals
+
     def update(self, resource, patch):
         if resource == "battlegroupdirectorstats/" + self.identity:
             return {"apiVersion": VERSION, "kind": "BattleGroupDirectorStats", "metadata": {"name": self.identity}, "spec": {}}
@@ -246,17 +258,30 @@ class Demand:
                 raise ValueError("Unsupported map scaling field.")
             overrides[field] = change["value"]
         name = self.resources[resource[len(SCALES):]]
-        # The Director repeats the current scale even without travel. A no-op
-        # needs only container state. Never make a change from this snapshot.
+        # The Director can ask every second to retire an empty Keep Warm map.
+        # Return the actual scale for a no-op. Never queue work from the summary.
         if self.read_status is not self.status:
             summary = self.read_status()
             if summary["gatewayRunning"]:
+                rows = {row["partition"]: row for row in summary["maps"]}
                 with self.changed:
-                    scale = self.scale(name, {row["partition"]: row for row in summary["maps"]})
-                    if all(type(value) is type(scale["spec"][field]) and value == scale["spec"][field]
+                    scale = self.scale(name, rows)
+                    current = scale["spec"]
+                    if all(type(value) is type(current[field]) and value == current[field]
                            for field, value in overrides.items()) and all(
                                type(partition) is int for partition in overrides.get("partitions", [])):
                         return scale
+                    # Only a complete patch can remove partitions without
+                    # relying on a cached replica count or partition list.
+                    if (self.read_warm is not None and name not in PRIMARY
+                            and overrides.keys() == {"replicas", "partitions"}):
+                        additions, removals = self.scale_changes(name, current, overrides)
+                        if (removals and not additions
+                                and all(rows.get(p, {}).get("state") == "running" and p not in self.activity
+                                        for p in removals)
+                                and removals <= self.read_warm()):
+                            return scale
+        # A real change still requires fresh occupancy and health checks.
         status = self.status()
         if not status["gatewayRunning"]:
             raise ValueError("This battlegroup is not accepting map demand.")
@@ -264,14 +289,7 @@ class Demand:
         now = time.time()
         with self.changed:
             current = self.scale(name, rows)["spec"]
-            desired = {**current, **overrides}
-            wanted, count = desired["partitions"], desired["replicas"]
-            if (not isinstance(wanted, list) or type(count) is not int or count != len(wanted)
-                    or any(type(partition) is not int or partition not in self.maps[name] for partition in wanted)
-                    or count != len(set(wanted))):
-                raise ValueError("The requested partitions do not match this map.")
-            additions = set(wanted) - set(current["partitions"])
-            removals = set(current["partitions"]) - set(wanted)
+            additions, removals = self.scale_changes(name, current, overrides)
             if (additions or removals) and name in PRIMARY:
                 raise ValueError("Primary maps are managed with the battlegroup controls.")
             for partition in removals:
@@ -390,6 +408,7 @@ def handler(demand, token):
 
 def main():
     import control
+    import warm_maps
     import world
 
     os.umask(0o077)
@@ -439,7 +458,10 @@ def main():
             return containers.get(f"dst-{project}-{role}", ("not-created", 0))[0]
         return {"gatewayRunning": state("gateway") == "running", "postgresRunning": state("postgres") == "running",
                 "maps": [{"partition": partition, "state": state(f"game-{partition}")} for partition in partitions]}
-    demand = Demand(world.PRIVATE, world_id, blueprint, partitions, lambda: invoke("status"), guarded, read_status)
+    # Keep Warm may change while the adapter stays up. Read the saved policy
+    # only for a potential stop, independently of the cached container listing.
+    demand = Demand(world.PRIVATE, world_id, blueprint, partitions, lambda: invoke("status"), guarded,
+                    read_status, read_warm=lambda: warm_maps.preferences(partitions))
     token = (world.PRIVATE / "map-demand-token").read_bytes().strip()
     tls = world.PRIVATE / "map-demand-tls" / "addresses" / host
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

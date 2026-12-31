@@ -16,6 +16,16 @@ here cover everything those tags shipped.
 - Manage Regent, an optional Landsraad bot, from Gameplay Admin → Economy → Landsraad Bot. Configure independent faction difficulties, scoring intervals, activity modes, and term victory permissions.
 - Preview scoring without affecting the game, review scoring history, and manage Regent installation and live scoring directly from DST.
 
+## [17.0.6.3]
+
+- Reduce NextGen CPU usage when the Director tries to stop idle maps protected by Keep Warm.
+- Paste an item list from the Dune Awakening Database into Give Package without editing names or quantities. Review the items before saving.
+
+## [17.0.6.2]
+
+- Restore missing Atreides and Harkonnen vendor unlocks by reapplying your faction rank. Changing reputation also updates vendor access.
+- Choose how to finish The War Profiteer in Atreides progression. DST keeps any recorded choice and tells you when the ending is still open. If the completed no-poison card stays visible, you can clear or restore its contract history separately.
+
 ## [17.0.6.1]
 
 - Use the same World Rules and Additional Rules layout to configure your Solo world, with a review before settings are saved.

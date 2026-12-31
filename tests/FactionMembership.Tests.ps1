@@ -93,6 +93,12 @@ Describe 'Invoke-DuneEstablishFactionMembership' -Tag 'Establish' {
         $script:capturedTx | Should -Match 'DialogueFlags.Factions.AlignedAtreides'
         $script:capturedTx | Should -Match 'Faction.Atreides.Tier5'
     }
+    It 'does not unlock higher vendors for a new low-rank recruit' {
+        $r = Invoke-DuneEstablishFactionMembership -Ip fixture -ControllerId 227 -AccountId 19 -FactionId 2 -Rep 499
+        $r.tier | Should -Be 2
+        $script:capturedTx | Should -Match "'Faction.Harkonnen.Tier2'\]::text\[\], ARRAY\['Faction.Harkonnen.Tier3'"
+        $script:capturedTx | Should -Not -Match 'Faction.Atreides.Tier'
+    }
     It 'clamps reputation to the cap' {
         $r = Invoke-DuneEstablishFactionMembership -Ip '1.2.3.4' -ControllerId 227 -AccountId 19 -FactionId 1 -Rep 999999
         $r.rep | Should -Be 12475
@@ -140,7 +146,7 @@ Describe 'Invoke-DunePlayerSetFactionTier / GiveFactionRep alignment guard' -Tag
         $script:establishArgs.FactionId | Should -Be 1
         $script:establishArgs.Rep       | Should -Be 2000   # tier 5 threshold 1999 + 1
     }
-    It 'Set Faction Tier: same-faction bypasses Establish and does a rep-only tx' {
+    It 'Set Faction Tier: same-faction refreshes vendor tags without recruitment' {
         $script:aligned = @(@{ fid = 1 })  # already Atreides
         $r = Invoke-DunePlayerSetFactionTier -Ip '1.2.3.4' -ActorId 227 -FactionId 1 -Tier 10
         $r.ok            | Should -BeTrue
@@ -177,6 +183,8 @@ Describe 'Invoke-DunePlayerSetFactionTier / GiveFactionRep alignment guard' -Tag
         $script:establishArgs | Should -BeNullOrEmpty
         $script:capturedTx    | Should -Match 'set_player_faction_reputation\(227::bigint, 2::smallint, 12475::integer\)'
         $script:capturedTx    | Should -Match "jsonb_build_object\('Name', 'Harkonnen'\)"
+        $script:capturedTx    | Should -Match 'update_player_tags.*Faction.Harkonnen.Tier5'
+        $script:capturedTx    | Should -Not -Match 'Faction.Atreides.Tier'
     }
     It 'Give Faction Rep: same-faction with negative Delta drops rep, clamped to 0' {
         $script:aligned    = @(@{ fid = 1 })
@@ -207,6 +215,29 @@ Describe 'Windows rank 20 faction progression' {
         Mock Invoke-DuneProgressionQuery { @{ok=$true} }
     }
 
+    It 'treats every upper bound as inclusive and only grants real gameplay tags' {
+        $minima = @(0,100,250,500,1000,2000,2225,2525,2900,3350,3875,4475,5150,5900,6725,7625,8600,9650,10775,11975,12475)
+        for ($i=1; $i -le 20; $i++) {
+            Convert-DuneRepToTier ($minima[$i] - 1) | Should -Be ($i - 1)
+            Convert-DuneRepToTier $minima[$i] | Should -Be $i
+            $changes = Get-DuneFactionTierTagChanges -FactionName Harkonnen -Tier $i
+            $changes.add.Count | Should -Be ([Math]::Min(6,$i+1))
+            @($changes.add + $changes.remove | Sort-Object -Unique).Count | Should -Be 6
+            $changes.add | Should -Not -Contain 'Faction.Harkonnen.Tier6'
+        }
+    }
+    It 'repairs rank 20 even with no numerical increase on <backend>' -ForEach @(
+        @{backend='Kubernetes'; expectedIp='fixture'; expectedWorld=''}
+        @{backend='Ubuntu'; expectedIp=''; expectedWorld='sh-0123456789abcdef-abcdef'}
+    ) {
+        $r = Invoke-DunePlayerSetFactionTier -Ip $expectedIp -World $expectedWorld -ActorId 227 -FactionId 1 -Tier 20
+        $r.ok | Should -BeTrue
+        Should -Invoke Invoke-DuneProgressionQuery -Times 1 -Exactly -ParameterFilter {
+            $World -eq $expectedWorld -and $Ip -eq $expectedIp -and $AccountId -eq 19 -and -not $ReadOnly -and
+            $Sql -match "update_player_tags.*'Faction.Atreides.Tier2',\s*'Faction.Atreides.Tier3',\s*'Faction.Atreides.Tier4',\s*'Faction.Atreides.Tier5'" -and
+            $Sql -notmatch 'journey_story|change_player_faction|DialogueFlags|Harkonnen|Tier6'
+        }
+    }
     It 'reports 12474 as rank 19 and the corrected cap as rank 20' {
         Convert-DuneRepToTier 12474 | Should -Be 19
         Convert-DuneRepToTier 12475 | Should -Be 20

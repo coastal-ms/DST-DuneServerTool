@@ -1,11 +1,11 @@
-import { ProgressionUnlockForm } from '../ProgressionUnlockForm'
+import { ProgressionUnlockForm, type CompleteFaction } from '../ProgressionUnlockForm'
 import { useState } from 'react'
 
 export type SoloFactionAction = 'ch3_start' | 'rank19_eligible' | 'rank20' | 'add-reputation' | 'set-reputation'
 
 export function SoloFactionProgression({ disabled, onRun, onComplete }: {
   disabled: boolean
-  onComplete: (faction: string, includeContracts: boolean) => void
+  onComplete: CompleteFaction
   onRun: (faction: string, action: SoloFactionAction, amount: number) => void
 }) {
   const [faction, setFaction] = useState('atreides')
@@ -26,7 +26,7 @@ export function SoloFactionProgression({ disabled, onRun, onComplete }: {
       <label className="text-sm">Faction reputation / XP amount (0–12,475)
         <input type="number" className={inputClass} min={0} max={12475} step={1} value={amount} disabled={disabled} onChange={e => setAmount(e.target.value)} />
       </label>
-      <p className="text-sm text-text-muted my-3">Add to or set standing with the selected faction. Reputation edits preserve your current allegiance.</p>
+      <p className="text-sm text-text-muted my-3">Add to or set standing with the selected faction. Your current House’s vendor access follows its rank. Reputation edits preserve your allegiance.</p>
       <div className="flex gap-2 flex-wrap">
         <button className="btn-primary" disabled={disabled || invalid} onClick={() => onRun(faction, 'add-reputation', value)}>Add reputation</button>
         <button className="btn btn-secondary" disabled={disabled || invalid} onClick={() => {

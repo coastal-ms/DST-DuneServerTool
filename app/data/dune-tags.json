@@ -486,9 +486,18 @@
       "Contract.Tracking.Completed.Fac_Atre_Rank03_07_Ambrose_P1"
     ],
     "DA_CT_Fac_Atre_Rank03_08_Ambrose_P2_DidNotUsePoison": [
+      "Contract.Tracking.FactionStory.SentToMeetAndreaGanan",
+      "DialogueFlags.Factions.GaveContractToKillAmbroseLucifera",
+      "DialogueFlags.Factions.MetAmbroseLucifera",
+      "DialogueFlags.Factions.DidNotUsePoison",
+      "DialogueFlags.Factions.DidNotUsePoisonComplete",
       "Contract.Tracking.Completed.Fac_Atre_Rank03_08_Ambrose_P2_DidNotUsePoison"
     ],
     "DA_CT_Fac_Atre_Rank03_09_Ambrose_P2_UsedPoison": [
+      "Contract.Tracking.FactionStory.SentToMeetAndreaGanan",
+      "DialogueFlags.Factions.GaveContractToKillAmbroseLucifera",
+      "DialogueFlags.Factions.MetAmbroseLucifera",
+      "DialogueFlags.Factions.UsedPoison",
       "Contract.Tracking.FactionStory.HideAmbroseLucifera",
       "Contract.Tracking.Completed.Fac_Atre_Rank03_09_Ambrose_P2_UsedPoison"
     ],
@@ -1605,6 +1614,12 @@
     ]
   },
   "contract_remove_tags": {
+    "DA_CT_Fac_Atre_Rank03_08_Ambrose_P2_DidNotUsePoison": [
+      "Contract.Tracking.Completed.Fac_Atre_Rank03_07_Ambrose_P1"
+    ],
+    "DA_CT_Fac_Atre_Rank03_09_Ambrose_P2_UsedPoison": [
+      "Contract.Tracking.Completed.Fac_Atre_Rank03_07_Ambrose_P1"
+    ],
     "DA_CT_Fac_Atre_Rank04_05_Skorda": [
       "Contract.Tracking.FactionStory.ShowSkorda"
     ],

@@ -494,6 +494,8 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/progression/apply-p
         # PID because it is read-only or constant." See issue: Apply preset failed.
         $presetId = [string](Get-DuneBodyValue -Body $body -Name 'preset_id')
         $includeContracts = Get-DuneBodyValue -Body $body -Name 'include_contracts'
+        $ending = Get-DuneBodyValue -Body $body -Name 'war_profiteer'
+        if ($null -eq $ending) { $ending = 'auto' }
         if ($null -eq $acc -or $acc -le 0) { Write-DuneError -Response $res -Status 400 -Message 'account_id is required.'; return }
         if (-not $presetId) { Write-DuneError -Response $res -Status 400 -Message 'preset_id is required.'; return }
         if ($null -ne $includeContracts -and $includeContracts -isnot [bool]) {
@@ -508,13 +510,13 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/players/progression/apply-p
                 if (-not (Test-DuneNextGenStoryCharacterOffline -World $world -AccountId $acc)) {
                     return @{ok=$false; error='The matching character must be offline before applying the progression preset.'}
                 }
-                return Invoke-DunePlayerApplyProgressionPreset -World $world -AccountId $acc -PresetId $presetId -IncludeContracts:([bool]$includeContracts)
+                return Invoke-DunePlayerApplyProgressionPreset -World $world -AccountId $acc -PresetId $presetId -IncludeContracts:([bool]$includeContracts) -WarProfiteer $ending
             }
             $off = Test-DunePlayerOfflineByAccount -Ip $ip -AccountId $acc
             if (-not $off.ok) {
                 return @{ ok = $false; error = "Player must be offline to apply a progression preset. $($off.reason)" }
             }
-            Invoke-DunePlayerApplyProgressionPreset -Ip $ip -AccountId $acc -PresetId $presetId -IncludeContracts:([bool]$includeContracts)
+            Invoke-DunePlayerApplyProgressionPreset -Ip $ip -AccountId $acc -PresetId $presetId -IncludeContracts:([bool]$includeContracts) -WarProfiteer $ending
         }
     } catch {
         Write-DuneError -Response $res -Status 500 -Message "Apply preset failed: $($_.Exception.Message)"

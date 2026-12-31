@@ -1291,7 +1291,7 @@ export function SoloMode() {
   const runProgressionAction = async (
     key: string,
     label: string,
-    action: (profileToken: string) => Promise<{ safetyBackup: string }>,
+    action: (profileToken: string) => Promise<{ safetyBackup: string; details?: Record<string, unknown> }>,
   ) => {
     if (!selectionMatchesActive) {
       setNotice({ kind: 'err', text: 'Connect and validate the selected Solo profile before changing progression.' })
@@ -1319,10 +1319,15 @@ export function SoloMode() {
     setBusy(`progression:${key}`)
     setNotice(null)
     try {
-      await action(statusState.data?.profileToken ?? '')
+      const result = await action(statusState.data?.profileToken ?? '')
+      const journal = result.details?.journal
       setNotice({
         kind: 'ok',
-        text: `${label} completed and verified. Recovery snapshot available in Backups.`,
+        text: journal === 'cleared' || journal === 'restored'
+          ? `Contractual Obligations history ${journal}. Your no-poison choice is unchanged. Recovery snapshot available in Backups.`
+          : result.details?.endingOpen
+          ? 'The War Profiteer is still open. Choose an ending to finish it. Other changes saved. Recovery snapshot available in Backups.'
+          : `${label} completed and verified. Recovery snapshot available in Backups.`,
       })
       await Promise.all([statusState.refresh(), runtimeState.refresh(), backupsState.refresh(), soloJourneyState.refresh()])
       return true
@@ -2131,8 +2136,8 @@ export function SoloMode() {
 {(!activeProfileToken || !selectionMatchesActive) && <p className="text-sm text-text-muted">Connect and validate a Solo profile to inspect its codex.</p>}
 </>}
 {tool.id === 'faction' && <div>
-<SoloFactionProgression disabled={!canMutateActiveProfile || gameRunning || !!busy}
-            onComplete={(faction, includeContracts) => void runProgressionAction('faction', 'Complete faction journeys', token => unlockSoloMainQuest(`faction_${faction}_complete`, token, includeContracts))}
+<SoloFactionProgression key={statusState.data?.profileToken} disabled={!canMutateActiveProfile || gameRunning || !!busy}
+            onComplete={(faction, includeContracts, ending) => void runProgressionAction('faction', 'Complete faction journeys', token => unlockSoloMainQuest(`faction_${faction}_complete`, token, includeContracts, ending))}
             onRun={(faction, action, amount) => void runProgressionAction('faction', 'Solo faction change', token => setSoloFactionProgression(faction, action, amount, token))} />
 </div>}
 {tool.id === 'stations' && <div>

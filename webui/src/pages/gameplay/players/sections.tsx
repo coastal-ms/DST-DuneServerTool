@@ -1,5 +1,5 @@
 import { TrainerUnlockList } from '../../../components/TrainerUnlockList'
-import { ProgressionUnlockForm } from '../../../components/ProgressionUnlockForm'
+import { ProgressionUnlockForm, WarProfiteerJournal, type JournalAction } from '../../../components/ProgressionUnlockForm'
 import { JourneyNodesBrowser } from '../../../components/JourneyNodesBrowser'
 import { CharacterActionRow } from '../../../components/CharacterActionRow'
 import { GiveItemForm, OverflowToggle } from '../../../components/GiveItemForm'
@@ -45,7 +45,7 @@ import {
   setFactionTier, setSkillPoints,
   setStarterClass, spawnVehicle, teleportToPlayer, teleportToLocation, setRespawn, getTeleportDestinations, getPlayers, updatePlayerTags, wipeCodex, resetFaction, snapshotBuilds, getFreshStartSnapshots, restoreBuilds, grantAllSkills,
   chatWhisper, isValidTemplateId, getItemCatalog, getCosmeticsCatalog, getPlayerOwnedCosmetics, filterCosmeticsCatalog, getHouseSwatchCosmetics, type CosmeticEntry,
-  grantReviewedCustomization, getReviewedGrantCounts, isReviewedGrantPreview, parseTcnoPackageText, grantHouseSwatches, grantBuildingSets, getBuildingSetCosmetics, grantSkins, getSkinCosmetics, type HouseSwatchKind,
+  grantReviewedCustomization, getReviewedGrantCounts, isReviewedGrantPreview, parseItemPackageText, grantHouseSwatches, grantBuildingSets, getBuildingSetCosmetics, grantSkins, getSkinCosmetics, type HouseSwatchKind,
   giveItems, getItemPackages, saveItemPackage, deleteItemPackage,
   getLandsraadOverview, getLandsraadPlayerContributions, setLandsraadContribution,
   getPlayerJourneyNodes, completeJourneyNode, resetJourneyNode,
@@ -673,7 +673,8 @@ const ACTIONS: ActionDef[] = [
   { id: 'set-skill-points', group: 'Progression', label: 'Set Skill Points (live)', icon: 'Sparkles', liveOnly: true,
     fields: [{ key: 'sp', label: 'Unspent Skill Points', type: 'number', placeholder: '50' }],
     run: (p, v) => setSkillPoints({ actor_id: p.id }, Number(v.sp) || 0) },
-  { id: 'give-faction-rep', group: 'Progression', label: 'Give Faction Rep', icon: 'Shield',
+  { id: 'give-faction-rep', group: 'Progression', label: 'Give Faction Rep', icon: 'Shield', offlineOnly: true,
+    rowNote: 'Adjust reputation and update faction vendor access to match the new rank.',
     fields: [
       { key: 'faction', label: 'Faction', type: 'select', options: [
         { value: 'atreides', label: 'Atreides' },
@@ -682,7 +683,8 @@ const ACTIONS: ActionDef[] = [
       { key: 'delta',   label: 'Delta',                              type: 'number', placeholder: '500' },
     ],
     run: (p, v) => giveFactionRep(p.controller_id, String(v.faction || 'atreides').trim(), Number(v.delta) || 0) },
-  { id: 'set-faction-tier', group: 'Progression', label: 'Set Faction Tier', icon: 'BarChart3',
+  { id: 'set-faction-tier', group: 'Progression', label: 'Set Faction Tier', icon: 'BarChart3', offlineOnly: true,
+    rowNote: 'Reapply the current tier to repair missing vendor access. Lowering it removes access to higher tiers.',
     fields: [
       { key: 'faction', label: 'Faction', type: 'select', options: [
         { value: 'atreides', label: 'Atreides' },
@@ -694,7 +696,7 @@ const ACTIONS: ActionDef[] = [
   { id: 'apply-progression-preset', group: 'Progression', label: 'Complete Story', icon: 'Zap', custom: 'quick-presets', offlineOnly: true,
     rowNote: 'Completes a story/journey chapter instantly — incl. Find the Fremen (3rd ability slot + prescience). Player must be offline.',
     run: () => Promise.resolve({ message: '' }) },
-  { id: 'progression-unlock', group: 'Progression', label: 'Faction Progression Unlocks', icon: 'Milestone', custom: 'progression-unlock',
+  { id: 'progression-unlock', group: 'Progression', label: 'Faction Progression Unlocks', icon: 'Milestone', custom: 'progression-unlock', offlineOnly: true,
     rowNote: 'Completes DA_FQ_ClimbTheRanks journey nodes + writes faction tier tags',
     run: () => Promise.resolve({ message: '' }) },
   { id: 'unlock-testing-stations', group: 'Progression', label: 'Dungeon Unlock Overrides', icon: 'Milestone', offlineOnly: true,
@@ -1237,7 +1239,8 @@ function ActionRow({ def, player, busy, stats, open, danger, onToggle, runAction
               onPreset={presetId => runAction(def, () => applyProgressionPreset(player.account_id, presetId))}
               onQuest={quest => runAction(def, () => unlockMainQuest(player.account_id, quest))} />
           ) : def.custom === 'complete-contract' ? (
-            <CompleteContractForm busy={busy}
+            <CompleteContractForm key={player.account_id} busy={busy}
+              onJournal={action => runAction(def, () => applyProgressionPreset(player.account_id, 'faction_atreides_complete', true, action))}
               onSubmit={(contractId, label) => runAction(def, async () => {
                 const r = await completeContract(player.account_id, contractId)
                 return { message: r.message || `Completed contract "${label}" for ${player.name}.` }
@@ -1255,8 +1258,8 @@ function ActionRow({ def, player, busy, stats, open, danger, onToggle, runAction
               </button>
             </div></div>
           ) : def.custom === 'progression-unlock' ? (
-            <ProgressionUnlockForm busy={busy}
-              onComplete={(faction, includeContracts) => runAction(def, () => applyProgressionPreset(player.account_id, `faction_${faction}_complete`, includeContracts))}
+            <ProgressionUnlockForm key={player.account_id} busy={busy}
+              onComplete={(faction, includeContracts, ending) => runAction(def, () => applyProgressionPreset(player.account_id, `faction_${faction}_complete`, includeContracts, ending))}
               onUnlock={(faction, preset, presetName) => runAction(def, async () => {
                 const r = await progressionUnlock(player.id, faction, preset)
                 return { message: r.message || `Progression unlock (${presetName}) applied for ${player.name}.` }
@@ -1847,6 +1850,7 @@ export function GivePackageForm({ busy, giveDisabled = false, playerName, target
   const [draftName, setDraftName] = useState('')
   const [draftRows, setDraftRows] = useState<PkgDraftRow[]>([])
   const [importText, setImportText] = useState('')
+  const importTextId = useId()
   const [overflow, setOverflow] = useState(true)
   const [saving, setSaving]     = useState(false)
 
@@ -1927,7 +1931,7 @@ export function GivePackageForm({ busy, giveDisabled = false, playerName, target
     setSaving(true); setErr(null)
     try {
       const catalog = await getItemCatalog()
-      const parsed = parseTcnoPackageText(importText, catalog)
+      const parsed = parseItemPackageText(importText, catalog)
       if (parsed.warnings.length > 0) {
         setErr(parsed.warnings.join(' '))
         return
@@ -1977,7 +1981,7 @@ export function GivePackageForm({ busy, giveDisabled = false, playerName, target
           <input ref={packageFileInput} type="file" aria-label="Import a shared DST package" accept=".json,application/json" disabled={saving} className="hidden"
             onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void importSharedPackage(file) }} />
         </div>
-        <p className="text-xs text-text-muted">Or paste a tcno.co item list below.</p>
+        <p className="text-xs text-text-muted">Paste a Dune Awakening Database table (gaming.tools) or a tcno.co list.</p>
         <div>
           <label className="block text-[11px] uppercase tracking-wider text-text-dim mb-1">Package name</label>
           <input type="text" value={draftName} disabled={saving} maxLength={80}
@@ -1986,13 +1990,13 @@ export function GivePackageForm({ busy, giveDisabled = false, playerName, target
             className="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border text-text text-sm focus:outline-none focus:ring-2 focus:ring-ibad focus:border-ibad/50" />
         </div>
         <div>
-          <label className="block text-[11px] uppercase tracking-wider text-text-dim mb-1">Paste tcno.co item list</label>
-          <textarea value={importText} disabled={saving} rows={10}
-            placeholder={'Complex Machinery:\n50\nDuraluminum Ingot:\n150'}
+          <label htmlFor={importTextId} className="block text-[11px] uppercase tracking-wider text-text-dim mb-1">Paste item list</label>
+          <textarea id={importTextId} aria-describedby={importTextId + '-hint'} value={importText} disabled={saving} rows={10}
+            placeholder={'Chromium Ingot    x270\nSilicone Block    x340\nIndustrial Thermocore    x55'}
             onChange={e => setImportText(e.target.value)}
             className="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border text-text text-sm font-mono focus:outline-none focus:ring-2 focus:ring-ibad focus:border-ibad/50" />
-          <div className="mt-1 text-[11px] text-text-dim">
-            Format: item name line ending with ":" followed by quantity on the next line.
+          <div id={importTextId + '-hint'} className="mt-1 text-xs text-text-muted">
+            Keep the x before each quantity. Names and quantities can be on the same line or separate lines. Review before saving.
           </div>
         </div>
         {err && <div className="text-xs text-error">{err}</div>}
@@ -2474,9 +2478,21 @@ function UnlockTrainersForm({ busy, accountId, onUnlock, onReset }: {
 // via the existing completeContract API. Offline-only (tags are RAM-authoritative
 // while the player is connected). Catalog is large, so the picker is searchable —
 // e.g. type "Skorda" or "Atre" to narrow it down.
-const contractName = (contract: ContractRow) => contract.name || contract.alias || contract.id
+const warProfiteerStages: Record<string, string> = {
+  DA_CT_Fac_Atre_Rank03_07_Ambrose_P1: 'Part 1 only',
+  DA_CT_Fac_Atre_Rank03_08_Ambrose_P2_DidNotUsePoison: 'Part 2 — Finish without using poison',
+  DA_CT_Fac_Atre_Rank03_09_Ambrose_P2_UsedPoison: 'Part 2 — Finish using poison',
+}
+const contractName = (contract: ContractRow) => {
+  const name = contract.name || contract.alias || contract.id
+  return warProfiteerStages[contract.id] ? `${name} — ${warProfiteerStages[contract.id]}` : name
+}
 
-function CompleteContractForm({ busy, onSubmit }: { busy: boolean; onSubmit: (contractId: string, label: string) => void }) {
+function CompleteContractForm({ busy, onSubmit, onJournal }: {
+  busy: boolean
+  onSubmit: (contractId: string, label: string) => void
+  onJournal: (action: JournalAction) => void
+}) {
   const [contracts, setContracts] = useState<ContractRow[]>([])
   const [search, setSearch] = useState('')
   const [sel, setSel] = useState('')
@@ -2504,7 +2520,7 @@ function CompleteContractForm({ busy, onSubmit }: { busy: boolean; onSubmit: (co
     return { sorted, nameCounts }
   }, [contracts])
   const matches = useMemo(() => q
-    ? sorted.filter(c => [c.id, c.alias, c.name, ...(c.chains ?? [])].some(value => value?.toLowerCase().includes(q)))
+    ? sorted.filter(c => [c.id, c.alias, contractName(c), ...(c.chains ?? [])].some(value => value?.toLowerCase().includes(q)))
     : sorted, [sorted, q])
   const filtered = useMemo(() => matches.slice(0, 300), [matches])
 
@@ -2548,9 +2564,13 @@ function CompleteContractForm({ busy, onSubmit }: { busy: boolean; onSubmit: (co
         {filtered.length === 0 && <div className="text-[11px] text-text-muted mt-1">No contracts match “{search}”.</div>}
       </div>
       <div className="text-[11px] text-text-muted">
-        Force-completes the selected contract: applies its completion flag changes and dismisses the active
-        contract item. Use this to clear a contract left stuck after a faction one-click. Takes effect on next login.
+        {warProfiteerStages[sel]
+          ? 'Part 1 leaves the story open. Using poison hides Ambrose Lucifera. Existing choices are preserved.'
+          : 'Applies the selected contract’s completion flags and dismisses its active item.'}
+        {' '}Takes effect on next login.
       </div>
+      {sel === 'DA_CT_Fac_Atre_Rank03_08_Ambrose_P2_DidNotUsePoison' &&
+        <WarProfiteerJournal disabled={busy} onChange={onJournal} />}
       <button className="btn-primary w-full" disabled={busy || !sel}
         onClick={() => onSubmit(sel, chosen ? label(chosen) : sel)}>
         {busy ? <Icon name="Loader2" size={13} className="animate-spin" /> : <Icon name="Check" size={13} />} Complete Contract
