@@ -1000,9 +1000,13 @@ function Test-DuneRegentSetup {
 }
 
 function Set-DuneRegentState {
+    [CmdletBinding(SupportsShouldProcess)]
     param([string]$Ip, [string]$RequestText, [string]$Confirmation, [string]$Target)
     $setup = Test-DuneRegentSetup $RequestText $Confirmation
     if (-not $setup -and -not (Test-DuneRegentRequest $RequestText $Confirmation)) { throw 'Invalid Regent action.' }
+    if (-not $PSCmdlet.ShouldProcess("$Ip ($Target)", "Regent $Confirmation")) {
+        return @{ok=$false; error='Regent action skipped.'}
+    }
     $before = Get-DuneRegentStatus -Ip $Ip
     if (-not $before.ok -or $Target -cne $before.target -or $Target -cnotmatch '^[a-z0-9][a-z0-9-]*:[0-9]{1,5}\z') {
         throw 'Regent state changed.'

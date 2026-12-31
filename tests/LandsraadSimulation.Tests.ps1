@@ -4,6 +4,7 @@ Describe 'Landsraad simulation preview' {
         . (Join-Path $PSScriptRoot '../app/server/lib/Landsraad.ps1')
         function Invoke-DuneLandsraadQuery {
             param($Ip,$Sql,$ReadOnly,$MaxRows,$TimeoutSec)
+            if ($MaxRows -ne 7 -or $TimeoutSec -ne 15) { throw 'Unexpected preview query limits' }
             if ($ReadOnly -ne $true -or $Sql -match '(?i)\b(insert|update|delete|create|drop|alter|pg_notify)\b') {
                 throw 'Preview must be read-only'
             }
@@ -14,6 +15,7 @@ Describe 'Landsraad simulation preview' {
             return @{ok=$true; truncated=($Ip -eq 'truncated'); text=$Sql}
         }
         function ConvertTo-DuneRowMaps {
+            [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseSingularNouns', '', Justification='Test double must match the existing DST helper name.')]
             param($Result)
             return ,@(@{faction='Atreides'; sql=$Result.text},@{faction='Harkonnen'; sql=$Result.text})
         }
@@ -91,6 +93,7 @@ Describe 'Regent management' {
         function Invoke-V6Ssh { throw 'Unexpected SSH invocation' }
         function Get-DuneRegentStatus {
             param($Ip)
+            if ($Ip -cne 'test') { throw 'Unexpected status target' }
             return @{ok=$true;manage=$true;target='demo:15432';hostLive=$false;data=@{revision='12';live=$false}}
         }
     }
@@ -105,6 +108,11 @@ Describe 'Regent management' {
         Test-DuneRegentRequest 'save:12:0:0:Both:3:12:true:30:false' save | Should -BeFalse
         Test-DuneRegentRequest "pause:12:0:0:Both:2:12:true:30:false`n" pause | Should -BeFalse
     }
+    It 'skips even the status read under WhatIf' {
+        $result = Set-DuneRegentState 'no-contact' 'save:12:0:0:Both:2:12:false:15:false' save 'demo:15432' -WhatIf
+        $result.ok | Should -BeFalse
+        $result.error | Should -Be 'Regent action skipped.'
+    }
     It 'rejects stale state before sending a mutation' {
         { Set-DuneRegentState test 'save:11:0:0:Both:2:12:false:15:false' save 'demo:15432' } | Should -Throw '*state changed*'
     }
@@ -115,6 +123,7 @@ Describe 'Regent setup' {
         . (Join-Path $PSScriptRoot '../app/server/lib/Landsraad.ps1')
         function Get-DuneRegentStatus {
             param($Ip)
+            if ($Ip -cne 'test') { throw 'Unexpected status target' }
             return @{ok=$true;target='demo:15432';kind='legacy';revision='45';hostLive=$true;data=@{live=$true}}
         }
         function Invoke-DuneRegentPackage { throw 'Unexpected mutation' }

@@ -252,7 +252,7 @@ Register-DuneRoute -Method POST -Path '/api/gameplay/landsraad/restart-bg' -Hand
 
 # Local standard VM only. Never fall back from another target or supply demo scores.
 Register-DuneRoute -Method GET -Path '/api/gameplay/landsraad/simulation/preview' -Handler {
-    param($req, $res, $routeParams, $body)
+    param($req, $res)
     try {
         if (-not (Test-DuneLocalOnlyRequest $req) -or (Test-DuneSoloInstallation) -or
             (Get-DuneSelectedNextGenWorld $req) -or (Test-DuneDemoRequested $req)) {
@@ -293,7 +293,7 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/landsraad/simulation/preview
 }
 
 Register-DuneRoute -Method GET -Path '/api/gameplay/landsraad/regent/status' -Handler {
-    param($req, $res, $routeParams, $body)
+    param($req, $res)
     try {
         if (-not (Test-DuneLocalOnlyRequest $req) -or (Test-DuneSoloInstallation) -or
             (Get-DuneSelectedNextGenWorld $req) -or (Test-DuneDemoRequested $req)) {
@@ -323,6 +323,7 @@ Register-DuneRoute -Method GET -Path '/api/gameplay/landsraad/regent/status' -Ha
 
 Register-DuneRoute -Method POST -Path '/api/gameplay/landsraad/regent/manage' -Handler {
     param($req, $res, $routeParams, $body)
+    $null = $routeParams  # Static path. DST passes the request body fourth.
     try {
         if (-not (Test-DuneLocalOnlyRequest $req) -or (Test-DuneSoloInstallation) -or
             (Get-DuneSelectedNextGenWorld $req) -or (Test-DuneDemoRequested $req)) {
