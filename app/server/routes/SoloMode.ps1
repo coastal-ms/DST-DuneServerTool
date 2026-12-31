@@ -604,7 +604,8 @@ Register-DuneRoute -Method POST -Path '/api/solo/progression/main-quest/unlock' 
             Assert-DuneSoloExpectedProfile -ExpectedProfileToken $token
             $includeContracts = Get-DuneSoloBodyField -Body $body -Name 'includeFactionContracts' -Default $false
             if ($includeContracts -isnot [bool]) { throw 'includeFactionContracts must be true or false.' }
-            Unlock-DuneSoloMainQuest -Quest $quest -Confirm $confirm -IncludeFactionContracts:$includeContracts
+            $ending = Get-DuneSoloBodyField -Body $body -Name 'warProfiteer' -Default 'auto'
+            Unlock-DuneSoloMainQuest -Quest $quest -Confirm $confirm -IncludeFactionContracts:$includeContracts -WarProfiteer $ending
         }
         Write-DuneJson -Response $res -Body $result
     } catch {

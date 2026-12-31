@@ -578,10 +578,10 @@ export function setSoloCharacterXp(action: 'add' | 'set', amount: number, expect
   })
 }
 
-export function unlockSoloMainQuest(quest: string, expectedProfileToken: string, includeFactionContracts = false): Promise<SoloProgressionResult> {
+export function unlockSoloMainQuest(quest: string, expectedProfileToken: string, includeFactionContracts = false, warProfiteer?: 'poison' | 'no-poison' | 'clear-journal' | 'restore-journal'): Promise<SoloProgressionResult> {
   return api('/api/solo/progression/main-quest/unlock', {
     method: 'POST',
-    body: JSON.stringify({ quest, expectedProfileToken, ...(includeFactionContracts ? { includeFactionContracts } : {}), confirm: 'UNLOCK SOLO MAIN QUEST' }),
+    body: JSON.stringify({ quest, expectedProfileToken, ...(includeFactionContracts ? { includeFactionContracts, warProfiteer } : {}), confirm: 'UNLOCK SOLO MAIN QUEST' }),
   })
 }
 

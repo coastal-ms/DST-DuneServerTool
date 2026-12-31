@@ -2424,9 +2424,9 @@ export function progressionReverse(actorId: number, faction: string, preset: str
   })
 }
 
-export function applyProgressionPreset(accountId: number, presetId: string, includeContracts?: boolean) {
+export function applyProgressionPreset(accountId: number, presetId: string, includeContracts?: boolean, warProfiteer?: 'poison' | 'no-poison' | 'clear-journal' | 'restore-journal') {
   return api<WriteResult>('/api/gameplay/players/progression/apply-preset', {
-    method: 'POST', body: JSON.stringify({ account_id: accountId, preset_id: presetId, include_contracts: includeContracts }),
+    method: 'POST', body: JSON.stringify({ account_id: accountId, preset_id: presetId, include_contracts: includeContracts, war_profiteer: warProfiteer }),
   })
 }
 

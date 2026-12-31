@@ -60,12 +60,30 @@ internal static partial class Program
                     ExecuteNonQuery(db, "INSERT INTO player_faction(actor_id,faction_id,utc_time_faction_change) VALUES($p,$f,$t) ON CONFLICT(actor_id) DO UPDATE SET faction_id=excluded.faction_id,utc_time_faction_change=CASE WHEN player_faction.faction_id=excluded.faction_id THEN player_faction.utc_time_faction_change ELSE excluded.utc_time_faction_change END;", ("$p", player.ControllerId), ("$f", id), ("$t", DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
                     foreach (var node in nodes) ExecuteNonQuery(db, "INSERT INTO journey_story_node(character_id,story_node_id,complete_condition_state,reveal_condition_state,has_pending_reward,metadata_state,reset_group,fail_condition_state) VALUES($c,$n,jsonb('true'),jsonb('true'),0,jsonb('{}'),0,jsonb('{}')) ON CONFLICT(character_id,story_node_id) DO UPDATE SET complete_condition_state=jsonb('true'),reveal_condition_state=jsonb('true'),has_pending_reward=0;", ("$c", player.CharacterId), ("$n", node));
                     var tags = new List<string> { "DialogueFlags.Factions." + (id==1 ? "SentToMeetHawat" : "SentToPiterDeVries"), "DialogueFlags.Factions.Aligned"+name, "DialogueFlags.Factions.Met"+(id==1 ? "Hawat" : "PiterDeVries"), "Contract.Tracking."+name+"FactionUnlocked", "Contract.Tracking."+name+"RecruitmentCompleted", "DialogueFlags.Factions.FactionIntro", "DialogueFlags.Factions.FactionRank1", "DialogueFlags.Factions.FactionRank3", "DialogueFlags.Factions.MetARecruiter", "DialogueFlags.Factions.PlayedAllegianceCinematic", "DialogueFlags.Factions.SeenAnvilCinematic" };
-                    tags.AddRange(Enumerable.Range(0,6).Select(t => $"Faction.{name}.Tier{t}"));
                     if (landsraad) tags.Add("Journey.LandsraadContractsUnlocked");
                     foreach (var tag in tags) ExecuteNonQuery(db,"INSERT INTO player_tags(character_id,tag) VALUES($c,$t) ON CONFLICT DO NOTHING;",("$c",player.CharacterId),("$t",tag));
                     foreach (var tag in tags) if (ScalarLong(db, "SELECT COUNT(*) FROM player_tags WHERE character_id=$c AND tag=$t;", ("$c",player.CharacterId),("$t",tag)) != 1) throw new InvalidDataException("Faction tag verification failed.");
                     foreach (var node in nodes) if (ScalarLong(db,"SELECT COUNT(*) FROM journey_story_node WHERE character_id=$c AND story_node_id=$n AND json(complete_condition_state)='true' AND json(reveal_condition_state)='true';",("$c",player.CharacterId),("$n",node)) != 1) throw new InvalidDataException("Faction journey verification failed.");
                     if (ScalarLong(db,"SELECT faction_id FROM player_faction WHERE actor_id=$p;",("$p",player.ControllerId)) != id) throw new InvalidDataException("Faction alignment verification failed.");
+                }
+                // The first six ranks have persistent gameplay tags. Vendor access
+                // at ranks 2..5 depends on these even after reaching rank 20.
+                // A standing edit for another House must not confer membership.
+                if (establishMembership || alignment == id)
+                {
+                    int[] minima = [0, 100, 250, 500, 1000, 2000];
+                    for (var tier = 0; tier < minima.Length; tier++)
+                    {
+                        var tag = $"Faction.{name}.Tier{tier}";
+                        var unlocked = rep >= minima[tier];
+                        ExecuteNonQuery(db, unlocked
+                            ? "INSERT INTO player_tags(character_id,tag) VALUES($c,$t) ON CONFLICT DO NOTHING;"
+                            : "DELETE FROM player_tags WHERE character_id=$c AND tag=$t;",
+                            ("$c", player.CharacterId), ("$t", tag));
+                        if (ScalarLong(db, "SELECT COUNT(*) FROM player_tags WHERE character_id=$c AND tag=$t;",
+                                ("$c", player.CharacterId), ("$t", tag)) != (unlocked ? 1 : 0))
+                            throw new InvalidDataException("Faction vendor unlock verification failed.");
+                    }
                 }
                 if (ScalarLong(db,"SELECT reputation_amount FROM player_faction_reputation WHERE actor_id=$p AND faction_id=$f;",("$p",player.ControllerId),("$f",id)) != rep) throw new InvalidDataException("Reputation verification failed.");
                 var verified = ReadActorProperties(db,player.ControllerId);

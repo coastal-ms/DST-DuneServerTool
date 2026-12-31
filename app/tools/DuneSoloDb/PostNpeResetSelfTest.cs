@@ -90,6 +90,8 @@ internal static partial class Program
                   }
                 }
                 """.Replace("__SCHEMA_FINGERPRINT__",selfTestFingerprint));
+        SelfTestFactionVendors(root, input, adapterPath);
+        SelfTestWarProfiteerJournal(root, input, adapterPath);
         var resetPath=Path.Combine(root,"post-npe-reset.json");
         File.WriteAllText(resetPath,"""{"returnLocation":{"map":"HaggaBasin","dimensionIndex":0,"x":10,"y":20,"z":30},"resetResearchItemKeys":["RCP_TestFremkitRecipe","RCP_BaseBackupTool_Recipe","DA_GRP_CrudeStillsuit","RCP_LeakyStillsuit_Boots_Recipe","RCP_LeakyStillsuit_Gloves_Recipe","RCP_LeakyStillsuit_Mask_Recipe"]}""");
         string levelBefore;
@@ -126,6 +128,6 @@ internal static partial class Program
         try{ResetPostNpe(bad,Path.Combine(root,"rejected-post-npe.db"),adapterPath,resetPath,requireGameClosed:false);}
         catch(Exception ex) when(ex is Microsoft.Data.Sqlite.SqliteException or InvalidDataException){rejected=true;}
         if(!rejected||!badBefore.SequenceEqual(SHA256.HashData(File.ReadAllBytes(bad))))throw new InvalidOperationException("Post-NPE failure changed the original fixture.");
-        return new{ok=true,tests=new[]{"post-npe-skills-and-point-balances-preserved","post-npe-story-faction-codex-and-fremen-rewards-reset","post-npe-npe-restored-and-crossing-incomplete","post-npe-discoveries-bonuses-and-other-character-preserved","post-npe-exact-safety-backup","post-npe-failure-leaves-original-unchanged","routine-edits-retain-exact-recovery-snapshot","verification-failure-restores-immediate-previous-save","existing-recovery-snapshot-rejected"}};
+        return new{ok=true,tests=new[]{"war-profiteer-clear-and-restore","faction-vendor-tier-repair-and-lowering","post-npe-skills-and-point-balances-preserved","post-npe-story-faction-codex-and-fremen-rewards-reset","post-npe-npe-restored-and-crossing-incomplete","post-npe-discoveries-bonuses-and-other-character-preserved","post-npe-exact-safety-backup","post-npe-failure-leaves-original-unchanged","routine-edits-retain-exact-recovery-snapshot","verification-failure-restores-immediate-previous-save","existing-recovery-snapshot-rejected"}};
     }
 }
