@@ -194,7 +194,7 @@ Describe 'Complete route classification' {
     It 'classifies the exact registered HTTP and WebSocket inventory' {
         $records = @(Get-PlatformRouteRecords)
         $manifest = Get-DuneRoutePolicyManifest
-        $records.Count | Should -Be 498
+        $records.Count | Should -Be 501
         $sources = @($records.SourceFile | Sort-Object -Unique)
         @($manifest.groups.source | Sort-Object) | Should -Be $sources
 
@@ -238,6 +238,18 @@ Describe 'Complete route classification' {
         })
         @($classifications | Where-Object { -not $_.classified }).Count | Should -Be 0
         @($classifications | Where-Object { -not $_.capabilityId }).Count | Should -Be 0
+        $regentRoutes = @{
+            'GET /api/gameplay/landsraad/simulation/preview' = 'read'
+            'GET /api/gameplay/landsraad/regent/status' = 'read'
+            'POST /api/gameplay/landsraad/regent/manage' = 'transactional-write'
+        }
+        foreach ($key in $regentRoutes.Keys) {
+            $match = @($script:DuneRoutes | Where-Object { "$($_.Method) $($_.Path)" -ceq $key })
+            $match.Count | Should -Be 1 -Because $key
+            $match[0].Classification.currentAccess | Should -Be 'local-only'
+            $match[0].Classification.capabilityId | Should -Be 'economy.governance'
+            $match[0].Classification.lifecycle | Should -Be $regentRoutes[$key]
+        }
         $crossMapRoutes = @($script:DuneRoutes | Where-Object Path -eq '/api/gameconfig/cross-map-restore')
         $crossMapRoutes.Count | Should -Be 2
         foreach ($route in $crossMapRoutes) {
@@ -442,7 +454,7 @@ $result = @{
         $LASTEXITCODE | Should -Be 0 -Because ($output -join [Environment]::NewLine)
         $resultLine = @($output | Where-Object { [string]$_ -like 'ROUTE_RESULT:*' })[-1]
         $result = ([string]$resultLine).Substring('ROUTE_RESULT:'.Length) | ConvertFrom-Json
-        $result.total | Should -Be 498
+        $result.total | Should -Be 501
         $result.unclassified | Should -Be 0
         $result.incompatible | Should -Be 0
         $result.podsCleanup | Should -Be 1
