@@ -437,6 +437,28 @@ Describe 'Exact installed test tag comparison' {
         $published.mismatch | Should -BeFalse
     }
 
+    It 'offers the same Windows installer on both backends (Ubuntu selected: <ubuntu>)' -ForEach @(
+        @{ ubuntu=$true }
+        @{ ubuntu=$false }
+    ) {
+        Mock Get-DuneSelectedNextGenWorld { if ($ubuntu) { 'sh-0123456789abcdef-abcdef' } }
+        Mock Get-DuneUpdateChannel { 'stable' }
+        Mock Get-DuneUpdateRunningBuildInfo { @{ runningIsPrerelease=$false; installedTag='v17.0.6.3' } }
+        Mock Get-DuneSelectedRelease {
+            [pscustomobject]@{
+                tag='v17.0.7'; name='stable'; htmlUrl='u'; releaseNotes=''
+                assetName='DuneServerSetup.exe'; assetUrl='https://example.test/installer'
+                assetSize=10; assetDigest=('sha256:' + ('a' * 64)); isPrerelease=$false
+            }
+        }
+        $script:DuneToolVersion = '17.0.6.3'
+        $response = New-UpdateSecurityResponse
+        & $script:UpdateCheckHandler ([pscustomobject]@{ QueryString=@{} }) $response @{} $null
+        $body = Read-UpdateSecurityResponse $response
+        $body.available | Should -BeTrue
+        $body.installable | Should -BeTrue
+    }
+
     It 'drives the production check route and global banner from test6 to newest test7' {
         Mock Get-DuneUpdateChannel { 'test' }
         Mock Get-DuneUpdateRunningBuildInfo {

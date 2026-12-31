@@ -78,6 +78,64 @@ it('guides a fresh local installation and submits pairing without manual connect
 })
 
 describe('NextGen public address prefill', () => {
+  it('does not replay a completed installation while reading an existing connection or editing it', async () => {
+    const pairing = { endpoint: '192.168.4.30', worldId: world, hostKey: 'fixture-key' }
+    const target = { ...pairing, configured: true, control: true, playerAccess: { publicAddress: '', mapUdpPorts: '' } }
+    let connected!: (value: typeof target) => void
+    vi.mocked(api).mockImplementation(async path => {
+      if (path === '/api/setup/nextgen/connection') return new Promise(resolve => { connected = resolve })
+      if (path === '/api/setup/nextgen/provision') return { phase: 'ready', local: true, pairing }
+      if (path === '/api/setup/nextgen/local-vm') return { found: true, addresses: [], switches: [] }
+      if (path === '/api/setup/nextgen/profile') return target
+      if (path === '/api/setup/nextgen/backend') return new Promise(() => {})
+      throw new Error('Unexpected request: ' + path)
+    })
+    await act(async () => { render(<NextGenStatusCard />) })
+    expect(api).not.toHaveBeenCalledWith('/api/setup/nextgen/profile', expect.anything())
+    await act(async () => connected(target))
+    expect(screen.getByLabelText('Network mode')).toHaveValue('private')
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Change connection' })))
+    expect(api).not.toHaveBeenCalledWith('/api/setup/nextgen/backend', expect.anything())
+    expect(api).not.toHaveBeenCalledWith('/api/setup/nextgen/profile', expect.anything())
+  })
+
+  it('retries a failed connection read without assuming setup is required', async () => {
+    mockApis('9.9.9.9', async () => ({ publicAddress: '8.8.4.4' }))
+    vi.mocked(api).mockRejectedValueOnce(new Error('VM busy'))
+    render(<NextGenStatusCard />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry connection' }))
+    expect(await screen.findByLabelText('Public IPv4 address')).toHaveValue('9.9.9.9')
+    expect(api).not.toHaveBeenCalledWith('/api/setup/nextgen/provision', expect.anything())
+  })
+
+  it('keeps edits through a parent refresh and prevents implicit backend submission', async () => {
+    mockApis('9.9.9.9', async () => ({ publicAddress: '8.8.4.4' }))
+    const view = render(<NextGenStatusCard />)
+    const address = await screen.findByLabelText('Public IPv4 address')
+    fireEvent.change(address, { target: { value: '8.8.8.8' } })
+    address.focus()
+    view.rerender(<NextGenStatusCard />)
+    expect(address).toHaveFocus()
+    expect(address).toHaveValue('8.8.8.8')
+    expect(fireEvent.keyDown(address, { key: 'Enter' })).toBe(false)
+    expect(api).not.toHaveBeenCalledWith('/api/setup/nextgen/backend', expect.anything())
+    expect(api).not.toHaveBeenCalledWith('/api/setup/nextgen/player-access', expect.anything())
+  })
+
+  it('keeps saved mode visible and reports save failures beside the controls', async () => {
+    mockApis('', async () => ({ publicAddress: '8.8.4.4' }), async () => { throw new Error('No settings were changed.') })
+    await act(async () => { render(<NextGenStatusCard />) })
+    fireEvent.change(screen.getByLabelText('Network mode'), { target: { value: 'public' } })
+    await screen.findByDisplayValue('8.8.4.4')
+    expect(screen.getByText(/Saved mode: Private/)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Save player access' }))
+    expect((await screen.findByRole('alert')).closest('fieldset')).toContainElement(screen.getByLabelText('Network mode'))
+    fireEvent.change(screen.getByLabelText('Public IPv4 address'), { target: { value: '' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText(/to enable saving/)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Save player access' })).toBeDisabled()
+  })
+
   it('checks the paired world for P34 and leaves the detected address unsaved', async () => {
     mockApis('9.9.9.9', async () => ({ publicAddress: '8.8.4.4' }))
     const existing = vi.mocked(api).getMockImplementation()!

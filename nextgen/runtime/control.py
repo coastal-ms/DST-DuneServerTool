@@ -64,6 +64,10 @@ def stop_map_for_shutdown(name):
             and not state.get("OOMKilled") and state.get("ExitCode") in (0, 143))
 
 
+class MapShutdownError(ValueError):
+    """The gateway stopped, but at least one map did not exit cleanly."""
+
+
 def stop_battlegroup_containers(services, maps):
     stop_running_container(services[0])
     failed = []
@@ -78,7 +82,7 @@ def stop_battlegroup_containers(services, maps):
                     pass
                 failed.append(name.rsplit("-", 1)[-1])
     if failed:
-        raise ValueError(f"Maps did not stop cleanly (partitions: {', '.join(failed)}). Shared services were left running.")
+        raise MapShutdownError(f"Maps did not stop cleanly (partitions: {', '.join(failed)}). Shared services were left running.")
 
     for name in services[1:]:
         stop_running_container(name)
@@ -311,6 +315,24 @@ def _invoke(action, expected, partition, address, payload, queued_at=None):
             raise ValueError("Every player must be fully logged out of the selected battlegroup.")
         warm_maps.reset_queue()
         stop_targets(running)
+
+    def stop_for_profile_change():
+        # No profile write has happened yet. Only recover the running world
+        # after every map has exited, never while a stop may still be in flight.
+        try:
+            stop_for_maintenance(services[-1])
+        except MapShutdownError as error:
+            message = f"{error} No settings were changed."
+            try:
+                current = report()
+                if current["gatewayRunning"] or any(row["state"] not in INACTIVE_STATES for row in current["maps"]):
+                    raise ValueError("Shutdown incomplete")
+                start_targets()
+            except (ValueError, OSError, RuntimeError, subprocess.SubprocessError):
+                raise ValueError(f"{message} Check Server Overview. If the gateway is stopped and no maps "
+                                 "are running, use Start Battlegroup in Server Settings > Management & Recovery.") from error
+            raise ValueError(f"{message} The battlegroup is starting with its previous settings. "
+                             "To retry, stop the battlegroup first and wait for Stopped in Server Overview.") from error
 
     def director_snapshot(request=None):
         names = sorted(set(maps_by_partition.values()))
@@ -645,7 +667,7 @@ def _invoke(action, expected, partition, address, payload, queued_at=None):
             if "region" in payload:
                 settings["region"] = region
             if running:
-                stop_for_maintenance(services[-1])
+                stop_for_profile_change()
             try:
                 world.save(profile_file, json.dumps(settings, ensure_ascii=False))
                 if running:
@@ -666,7 +688,8 @@ def _invoke(action, expected, partition, address, payload, queued_at=None):
                 raise ValueError("DST could not apply player access. The previous settings were restored.") from None
             return {**receipt, "restarted": running}
         if action == "server-rename":
-            if not isinstance(payload, dict) or payload.keys() != {"name"} or not isinstance(payload["name"], str):
+            if (not isinstance(payload, dict) or payload.keys() not in ({"name"}, {"name", "stoppedOnly"})
+                    or payload.get("stoppedOnly", True) is not True or not isinstance(payload["name"], str)):
                 raise ValueError("Enter a server name.")
             name = payload["name"].strip()
             validate_profile({**profile, "name": name})
@@ -682,10 +705,12 @@ def _invoke(action, expected, partition, address, payload, queued_at=None):
             settings = json.loads(previous) if previous is not None else {"region": profile["region"], "tokenIndex": 1}
             current = report()
             running = current["gatewayRunning"]
+            if payload.get("stoppedOnly") and current["worldRunning"]:
+                raise ValueError("The battlegroup is no longer stopped. Refresh Server Overview before renaming.")
             if current["worldRunning"] and not running:
                 raise ValueError("Wait for the battlegroup to start or stop fully before changing its name.")
             if running:
-                stop_for_maintenance(services[-1])
+                stop_for_profile_change()
             try:
                 world.save(profile_file, json.dumps({**settings, "name": name}, ensure_ascii=False))
                 if running:

@@ -247,6 +247,9 @@ Describe 'Windows Commands dispatch for NextGen' {
         Import-DstLib 'Commands.ps1'
         Import-DstLib 'PlayerGuard.ps1'
         . (Join-Path $server 'routes/Commands.ps1')
+        . (Join-Path $server 'routes/Status.ps1')
+        function Get-DuneBodyValue($Body, $Name) { $Body[$Name] }
+        $script:renameRoute = ($script:DuneRoutes | Where-Object Path -eq '/api/server/name').Handler
         $script:dispatch = ($script:DuneRoutes | Where-Object Path -eq '/api/commands/run/{name}').Handler
         $script:catalogue = ($script:DuneRoutes | Where-Object Path -eq '/api/commands').Handler
         $script:response = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([System.Net.HttpListenerResponse])
@@ -256,6 +259,20 @@ Describe 'Windows Commands dispatch for NextGen' {
         Mock Get-DuneSelectedNextGenWorld { 'sh-0123456789abcdef-abcdef' }
         Mock Write-DuneJson { }
         Mock Write-DuneError { throw $Message }
+    }
+
+    It 'forwards the stopped-only rename guard to the selected guest' {
+        Mock Invoke-DuneNextGenRequest { @{ok=$true} }
+        & $script:renameRoute @{} $script:response @{} @{name='Test';stoppedOnly=$true}
+        Should -Invoke Invoke-DuneNextGenRequest -Times 1 -Exactly -ParameterFilter {
+            $Action -eq 'server-rename' -and $Payload.name -eq 'Test' -and $Payload.stoppedOnly
+        }
+    }
+
+    It 'does not retry without the guard on an older guest' {
+        Mock Invoke-DuneNextGenRequest { throw 'Enter a server name.' }
+        { & $script:renameRoute @{} $script:response @{} @{name='Test';stoppedOnly=$true} } | Should -Throw '*Update VM Management Software*'
+        Should -Invoke Invoke-DuneNextGenRequest -Times 1 -Exactly
     }
 
     It 'allows the local pairing and reconnect routes when NextGen is selected' {
