@@ -13,6 +13,12 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.8-test4]
+
+- See whether Ubuntu VM management software is being checked or is up to date, and retry failed updates from Server Overview.
+
+- Find Log Exports on Server Updates and VM management status above Web Interfaces on Server Overview.
+
 ## [17.0.8-test3]
 
 - Create and edit reusable item packages from Players without selecting a character.

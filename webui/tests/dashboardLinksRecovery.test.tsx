@@ -3,9 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Dashboard } from '../src/pages/Dashboard'
 
 const getLinks = vi.hoisted(() => vi.fn())
-const snapshot = vi.hoisted(() => ({ value: null as Record<string, unknown> | null }))
+const snapshot = vi.hoisted(() => ({
+  value: null as Record<string, unknown> | null,
+  vmManagementUpdate: null as { phase: 'current' } | null,
+}))
 vi.mock('../src/api/links', () => ({ getLinks }))
-vi.mock('../src/hooks/useStatus', () => ({ useStatus: () => ({ status: snapshot.value, loading: false }) }))
+vi.mock('../src/hooks/useStatus', () => ({ useStatus: () => ({
+  status: snapshot.value, loading: false, vmManagementUpdate: snapshot.vmManagementUpdate,
+}) }))
 vi.mock('../src/router', () => ({ useNavigate: () => vi.fn() }))
 vi.mock('../src/pages/dashboard/ScheduledRestarts', () => ({ ScheduledRestarts: () => null }))
 vi.mock('../src/pages/dashboard/VmMemoryPressureBanner', () => ({ VmMemoryPressureBanner: () => null }))
@@ -22,10 +27,27 @@ const ready = {
   director: { available: true, url: 'http://192.0.2.1:31982/', reason: null },
 }
 
-beforeEach(() => { vi.useFakeTimers(); getLinks.mockReset(); localStorage.clear(); snapshot.value = null })
+beforeEach(() => {
+  vi.useFakeTimers(); getLinks.mockReset(); localStorage.clear()
+  snapshot.value = null
+  snapshot.vmManagementUpdate = null
+})
 afterEach(() => { cleanup(); vi.useRealTimers() })
 
 describe('dashboard web interfaces after VM startup', () => {
+  it('puts VM management status after Game Servers and before Web Interfaces', async () => {
+    getLinks.mockResolvedValue(ready)
+    snapshot.vmManagementUpdate = { phase: 'current' }
+    render(<Dashboard />)
+    await act(async () => { await Promise.resolve() })
+    const management = screen.getByText('VM management software is up to date')
+    expect(screen.getByRole('button', { name: /Game servers/i }).compareDocumentPosition(management))
+      .toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(management.compareDocumentPosition(screen.getByRole('button', { name: /Web interfaces/i })))
+      .toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(screen.queryByRole('button', { name: /log exports/i })).not.toBeInTheDocument()
+  })
+
   it('renders available NextGen interfaces when Windows serialized an empty reason as an object', async () => {
     getLinks.mockResolvedValue({
       vmRunning: true, bgRunning: true,
