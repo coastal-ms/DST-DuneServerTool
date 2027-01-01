@@ -288,7 +288,8 @@ function Test-DuneNextGenRoute {
             $Path -match '^/api/commands/run/(start|stop|restart|start-vm|stop-vm|startup|shutdown|reboot|backup|import|logs-export|operator-logs-export|apply-inis|update|update-with-tanks|update-runtime)$' -or
             $Path -match '^/api/commands/run/(initial-setup|rotate-ssh-key|ssh|nextgen-connection|shell-vm|shell-pod|open-file-browser|open-director|edit|edit-advanced|edit-transfer-rules|change-vm-ip|change-battlegroup-ip|fix-on-demand-maps|enable-experimental-swap|disable-experimental-swap|setup-guide)$' -or
             $Path -match '^/api/maps/(deepdesert|survival|polarsink|arakeen|harkovillage)/(start|stop)$' -or
-            $Path -match '^/api/map-spinup/([A-Za-z0-9_]+|hagga/lifecycle)$'
+            $Path -match '^/api/map-spinup/([A-Za-z0-9_]+|hagga/lifecycle)$' -or
+            $Path -cmatch '^/api/map-spinup/DeepDesert_1-[1-9][0-9]{0,8}\z'
     }
     if ($Method -eq 'PUT') {
         return $Path -in @('/api/gameplay/chat-commands','/api/gameplay/welcome-back','/api/gameconfig','/api/gameconfig/retail-server-settings','/api/gameconfig/retail-startup-sync','/api/gameconfig/deep-desert-pvp',

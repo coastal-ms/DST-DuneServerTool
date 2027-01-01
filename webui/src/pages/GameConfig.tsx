@@ -1234,8 +1234,10 @@ export function GameConfig({ children, playerFile, fileFilter, showFile = true, 
       const field = schemaWithLoadedExperimental.flatMap(category => category.fields).find(field => field.key === key)
       return {
         label: field?.label ?? key,
-        before: key === LANDCLAIM_MAP_KEY && field ? liveValue(cfg, field) : originals[key] ?? '',
-        after: valueForApply(key).trim() || 'Remove from server file',
+        before: key === 'Bgd.ServerLoginPassword' ? (originals[key] ? 'Password set' : 'No password')
+          : key === LANDCLAIM_MAP_KEY && field ? liveValue(cfg, field) : originals[key] ?? '',
+        after: key === 'Bgd.ServerLoginPassword' ? (valueForApply(key).trim() ? 'New password' : 'Remove password')
+          : valueForApply(key).trim() || 'Remove from server file',
         target: `${propagationItems.some(item => item.key === key) ? 'Server + this PC’s local game file' : 'Server'} · ${field?.file === 'engine' ? 'UserEngine.ini' : 'UserGame.ini'} · ${key === 'm_TaskGoalAmount' ? 'also updates current Landsraad goals on save' : 'after start/restart'}${field?.consoleVar ? ' · startup command' : ''}`,
       }
     }),
@@ -1353,7 +1355,7 @@ export function GameConfig({ children, playerFile, fileFilter, showFile = true, 
     <>
       {children?.({
         panels: {
-          name: <ServerNameCard nextGen={status?.vm?.backend === 'nextgen'} vmRunning={vmRunning} currentName={(status?.serverName ?? '').trim()} onRenamed={() => void forceRefresh()} />,
+          name: <ServerNameCard stopped={status?.bg?.state === 'stopped'} nextGen={status?.vm?.backend === 'nextgen'} vmRunning={vmRunning} currentName={(status?.serverName ?? '').trim()} onRenamed={() => void forceRefresh()} />,
           pvp: <DeepDesertPvpCard vmRunning={vmRunning} />,
           timer: <LandclaimTimerCard vmRunning={vmRunning} />,
           protection: <BaseBackupGuardPanel vmRunning={vmRunning} />,
@@ -1572,6 +1574,7 @@ export function GameConfig({ children, playerFile, fileFilter, showFile = true, 
       {/* Server name (battlegroup title shown in the in-game server browser) */}
       {!experimentalPage && (
       <ServerNameCard
+        stopped={status?.bg?.state === 'stopped'}
         vmRunning={vmRunning}
         currentName={(status?.serverName ?? '').trim()}
         nextGen={status?.vm?.backend === 'nextgen'}
@@ -2531,6 +2534,8 @@ export function formatCoriolisCycleStartHour(utcHour: number, timezoneOffsetMinu
 
 export function FieldRow({ compact = false, field, value, onChange, disabled, isDirty, isSet, isCustom, defaultValue, managed, fixedHeight = false, inheritedLandclaimLimit, savedLandclaimMapValue }: FieldRowProps) {
   const [copyStatus, setCopyStatus] = useState('')
+  const loginPassword = field.key === 'Bgd.ServerLoginPassword'
+  const [showPassword, setShowPassword] = useState(false)
   const polarDefault = polarLandclaimDefault(field.key)
   const isPolarLandclaim = polarDefault !== undefined
   const inheritedLimit = field.key === LANDCLAIM_MAP_KEY ? inheritedLandclaimLimit : undefined
@@ -2699,15 +2704,20 @@ export function FieldRow({ compact = false, field, value, onChange, disabled, is
           {field.unit && <span className="text-xs text-text-muted shrink-0">{field.unit}</span>}
         </div>
       ) : (
-        <input
-          aria-label={compact ? field.label : undefined}
-          type="text"
-          value={value}
-          disabled={disabled}
-          placeholder={field.placeholder ?? ''}
-          onChange={e => onChange(e.target.value)}
-          className={inputBase + ' font-mono'}
-        />
+        <div className="flex items-center gap-2">
+          <input
+            aria-label={field.label}
+            type={loginPassword && !showPassword ? 'password' : 'text'}
+            autoComplete={loginPassword ? 'new-password' : undefined}
+            value={value}
+            disabled={disabled}
+            placeholder={field.placeholder ?? ''}
+            onChange={e => onChange(e.target.value)}
+            className={inputBase + ' min-w-0 font-mono'}
+          />
+          {loginPassword && <button type="button" className="btn-secondary" aria-pressed={showPassword}
+            onClick={() => setShowPassword(!showPassword)}>{showPassword ? 'Hide password' : 'Show password'}</button>}
+        </div>
       )}
 
       <div className="mt-1 flex items-center justify-between gap-2">

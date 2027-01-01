@@ -43,6 +43,53 @@ for name in UserGame.ini UserEngine.ini UserServerCustomSettings.ini; do
         rm -f "$effective/$name"
     fi
 done
+# Apply the partition's saved gameplay override to its private Game.ini.
+zones_ini="$effective/UserGame.ini"
+if [ -f "$zones_ini" ] && grep -qF ";DST-SecurityZones $SERVER_INDEX ${1:-} " "$zones_ini"; then
+    zones_temp=$(mktemp "$effective/.dst-zones.XXXXXX")
+    if LC_ALL=C awk -v id="$SERVER_INDEX" -v map="${1:-}" '
+        FNR==NR {
+            sub(/\r$/, "")
+            if ($1==";DST-SecurityZones" && $2==id && $3==map) {
+                if (NF!=4 || $4 !~ /^(True|False)$/) exit 1
+                value=$4
+                count++
+            }
+            next
+        }
+        {
+            if (count != 1) exit 1
+            line=tolower($0)
+            sub(/^[[:space:]]+/, "", line)
+            sub(/[[:space:]]+$/, "", line)
+            if (line ~ /^\[/) {
+                in_scope=(line=="[/script/dunesandbox.securityzonessubsystem]")
+                if (in_scope && !written) {
+                    print $0
+                    print "m_bAreSecurityZonesEnabled=" value
+                    written=1
+                    next
+                }
+            }
+            if (in_scope && line ~ /^m_baresecurityzonesenabled[[:space:]]*=/) next
+            print $0
+        }
+        END {
+            if (count != 1) exit 1
+            if (!written) {
+                print ""
+                print "[/Script/DuneSandbox.SecurityZonesSubsystem]"
+                print "m_bAreSecurityZonesEnabled=" value
+            }
+        }
+    ' "$zones_ini" "$zones_ini" > "$zones_temp"; then
+        mv -f "$zones_temp" "$zones_ini"
+    else
+        rm -f "$zones_temp"
+        echo 'The partition Security Zones entry in UserGame.ini needs review.' >&2
+        exit 1
+    fi
+fi
 # The managed copy is rebuilt from the user's settings on every map start.
 (
     umask 077
@@ -168,6 +215,9 @@ if [ -f "$settings/.dst-startup-exec-commands" ]; then
 fi
 if [ -n "${DST_SIETCH_NAME:-}" ]; then
     commands="${commands:+$commands, }Bgd.ServerDisplayName '$DST_SIETCH_NAME'"
+fi
+if [ "${DST_DIRECT_DEEP_DESERT:-}" = 1 ]; then
+    commands="${commands:+$commands, }igw.travel.dimensionselection.enabled 0"
 fi
 if [ -n "$commands" ]; then set -- "$@" "-ExecCmds=$commands"; fi
 chown -R dune:nogroup "$saved" /home/dune/.config

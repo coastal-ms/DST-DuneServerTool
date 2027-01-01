@@ -9,9 +9,9 @@ export interface RenameServerResult {
   message?: string
 }
 
-export function renameServer(name: string) {
+export function renameServer(name: string, stoppedOnly = false) {
   return api<RenameServerResult>('/api/server/name', {
     method: 'POST',
-    body: JSON.stringify({ name }),
+    body: JSON.stringify(stoppedOnly ? { name, stoppedOnly } : { name }),
   })
 }

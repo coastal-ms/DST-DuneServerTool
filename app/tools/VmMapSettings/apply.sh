@@ -46,6 +46,76 @@ while IFS= read -r ENTRY; do
     mv "$WORK/next.json" "$WORK/bg.json"
     COUNT=$((COUNT+1))
 done < "$WORK/entries"
+if jq -e '.data["security-zones.json"] != null' "$WORK/store.json" >/dev/null; then
+    jq --slurpfile store "$WORK/store.json" '
+      ($store[0].data["security-zones.json"] | fromjson) as $saved |
+      def buildable: test("^(Survival|DeepDesert|PolarCap)_[1-9][0-9]*$");
+      if ($saved|type != "object") or
+         any($saved|to_entries[]; (.key|test("^[1-9][0-9]*$")|not) or
+             (.value.map|buildable|not) or (.value.mode != "on" and .value.mode != "off"))
+        then error("Invalid saved Security Zones settings") else . end |
+      def project($value):
+        (.userIniConfig.files["Game.ini"] // "") as $old |
+        ($old | sub("\n;DST-SecurityZones-Start\n\\[/Script/DuneSandbox\\.SecurityZonesSubsystem\\]\nm_bAreSecurityZonesEnabled=(True|False)\n;DST-SecurityZones-End\n";"")) as $base |
+        if ($base | contains(";DST-SecurityZones-Start")) then error("Security Zones block was edited") else . end |
+        (if $value == null then $base
+         else
+           # Keep the managed clock block last for its existing editor.
+           ($base | index("\n;DST-MapMinute ")) as $clock |
+           ($clock // ($base|length)) as $offset |
+           $base[:$offset] + "\n;DST-SecurityZones-Start\n[/Script/DuneSandbox.SecurityZonesSubsystem]\nm_bAreSecurityZonesEnabled=\(if $value=="on" then "True" else "False" end)\n;DST-SecurityZones-End\n" + $base[$offset:]
+         end) as $new |
+        if $old == $new then .
+        elif $new == "" then del(.userIniConfig.files["Game.ini"]) |
+          if .userIniConfig == {mountPath:"/home/dune/server/DuneSandbox/Saved/Config/LinuxServer",files:{}} then del(.userIniConfig) else . end
+        else
+          .userIniConfig //= {mountPath:"/home/dune/server/DuneSandbox/Saved/Config/LinuxServer",files:{}} |
+          if .userIniConfig.mountPath != "/home/dune/server/DuneSandbox/Saved/Config/LinuxServer"
+            then error("Map uses a different INI mount") else . end |
+          .userIniConfig.files["Game.ini"] = $new
+        end;
+      .spec.database.template.spec.deployment.spec.worldPartitions as $worlds |
+      .spec.serverGroup.template.spec.sets as $sets |
+      reduce ($worlds[] | select(.map|buildable) | .map as $map |
+          .partitions[] | select(.disable != true) | {map:$map,id:.id} |
+          . as $part | $saved[($part.id|tostring)] as $entry |
+          select($entry.map == $part.map) | . + {mode:$entry.mode}) as $part ({};
+        [range(0; $sets|length) as $i |
+          select($sets[$i].map == $part.map and (($sets[$i].partitions // [] | index($part.id)) != null)) | $i] as $fixed |
+        (if ($fixed|length)>0 then $fixed else
+          [range(0; $sets|length) as $i |
+          select($sets[$i].map == $part.map and ($sets[$i].partitions // [] | length)==0) | $i]
+        end) as $matches |
+        if ($matches|length) != 1 then error("Ambiguous Security Zones partition \($part.id)")
+        else .[($matches[0]|tostring)][($part.id|tostring)] = $part.mode end
+      ) as $assigned |
+      .spec.serverGroup.template.spec.sets |= (
+        to_entries | map(
+          .key as $index | .value |
+          ($assigned[($index|tostring)] // {}) as $by_id |
+          (.podSpecs // []) as $pods |
+          if ((.map|buildable) and (($pods|length)>0 or ($by_id|length)>0)) then
+            .map as $map |
+            .podSpecs = (
+              ($pods | map(
+                . as $pod | $by_id[(.index|tostring)] as $mode |
+                if $mode != null and ($pod.map // $map) != $map then error("Security Zones pod map changed") else project($mode) end |
+                select(((keys - ["index"])|length)>0 or $pod == .)
+              )) +
+              [$by_id|to_entries[]|(.key|tonumber) as $id |
+                select(all($pods[]; .index != $id)) |
+                .value as $mode | {index:$id} | project($mode)]
+            ) |
+            if (.podSpecs|length)==0 then del(.podSpecs) else . end
+          else . end
+        )
+      )
+    ' "$WORK/bg.json" > "$WORK/next.json"
+    if ! jq -e --slurpfile new "$WORK/next.json" '. == $new[0]' "$WORK/bg.json" >/dev/null; then
+        mv "$WORK/next.json" "$WORK/bg.json"
+        COUNT=$((COUNT+1))
+    fi
+fi
 if jq -e '.data["clocks.json"] != null' "$WORK/store.json" >/dev/null; then
     # Keep the rest of each Game.ini verbatim. Replace only the clock block we own.
     jq --slurpfile store "$WORK/store.json" '

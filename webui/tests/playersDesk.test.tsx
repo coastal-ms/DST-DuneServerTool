@@ -5,6 +5,7 @@ import { getPlayers, getPlayerSummary, getPlayerStats, giveSolari, deleteAccount
 import { getPlayerActionTools } from '../src/pages/gameplay/players/sections'
 import { playerToolHome } from '../src/pages/gameplay/players/PlayerManagement'
 import { COMMAND_DECK_KEY } from '../src/hooks/useCommandDeck'
+import { getItemCatalog, getItemPackages, giveItems, saveItemPackage, type ItemPackage } from '../src/api/gameplay'
 
 vi.mock('../src/pages/gameplay/players/coriolis', () => ({ CoriolisAdmin: () => <div>Existing lifecycle controls</div> }))
 vi.mock('../src/pages/gameplay/players/base-water', () => ({ BaseWaterAdmin: () => <div>Existing water controls</div> }))
@@ -12,6 +13,7 @@ vi.mock('../src/api/gameplay', async importOriginal => ({
   ...await importOriginal<typeof import('../src/api/gameplay')>(),
   getPlayers: vi.fn(), getPlayerSummary: vi.fn(), getPlayerStats: vi.fn(), giveSolari: vi.fn(), deleteAccount: vi.fn(), unlockTestingStations: vi.fn(), grantAllSkills: vi.fn(), getTrainerCatalog: vi.fn(), getTrainerStatus: vi.fn(),
   getContracts: vi.fn(), completeContract: vi.fn(), applyProgressionPreset: vi.fn(),
+  getItemCatalog: vi.fn(), getItemPackages: vi.fn(), giveItems: vi.fn(), saveItemPackage: vi.fn(),
 }))
 const players: Player[] = [
   { id: 41, account_id: 51, controller_id: 61, name: 'Aster', class: 'Mentat', map: 'Survival_1', faction_id: 1, faction_name: 'Atreides', online_status: 'Offline' },
@@ -60,6 +62,44 @@ function submit(name: string) {
   fireEvent.click(within(screen.getByRole('region', {name: 'Player tools'})).getAllByRole('button', {name, exact: true}).find(button => !button.hasAttribute('aria-expanded'))!)
 }
 describe('Player workspace', () => {
+  it('creates and edits a package with an empty directory and offers it for delivery when a character is selected', async () => {
+    window.history.replaceState(null, '', window.location.pathname)
+    let packages: ItemPackage[] = []
+    vi.mocked(getPlayers).mockResolvedValueOnce({ source: 'live', players: [] })
+    vi.mocked(getItemCatalog).mockResolvedValue([])
+    vi.mocked(getItemPackages).mockImplementation(async () => packages)
+    vi.mocked(saveItemPackage).mockImplementation(async draft => {
+      const saved = { ...draft, id: draft.id ?? 'starter' }
+      packages = [saved]
+      return saved
+    })
+
+    render(<PlayersTab />)
+    await screen.findByText('No players match.')
+    fireEvent.click(screen.getByRole('button', { name: /^Item packages/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'New', exact: true }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Package name' }), { target: { value: 'Starter kit' } })
+    fireEvent.change(screen.getByPlaceholderText('type to search by name or template id'), { target: { value: 'Combat_Test' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save package' }))
+    await screen.findByRole('option', { name: 'Starter kit (1)' })
+    expect(screen.queryByRole('button', { name: /^Give to/ })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Package name' }), { target: { value: 'Updated kit' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save package' }))
+    await screen.findByRole('option', { name: 'Updated kit (1)' })
+    expect(saveItemPackage).toHaveBeenLastCalledWith({
+      id: 'starter', name: 'Updated kit', items: [{ template: 'Combat_Test', qty: 1, quality: 0 }],
+    })
+    expect(giveItems).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh', exact: true }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Inspect Aster (41)' }))
+    await findTool('give package', /^Give Package/)
+    await screen.findByRole('option', { name: 'Updated kit (1)' })
+    expect(screen.getByRole('button', { name: 'Give to Aster' })).toBeEnabled()
+  })
+
   it('explains that maxing attributes requires a crafted augment in the character inventory', async () => {
     await selectPlayer()
     const tools = await findTool('max augment', /^Max Augment Attributes/)
@@ -303,9 +343,11 @@ it('distinguishes Part 1 from the two War Profiteer endings', async () => {
   await selectPlayer()
   await findTool('Complete Contracts', /Complete Contracts/)
   const list = await screen.findByRole('listbox', { name: 'Contract' })
+  await waitFor(() => expect(list).toHaveValue(contracts[0].id))
   expect(within(list).getByRole('option', { name: /Part 1 only/ })).toHaveValue(contracts[0].id)
   expect(within(list).getByRole('option', { name: /Finish using poison/ })).toHaveValue(contracts[2].id)
   fireEvent.change(list, { target: { value: contracts[1].id } })
+  expect(list).toHaveValue(contracts[1].id)
   submit('Complete Contract')
   await waitFor(() => expect(completeContract).toHaveBeenCalledExactlyOnceWith(51, contracts[1].id))
 })

@@ -11,6 +11,8 @@ type StatusCtx = {
   error: string | null
   refresh: () => Promise<void>
   forceRefresh: (skipPortRecheck?: boolean) => Promise<void>
+  vmManagementUpdate: { phase: 'checking' | 'current' } | { phase: 'failed'; message: string } | null
+  retryVmManagementUpdate: () => void
 }
 
 const Ctx = createContext<StatusCtx | null>(null)
@@ -79,30 +81,55 @@ export function StatusProvider({ children }: { children: ReactNode }) {
   })
   const connectedVm = !soloOnly && s.data?.vm.running ? s.data.vm : undefined
   const backend = connectedVm && (connectedVm.backend ?? 'kubernetes')
+  const [vmManagementUpdate, setVmManagementUpdate] = useState<StatusCtx['vmManagementUpdate']>(null)
+  const vmManagementRetry = useRef<(() => void) | undefined>(undefined)
   useEffect(() => {
+    setVmManagementUpdate(null)
     if (!backend || !['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname)) return
+    const nextGen = backend === 'nextgen'
     let disposed = false
+    let inFlight = false
     let retry: number | undefined
     const update = async () => {
+      if (disposed || inFlight) return
+      window.clearTimeout(retry)
+      inFlight = true
+      if (nextGen) setVmManagementUpdate({ phase: 'checking' })
       try {
-        const result = await api<{pending?: boolean}>(backend === 'nextgen'
+        const result = await api<{ok?: boolean; pending?: boolean}>(nextGen
           ? '/api/commands/run/update-runtime' : '/api/v1/maps/vm-helper/resume', {
           method: 'POST',
           body: JSON.stringify({ automatic: true }),
         })
-        if (!disposed && result?.pending) retry = window.setTimeout(update, 30_000)
+        if (!disposed) {
+          if (nextGen && !result?.pending) {
+            if (result?.ok !== true) throw new Error('DST could not confirm the VM management software is up to date.')
+            setVmManagementUpdate({ phase: 'current' })
+          }
+          if (result?.pending) retry = window.setTimeout(update, 30_000)
+        }
       } catch (error) {
+        if (!disposed && nextGen) {
+          setVmManagementUpdate({
+            phase: 'failed',
+            message: error instanceof Error ? error.message : 'DST could not reach the paired VM.',
+          })
+        }
         if (!disposed && (!(error instanceof ApiError) || error.status === 409 || error.status >= 500)) {
           retry = window.setTimeout(() => { void update() }, 60_000)
         }
+      } finally {
+        inFlight = false
       }
     }
+    if (nextGen) vmManagementRetry.current = () => { void update() }
     void update()
     return () => {
       disposed = true
+      vmManagementRetry.current = undefined
       window.clearTimeout(retry)
     }
-  }, [backend, connectedVm?.name])
+  }, [backend, connectedVm?.name, connectedVm?.ip])
 
   const [forcing, setForcing] = useState(false)
   const [forceError, setForceError] = useState<string | null>(null)
@@ -117,6 +144,8 @@ export function StatusProvider({ children }: { children: ReactNode }) {
     status:   soloOnly ? null : s.data ?? cachedStatus,
     loading:  !soloOnly && (s.loading || forcing),
     error:    soloOnly ? null : forceError ?? s.error,
+    vmManagementUpdate: backend === 'nextgen' ? vmManagementUpdate : null,
+    retryVmManagementUpdate: () => vmManagementRetry.current?.(),
     refresh:  s.refresh,
     forceRefresh: async (skipPortRecheck) => {
       if (soloOnly) return

@@ -144,7 +144,8 @@ it('keeps manual mode off, saves files only and leaves the battlegroup stopped',
   state.managed = false
   render(<ServerSettings />)
   const dialog = await editBothAndReview()
-  expect(dialog).toHaveTextContent('files only')
+  expect(dialog).toHaveTextContent('stop the battlegroup and save the files')
+  expect(dialog).toHaveTextContent('Configuration management stays off')
   expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save files; leave stopped' }))
   expect(await screen.findByText(/Settings saved to files only/, {}, { timeout: 4000 })).toBeInTheDocument()

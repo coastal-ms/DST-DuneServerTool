@@ -850,6 +850,13 @@ function SortableMapCard({ map: m, busy, onToggle, onPartySharing, elapsed, load
           </div>
         </label>
       </div>
+      {!!m.namedPartitions?.length && (
+        <ul className="space-y-1 rounded border border-border px-2.5 py-2 text-xs text-text-muted" aria-label="Named partitions">
+          {m.namedPartitions.map(({ partitionId, name }) => (
+            <li key={partitionId}><span className="text-text">{name}</span> · partition {partitionId}</li>
+          ))}
+        </ul>
+      )}
       {m.map.startsWith('DeepDesert_1') && !m.enabled && (
         <p className="text-xs text-text-dim">If travel stalls, enable keep-warm here and wait for Ready for travel before retrying.</p>
       )}

@@ -138,18 +138,28 @@ function Save-DuneNextGenTwilightLock {
     return $result
 }
 
-function Get-DuneNextGenMapSettings {
-    param([string]$World, [string]$Target, [hashtable]$Change)
+function Get-DuneNextGenMapSettingsTargets {
+    param([string]$World)
 
     $worldStatus = Get-DuneNextGenPreviewStatus -ExpectedWorld $World
-    $targets = @(foreach ($map in @($worldStatus.maps | Sort-Object partition)) {
-        if ([int]$map.partition -le 0 -or [int]$map.partition -eq 2 -or
+    foreach ($map in @($worldStatus.maps | Sort-Object partition)) {
+        if ([int]$map.partition -le 0 -or
             $map.map -notmatch '^(Survival|DeepDesert|PolarCap)_[1-9][0-9]*$') { continue }
         $definition = Get-DuneNextGenMapDefinition -Name $map.map
         $label = if ($definition) { $definition.label } else { _Get-DuneSpinUpLabel -Map $map.map }
         $partition = [int]$map.partition
-        @{id="${World}:$partition"; label="$label - partition $partition"; partition=$partition}
-    })
+        @{
+            id="${World}:$partition"
+            label=Format-DuneMapSettingsLabel -MapLabel $label -Partition $partition -DisplayName $map.displayName
+            partition=$partition
+            map=[string]$map.map
+        }
+    }
+}
+
+function Get-DuneNextGenMapSettings {
+    param([string]$World, [string]$Target, [hashtable]$Change)
+    $targets = @(Get-DuneNextGenMapSettingsTargets -World $World)
     if (-not $Target) { return @{targets=$targets} }
     $selected = $targets | Where-Object id -CEQ $Target | Select-Object -First 1
     if (-not $selected) { throw 'Choose a map instance in the selected world.' }

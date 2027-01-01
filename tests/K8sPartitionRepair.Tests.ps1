@@ -1,7 +1,59 @@
 BeforeAll {
     . (Join-Path $PSScriptRoot '../app/lib/K8s.ps1')
+    . (Join-Path $PSScriptRoot '../app/server/lib/Sietch.ps1')
     function Invoke-V6Ssh { param($Ip,$Cmd,$TimeoutSec,$StdinData,[switch]$SeparateStreams) }
     function Get-V6DbPort { 15432 }
+}
+
+Describe 'Kubernetes Deep Desert availability' {
+    It 'keeps the catalog and names while limiting direct travel to the original partition' {
+        $bg = @{
+            metadata=@{uid='fixture';resourceVersion='17';annotations=@{unrelated='keep'}}
+            spec=@{
+                database=@{template=@{spec=@{deployment=@{spec=@{worldPartitions=@(
+                    @{map='DeepDesert_1';partitions=@(@{id=8;dimension=0},@{id=39;dimension=1})}
+                    @{map='Overmap';partitions=@(@{id=2;dimension=0})}
+                )}}}}}
+                serverGroup=@{template=@{spec=@{sets=@(
+                    @{map='DeepDesert_1';partitions=@(8,39);podSpecs=@(
+                        @{ index=39; arguments=@("Bgd.ServerDisplayName 'South'") }
+                    )}
+                    @{map='Overmap';partitions=@(2);podSpecs=@(
+                        @{ index=2; arguments=@('-Unrelated=keep','-execcmds="igw.travel.dimensionselection.enabled 1,Demo.Command"') }
+                    )}
+                )}}}
+                utilities=@{director=@{spec=@{configFiles=@{files=@{
+                    'director.ini'="[ InstancingModes ]`r`nDeepDesert_1=Dimension`r`nPolarCap_1=ClassicalInstancing`r`n[ DeepDesert_1 ]`r`nEnforceSameHomeDimensionForAll=false`r`nMinServers=0`r`n"
+                }}}}}
+            }
+            status=@{servers=@(@{partitionMap='DeepDesert_1';partitionIndex=8},@{partitionMap='DeepDesert_1';partitionIndex=39})}
+        } | ConvertTo-Json -Depth 30 | ConvertFrom-Json
+        $patch = @(Get-DuneK8sDeepDesertAvailabilityPatch -Bg $bg -Partition 39 -Enabled $false)
+        ($patch | Where-Object path -like '*/sets/0/partitions').value | Should -Be @(8)
+        $ini = ($patch | Where-Object path -like '*/director.ini').value
+        $ini | Should -Match 'DeepDesert_1=ClassicalInstancing'
+        $ini | Should -Match 'EnforceSameHomeDimensionForAll=true'
+        $ini | Should -Match 'PolarCap_1=ClassicalInstancing'
+        $ini | Should -Match 'MinServers=0'
+        @($patch | Where-Object path -like '*worldPartitions*').Count | Should -Be 0
+        $overland = ($patch | Where-Object path -like '*/sets/1/podSpecs').value[0]
+        $overland.arguments[0] | Should -Be '-Unrelated=keep'
+        $overland.arguments[1] | Should -Be '-execcmds="igw.travel.dimensionselection.enabled 1,Demo.Command,igw.travel.dimensionselection.enabled  0"'
+
+        $bg.metadata.annotations | Add-Member -NotePropertyName 'duneservertool.com/disabled-deep-deserts' -NotePropertyValue '[39]'
+        $extra = Get-V6ConfiguredDeepDesertInstancesFromBg -Bg $bg | Where-Object partitionId -eq 39
+        $extra.enabled | Should -BeFalse
+        $extra.name | Should -Be 'South'
+        (Get-V6DeepDesertInstancesFromBg -Bg $bg).PartitionId | Should -Be @(8)
+        $bg.spec.utilities.director.spec.configFiles.files.'director.ini' = $ini
+        $bg.spec.serverGroup.template.spec.sets[1].podSpecs[0].arguments = $overland.arguments
+        $restored = @(Get-DuneK8sDeepDesertAvailabilityPatch -Bg $bg -Partition 39 -Enabled $true)
+        ($restored | Where-Object path -like '*/sets/0/partitions').value | Should -Be @(8,39)
+        ($restored | Where-Object path -like '*/director.ini').value | Should -Match 'DeepDesert_1=Dimension'
+        ($restored | Where-Object path -like '*/sets/1/podSpecs').value[0].arguments[1] |
+            Should -Be '-execcmds="igw.travel.dimensionselection.enabled 1,Demo.Command"'
+        { Get-DuneK8sDeepDesertAvailabilityPatch -Bg $bg -Partition 8 -Enabled $false } | Should -Throw '*only*additional*'
+    }
 }
 
 Describe 'Kubernetes startup map repair' {

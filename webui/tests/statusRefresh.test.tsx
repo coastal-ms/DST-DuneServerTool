@@ -62,3 +62,58 @@ it('shows manual refresh progress, coalesces repeat clicks and surfaces failures
   expect(screen.getByRole('alert')).toHaveTextContent('Status refresh failed: Connection interrupted')
   expect(screen.getByText('Idle')).toBeInTheDocument()
 })
+
+it('surfaces a failed automatic VM management update and lets the user retry it', async () => {
+  const update = vi.fn()
+    .mockRejectedValueOnce(new Error('The guest is busy.'))
+    .mockResolvedValueOnce({ ok: true, changed: 1 })
+  request.mockImplementation((path: string) => {
+    if (path === '/api/status') {
+      return Promise.resolve({ ts: new Date().toISOString(), vm: { name: 'NextGen', running: true, backend: 'nextgen' } })
+    }
+    if (path === '/api/commands/run/update-runtime') return update()
+    throw new Error(`Unexpected ${path}`)
+  })
+  function Consumer() {
+    const { vmManagementUpdate, retryVmManagementUpdate } = useStatus()
+    return <>
+      <output>{vmManagementUpdate?.phase ?? 'Idle'}</output>
+      {vmManagementUpdate?.phase === 'failed' && <>
+        <p role="alert">{vmManagementUpdate.message}</p>
+        <button onClick={retryVmManagementUpdate}>Retry update</button>
+      </>}
+    </>
+  }
+  render(<StatusProvider><Consumer /></StatusProvider>)
+  expect(await screen.findByRole('alert')).toHaveTextContent('The guest is busy.')
+  expect(update).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Retry update' }))
+  await screen.findByText('current')
+  expect(update).toHaveBeenCalledTimes(2)
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(request).toHaveBeenCalledWith('/api/commands/run/update-runtime', {
+    method: 'POST', body: JSON.stringify({ automatic: true }),
+  })
+})
+
+it('keeps the VM management status current after an already-up-to-date check', async () => {
+  request.mockImplementation((path: string) => {
+    if (path === '/api/status' || path === '/api/status/refresh') {
+      return Promise.resolve({ ts: new Date().toISOString(), vm: { name: 'NextGen', running: true, backend: 'nextgen' } })
+    }
+    if (path === '/api/commands/run/update-runtime') return Promise.resolve({ ok: true, changed: 0 })
+    throw new Error(`Unexpected ${path}`)
+  })
+  function Consumer() {
+    const { vmManagementUpdate, forceRefresh } = useStatus()
+    return <>
+      <output>{vmManagementUpdate?.phase ?? 'Idle'}</output>
+      <button onClick={() => void forceRefresh()}>Refresh status</button>
+    </>
+  }
+  render(<StatusProvider><Consumer /></StatusProvider>)
+  await screen.findByText('current')
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Refresh status' })) })
+  expect(screen.getByText('current')).toBeInTheDocument()
+  expect(request.mock.calls.filter(([path]) => path === '/api/commands/run/update-runtime')).toHaveLength(1)
+})

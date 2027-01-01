@@ -117,12 +117,25 @@ Register-DuneRoute -Method POST -Path '/api/server/name' -Handler {
             return
         }
         $nextGen = Get-DuneSelectedNextGenWorld -Request $req
+        $stoppedOnly = (Get-DuneBodyValue -Body $body -Name 'stoppedOnly') -eq $true
+        if ($stoppedOnly -and -not $nextGen) {
+            Write-DuneError -Response $res -Status 409 -Message 'The selected server changed. Refresh before renaming.'
+            return
+        }
         if ($nextGen) {
             try {
-                $result = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action server-rename -Payload @{name=$name}
+                $payload = @{name=$name}
+                if ($stoppedOnly) {
+                    $payload.stoppedOnly = $true
+                }
+                $result = Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action server-rename -Payload $payload
                 Write-DuneJson -Response $res -Body $result
             } catch {
-                Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message
+                $message = $_.Exception.Message
+                if ($stoppedOnly -and $message -like '*Enter a server name.*') {
+                    $message = 'In Commands, run Update VM Management Software, then retry the rename.'
+                }
+                Write-DuneError -Response $res -Status 409 -Message $message
             }
             return
         }

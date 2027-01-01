@@ -341,6 +341,7 @@ export type BaseBackupGuardState = {
 
 export type CrossMapRestoreState = {
   available: boolean
+  updateAvailable?: boolean
   enabled?: boolean
   applied?: boolean
   supported?: boolean

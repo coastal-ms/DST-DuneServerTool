@@ -60,18 +60,35 @@ def resource_name(identity, name):
     return identity + "-" + re.sub("[^a-z0-9-]", "-", name.lower()).strip("-")
 
 
-def director_config(source, maps):
+def uses_fixed_deep_desert(template):
+    return sum(row["map"] == "DeepDesert_1" and not row.get("blocked")
+               for row in template.get("partitions", ())) > 1
+
+
+def restores_stock_deep_desert(template):
+    return (not uses_fixed_deep_desert(template)
+            and any(row["map"] == "DeepDesert_1" and row.get("blocked")
+                    for row in template.get("partitions", ())))
+
+
+def director_config(source, maps, *, fixed_deep_desert=False, stock_deep_desert=False):
     """Keep stock section settings and enable scaling for the installed maps."""
     headers = list(re.finditer(r"(?m)^[ \t]*\[[ \t]*([^\]\r\n]+?)[ \t]*\][ \t]*\r?$", source))
     parts = [source[:headers[0].start()] if headers else source]
     pending = set(maps)
+    dimensions = [name for name in ("Survival_1", "DeepDesert_1")
+                  if name in maps and (name == "Survival_1" or fixed_deep_desert or stock_deep_desert)]
+    dimension_lines = "".join(
+        f"{name}={'ClassicalInstancing' if name == 'DeepDesert_1' and stock_deep_desert else 'Dimension'}\n"
+        for name in dimensions)
     for i, header in enumerate(headers):
         name = header[1]
         section = source[header.start():headers[i + 1].start() if i + 1 < len(headers) else len(source)]
-        if name.casefold() == "instancingmodes" and "Survival_1" in maps:
+        if name.casefold() == "instancingmodes" and dimensions:
             # The Director reserves incoming transfers through DimensionMaps.
-            body = re.sub(r"(?mi)^[ \t]*Survival_1[ \t]*=.*(?:\r?\n|$)", "", section)
-            parts.append(body.rstrip() + "\nSurvival_1=Dimension\n")
+            keys = "|".join(dimensions)
+            body = re.sub(rf"(?mi)^[ \t]*(?:{keys})[ \t]*=.*(?:\r?\n|$)", "", section)
+            parts.append(body.rstrip() + "\n" + dimension_lines)
             continue
         if name not in maps:
             parts.append(section)
@@ -80,19 +97,23 @@ def director_config(source, maps):
         body = re.sub(r"(?mi)^[ \t]*(?:EnableAutomaticInstanceScaling|MinServers|NumExtraServers)[ \t]*=.*(?:\r?\n|$)", "", section)
         if name not in PRIMARY:
             body = re.sub(r"(?mi)^[ \t]*InstanceScalingThrottlingSeconds[ \t]*=.*(?:\r?\n|$)", "", body)
-        parts.append(body.rstrip() + "\n" + scale_config(name))
+        if name == "DeepDesert_1" and (fixed_deep_desert or stock_deep_desert):
+            body = re.sub(r"(?mi)^[ \t]*EnforceSameHomeDimensionForAll[ \t]*=.*(?:\r?\n|$)", "", body)
+        parts.append(body.rstrip() + "\n" + scale_config(name, fixed_deep_desert, stock_deep_desert))
     for name in sorted(pending):
-        parts.append(f"\n[ {name} ]\n" + scale_config(name))
-    if "Survival_1" in maps and not any(header[1].casefold() == "instancingmodes" for header in headers):
-        parts.append("\n[ InstancingModes ]\nSurvival_1=Dimension\n")
+        parts.append(f"\n[ {name} ]\n" + scale_config(name, fixed_deep_desert, stock_deep_desert))
+    if dimensions and not any(header[1].casefold() == "instancingmodes" for header in headers):
+        parts.append("\n[ InstancingModes ]\n" + dimension_lines)
     return "".join(parts)
 
 
-def scale_config(name):
+def scale_config(name, fixed_deep_desert=False, stock_deep_desert=False):
     primary = name in PRIMARY
     config = f"EnableAutomaticInstanceScaling={str(not primary).lower()}\nMinServers={int(primary)}\nNumExtraServers=0\n"
     if not primary:
         config += f"InstanceScalingThrottlingSeconds={OPTIONAL_SCALE_INTERVAL}\n"
+    if name == "DeepDesert_1" and (fixed_deep_desert or stock_deep_desert):
+        config += f"EnforceSameHomeDimensionForAll={str(stock_deep_desert).lower()}\n"
     return config
 
 
@@ -432,7 +453,10 @@ def main():
     database.pop("superPassword", None)
     database.pop("superUser", None)
     files = blueprint["spec"]["utilities"]["director"]["spec"]["configFiles"]["files"]
-    files["director.ini"] = director_config(files["director.ini"], {name for name in partitions.values()})
+    files["director.ini"] = director_config(
+        files["director.ini"], set(partitions.values()), fixed_deep_desert=uses_fixed_deep_desert(template),
+        stock_deep_desert=restores_stock_deep_desert(template),
+    )
     def invoke(action, partition=None):
         return control.invoke(action, world_id, partition, address)
     def guarded(action, partition):

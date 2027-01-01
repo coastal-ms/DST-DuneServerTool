@@ -186,12 +186,14 @@ function Get-V6SietchList {
         }
     }
 
+    $deserts = @(Get-V6ConfiguredDeepDesertInstancesFromBg -Bg $bg)
     return @{
         Ns                = $info.Ns
         Name              = $info.Name
         Sietches          = $list
         SietchCount       = $list.Count
-        DesertCount       = @($worldPartitions | Where-Object map -eq 'DeepDesert_1' | ForEach-Object { $_.partitions }).Count
+        DesertCount       = $deserts.Count
+        DesertInstances   = $deserts
         MaxPartitionId    = $maxPartitionId
         TotalSets         = $sets.Count
         WorldPartitions   = $worldPartitions.Count
@@ -343,17 +345,94 @@ function Get-V6SietchNames {
     return $names
 }
 
-# Return only live DeepDesert_1 instances reported by battlegroup status.servers.
-# Static worldPartitions and set replicas are intentionally ignored: Director-
-# driven Deep Desert can be running while its template set still says replicas=0.
-function Get-V6DeepDesertInstancesFromBg {
+$script:V6DisabledDeepDeserts = 'duneservertool.com/disabled-deep-deserts'
+$script:V6DirectorIniPointer = '/spec/utilities/director/spec/configFiles/files/director.ini'
+
+function Get-V6DisabledDeepDesertIds {
+    param([Parameter(Mandatory)]$Bg)
+    if (-not $Bg.metadata.annotations) { return }
+    $property = $Bg.metadata.annotations.PSObject.Properties[$script:V6DisabledDeepDeserts]
+    if ($property) {
+        $values = ConvertFrom-Json -InputObject $property.Value -NoEnumerate -ErrorAction Stop
+        if ($values -isnot [array] -or @($values | Where-Object { "$_" -cnotmatch '^[1-9][0-9]{0,8}$' }).Count) {
+            throw 'The saved disabled Deep Desert partitions are invalid.'
+        }
+        foreach ($value in $values) { [int]$value }
+    }
+}
+
+function Set-V6DeepDesertRoutingIni {
+    param([Parameter(Mandatory)][string]$Ini, [Parameter(Mandatory)][int]$ActiveCount)
+    $eol = if ($Ini.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $mode = if ($ActiveCount -eq 1) { 'ClassicalInstancing' } else { 'Dimension' }
+    $sameHome = if ($ActiveCount -eq 1) { 'true' } else { 'false' }
+    foreach ($entry in @(
+        @{ section='InstancingModes'; key='DeepDesert_1'; value=$mode }
+        @{ section='DeepDesert_1'; key='EnforceSameHomeDimensionForAll'; value=$sameHome }
+    )) {
+        $sectionPattern = '(?im)^([ 	]*\[[ \t]*' + $entry.section + '[ \t]*\][ \t]*)(?:\r?\n|$)[\s\S]*?(?=^[ \t]*\[|\z)'
+        $sections = [regex]::Matches($Ini, $sectionPattern)
+        if ($sections.Count -gt 1) { throw "Duplicate Director section $($entry.section)." }
+        $setting = "$($entry.key)=$($entry.value)$eol"
+        if ($sections.Count -eq 0) {
+            $Ini = $Ini.TrimEnd("`r", "`n") + "$eol$eol[ $($entry.section) ]$eol$setting"
+        } else {
+            $section = $sections[0]
+            $clean = $section.Value -replace ('(?im)^[ \t]*' + $entry.key + '[ \t]*=[^\r\n]*(?:\r?\n|$)'), ''
+            if ($entry.section -eq 'DeepDesert_1') {
+                $clean = [regex]::Replace($clean, '(?im)^([ \t]*MinServers[ \t]*=[ \t]*)(\d+)', {
+                    param($line)
+                    $line.Groups[1].Value + [math]::Min([long]$line.Groups[2].Value, $ActiveCount)
+                })
+            }
+            $Ini = $Ini.Remove($section.Index, $section.Length).Insert(
+                $section.Index, $clean.TrimEnd("`r", "`n") + $eol + $setting)
+        }
+    }
+    return $Ini
+}
+
+function Get-V6OverlandTravelPickerPatch {
+    param([Parameter(Mandatory)]$Bg, [bool]$DirectTravel)
+    $world = $Bg.spec.database.template.spec.deployment.spec.worldPartitions
+    $overland = @($world | Where-Object map -ceq 'Overmap' | ForEach-Object partitions)
+    $sets = @($Bg.spec.serverGroup.template.spec.sets)
+    $indexes = @(for ($index=0; $index -lt $sets.Count; $index++) {
+        if ($sets[$index].map -ceq 'Overmap') { $index }
+    })
+    if ($overland.Count -ne 1 -or [int]$overland[0].id -le 0 -or $indexes.Count -ne 1) {
+        throw 'The Overland server could not be verified for direct travel.'
+    }
+    $set = $sets[$indexes[0]]
+    $path = "/spec/serverGroup/template/spec/sets/$($indexes[0])/podSpecs"
+    $id = [int]$overland[0].id
+    $specs = @($set.podSpecs | Where-Object { $null -ne $_ })
+    $existing = @($specs | Where-Object { [int]$_.index -eq $id })
+    if ($existing.Count -gt 1) { throw 'The Overland server has duplicate startup overrides.' }
+    if (-not $DirectTravel -and -not $existing.Count) { return }
+    $spec = if ($existing.Count) { _Copy-V6PodSpec -PodSpec $existing[0] } else { @{index=$id} }
+    # The exact managed command includes two spaces. Leave ordinary administrator commands intact.
+    $managed = 'igw.travel.dimensionselection.enabled  0'
+    $command = if ($DirectTravel) { $managed } else { $null }
+    $argsBefore = @($spec.arguments | Where-Object { $null -ne $_ })
+    $argsAfter = @(_Set-V6ExecCommand -Arguments $argsBefore -CommandName $managed -Command $command)
+    if ($existing.Count -and (ConvertTo-Json -InputObject $argsBefore -Compress) -ceq (ConvertTo-Json -InputObject $argsAfter -Compress)) { return }
+    $spec.arguments = $argsAfter
+    $revised = @($specs | Where-Object { [int]$_.index -ne $id })
+    if (_Test-V6PodSpecHasOverrides -PodSpec $spec) { $revised += $spec }
+    if ($revised.Count) { return @{op='add';path=$path;value=$revised} }
+    return @{op='remove';path=$path}
+}
+
+function Get-V6ConfiguredDeepDesertInstancesFromBg {
     param([Parameter(Mandatory)]$Bg)
 
     $configured = @{}
+    $disabled = @(Get-V6DisabledDeepDesertIds -Bg $Bg)
     foreach ($wp in @($Bg.spec.database.template.spec.deployment.spec.worldPartitions)) {
         if ("$($wp.map)" -ne 'DeepDesert_1') { continue }
         foreach ($p in @($wp.partitions)) {
-            if ($p.PSObject.Properties['id'] -and [int]$p.id -gt 0) { $configured[[int]$p.id] = $true }
+            if ($p.PSObject.Properties['id'] -and [int]$p.id -gt 0) { $configured[[int]$p.id] = $p }
         }
     }
 
@@ -373,6 +452,22 @@ function Get-V6DeepDesertInstancesFromBg {
         }
     }
 
+    foreach ($id in @($configured.Keys | Sort-Object)) {
+        $partition = $configured[$id]
+        @{ partitionId = $id; name = [string]$names[$id]; dimension = [int]$partition.dimension
+           enabled = $id -notin $disabled -and -not $partition.disable
+           canDisable = [int]$partition.dimension -gt 0 -and -not $partition.disable }
+    }
+}
+
+# Live status is authoritative for running Director-managed instances.
+function Get-V6DeepDesertInstancesFromBg {
+    param([Parameter(Mandatory)]$Bg)
+
+    $configured = @{}
+    foreach ($entry in @(Get-V6ConfiguredDeepDesertInstancesFromBg -Bg $Bg)) {
+        if ($entry.enabled) { $configured[$entry.partitionId] = $entry.name }
+    }
     $servers = @()
     try { $servers = @($Bg.status.servers) } catch {}
     if (-not $servers -or $servers.Count -eq 0) {
@@ -393,7 +488,7 @@ function Get-V6DeepDesertInstancesFromBg {
             Phase             = if ($server.PSObject.Properties['phase']) { "$($server.phase)" } else { 'Unknown' }
             Ready             = if ($server.PSObject.Properties['ready']) { [bool]$server.ready } else { $false }
             GamePort          = if ($server.PSObject.Properties['gamePort']) { [int]$server.gamePort } else { 0 }
-            ServerDisplayName = if ($names.ContainsKey($id)) { [string]$names[$id] } else { $null }
+            ServerDisplayName = if ($configured[$id]) { $configured[$id] } else { $null }
         })
     }
     return @($instances.ToArray() | Sort-Object PartitionId -Unique)
@@ -439,7 +534,9 @@ function Set-V6SietchConfig {
         [Parameter(Mandatory)][string]$Ip,
         [Parameter(Mandatory)][int]$Count,
         [int]$DesertCount = 0,
-        [string[]]$Names   # $null = clear names; else one per sietch (index 0 = primary)
+        [string[]]$Names,
+        [hashtable]$DesertNames,
+        [switch]$DesertNamesOnly
     )
     if ($Count -lt 1) { throw "Sietch count must be at least 1." }
     if ($Count -gt 6) { throw "Sietch count must be 6 or fewer." }
@@ -448,6 +545,42 @@ function Set-V6SietchConfig {
     $bg   = $info.Bg
     $sets = $bg.spec.serverGroup.template.spec.sets
     $worldPartitions = $bg.spec.database.template.spec.deployment.spec.worldPartitions
+    $desertNamePatch = $null
+    if ($DesertNames.Count -gt 0) {
+        $configured = @(Get-V6ConfiguredDeepDesertInstancesFromBg -Bg $bg)
+        $desertSets = @(for ($i = 0; $i -lt $sets.Count; $i++) {
+            if ($sets[$i].map -eq 'DeepDesert_1') { $i }
+        })
+        if ($desertSets.Count -ne 1 -or -not $bg.metadata.resourceVersion) { throw 'Cannot verify the selected Deep Desert configuration.' }
+        $desertSet = $sets[$desertSets[0]]
+        $overrides = [ordered]@{}
+        foreach ($spec in $desertSet.podSpecs) {
+            if ($null -ne $spec) { $overrides[[string]$spec.index] = _Copy-V6PodSpec -PodSpec $spec }
+        }
+        foreach ($partition in $DesertNames.Keys) {
+            $value = $DesertNames[$partition]
+            if ([string]$partition -notin @($configured | ForEach-Object { [string]$_.partitionId }) -or
+                $value -isnot [string] -or $value.Trim() -notmatch '^[\w .()&-]{0,50}$') {
+                throw 'Enter valid names for existing Deep Desert partitions.'
+            }
+            $key = [string]$partition
+            $spec = if ($overrides.Contains($key)) { $overrides[$key] } else { @{ index = [int]$key } }
+            $command = if ($value.Trim()) { "Bgd.ServerDisplayName '$($value.Trim())'" } else { $null }
+            $spec.arguments = @(_Set-V6ExecCommand -Arguments @($spec.arguments) -CommandName 'Bgd.ServerDisplayName' -Command $command)
+            if (_Test-V6PodSpecHasOverrides -PodSpec $spec) { $overrides[$key] = $spec }
+            else { $overrides.Remove($key) }
+        }
+        $path = "/spec/serverGroup/template/spec/sets/$($desertSets[0])/podSpecs"
+        if ($overrides.Count) { $desertNamePatch = @{op='add';path=$path;value=@($overrides.Values | ForEach-Object { $_ })} }
+        elseif ($desertSet.PSObject.Properties['podSpecs']) { $desertNamePatch = @{op='remove';path=$path} }
+    }
+    if ($DesertNamesOnly) {
+        if (-not $desertNamePatch) { return @{Success=$true;Count=$Count;Sietches=@()} }
+        $result = _Invoke-V6BgJsonPatch -Ip $Ip -Info $info -Patches @(
+            @{op='test';path='/metadata/resourceVersion';value=$bg.metadata.resourceVersion}, $desertNamePatch
+        )
+        return @{Success=$result.Success;Count=$Count;Sietches=@();Error=$result.Error;Raw=$result.Raw}
+    }
 
     $setIdx = -1; $set = $null; $i = 0
     foreach ($s in $sets) {
@@ -491,10 +624,11 @@ function Set-V6SietchConfig {
     while ($ids.Count -lt $Count) { $maxGlobalId++; $ids += $maxGlobalId }
     $ids = @($ids | Select-Object -First $Count)
 
-    $wpParts = @()
-    for ($d = 0; $d -lt $Count; $d++) {
-        $wpParts += @{ dimension = $d; disable = $false; id = $ids[$d]; maxX = 1; maxY = 1; minX = 0; minY = 0 }
-    }
+    # With the same active layout, keep the order used by Get-V6SietchList
+    # and leave the existing partition geometry and replica settings alone.
+    $configuredIds = @($set.partitions | ForEach-Object { [int]$_ })
+    $sameHaggaLayout = ($configuredIds.Count -eq $Count -and [int]$set.replicas -eq $Count)
+    if ($sameHaggaLayout) { $ids = $configuredIds }
 
     $existingPodSpecs = @{}
     if ($set.PSObject.Properties['podSpecs'] -and $set.podSpecs) {
@@ -519,15 +653,28 @@ function Set-V6SietchConfig {
             -CommandName 'Bgd.ServerDisplayName' -Command $nameCommand)
         if (_Test-V6PodSpecHasOverrides -PodSpec $podSpec) { $podSpecs += $podSpec }
     }
+    if ($sameHaggaLayout) {
+        foreach ($id in $existingPodSpecs.Keys) {
+            if ($id -notin $ids) { $podSpecs += $existingPodSpecs[$id] }
+        }
+    }
     if ($podSpecs.Count -eq 0) { $podSpecs = $null }
 
     $setPath = "/spec/serverGroup/template/spec/sets/$setIdx"
     $wpPath  = "/spec/database/template/spec/deployment/spec/worldPartitions/$wpIdx"
     $patches = @()
-    $opParts = if ($set.PSObject.Properties['partitions']) { 'replace' } else { 'add' }
-    $patches += @{ op = $opParts; path = "$setPath/partitions"; value = $ids }
-    $opReps = if ($set.PSObject.Properties['replicas']) { 'replace' } else { 'add' }
-    $patches += @{ op = $opReps; path = "$setPath/replicas"; value = $Count }
+    if (-not $sameHaggaLayout) {
+        $wpParts = @()
+        for ($d = 0; $d -lt $Count; $d++) {
+            $wpParts += @{ dimension = $d; disable = $false; id = $ids[$d]; maxX = 1; maxY = 1; minX = 0; minY = 0 }
+        }
+        $opParts = if ($set.PSObject.Properties['partitions']) { 'replace' } else { 'add' }
+        $patches += @{ op = $opParts; path = "$setPath/partitions"; value = $ids }
+        $opReps = if ($set.PSObject.Properties['replicas']) { 'replace' } else { 'add' }
+        $patches += @{ op = $opReps; path = "$setPath/replicas"; value = $Count }
+        $opWp = if ($worldPartitions[$wpIdx].PSObject.Properties['partitions']) { 'replace' } else { 'add' }
+        $patches += @{ op = $opWp; path = "$wpPath/partitions"; value = $wpParts }
+    }
     $hasPodSpecs = ($set.PSObject.Properties['podSpecs'] -and $null -ne $set.podSpecs)
     if ($null -ne $podSpecs) {
         $opPod = if ($hasPodSpecs) { 'replace' } else { 'add' }
@@ -535,9 +682,8 @@ function Set-V6SietchConfig {
     } elseif ($hasPodSpecs) {
         $patches += @{ op = 'remove'; path = "$setPath/podSpecs" }
     }
-    $opWp = if ($worldPartitions[$wpIdx].PSObject.Properties['partitions']) { 'replace' } else { 'add' }
-    $patches += @{ op = $opWp; path = "$wpPath/partitions"; value = $wpParts }
 
+    $newIds = @()
     if ($DesertCount) {
         $deserts = @($worldPartitions | Where-Object map -eq 'DeepDesert_1')
         if ($deserts.Count -ne 1 -or !$deserts[0].partitions) { throw 'Cannot identify the existing Deep Desert.' }
@@ -547,8 +693,6 @@ function Set-V6SietchConfig {
             $ddIndex = [array]::IndexOf($worldPartitions,$deserts[0])
             $ddPath = "/spec/database/template/spec/deployment/spec/worldPartitions/$ddIndex/partitions"
             $dimension = [int](($parts | ForEach-Object { [int]$_.dimension }) | Measure-Object -Maximum).Maximum
-            $newIds = @()
-            $patches = @(@{op='test';path='/metadata/resourceVersion';value=$bg.metadata.resourceVersion}) + $patches
             for ($i=$parts.Count; $i -lt $DesertCount; $i++) {
                 $copy = $parts[0] | ConvertTo-Json -Depth 20 | ConvertFrom-Json
                 $copy.id = ++$maxGlobalId
@@ -566,6 +710,23 @@ function Set-V6SietchConfig {
                 $patches += @{op='replace';path="/spec/serverGroup/template/spec/sets/$i/partitions";value=(@($dd.partitions)+$newIds)}
             }
         }
+    }
+    if ($desertNamePatch) { $patches += $desertNamePatch }
+    if ($bg.metadata.annotations -and $bg.metadata.annotations.PSObject.Properties[$script:V6DisabledDeepDeserts]) {
+        $activeCount = @(Get-V6ConfiguredDeepDesertInstancesFromBg -Bg $bg | Where-Object enabled).Count + $newIds.Count
+        $ini = [string]$bg.spec.utilities.director.spec.configFiles.files.'director.ini'
+        if ($newIds) {
+            $patches += @{ op='replace'; path=$script:V6DirectorIniPointer; value=(Set-V6DeepDesertRoutingIni -Ini $ini -ActiveCount $activeCount) }
+        }
+        $pickerPatch = Get-V6OverlandTravelPickerPatch -Bg $bg -DirectTravel (
+            $activeCount -eq 1 -and @(Get-V6DisabledDeepDesertIds -Bg $bg).Count -gt 0)
+        if ($pickerPatch) { $patches += $pickerPatch }
+    }
+    if ($sameHaggaLayout -and -not $patches.Count) {
+        return @{ Success = $true; Count = $Count; Sietches = @() }
+    }
+    if ($desertNamePatch -or $newIds -or ($sameHaggaLayout -and $bg.metadata.resourceVersion)) {
+        $patches = @(@{op='test';path='/metadata/resourceVersion';value=$bg.metadata.resourceVersion}) + $patches
     }
 
     $res = _Invoke-V6BgJsonPatch -Ip $Ip -Info $info -Patches $patches

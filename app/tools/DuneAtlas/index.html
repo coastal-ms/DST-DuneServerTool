@@ -274,9 +274,11 @@ body.map-side-rail:not(.expanded-map) #infoRail.inspecting #inspect {
 <option value="HaggaBasin">Hagga Basin</option>
 <option value="PolarCap_1">Polar Sink</option>
 </select>
+<select id="partition" aria-label="Map instance" hidden></select>
 <div class="status" id="status">
 <i class="dot">
 </i>Connecting to database</div>
+<div id="placesStatus" class="status" role="status" hidden></div>
 <button id="pop">
 <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
 <path d="M14 3H21V10M21 3L11 13M10 5H4V20H19V14"/>
@@ -384,12 +386,13 @@ function publishSelection(force=false,changeTiming=false){
  rememberRegionLayers();
  const scope=state?.preferenceScope||'local-host';
  const settings={region:selectedRegion,refreshSeconds,layers:layersByRegion[selectedRegion]};
+ if(isPartitionedMap()&&currentPartition())settings.partition=currentPartition().partition;
  const data=JSON.stringify(settings);
  if(!force&&data===publishedSelection)return;
  try{localStorage.setItem(selectionKey,JSON.stringify({...settings,layersByRegion,keepLive:viewerIdle.keepLive}))}catch{}
  publishedSelection=data;
  if(state?.preferencesSupported)selectionWrites=selectionWrites.catch(()=>{}).then(async()=>{
-  const body=changeTiming?data:JSON.stringify({region:settings.region,layers:settings.layers});
+  const body=changeTiming?data:JSON.stringify({region:settings.region,layers:settings.layers,partition:settings.partition});
   const response=await fetch(resourceUrl('/preferences'),{method:'POST',headers:{'Content-Type':'application/json','X-DST-Atlas-Viewer':viewerId,'X-DST-Atlas-Scope':scope},body});
   if(!response.ok)throw Error('Selection save failed');
  }).catch(()=>{publishedSelection=''});
@@ -420,14 +423,16 @@ async function restoreServerSelections(){
  }catch{}
 }
 const loadedLayerCounts=new Set();
-function renderLayerCount(id,ready,count){
- const element=document.getElementById(id),key=region.value+':'+id;
+function renderLayerCount(id,ready,count,available=true){
+ const element=document.getElementById(id),key=region.value+':'+(currentPartition()?.partition??'default')+':'+id;
  if(ready)loadedLayerCounts.add(key);
- const loading=!ready&&!loadedLayerCounts.has(key)&&!mapReadsPaused()&&!!(state?.live||state?.refreshing);
+ const loading=available&&!ready&&!loadedLayerCounts.has(key)&&!mapReadsPaused()&&!!(state?.live||state?.refreshing);
  element.classList.toggle('initial-loading',loading);
  element.toggleAttribute('aria-busy',loading);
- if(loading)element.setAttribute('aria-label','Loading');else element.removeAttribute('aria-label');
- element.textContent=loading?'':ready?String(count):'-';
+ if(!available)element.setAttribute('aria-label','Unavailable for this partition');
+ else if(loading)element.setAttribute('aria-label','Loading');
+ else element.removeAttribute('aria-label');
+ element.textContent=!available?'—':loading?'':ready?String(count):'-';
 }
 function spiceLayer(type){return type.includes('Flour')?'flour':type.includes('Large')?'spice-large':type.includes('Medium')?'spice-medium':'spice-small'}
 function migrateSpiceLayers(layers){const result=layers.filter(v=>v!=='resources');if(layers.includes('resources')&&!layers.some(v=>['spice-small','spice-medium','spice-large'].includes(v)))result.push('spice-large');return result;}
@@ -452,6 +457,8 @@ function receiveSelection(initial=false,provided=null){
   if(viewerIdle.keepLive!==keepLive)viewerIdle.keep(keepLive);
   const changed=region.value!==data.region;
   region.value=data.region;
+  if(!Object.hasOwn(selectedPartitions,data.region)&&Number.isSafeInteger(data.partition))selectedPartitions[data.region]=data.partition;
+  syncPartitions();
   applyRegionLayers(data.region);
   if(changed){syncMotion();renderFeedAge();pan={x:0,y:0};zoom=1;hoverGroup=null}
   loadBaseArt();draw();
@@ -470,21 +477,84 @@ const mapSpecs={
 };
 const currentMap=()=>mapSpecs[region.value];
 const isPolar=()=>region.value===polarMap;
-function regionNative(){return state?.[currentMap().native]}
-function regionFeed(){return state?.[currentMap().feed]}
+const partitionSelector=document.querySelector('#partition');
+const selectedPartitions={};
+function mapPartitions(){
+ return (state?.snapshot?.partitions||[]).filter(part=>part.server?.split('_')[0]===currentMap().server.split('_')[0]);
+}
+function currentPartition(){
+ const items=mapPartitions();
+ return items.find(part=>part.partition===Number(selectedPartitions[region.value]))||items[0]||null;
+}
+function partitionLabel(part){
+ const saved=part?.label?.trim();
+ const name=saved&&!/^(?:DeepDesert|HaggaBasin|Survival|PolarCap)(?:_\d+)*$/i.test(saved)?saved:currentMap().label;
+ return part?`${name} (partition ${part.partition})`:name;
+}
+function syncPartitions(){
+ const items=mapPartitions(), selected=currentPartition();
+ const signature=JSON.stringify(items.map(part=>[part.partition,part.label]));
+ partitionSelector.hidden=items.length<2;
+ if(partitionSelector.dataset.signature!==signature){
+  partitionSelector.dataset.signature=signature;
+  partitionSelector.replaceChildren(...items.map(part=>new Option(partitionLabel(part),String(part.partition))));
+ }
+ if(selected)partitionSelector.value=String(selected.partition);
+ renderPartitionHeader();
+}
+function renderPartitionHeader(){
+ const selected=currentPartition();
+ const title=document.getElementById('regionName');
+ const label=selected?partitionLabel(selected):currentMap().label;
+ if(title.textContent!==label)title.textContent=label;
+ const coverage=document.getElementById('regionCoverage');
+ const split=isPartitionedMap(),snapshot=state?.snapshot;
+ const hasActivity=snapshot&&['bases','vehicles','players'].some(layer=>
+  (snapshot[layer]||[]).some(row=>onSelectedPartition(row,{scoped:true})&&(layer!=='vehicles'||isOwnedMapVehicle(row))));
+ const empty=split&&snapshot&&!hasActivity;
+ const waiting=split&&!regionNative();
+ coverage.hidden=!waiting&&!empty;
+ coverage.textContent=[
+  empty?'No activity markers in the latest database snapshot.':'',
+  waiting?'Showing saved map data until readings for this partition are available.':''
+ ].filter(Boolean).join(' ');
+}
+function isPartitionedMap(){return mapPartitions().length>1}
+function onSelectedPartition(row, options={}){
+ if(row.map!==region.value)return false;
+ const part=currentPartition();
+ if(!part)return !options.scoped||row.dimension==null||Number(row.dimension)===0;
+ if(row.partition!=null)return Number(row.partition)===part.partition;
+ if(options.shared&&Number(row.dimension)===-1)return true;
+ if(row.dimension!=null)return Number(row.dimension)===part.dimension;
+ return !options.scoped||!isPartitionedMap();
+}
+// The existing native collector identifies a map by region only. On a
+// multishard region use dimension-scoped saved data until a native feed
+// identifies the specific partition.
+function scopedObservation(frame){
+ if(!isPartitionedMap())return frame;
+ const partition=currentPartition()?.partition;
+ return partition!=null&&frame?.partition===partition?frame:null;
+}
+function regionNative(){return scopedObservation(state?.[currentMap().native])}
+function regionFeed(){return scopedObservation(state?.[currentMap().feed])}
 function regionReady(){return state?.snapshot?.servers?.some(s=>s.map===currentMap().server&&s.alive&&s.ready)}
 function mapUnloaded(frame=state,map=region.value){return frame?.mapAvailability?.[map]==='unloaded'}
 function mapReadsPaused(frame=state,map=region.value){return mapUnloaded(frame,map)||frame?.mapAvailability?.[map]==='starting'}
 function mapGathering(region){return region==='DeepDesert'?'/gathering':'/gathering/'+region}
 async function readGathering(){return Object.fromEntries(await Promise.all(Object.keys(mapSpecs).map(async map=>[map,await api(mapGathering(map)).catch(()=>null)])))}
 function updatePolarLayers(){
- const polar=isPolar();
+ const polar=isPolar(),partitioned=isPartitionedMap()&&!regionNative();
  document.querySelector("#resourceHeading").hidden=polar;
- for(const checkbox of document.querySelectorAll('[data-layer=worms],[data-layer=history],[data-layer^=spice-],[data-layer=flour]')){
-  checkbox.closest('label').style.display=polar?'none':'';
+ for(const checkbox of document.querySelectorAll('[data-layer=worms],[data-layer=history],[data-layer=storms],[data-layer^=spice-],[data-layer=flour]')){
+  const label=checkbox.closest('label');
+  label.style.display=polar&&checkbox.dataset.layer!=='storms'?'none':'';
+  checkbox.disabled=partitioned;
+  label.title=partitioned?'Waiting for a reading from this partition.':'';
  }
  document.querySelector('#stormLayerName').textContent=polar?'Blizzard area & route':'Storm area & route';
- const fit=document.querySelector('#fitStorm');fit.textContent=polar?'Fit blizzard':'Fit storm';fit.setAttribute('aria-label',fit.textContent);
+ const fit=document.querySelector('#fitStorm');fit.disabled=partitioned;fit.textContent=polar?'Fit blizzard':'Fit storm';fit.setAttribute('aria-label',fit.textContent);
 }
 function observationAvailable(frame,maxAge){if(!frame)return false;const captured=Date.parse(frame.capturedAt),now=observationNow();if(!Number.isFinite(captured)||captured>now+5000)return false;const native=regionNative();if(frame!==native&&(!native||frame.pid!==native.pid||String(frame.startTime)!==String(native.startTime)))return false;if(state?.live||state?.refreshing)return now-captured<Math.max(maxAge,refreshSeconds*2000,Math.min(60000,2*Math.max(0,captured-Date.parse(frame.startedAt||frame.capturedAt))+3000));return Number.isFinite(Date.parse(state?.frozenAt))&&captured<=Date.parse(state.frozenAt);}
 function isOwnedMapVehicle(vehicle){return vehicle.playerOwned===true&&!['VehicleBackup','VehicleRecovery','Travel'].includes(vehicle.state)}
@@ -675,7 +745,6 @@ function drawHorizon() {
  shade.addColorStop(1,'#0c0909cf');
  brush.fillStyle=shade;
  brush.fillRect(0,108,540,104);
- document.querySelector('#regionName').textContent=currentMap().label;
 }
 function drawLandscape(width, height, dpr) {
  const palette = getComputedStyle(document.documentElement);
@@ -784,15 +853,22 @@ function poiIcon(p,defaultIcon){const n=p.type.toLowerCase();return n.includes('
 const seedResourceAreas={"0":[{"sector":"F4","u":0.4027777777777778,"v":0.4305555555555556,"type":"StravidiumOre"},{"sector":"H5","u":0.5416666666666666,"v":0.1527777777777778,"type":"StravidiumOre"},{"sector":"H8","u":0.8472222222222222,"v":0.1527777777777778,"type":"StravidiumOre"},{"sector":"F6","u":0.5972222222222222,"v":0.4305555555555556,"type":"TitaniumOre"}],"1":[{"sector":"G8","u":0.8194444444444444,"v":0.2361111111111111,"type":"StravidiumOre"},{"sector":"F5","u":0.5416666666666666,"v":0.4305555555555556,"type":"TitaniumOre"}],"2":[{"sector":"I1","u":0.09722222222222222,"v":0.09722222222222222,"type":"TitaniumOre"},{"sector":"H8","u":0.8472222222222222,"v":0.1527777777777778,"type":"StravidiumOre"},{"sector":"G3","u":0.2638888888888889,"v":0.2361111111111111,"type":"TitaniumOre"},{"sector":"G9","u":0.9027777777777778,"v":0.2361111111111111,"type":"StravidiumOre"}],"3":[{"sector":"H6","u":0.5694444444444444,"v":0.125,"type":"TitaniumOre"},{"sector":"G3","u":0.2916666666666667,"v":0.2638888888888889,"type":"StravidiumOre"},{"sector":"F3","u":0.2916666666666667,"v":0.4305555555555556,"type":"TitaniumOre"},{"sector":"F8","u":0.8194444444444444,"v":0.4305555555555556,"type":"StravidiumOre"}],"4":[{"sector":"H6","u":0.5972222222222222,"v":0.20833333333333334,"type":"TitaniumOre"},{"sector":"H8","u":0.8194444444444444,"v":0.125,"type":"TitaniumOre"},{"sector":"G5","u":0.4861111111111111,"v":0.2638888888888889,"type":"StravidiumOre"},{"sector":"G7","u":0.7361111111111112,"v":0.2638888888888889,"type":"StravidiumOre"}],"5":[{"sector":"I2","u":0.1527777777777778,"v":0.09722222222222222,"type":"TitaniumOre"},{"sector":"H2","u":0.20833333333333334,"v":0.1527777777777778,"type":"StravidiumOre"},{"sector":"H6","u":0.5694444444444444,"v":0.125,"type":"TitaniumOre"},{"sector":"H6","u":0.5972222222222222,"v":0.125,"type":"StravidiumOre"}],"6":[{"sector":"H5","u":0.5138888888888888,"v":0.125,"type":"TitaniumOre"},{"sector":"G4","u":0.4305555555555556,"v":0.2361111111111111,"type":"TitaniumOre"},{"sector":"G6","u":0.5972222222222222,"v":0.2638888888888889,"type":"TitaniumOre"},{"sector":"G7","u":0.7638888888888888,"v":0.2638888888888889,"type":"StravidiumOre"}],"7":[{"sector":"G4","u":0.4305555555555556,"v":0.2361111111111111,"type":"TitaniumOre"},{"sector":"G6","u":0.5694444444444444,"v":0.2361111111111111,"type":"TitaniumOre"},{"sector":"G3","u":0.2361111111111111,"v":0.2361111111111111,"type":"StravidiumOre"},{"sector":"G7","u":0.7361111111111112,"v":0.2916666666666667,"type":"StravidiumOre"}],"8":[{"sector":"H5","u":0.4861111111111111,"v":0.1527777777777778,"type":"StravidiumOre"},{"sector":"H5","u":0.5416666666666666,"v":0.1527777777777778,"type":"TitaniumOre"},{"sector":"G5","u":0.4861111111111111,"v":0.2361111111111111,"type":"TitaniumOre"},{"sector":"G5","u":0.5138888888888888,"v":0.2916666666666667,"type":"StravidiumOre"}],"9":[{"sector":"I5","u":0.5138888888888888,"v":0.09722222222222222,"type":"TitaniumOre"},{"sector":"H4","u":0.4027777777777778,"v":0.1527777777777778,"type":"TitaniumOre"},{"sector":"H6","u":0.5694444444444444,"v":0.18055555555555555,"type":"StravidiumOre"},{"sector":"G5","u":0.5138888888888888,"v":0.2638888888888889,"type":"TitaniumOre"}],"10":[{"sector":"I4","u":0.4305555555555556,"v":0.09722222222222222,"type":"TitaniumOre"},{"sector":"H2","u":0.1527777777777778,"v":0.1527777777777778,"type":"StravidiumOre"},{"sector":"G2","u":0.1527777777777778,"v":0.2638888888888889,"type":"StravidiumOre"},{"sector":"G8","u":0.8194444444444444,"v":0.2638888888888889,"type":"TitaniumOre"}],"11":[{"sector":"G4","u":0.4027777777777778,"v":0.2638888888888889,"type":"TitaniumOre"},{"sector":"G6","u":0.5972222222222222,"v":0.2638888888888889,"type":"StravidiumOre"},{"sector":"F4","u":0.375,"v":0.4305555555555556,"type":"StravidiumOre"},{"sector":"F6","u":0.5972222222222222,"v":0.4027777777777778,"type":"TitaniumOre"}]};
 function renderRecordedStormStarts(){
  const row=document.querySelector('#recordedStormStarts');
- const starts=(state?.stormStarts?.[region.value]||[]).map(Date.parse).filter(Number.isFinite).slice(-2).reverse();
+ const starts=(isPartitionedMap()?[]:state?.stormStarts?.[region.value]||[]).map(Date.parse).filter(Number.isFinite).slice(-2).reverse();
  row.hidden=!enabled.has('history')||starts.length===0;
  row.textContent=starts.length?'Recorded storm '+(starts.length===1?'start':'starts')+' · '+starts.map(time=>new Date(time).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})).join(' · '):'';
 }
 function recordedStormTrails(frames,feed,active,map){const trails=new Map();for(const frame of frames.filter(f=>(f.map||'DeepDesert')===map))for(const storm of frame.storms){const key=frame.pid+':'+frame.startTime+':'+storm.id;if(!trails.has(key))trails.set(key,[]);trails.get(key).push({...storm,observedAt:frame.capturedAt})}return [...trails].filter(([key])=>!active.some(s=>key===feed?.pid+':'+feed?.startTime+':'+s.id)).sort((a,b)=>Date.parse(a[1].at(-1).observedAt)-Date.parse(b[1].at(-1).observedAt))}
 function encounterVisible(p,now=observationNow()){if(p.type!=='SmallShipwreckSite')return true;const captured=Date.parse(p.encounterObservedAt),remaining=Number(p.encounterRemainingSeconds);return Number.isFinite(captured)&&Number.isFinite(remaining)&&remaining>0&&now>=captured-5000&&now<captured+remaining*1000}
-function mapPoiCatalog(){const candidate=window.gatheringManifests?.[region.value],age=observationNow()-Date.parse(candidate?.capturedAt);const gathering=candidate?.map===region.value&&age>=-5000&&age<1200000?candidate:null;const cacheKey=region.value+'|'+state?.snapshot?.observedAt+'|'+JSON.stringify(window.nativePois?.sources)+'|'+gatheringRevision;if(window.poiCatalogCache?.key===cacheKey&&observationNow()<window.poiCatalogCache.expiresAt)return window.poiCatalogCache.catalog;
-const nativePoints=(window.nativePois?.items||[]).filter(p=>p.map===region.value&&encounterVisible(p));const savedPoints=(state?.snapshot?.locations||[]).concat(window.nativePois?.savedLocations||[]).filter(p=>p.map===region.value&&encounterVisible(p));
-const locations=mergeMapPoints(nativePoints,savedPoints);
+function hasLivePlaceSource(frame=state){
+ const native=regionNative();
+ return (window.nativePois?.sources||[]).some(source=>
+  source.map===region.value&&(!isPartitionedMap()||
+   (scopedObservation(source)&&native&&source.pid===native.pid&&String(source.startTime)===String(native.startTime))));
+}
+function mapPoiCatalog(){const candidate=isPartitionedMap()?null:window.gatheringManifests?.[region.value],age=observationNow()-Date.parse(candidate?.capturedAt);const gathering=candidate?.map===region.value&&age>=-5000&&age<1200000?candidate:null;const useNativePlaces=!isPartitionedMap()||hasLivePlaceSource();const cacheKey=region.value+'|'+currentPartition()?.partition+'|'+useNativePlaces+'|'+state?.snapshot?.observedAt+'|'+JSON.stringify(window.nativePois?.sources)+'|'+gatheringRevision;if(window.poiCatalogCache?.key===cacheKey&&observationNow()<window.poiCatalogCache.expiresAt)return window.poiCatalogCache.catalog;
+const nativePoints=(useNativePlaces?window.nativePois?.items||[]:[]).filter(p=>onSelectedPartition(p,{scoped:true})&&encounterVisible(p));const savedPoints=(state?.snapshot?.locations||[]).concat(window.nativePois?.savedLocations||[]).filter(p=>onSelectedPartition(p,{scoped:true,shared:true})&&encounterVisible(p)).sort((a,b)=>Number(b.dimension)-Number(a.dimension));
+const distinctSavedPoints=[...new Map([...savedPoints].reverse().map(p=>[String(p.id),p])).values()].reverse();
+const locations=mergeMapPoints(nativePoints,distinctSavedPoints);
 const poiGroups=[
  ['stations','Testing stations',p=>p.type==='Ecolab','game-lab'],
  ['caves','Caves',p=>p.type==='Cave'||p.type==='PolarCave','game-cave'],
@@ -824,9 +900,9 @@ function savedResourceGeometry(native,feed,snapshot,now){
   feed.pid===native.pid&&String(feed.startTime)===String(native.startTime)&&
   age>=-5000&&age<180000&&Array.isArray(snapshot.spice);
 }
-function activeResourceFields(native,snapshot,map,now=Date.now(),savedOnly=false){
+function activeResourceFields(native,snapshot,map,now=Date.now(),savedOnly=false,dimension=0){
  const saved=new Map(),fresh=now-Date.parse(snapshot?.observedAt||'')<180000;
- if(fresh)for(const field of snapshot?.spice||[]){if(field.map!==map||field.dimension_index!==0||typeof field.field_id!=='string')continue;saved.set(field.field_id,saved.has(field.field_id)?null:field);}
+ if(fresh)for(const field of snapshot?.spice||[]){if(field.map!==map||field.dimension_index!==dimension||typeof field.field_id!=='string')continue;saved.set(field.field_id,saved.has(field.field_id)?null:field);}
  const result=[];
  for(const group of native?.systems?.find(s=>s.groups)?.groups||[]){const fields=new Map();if(!savedOnly)for(const field of group.active||[])fields.set(field.savedFieldId||String(field.address),{...field,type:group.configName});
  for(const field of savedOnly?[...(group.referenceFields||[]),...(group.active||[])]:group.referenceFields||[]){const record=saved.get(field.savedFieldId);if(fields.has(field.savedFieldId)||!record||!Number.isSafeInteger(record.value_remaining)||record.value_remaining<=0||!Number.isFinite(record.spawn_time)||record.spawn_time<=0)continue;fields.set(field.savedFieldId,{...field,type:group.configName,remainingValue:null,resourceSource:'saved'});}
@@ -1108,30 +1184,40 @@ const signature=region.value+catalog.map(g=>g.id+':'+g.count).join('|');
 if(choices.dataset.signature!==signature){choices.dataset.signature=signature;choices.replaceChildren();for(const g of catalog){const label=document.createElement('label'),check=document.createElement('input'),count=document.createElement('span');check.type='checkbox';check.checked=enabled.has('poi:'+g.id);check.onchange=()=>{check.checked?enabled.add('poi:'+g.id):enabled.delete('poi:'+g.id);draw()};count.textContent=g.count.toLocaleString()+(g.referenceAreas?.length?' + '+g.referenceAreas.length+' areas':'');count.title=g.nativeKind?'Current-world gathering points':'Map marker locations';const icon=document.createElement('img');icon.dataset.poiIcon=g.icon;if(gameIconUrls.has(g.icon))icon.src=gameIconUrls.get(g.icon);icon.alt='';icon.width=18;icon.height=18;icon.style.cssText='object-fit:contain;filter:drop-shadow(0 1px 2px #000)';label.append(check,icon,document.createTextNode(g.label),count);label.style.display=g.label.toLowerCase().includes(document.querySelector('#poiSearch').value.toLowerCase())?'flex':'none';choices.append(label)}if(!catalog.length)choices.textContent='No classified saved points for this map yet.';}
 const drawnPoi=new Set();for(const g of catalog)if(enabled.has('poi:'+g.id)){for(const area of g.referenceAreas||[])add(area.u,area.v,g.label+' deposit area · '+area.sector+'\nSeed reference · approximate location\n','locations','circle',g.icon);if(g.nativeKind&&!g.loaded){ensureGathering(g.nativeKind);continue}if(g.id.startsWith('resource:')){const bins=new Map(),cell=80;for(const p of g.items){const pos=point(p.location.x,p.location.y),px=x+pos.u*size,py=y+pos.v*size;if(px<vp.left-16||px>vp.left+vp.width+16||py<vp.top-16||py>vp.top+vp.height+16)continue;const k=Math.floor(pos.u*size/cell)+':'+Math.floor(pos.v*size/cell);let bin=bins.get(k);if(!bin){bin={u:0,v:0,count:0};bins.set(k,bin)}bin.u+=pos.u;bin.v+=pos.v;bin.count++}for(const bin of bins.values())add(bin.u/bin.count,bin.v/bin.count,g.label+'\n'+bin.count.toLocaleString()+(bin.count===1?' gathering point':' nearby gathering points · zoom in to separate')+'\n'+(g.nativeKind?'Current-world gathering points · captured '+g.capturedAt:'Saved server locations')+'\n','locations','circle',g.icon,{gatheringCount:bin.count});continue}for(const p of g.items){if(drawnPoi.has(p.id))continue;drawnPoi.add(p.id);const pos=point(p.location.x,p.location.y);add(pos.u,pos.v,(poiDisplayName(p)||g.label)+'\n'+(poiDisplayName(p)?g.label+'\n':'')+(p.encounterRemainingSeconds!=null?'Server encounter timer at last read: '+Math.floor(p.encounterRemainingSeconds/60)+'m '+Math.floor(p.encounterRemainingSeconds%60)+'s\nObserved '+p.encounterObservedAt+'\n':p.source?'Current world actor':'Saved server location'),'locations','circle',poiIcon(p,g.icon))}}
 
-for(const layer of ['events','vehicles','bases']){const rows=(state?.snapshot?.[layer]||[]).filter(v=>v.map===region.value&&(layer!=='vehicles'||isOwnedMapVehicle(v)));document.querySelector('#'+layer+'Count').textContent=rows.length;if(!enabled.has(layer))continue;for(const p of rows){const live=layer==='vehicles'?liveVehicle(p):null,loc=live?{x:live.location[0],y:live.location[1],z:live.location[2]}:p.location||p,pos=point(loc.x,loc.y),model=layer==='bases'?state?.baseModels?.models?.[p.id]:null,name=model?.name||p.class?.split('/').pop().split('.')[0].replace('BP_','').replaceAll('_',' ')||(layer==='events'?'Event '+p.event_type:'Base '+p.id);let label=name+'\n'+(p.id?'ID '+p.id+'\n':'')+'X '+Math.round(loc.x)+' · Y '+Math.round(loc.y)+(p.fuel!=null?'\nSaved fuel '+Number(p.fuel).toFixed(1):'')+(p.universe_time?'\n'+p.universe_time:'');if(layer==='vehicles')label+='\n'+(live?(state.live?'Live position ':'Snapshot position ')+regionFeed().capturedAt:'Saved position');if(model)label+='\n'+(model.claimCells!=null?model.claimCells+' cells staked\n':'')+model.pieceCount.toLocaleString()+' pieces · '+model.placeableCount+' placeables\n';add(pos.u,pos.v,label,layer,'circle',layer==='vehicles'?vehicleIcon(p.class):model?'base-'+p.id:layer==='bases'?'house':'radar',layer==='vehicles'?{title:name.replace(/ CHOAM/gi,''),sector:'IHGFEDCBA'[Math.min(8,Math.max(0,Math.floor(pos.v*9)))]+(Math.min(8,Math.max(0,Math.floor(pos.u*9)))+1),identity:p.id,fuel:p.fuel,fuelCapacity:p.fuelCapacity,positionLive:!!live&&!!state.live,positionSnapshot:!!live&&!state.live,positionCapturedAt:live?regionFeed().capturedAt:null}:model?{baseId:p.id,model}:null,live?markerMotion.observe('vehicle',p.id??live.entityId,loc.x,loc.y,live.trail):null)}}
+for(const layer of ['events','vehicles','bases']){const rows=(state?.snapshot?.[layer]||[]).filter(v=>onSelectedPartition(v,{scoped:true})&&(layer!=='vehicles'||isOwnedMapVehicle(v)));document.querySelector('#'+layer+'Count').textContent=rows.length;if(!enabled.has(layer))continue;for(const p of rows){const live=layer==='vehicles'?liveVehicle(p):null,loc=live?{x:live.location[0],y:live.location[1],z:live.location[2]}:p.location||p,pos=point(loc.x,loc.y),model=layer==='bases'?state?.baseModels?.models?.[p.id]:null,name=model?.name||p.class?.split('/').pop().split('.')[0].replace('BP_','').replaceAll('_',' ')||(layer==='events'?'Event '+p.event_type:'Base '+p.id);let label=name+'\n'+(p.id?'ID '+p.id+'\n':'')+'X '+Math.round(loc.x)+' · Y '+Math.round(loc.y)+(p.fuel!=null?'\nSaved fuel '+Number(p.fuel).toFixed(1):'')+(p.universe_time?'\n'+p.universe_time:'');if(layer==='vehicles')label+='\n'+(live?(state.live?'Live position ':'Snapshot position ')+regionFeed().capturedAt:'Saved position');if(model)label+='\n'+(model.claimCells!=null?model.claimCells+' cells staked\n':'')+model.pieceCount.toLocaleString()+' pieces · '+model.placeableCount+' placeables\n';add(pos.u,pos.v,label,layer,'circle',layer==='vehicles'?vehicleIcon(p.class):model?'base-'+p.id:layer==='bases'?'house':'radar',layer==='vehicles'?{title:name.replace(/ CHOAM/gi,''),sector:'IHGFEDCBA'[Math.min(8,Math.max(0,Math.floor(pos.v*9)))]+(Math.min(8,Math.max(0,Math.floor(pos.u*9)))+1),identity:p.id,fuel:p.fuel,fuelCapacity:p.fuelCapacity,positionLive:!!live&&!!state.live,positionSnapshot:!!live&&!state.live,positionCapturedAt:live?regionFeed().capturedAt:null}:model?{baseId:p.id,model}:null,live?markerMotion.observe('vehicle',p.id??live.entityId,loc.x,loc.y,live.trail):null)}}
 
 const native=regionNative(),nativeFresh=observationAvailable(native,180000);
 const fresh=regionReady()&&(nativeFresh||(state.live&&observationAvailable(regionFeed(),12000)&&savedResourceGeometry(native,regionFeed(),state.snapshot,observationNow())));
-const resources=fresh&&!isPolar()?activeResourceFields(native,state.snapshot,region.value,observationNow(),!nativeFresh):[];
-for(const size of ['Large','Medium','Small'])renderLayerCount('spice'+size+'Count',fresh,resources.filter(p=>spiceLayer(p.type)==='spice-'+size.toLowerCase()).length);renderLayerCount('flourCount',fresh,resources.filter(p=>p.type.includes('Flour')).length);
-const savedFields=new Map();for(const f of state?.snapshot?.spice||[]){if(f.map!==region.value||typeof f.field_id!=='string')continue;savedFields.set(f.field_id,savedFields.has(f.field_id)?null:f)}
+const resources=fresh&&!isPolar()?activeResourceFields(native,state.snapshot,region.value,observationNow(),!nativeFresh,currentPartition()?.dimension??0):[];
+for(const size of ['Large','Medium','Small'])renderLayerCount('spice'+size+'Count',fresh,resources.filter(p=>spiceLayer(p.type)==='spice-'+size.toLowerCase()).length,(!isPartitionedMap()||!!native));renderLayerCount('flourCount',fresh,resources.filter(p=>p.type.includes('Flour')).length,!isPartitionedMap()||!!native);
+const savedFields=new Map();for(const f of state?.snapshot?.spice||[]){if(!onSelectedPartition({...f,dimension:f.dimension_index},{scoped:true})||typeof f.field_id!=='string')continue;savedFields.set(f.field_id,savedFields.has(f.field_id)?null:f)}
 for(const p of resources){if(!enabled.has(spiceLayer(p.type)))continue;const pos=point(p.location[0],p.location[1]),saved=savedFields.get(p.savedFieldId),nativeRemaining=Number.isSafeInteger(p.remainingValue)&&p.remainingValue>=0?p.remainingValue:null,remaining=nativeRemaining??(saved&&Number.isSafeInteger(saved.value_remaining)&&saved.value_remaining>=0&&observationNow()-Date.parse(state.snapshot.observedAt)<180000?saved.value_remaining:null);add(pos.u,pos.v,p.type.replace('DA_FieldType_','').replaceAll('_',' ')+'\n'+resourceRemainingText(p,remaining)+(remaining==null?'':nativeRemaining!=null?'\n'+(state.live?'Live remaining':'Snapshot remaining'):'\nSaved reading '+new Date(state.snapshot.observedAt).toLocaleTimeString())+'\nNative observation '+native.capturedAt,'resources','diamond',p.type.includes('Flour')?'flour-sand-v1':'spice-marker',p.type.includes('Flour')?{flour:true}:{resourceType:p.type})}
 const playerFeed=regionFeed(),playerAllowed=state?.canSeePlayers===true,playerFresh=playerAllowed&&state?.live&&regionReady();
 document.querySelector('#playerLayer').hidden=!playerAllowed;
-const rosterFresh=Number.isFinite(Date.parse(state?.snapshot?.observedAt))&&Date.now()-Date.parse(state.snapshot.observedAt)<30000,onlineIds=new Set((state?.snapshot?.players||[]).filter(p=>p.map===region.value&&p.dimension===0).map(p=>String(p.entityId)));
+const rosterFresh=Number.isFinite(Date.parse(state?.snapshot?.observedAt))&&Date.now()-Date.parse(state.snapshot.observedAt)<30000;
+const partitionPlayers=(state?.snapshot?.players||[]).filter(p=>onSelectedPartition(p,{scoped:true}));
+const onlineIds=new Set(partitionPlayers.map(p=>String(p.entityId)));
 const onlinePlayers=playerAllowed&&state?.live&&regionReady()&&rosterFresh&&observationAvailable(playerFeed,12000)?(playerFeed.players||[]).filter(p=>onlineIds.has(String(p.entityId))):[];
-renderLayerCount('playersCount',!!playerFresh&&rosterFresh,onlineIds.size);
+renderLayerCount('playersCount',!!(playerFresh||playerAllowed&&isPartitionedMap()&&state?.live)&&rosterFresh,onlineIds.size);
+if(playerAllowed&&enabled.has('players')&&isPartitionedMap()&&!observationAvailable(playerFeed,12000)&&state?.live&&rosterFresh){
+ for(const p of partitionPlayers){
+  const loc=p.location;
+  if(!loc||!Number.isFinite(loc.x)||!Number.isFinite(loc.y))continue;
+  const pos=point(loc.x,loc.y);
+  add(pos.u,pos.v,p.name+'\nOnline player · database observation','players','circle','player-dot');
+ }
+}
 if(playerAllowed&&enabled.has('players'))for(const p of onlinePlayers){const pos=point(...p.location);add(pos.u,pos.v,p.name+'\nOnline player · observed '+playerFeed.capturedAt,'players','circle','player-dot',null,markerMotion.observe('player',p.entityId,p.location[0],p.location[1],p.trail))}
-const wormFeed=regionFeed(),wormFresh=observationAvailable(wormFeed,12000)&&regionReady(),worms=wormFresh?wormFeed.items:[];renderLayerCount('wormsCount',wormFresh&&!wormFeed.wormsPending,worms.length);
+const wormFeed=regionFeed(),wormFresh=observationAvailable(wormFeed,12000)&&regionReady(),worms=wormFresh?wormFeed.items:[];renderLayerCount('wormsCount',wormFresh&&!wormFeed.wormsPending,worms.length,!isPartitionedMap()||!!wormFeed);
 const namedWormIds=[...new Set(worms.map(p=>String(p.id)))].filter(id=>id!=='50').sort(),wormNames=new Map([['50','Hawk'],...['Fargen','Coastal','Duke'].map((name,i)=>[namedWormIds[i],name]).filter(([id])=>id!==undefined),['20','Vosper']]);if(!isPolar()&&enabled.has('worms'))for(const p of worms){const pos=point(p.location[0],p.location[1]);add(pos.u,pos.v,(wormNames.get(String(p.id))||'Worm '+p.id)+'\nServer observation '+wormFeed.capturedAt+'\nX '+Math.round(p.location[0])+' · Y '+Math.round(p.location[1]),'worms','circle','live-worm',null,markerMotion.observe('worm',p.id,p.location[0],p.location[1],p.trail))}
-const storms=wormFresh?(wormFeed.storms||[]):[];renderLayerCount('stormsCount',wormFresh,storms.length);const stormReports=[];
+const storms=wormFresh?(wormFeed.storms||[]):[];renderLayerCount('stormsCount',wormFresh,storms.length,!isPartitionedMap()||!!wormFeed);const stormReports=[];
 if(enabled.has('storms'))for(const storm of storms){
 const finish=point(...storm.finish),position=point(...storm.location),ellipses=activeStormGeometry(storm,wormFeed,state.stormProfiles,isPolar());
 const motion=markerMotion.observe('storm',storm.id,storm.location[0],storm.location[1],storm.trail);
 activeClouds.push({position,finish,ellipses,motion});
 add(position.u,position.v,(isPolar()?'Blizzard ':state.live?'Observed storm ':'Snapshot storm ')+storm.id+'\nPosition observed '+wormFeed.capturedAt,'storms','circle','wind',null,motion);stormReports.push('Observed '+new Date(wormFeed.capturedAt).toLocaleTimeString()+(ellipses.length?'':' · Route only (width unavailable)'))}
 const notice=document.querySelector('#stormNotice');notice.hidden=!enabled.has('storms')||!storms.length;document.querySelector('#stormSummary').textContent=isPolar()?(storms.length===1?'Active blizzard':storms.length+' active blizzards'):storms.length===1?'Active storm':storms.length?storms.length+' active storms':'Storm';document.querySelector('#stormDetails').textContent=stormReports.join('\n\n');
-const layerOrder={resources:0,locations:1,events:1,bases:2,vehicles:3,storms:4,worms:5};pending.sort((a,b)=>(layerOrder[a.type]??1)-(layerOrder[b.type]??1));const visibleTrails=recordedStormTrails(state?.stormHistory||[],wormFeed,storms,region.value).filter(([k,trail])=>stormGeometry({...trail[0],...state?.stormProfiles?.[k]},true).length).slice(-2);document.querySelector('#historyCount').textContent=visibleTrails.length;renderRecordedStormStarts();if(!isPolar()&&enabled.has('history')){const historyReports=[];for(const [k,trail] of visibleTrails){const profile=state?.stormProfiles?.[k],last=trail.at(-1);
+const layerOrder={resources:0,locations:1,events:1,bases:2,vehicles:3,storms:4,worms:5};pending.sort((a,b)=>(layerOrder[a.type]??1)-(layerOrder[b.type]??1));const visibleTrails=recordedStormTrails((state?.stormHistory||[]).filter(frame=>!isPartitionedMap()||scopedObservation(frame)),wormFeed,storms,region.value).filter(([k,trail])=>stormGeometry({...trail[0],...state?.stormProfiles?.[k]},true).length).slice(-2);renderLayerCount('historyCount',true,visibleTrails.length,!isPartitionedMap()||!!wormFeed||visibleTrails.length>0);renderRecordedStormStarts();if(!isPolar()&&enabled.has('history')){const historyReports=[];for(const [k,trail] of visibleTrails){const profile=state?.stormProfiles?.[k],last=trail.at(-1);
 drawRecordedStorm(trail,profile,x,y,size,region.value==='HaggaBasin'?'#9ec9dd2e':'rgba(229,237,245,.056)');
 historyReports.push('Last seen '+Math.max(0,Math.floor((Date.now()-Date.parse(last.observedAt))/60000))+' min ago')}if(!storms.length&&historyReports.length){notice.hidden=false;document.querySelector('#stormSummary').textContent='Recorded storm trails';document.querySelector('#stormDetails').textContent=visibleTrails.slice().reverse().map(([,trail])=>'Observed '+new Date(trail.at(-1).observedAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+' · '+Math.max(0,Math.floor((Date.now()-Date.parse(trail.at(-1).observedAt))/60000))+' min ago').join('\n')}}
 
@@ -1200,7 +1286,7 @@ markerMotion.animate(time=>{
   paintPositions(time);
 },()=>!viewerIdle.paused&&state?.live&&state.connected!==false&&observationAvailable(feed,12000)&&(regionFeed()===feed||'replaced'),movingVisible);
 }
-const baseArtVersions=new Map();function loadBaseArt(){if(!enabled.has('bases'))return;for(const model of Object.values(state?.baseModels?.models||{})){if(model.map!==region.value)continue;const name='base-'+model.id,version=model.artVersion||state.baseModels.observedAt;if(baseArtVersions.get(name)===version)continue;baseArtVersions.set(name,version);const img=new Image();img.onload=()=>{iconCache.set(name,img);draw()};img.onerror=()=>baseArtVersions.delete(name);img.src=resourceUrl('/bases/'+model.id+'.svg')+'&v='+encodeURIComponent(version)}}
+const baseArtVersions=new Map();function loadBaseArt(){if(!enabled.has('bases'))return;const ids=new Set((state?.snapshot?.bases||[]).filter(base=>onSelectedPartition(base,{scoped:true})).map(base=>String(base.id)));for(const model of Object.values(state?.baseModels?.models||{})){if(!ids.has(String(model.id)))continue;const name='base-'+model.id,version=model.artVersion||state.baseModels.observedAt;if(baseArtVersions.get(name)===version)continue;baseArtVersions.set(name,version);const img=new Image();img.onload=()=>{iconCache.set(name,img);draw()};img.onerror=()=>baseArtVersions.delete(name);img.src=resourceUrl('/bases/'+model.id+'.svg')+'&v='+encodeURIComponent(version)}}
 document.querySelector('#refreshSpeed').onchange=async()=>{if(state?.canControlTiming===false)return;refreshSeconds=Number(document.querySelector('#refreshSpeed').value);publishSelection(true,true);await selectionWrites;void refresh();};
 let pendingAction=null,collectionError='';function renderCollectionControls(){const owner=state?.canControlCollection!==false;document.querySelector('#collectionControls').hidden=!owner&&state?.canStartCollection!==true;const speed=document.querySelector('#refreshSpeed');speed.disabled=state?.canControlTiming===false;speed.title=speed.disabled?'Only the local owner can change map timing':'';if(state?.refreshSeconds){refreshSeconds=state.refreshSeconds;speed.value=String(refreshSeconds)}const busy=!!pendingAction,starting=pendingAction==='/live/start',stopping=pendingAction==='/live/stop';document.querySelector('#collectionMode').textContent=starting?'Starting live…':stopping?'Stopping live…':state?.stopping?'Stopping live…':state?.refreshing?'Refreshing snapshot…':state?.live?'Live':'Snapshot';const live=document.querySelector('#toggleLive'),refresh=document.querySelector('#refreshSnapshot');live.textContent=starting?'Starting…':stopping?'Stopping…':state?.refreshing?'Cancel refresh':state?.live?'Stop live':(state?.activity||[]).includes('gathering')?'Cancel resource read':'Start live';live.hidden=!owner&&!!state?.live;refresh.hidden=!owner;if(!owner&&!starting)live.textContent='Start live';live.disabled=busy||!!state?.stopping;refresh.textContent=pendingAction==='/refresh'?'Requesting…':'Refresh';refresh.disabled=busy||!!state?.live||!!state?.refreshing||!!state?.stopping;refresh.title=state?.refreshing?'A snapshot is already being collected':state?.live?'Stop live updates to refresh a snapshot':'';document.querySelector('#collectionControls').setAttribute('aria-busy',String(busy||!!state?.refreshing||!!state?.stopping));const feedback=document.querySelector('#collectionFeedback');feedback.textContent=state?.refreshError||collectionError;const availability=document.querySelector('#mapAvailability');
  const cost=document.querySelector('#liveCost');if(cost)cost.hidden=!owner||!state||state.live&&!state.mapsDisabled;
@@ -1228,7 +1314,7 @@ function stormTimingGuide(current,map,now=Date.now()){
  if(anchor!==null){result.lastStartedAt=anchor;const earliest=anchor+minimum*1000,latest=anchor+maximum*1000;if(now<=latest){result.earliestAt=earliest;result.latestAt=latest;}}
  return result;
 }
-function renderStormTiming(){const element=document.querySelector('#stormTiming'),next=document.querySelector('#stormNext'),guide=stormTimingGuide(state,region.value);element.hidden=!guide;next.hidden=!guide;if(!guide)return;if(!guide.enabled){element.textContent='Automatic storms off';next.textContent=element.textContent;element.title='';return}const minutes=n=>Math.round(n/60),interval=minutes(guide.minimumSeconds)+(guide.minimumSeconds===guide.maximumSeconds?'':'–'+minutes(guide.maximumSeconds))+' min',clock=n=>new Date(n).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});const lines=[];if(guide.recentStarts.length)lines.push('Last '+(guide.recentStarts.length===2?'two starts':'start')+' · '+guide.recentStarts.map(clock).join(' · '));if(guide.latestAt)lines.push('Next storm ≈ '+clock(guide.earliestAt)+'–'+clock(guide.latestAt));else lines.push('Next estimate awaiting current timing');lines.push('Storm interval '+interval);element.textContent=lines.join('\n');next.textContent=element.textContent;element.title='Estimated from server settings and recorded starts';}
+function renderStormTiming(){const element=document.querySelector('#stormTiming'),next=document.querySelector('#stormNext'),guide=isPartitionedMap()?null:stormTimingGuide(state,region.value);element.hidden=!guide;next.hidden=!guide;if(!guide)return;if(!guide.enabled){element.textContent='Automatic storms off';next.textContent=element.textContent;element.title='';return}const minutes=n=>Math.round(n/60),interval=minutes(guide.minimumSeconds)+(guide.minimumSeconds===guide.maximumSeconds?'':'–'+minutes(guide.maximumSeconds))+' min',clock=n=>new Date(n).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});const lines=[];if(guide.recentStarts.length)lines.push('Last '+(guide.recentStarts.length===2?'two starts':'start')+' · '+guide.recentStarts.map(clock).join(' · '));if(guide.latestAt)lines.push('Next storm ≈ '+clock(guide.earliestAt)+'–'+clock(guide.latestAt));else lines.push('Next estimate awaiting current timing');lines.push('Storm interval '+interval);element.textContent=lines.join('\n');next.textContent=element.textContent;element.title='Estimated from server settings and recorded starts';}
 function feedFreshness(current,map,now=Date.now()){
  const feed=current?.[mapSpecs[map]?.feed],started=Date.parse(current?.liveStartedAt||''),starting=current?.live&&Number.isFinite(started)&&now-started<30000;
  const describe=(label,stamp,limit)=>{const time=Date.parse(stamp||''),age=Number.isFinite(time)?Math.max(0,Math.floor((now-time)/1000)):null,pending=starting&&(!Number.isFinite(time)||time<started),stale=age===null||age>limit;let value;
@@ -1261,6 +1347,14 @@ chromeObserver.observe(document.querySelector('header'));
 chromeObserver.observe(document.querySelector('footer'));
 window.addEventListener('resize',positionMapActions);
 function renderFeedAge(){
+ if(state?.connected&&isPartitionedMap()){
+  const status=document.querySelector('#status'),age=document.querySelector('#age');
+  status.textContent=regionFeed()?'Partition view · live positions':regionNative()?'Partition view · terrain readings':'Partition view · database layers';
+  status.classList.remove('ok');
+  status.setAttribute('aria-busy','false');
+  if(age){age.classList.remove('delayed');age.textContent=feedFreshness(state,region.value).database.text}
+  return;
+ }
  const age=document.querySelector('#age'),unloaded=mapUnloaded()&&state?.connected===true;
  if(!state?.live&&!unloaded){liveWait=null;age.classList.remove('delayed');age.textContent=state?.frozenAt?'Snapshot · '+new Date(state.frozenAt).toLocaleString():'Snapshot · not captured';return;}
  if(unloaded||state.connected===false){
@@ -1309,9 +1403,9 @@ function receiveMotion(packet){
  if(!state?.separateMotion||mapReadsPaused()||viewerHidden()||viewerIdle.paused||!packet.live||packet.mapsDisabled)return;
  const next=newerFeeds(state,packet);
  if(next===state)return;
- const changed=regionFeed()!==next[currentMap().feed];
+ const changed=regionFeed()!==scopedObservation(next[currentMap().feed]);
  state=next;
- if(changed){renderFeedAge();draw()}
+ if(changed){renderPartitionHeader();renderFeedAge();draw()}
 }
 async function motionLoop(){
  clearTimeout(motionTimer);motionTimer=0;
@@ -1340,23 +1434,66 @@ function mergeLiveLayers(frame){
  syncMotion(result);
  return result;
 }
-async function updateState(){try{const wasRefreshing=state?.refreshing,previousState=state;state=mergeLiveLayers(await api('/state'));renderFeedAge();renderStormTiming();if(state===previousState){renderCollectionControls();return}renderCollectionControls();draw();await restoreServerSelections();if(wasRefreshing&&!state.refreshing)void refreshSupplemental();renderCollectionControls();document.querySelector('#collectionTime').textContent=state.live?'Continuous read-only updates':state.frozenAt?'Captured '+new Date(state.frozenAt).toLocaleString():'No snapshot yet';if(!supplementalStarted || (!previousState?.snapshot && state.snapshot) || (previousState && (state.gatheringUpdatedAt!==previousState.gatheringUpdatedAt || state.placesUpdatedAt!==previousState.placesUpdatedAt)))void refreshSupplemental();loadBaseArt();const world=state.snapshot?.servers?.find(v=>v.map===currentMap().server),worldReady=!!world?.alive&&!!world?.ready,recovering=state.live&&(!worldReady||!!state[currentMap().nativeError]);document.querySelector('#regionCoverage').textContent='';document.querySelector('#collectionWarning').textContent=state.live&&state.connected&&mapUnloaded()?'Live layers will resume when the map loads.':state.live&&state.connected&&!worldReady?currentMap().label+' server is not ready. Live layers will return when it is running.':state.connected&&recovering?'Recovering live layers after a server restart. Saved locations remain available.':'';const e=document.querySelector('#status');e.classList.toggle('ok',state.live&&state.connected&&!recovering);e.replaceChildren();const dot=document.createElement('i');dot.className='dot';e.append(dot,document.createTextNode(state.live?(state.connected?(recovering?'Live layers recovering':'Live feed connected'):'Live feed unavailable'):'Snapshot mode'));renderFeedAge();const s=state.snapshot,n=(s?.spice||[]).filter(v=>v.map===region.value).length;document.querySelector('#research').textContent=n+' saved resource records. '+(regionReady()?'':'This region is not ready; live resource markers are hidden. ')+'Resource readings update separately from moving positions.';draw();if(lastPointer&&!drag)canvas.onpointermove(lastPointer)}catch{if(typeof markerMotion!=='undefined')markerMotion.stop();if(typeof viewerIdle!=='undefined'&&viewerIdle.paused)return;if(state)state={...state,connected:false};document.querySelector('#status').textContent='Local collector unavailable'}}
+async function updateState(){try{const wasRefreshing=state?.refreshing,previousState=state;state=mergeLiveLayers(await api('/state'));syncPartitions();renderPlacesStatus();renderFeedAge();renderStormTiming();if(placesRetryAt&&Date.now()>=placesRetryAt&&!state.mapsDisabled)void refreshPlaces();if(state===previousState){renderCollectionControls();return}renderCollectionControls();draw();await restoreServerSelections();if(wasRefreshing&&!state.refreshing)void refreshSupplemental();renderCollectionControls();document.querySelector('#collectionTime').textContent=state.live?'Continuous read-only updates':state.frozenAt?'Captured '+new Date(state.frozenAt).toLocaleString():'No snapshot yet';if(!supplementalStarted || (!previousState?.snapshot && state.snapshot))void refreshSupplemental();
+if(previousState&&state.placesUpdatedAt!==previousState.placesUpdatedAt)void refreshPlaces();
+if(previousState&&state.gatheringUpdatedAt!==previousState.gatheringUpdatedAt)void refreshGathering();loadBaseArt();const world=state.snapshot?.servers?.find(v=>v.map===currentMap().server),worldReady=!!world?.alive&&!!world?.ready,recovering=state.live&&(!worldReady||!!state[currentMap().nativeError]);document.querySelector('#collectionWarning').textContent=state.live&&state.connected&&mapUnloaded()?'Live layers will resume when the map loads.':state.live&&state.connected&&!worldReady?currentMap().label+' server is not ready. Live layers will return when it is running.':state.connected&&recovering?'Recovering live layers after a server restart. Saved locations remain available.':'';const e=document.querySelector('#status');e.classList.toggle('ok',state.live&&state.connected&&!recovering);e.replaceChildren();const dot=document.createElement('i');dot.className='dot';e.append(dot,document.createTextNode(state.live?(state.connected?(recovering?'Live layers recovering':'Live feed connected'):'Live feed unavailable'):'Snapshot mode'));renderFeedAge();const s=state.snapshot,n=(s?.spice||[]).filter(v=>v.map===region.value).length;document.querySelector('#research').textContent=n+' saved resource records. '+(regionReady()?'':'This region is not ready; live resource markers are hidden. ')+'Resource readings update separately from moving positions.';draw();if(lastPointer&&!drag)canvas.onpointermove(lastPointer)}catch{if(typeof markerMotion!=='undefined')markerMotion.stop();if(typeof viewerIdle!=='undefined'&&viewerIdle.paused)return;if(state)state={...state,connected:false};document.querySelector('#status').textContent='Local collector unavailable'}}
 let supplementalRefresh=null,supplementalStarted=false;
-function refreshSupplemental(){
- if(supplementalRefresh)return supplementalRefresh;
- supplementalStarted=true;
- // POIs can be displayed as soon as they arrive. A slow gathering
- // manifest must not hold up the map, or discard a successful POI read.
- const points=api('/pois').then(pois=>{
+let placesRefresh=null,gatheringRefresh=null,placesRetryAt=0,placesFailed=false;
+function placesStatusMessage(frame,places,options){
+ const {fetching,failed,map,partition,liveSource}=options;
+ if(frame?.mapsDisabled)return '';
+ if(failed&&!fetching)return places
+  ?'Could not refresh points of interest. Showing the last loaded markers while retrying.'
+  :'Could not load points of interest. Retrying…';
+ if(fetching&&!places)return 'Loading points of interest…';
+ const reading=frame?.poiReading;
+ const readingHere=reading?reading.map===map&&(partition==null||reading.partition===partition)
+  :frame?.activity?.includes('pois')&&partition==null;
+ if(fetching||(frame?.live&&readingHere))return 'Updating points of interest…';
+ if(frame?.live&&partition!=null&&!liveSource){
+  if(frame.mapAvailability?.[map]==='unloaded')return 'Showing saved points of interest · map not loaded';
+  if(frame.poiErrors?.[map])return 'Showing saved points of interest · live places unavailable';
+  return 'Showing saved points of interest · waiting for live places';
+ }
+ return '';
+}
+function renderPlacesStatus(fetching=!!placesRefresh){
+ const status=document.getElementById('placesStatus');
+ if(!status)return;
+ const message=placesStatusMessage(state,window.nativePois,{
+  fetching,failed:placesFailed,map:region.value,
+  partition:isPartitionedMap()?currentPartition()?.partition:null,liveSource:hasLivePlaceSource(),
+ });
+ status.hidden=!message;
+ if(status.textContent!==message)status.textContent=message;
+}
+function refreshPlaces(){
+ if(placesRefresh)return placesRefresh;
+ placesRetryAt=0;
+ renderPlacesStatus(true);
+ placesRefresh=api('/pois').then(pois=>{
+  placesFailed=false;
   if(window.nativePois!==pois){window.nativePois=pois;window.poiCatalogCache=null;draw()}
- },()=>{ /* Retain the last successful Places catalog during transient retries. */ });
- const materials=readGathering().then(gathering=>{
+ },error=>{
+  placesFailed=error?.name!=='AbortError';
+  placesRetryAt=Date.now()+(placesFailed?5000:0);
+ }).finally(()=>{placesRefresh=null;renderPlacesStatus()});
+ return placesRefresh;
+}
+function refreshGathering(){
+ if(gatheringRefresh)return gatheringRefresh;
+ gatheringRefresh=readGathering().then(gathering=>{
   window.gatheringManifests=gathering;
   window.gatheringManifest=gathering.DeepDesert;
   gatheringRevision++;
   draw();
- });
- supplementalRefresh=Promise.allSettled([points,materials]).finally(()=>{supplementalRefresh=null});
+ }).finally(()=>{gatheringRefresh=null});
+ return gatheringRefresh;
+}
+function refreshSupplemental(){
+ if(supplementalRefresh)return supplementalRefresh;
+ supplementalStarted=true;
+ supplementalRefresh=Promise.allSettled([refreshPlaces(),refreshGathering()]).finally(()=>{supplementalRefresh=null});
  return supplementalRefresh;
 }
 let refreshTimer=null,refreshInFlight=false;
@@ -1408,7 +1545,22 @@ document.querySelector('#mapAvailability').onclick=()=>{
 document.querySelector('#toggleLive').onclick=()=>{void collectionAction(state?.canControlCollection===false?'/live/start':state?.live||state?.refreshing||(state?.activity||[]).includes('gathering')?'/live/stop':'/live/start')};document.querySelector('#refreshSnapshot').onclick=()=>{void collectionAction('/refresh',{gathering:[...enabled].some(k=>k.startsWith('poi:resource:'))})};
 
 document.querySelector('#poiSearch').oninput=e=>{for(const label of document.querySelectorAll('#poiChoices label'))label.style.display=label.textContent.toLowerCase().includes(e.target.value.toLowerCase())?'flex':'none'};
-document.querySelectorAll('[data-layer]').forEach(el=>el.onchange=()=>{el.checked?enabled.add(el.dataset.layer):enabled.delete(el.dataset.layer);draw()});function setLayersOpen(open){document.querySelector('#panel').hidden=!open;document.querySelector('#layers').setAttribute('aria-expanded',String(open));draw()}document.querySelector('#layers').onclick=()=>setLayersOpen(document.querySelector('#panel').hidden);document.querySelector('#closeLayers').onclick=()=>{setLayersOpen(false);document.querySelector('#layers').focus()};region.onchange=()=>{if(!selectionReady)pendingRegion=region.value;if(selectedRegion!==region.value){rememberRegionLayers();applyRegionLayers(region.value)}publishSelection();syncMotion();renderFeedAge();pan={x:0,y:0};zoom=1;hoverGroup=null;lastPointer=null;document.querySelector('#tip').style.display='none';loadBaseArt();closeDetails()};document.querySelector('#pop').onclick=()=>{publishSelection();const url=new URL(location.href);url.searchParams.set('view','map');window.open(url.href,'dst-live-atlas','popup=yes,width=1100,height=850,resizable=yes,scrollbars=no')};document.querySelector('#plus').onclick=()=>{centerZoom(zoom*1.25)};document.querySelector('#minus').onclick=()=>{centerZoom(zoom/1.25)};document.querySelector('#fitStorm').onclick=()=>{enabled.add('storms');document.querySelector('[data-layer=storms]').checked=true;if(!isPolar()&&!(regionFeed()?.storms||[]).length){enabled.add('history');document.querySelector('[data-layer=history]').checked=true;}draw()};document.querySelector('#fit').onclick=()=>{pan={x:0,y:0};zoom=1;draw()};canvas.onwheel=e=>{e.preventDefault();const next=Math.max(.5,Math.min(zoomLimit(),zoom*(e.deltaY<0?1.1:1/1.1)));if(layout)pan=mapZoomPan(layout,zoom,next,mapPointer(e));zoom=next;draw()};canvas.onpointerdown=e=>{drag={...mapPointer(e),pan:{...pan}};canvas.setPointerCapture(e.pointerId)};canvas.onpointercancel=canvas.onpointerup=()=>drag=null;
+document.querySelectorAll('[data-layer]').forEach(el=>el.onchange=()=>{el.checked?enabled.add(el.dataset.layer):enabled.delete(el.dataset.layer);draw()});function setLayersOpen(open){document.querySelector('#panel').hidden=!open;document.querySelector('#layers').setAttribute('aria-expanded',String(open));draw()}document.querySelector('#layers').onclick=()=>setLayersOpen(document.querySelector('#panel').hidden);document.querySelector('#closeLayers').onclick=()=>{setLayersOpen(false);document.querySelector('#layers').focus()};partitionSelector.onchange=()=>{
+ selectedPartitions[region.value]=Number(partitionSelector.value);
+ publishSelection();
+ syncMotion();
+ renderPartitionHeader();
+ renderPlacesStatus();
+ hoverGroup=null;
+ lastPointer=null;
+ document.querySelector('#tip').style.display='none';
+ closeDetails();
+ renderStormTiming();
+ renderFeedAge();
+ draw();
+ loadBaseArt();
+};
+region.onchange=()=>{syncPartitions();renderPlacesStatus();if(!selectionReady)pendingRegion=region.value;if(selectedRegion!==region.value){rememberRegionLayers();applyRegionLayers(region.value)}publishSelection();syncMotion();renderFeedAge();pan={x:0,y:0};zoom=1;hoverGroup=null;lastPointer=null;document.querySelector('#tip').style.display='none';loadBaseArt();closeDetails()};document.querySelector('#pop').onclick=()=>{publishSelection();const url=new URL(location.href);url.searchParams.set('view','map');window.open(url.href,'dst-live-atlas','popup=yes,width=1100,height=850,resizable=yes,scrollbars=no')};document.querySelector('#plus').onclick=()=>{centerZoom(zoom*1.25)};document.querySelector('#minus').onclick=()=>{centerZoom(zoom/1.25)};document.querySelector('#fitStorm').onclick=()=>{enabled.add('storms');document.querySelector('[data-layer=storms]').checked=true;if(!isPolar()&&!(regionFeed()?.storms||[]).length){enabled.add('history');document.querySelector('[data-layer=history]').checked=true;}draw()};document.querySelector('#fit').onclick=()=>{pan={x:0,y:0};zoom=1;draw()};canvas.onwheel=e=>{e.preventDefault();const next=Math.max(.5,Math.min(zoomLimit(),zoom*(e.deltaY<0?1.1:1/1.1)));if(layout)pan=mapZoomPan(layout,zoom,next,mapPointer(e));zoom=next;draw()};canvas.onpointerdown=e=>{drag={...mapPointer(e),pan:{...pan}};canvas.setPointerCapture(e.pointerId)};canvas.onpointercancel=canvas.onpointerup=()=>drag=null;
 canvas.onpointermove=e=>{const point=mapPointer(e);showSector(point);lastPointer={clientX:e.clientX,clientY:e.clientY};if(drag){pan.x=drag.pan.x+point.x-drag.x;pan.y=drag.pan.y+point.y-drag.y;draw();return}const hit=hitMapMarker(markers,layout?.viewport,point.x,point.y);let next=hit?.group||null;if(!next&&hoverGroup&&layout&&mapViewportContains(layout.viewport,point.x,point.y)){const g=groups.find(g=>g.key===hoverGroup);if(g&&Math.hypot(g.x-point.x,g.y-point.y)<Math.max(68,g.items.length*8+24))next=hoverGroup}if(next!==hoverGroup){hoverGroup=next;draw()}const m=hit,tip=document.querySelector('#tip');tip.style.display=m?'block':'none';if(m){tip.replaceChildren();if(m.details?.baseId&&!m.label.includes(' nearby markers')){const title=document.createElement('strong');title.textContent=m.details.model.name;const img=document.createElement('img');img.width=264;img.height=198;img.style.cssText='display:block;object-fit:contain';img.src=resourceUrl('/bases/'+m.details.baseId+'.svg');const stats=document.createElement('div');stats.textContent=(m.details.model.claimCells!=null?m.details.model.claimCells+' cells staked\n':'')+m.details.model.pieceCount.toLocaleString()+' pieces · '+m.details.model.placeableCount+' placeables\n';tip.append(title,stats)}else if(m.details?.title&&!m.label.includes(' nearby markers')){const title=document.createElement('div');title.style.cssText='font-weight:700;letter-spacing:.6px;color:#e0c08a';title.textContent=m.details.title;const sector=document.createElement('span');sector.style.cssText='float:right;margin-left:22px;color:#91a6af';sector.textContent=m.details.sector;title.append(sector);tip.append(title);const fuel=document.createElement('div');fuel.style.cssText='margin-top:6px;color:#f4b36e';fuel.textContent=m.details.fuel!=null&&m.details.fuelCapacity>0&&m.details.fuel<=m.details.fuelCapacity*1.001?'Fuel '+Math.round(100*m.details.fuel/m.details.fuelCapacity)+'% · saved':'Fuel percentage unavailable';tip.append(fuel);const position=document.createElement('div');position.style.cssText='margin-top:5px;color:#91a6af';position.textContent=m.details.positionLive?'Position: live server observation':m.details.positionSnapshot?'Position: snapshot server observation':'Position: saved database';tip.append(position)}else tip.textContent=m.label;const group=m.group&&groups.find(g=>g.key===m.group),gap=48,tw=tip.offsetWidth,th=tip.offsetHeight,exclusion=group?Math.max(48,group.items.length*8)+30:gap;let tx=group?group.x+exclusion+gap:e.clientX+gap,ty=e.clientY-th-36;if(tx+tw>innerWidth-16)tx=(group?group.x-exclusion:e.clientX)-gap-tw;if(tx<16){tx=Math.max(16,Math.min(innerWidth-tw-16,e.clientX-tw/2));ty=(group?group.y-exclusion:e.clientY)-th-gap;if(ty<16)ty=(group?group.y+exclusion:e.clientY)+gap}tip.style.left=Math.max(16,Math.min(tx,innerWidth-tw-16))+'px';tip.style.top=Math.max(16,Math.min(ty,innerHeight-th-16))+'px'}};canvas.onpointerleave=()=>{sector.textContent="";lastPointer=null;hoverGroup=null;document.querySelector('#tip').style.display='none';draw()};let selectedBase=null;
 function closeDetails(){
  selectedBase=null;

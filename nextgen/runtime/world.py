@@ -94,6 +94,15 @@ def secret(name, initial):
     return path.read_text().strip()
 
 
+def director_login_secret():
+    # Like the world ID and broker credentials, this belongs to the private
+    # world state, not a particular Director container or game build.
+    value = secret("director-login.secret", lambda: base64.b64encode(secrets.token_bytes(64)).decode("ascii"))
+    if len(base64.b64decode(value, validate=True)) != 64:
+        raise ValueError("Invalid saved Director login configuration.")
+    return value
+
+
 def ready(name, test, attempts=60):
     for _ in range(attempts):
         if test():
@@ -200,6 +209,17 @@ def component(name, image_ref, spec, network, replace_image=False):
             director_path = PRIVATE / 'components' / name / DIRECTOR_CONFIG_PATH
             desired_config = spec['files'][DIRECTOR_CONFIG_PATH]['data'].encode('utf-8')
             director_config_changed = not director_path.is_file() or director_path.read_bytes() != desired_config
+            # A pre-upgrade Director has no login file mount. Recreate only
+            # when stopped, even when the image and Director INI are unchanged.
+            login = spec["files"].get("dst-director-login.secret")
+            if login:
+                folder = PRIVATE / "components" / name
+                mounted = any(m.get("Destination") == "/dst-director-login.secret"
+                              and m.get("Source") == str(folder / "dst-director-login.secret")
+                              for m in current.get("Mounts") or [])
+                director_config_changed |= not mounted or any(
+                    not (folder / key).is_file() or (folder / key).read_bytes() != spec["files"][key]["data"].encode()
+                    for key in ("dst-component.sh", "dst-director-login.secret"))
         if not replace_image or (current.get('ImageName') == image_ref and not any((token_changed, address_changed, certificate_changed, title_changed, scaling_changed, director_config_changed))):
             return
         if current['State']['Running']:
@@ -261,6 +281,8 @@ def start_map_container(name, current, image_ref, spec):
     environment = (current.get("Config", {}).get("Env") or []) if current else []
     running_name = next((entry.partition("=")[2] for entry in environment if entry.startswith("DST_SIETCH_NAME=")), "")
     name_changed = running_name != spec["environment"].get("DST_SIETCH_NAME", "")
+    picker_flag = "DST_DIRECT_DEEP_DESERT=1"
+    picker_changed = ((picker_flag in environment) != (spec["environment"].get("DST_DIRECT_DEEP_DESERT") == "1"))
     title = spec["environment"].get("BATTLEGROUP_TITLE")
     title_changed = title is not None and f"BATTLEGROUP_TITLE={title}" not in environment
     desired_mounts = {target: str(source) for target, source in spec.get("compatibility_mounts", {}).items()}
@@ -269,7 +291,8 @@ def start_map_container(name, current, image_ref, spec):
     if current and (current["HostConfig"]["Memory"] != spec["memory"]
                     or current["HostConfig"].get("MemorySwap", spec["memory"]) != spec.get("memory_swap", spec["memory"])
                     or any(arg not in current_args for arg in settings)
-                    or current_mounts != desired_mounts or launcher_changed or name_changed or title_changed or current.get("ImageName") != image_ref):
+                    or current_mounts != desired_mounts or launcher_changed or name_changed or picker_changed
+                    or title_changed or current.get("ImageName") != image_ref):
         # Startup arguments require a replacement. Keep the map's Saved volume
         # and retain its previous container until the replacement starts.
         if current["State"]["Status"] not in {"exited", "stopped", "configured", "created"}:
@@ -456,6 +479,7 @@ def launch(plan, template, requested_partitions):
         'serverCommands':secret('server-commands.auth', lambda:secrets.token_urlsafe(36)),
         'apiKey':secret('gateway-api.key', lambda:str(uuid.uuid4())),
         'rmqSecret':secret('rmq-auth.secret',lambda:secrets.token_urlsafe(48)),
+        'directorLogin':director_login_secret(),
         'tls':ensure_tls(PRIVATE / 'tls', plan['names']['rmq-game'],
                           plan['profile'].get('publicAddress', plan['profile']['address'])),
     }
@@ -489,7 +513,9 @@ def launch(plan, template, requested_partitions):
             continue
         map_defaults = configure_map(PRIVATE, container, defaults)
         spec = game_spec(plan, partition, credentials, bridge, map_defaults)
-        spec['environment']['DST_SIETCH_NAME'] = sietches.name_for(selections, partition)
+        spec['environment']['DST_SIETCH_NAME'] = sietches.name_for(selections, partition, name)
+        if name == 'Overmap' and selections.get('disabledDeserts') and map_demand.restores_stock_deep_desert(template):
+            spec['environment']['DST_DIRECT_DEEP_DESERT'] = '1'
         spec['volumes'] = [spec['volumes'][0]]
         spec['files']['home/dune/server/DuneSandbox/Saved/UserSettings'] = {'directory':True}
         for filename, data in map_defaults.items():
@@ -528,7 +554,7 @@ def player_rows(database, query):
 
 
 def player_list(database):
-    return player_rows(database, """
+    players = player_rows(database, """
         SELECT COALESCE(json_agg(row ORDER BY account_id), '[]'::json)
         FROM (
             SELECT COALESCE(ps.player_pawn_id, 0) AS id,
@@ -537,6 +563,7 @@ def player_list(database):
                    COALESCE(ps.character_name, '') AS name,
                    COALESCE(a.class, '') AS class,
                    COALESCE(a.map, '') AS map,
+                   COALESCE(a.partition_id, 0) AS partition_id,
                    COALESCE(pf.faction_id, 0) AS faction_id,
                    COALESCE(f.name, '') AS faction_name,
                    COALESCE(ps.online_status::text, 'Offline') AS online_status
@@ -548,6 +575,19 @@ def player_list(database):
             LIMIT 5000
         ) AS row;
     """)
+
+    if not players:
+        return players
+    try:
+        selections = sietches.settings(PRIVATE)
+    except (OSError, ValueError):
+        return players
+    for player in players:
+        map_name = {"HaggaBasin": "Survival_1", "DeepDesert": "DeepDesert_1"}.get(player["map"], player["map"])
+        name = sietches.name_for(selections, player["partition_id"], map_name)
+        if name:
+            player["map_display_name"] = name
+    return players
 
 
 def player_roster(database):

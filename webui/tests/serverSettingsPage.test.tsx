@@ -6,10 +6,14 @@ import {
   ApiError,
   registerOnlinePlayerConfirmationHandler,
 } from '../src/api/client'
+import { useSettingsDraft } from '../src/pages/gameconfig/settingsApplyContext'
+import { clearSettingsApplyResult } from '../src/hooks/useSettingsApplyOperation'
 import { ServerSettings } from '../src/pages/ServerSettings'
 
 const state = vi.hoisted(() => ({
   scopeUI: false,
+  edit: false,
+  save: vi.fn(async () => {}),
   status: {
     vm: { running: true },
     bg: { state: 'running', gameServers: [{ map: 'Arrakeen' }] },
@@ -21,7 +25,16 @@ vi.mock('../src/pages/gameconfig/WindowsPerMapSettings', async importOriginal =>
   const actual = await importOriginal<typeof import('../src/pages/gameconfig/WindowsPerMapSettings')>()
   return { WindowsPerMapSettings: (props: Parameters<typeof actual.WindowsPerMapSettings>[0]) => state.scopeUI ? <actual.WindowsPerMapSettings {...props} /> : null }
 })
-vi.mock('../src/pages/GameConfig', () => ({ GameConfig: ({ children }: {children: (value: object) => React.ReactNode}) => children({}) }))
+vi.mock('../src/pages/GameConfig', () => ({ GameConfig: ({ children }: {children: (value: object) => React.ReactNode}) => {
+  useSettingsDraft('official', { ready: true, changes: [], apply: state.save })
+  useSettingsDraft('advanced', { ready: true, changes: state.edit ? [
+    { label: 'Server Login Password', before: 'No password', after: 'New password', target: 'Server' },
+  ] : [], apply: state.save })
+  return children({
+    schema: [{ category: 'Server Identity', fields: [{ key: 'Bgd.ServerLoginPassword' }] }],
+    complex: (field: {key: string}) => <span key={field.key}>{field.key}</span>,
+  })
+} }))
 vi.mock('../src/pages/gameconfig/GameplaySettings', () => ({GameplaySettings: ({map}: {map?: {label:string}}) => <div data-testid="rules-target">{map?.label ?? 'Global'}</div>}))
 vi.mock('../src/pages/gameconfig/StartupSettingsSync', () => ({ StartupSettingsSync: () => null }))
 vi.mock('../src/pages/gameconfig/RegisTankSetup', () => ({ RegisTankSetup: () => null }))
@@ -63,6 +76,8 @@ vi.mock('../src/pages/gameconfig/OfficialRetailServerSettingsCard', () => ({
 let unregisterGuard: (() => void) | undefined
 
 beforeEach(() => {
+  state.edit = false
+  clearSettingsApplyResult()
   state.scopeUI = false
   vi.clearAllMocks()
   vi.mocked(api).mockResolvedValue({ ok: true, name: 'stop', mode: 'Console', pid: null, started: '' })
@@ -80,6 +95,38 @@ afterEach(() => {
 })
 
 describe('Server Settings page', () => {
+  it('preserves edits on a failed stop and lets the operator stage them without stopping again', async () => {
+    state.edit = true
+    Object.assign(state.status.vm, { backend: 'nextgen' })
+    vi.mocked(api).mockImplementation(async path => {
+      if (path === '/api/gameconfig/retail-startup-sync') return { enabled: true }
+      if (path === '/api/status/refresh') return state.status
+      if (path === '/api/commands/run/stop') throw new Error('Maps did not stop cleanly (partitions: 1).')
+      throw new Error('Unexpected request ' + path)
+    })
+    render(<ServerSettings />)
+    fireEvent.click(screen.getByRole('button', { name: /Save settings/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save & start battlegroup' }))
+    expect(await screen.findByText(/No settings were saved.*Save for next restart/)).toBeVisible()
+    expect(state.save).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /Save settings/ }))
+    fireEvent.click(await screen.findByRole('radio', { name: 'Save for next restart' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save for next restart' }))
+    await waitFor(() => expect(state.save).toHaveBeenCalledOnce())
+    expect(vi.mocked(api).mock.calls.filter(([path]) => path === '/api/commands/run/stop')).toHaveLength(1)
+  })
+
+  it('finds the same login setting from both the name and network tools', () => {
+    render(<ServerSettings />)
+    for (const section of ['Specialized Controls', 'File Tools']) {
+      fireEvent.click(screen.getByRole('button', { name: section }))
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Search ' + section }), { target: { value: 'password' } })
+      const panel = screen.getByRole('region', { name: section })
+      expect(panel).toHaveTextContent('Bgd.ServerLoginPassword')
+      expect(screen.getAllByText('Bgd.ServerLoginPassword').find(node => panel.contains(node))).toBeVisible()
+    }
+  })
+
   it('keeps both Console command controls visible with the current battlegroup state', () => {
     render(<ServerSettings />)
     fireEvent.click(screen.getByRole('button', { name: 'Management & Recovery' }))

@@ -16,7 +16,7 @@ it.each([['nextgen', '/api/commands/run/update-runtime'], ['kubernetes', '/api/v
   'updates %s on connection, retries pending and busy, and stops after success', async (backend, path) => {
     vi.useFakeTimers()
     fixture.vm = { running: false, backend, name: 'test' }
-    fixture.api.mockResolvedValueOnce({ pending: true }).mockRejectedValueOnce(new ApiError(409, 'busy')).mockResolvedValue({})
+    fixture.api.mockResolvedValueOnce({ pending: true }).mockRejectedValueOnce(new ApiError(409, 'busy')).mockResolvedValue({ ok: true })
     const view = () => <StatusProvider><span /></StatusProvider>
     const screen = render(view())
     expect(fixture.api).not.toHaveBeenCalled()

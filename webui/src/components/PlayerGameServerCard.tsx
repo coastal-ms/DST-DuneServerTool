@@ -1,15 +1,16 @@
 import { useId } from 'react'
-import { mapLabel } from '../util/mapLabel'
+import { mapInstanceLabel, type MapInstanceName } from '../util/mapLabel'
 export interface PlayerServerStatus {
  available: boolean
  state: string
  serverName?: string
  ready?: boolean
- maps?: {map: string; state: string; ready: boolean; players: number}[]
+ maps?: (MapInstanceName & {state: string; ready: boolean; players: number})[]
  ts?: string
 }
 export function PlayerGameServerCard({ status }: { status: PlayerServerStatus | null }) {
   const titleId = useId()
+  const maps = status?.maps ?? []
   const label = !status ? 'Checking' : !status.available ? 'Unavailable' : status.ready ? 'Ready' : status.state === 'running' ? 'Starting' : status.state
   return <details open className="card group px-3 py-2">
     <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
@@ -19,9 +20,9 @@ export function PlayerGameServerCard({ status }: { status: PlayerServerStatus | 
         <span className={status?.ready ? 'text-success' : 'text-text-muted'}>{label}</span>
       </h2>
     </summary>
-    {status?.maps?.length ? <ul className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-4" aria-label="Running maps">
-      {status.maps.map((map, index) => <li key={`${map.map}:${index}`} className="flex flex-wrap items-baseline gap-x-2 rounded-md border border-border px-2 py-1">
-        <strong className="flex-1 text-sm">{mapLabel(map.map)}</strong>
+    {maps.length ? <ul className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-4" aria-label="Running maps">
+      {maps.map((map, index) => <li key={`${map.map}:${map.partitionId || index}`} className="flex flex-wrap items-baseline gap-x-2 rounded-md border border-border px-2 py-1">
+        <strong className="flex-1 text-sm">{mapInstanceLabel(map, maps.filter(other => other.map === map.map).length > 1)}</strong>
         <span className="text-xs text-text-dim">{map.players} player{map.players === 1 ? '' : 's'}</span>
         <span className={map.ready ? 'text-xs text-success' : 'text-xs text-text-muted'}>{map.state}</span>
       </li>)}

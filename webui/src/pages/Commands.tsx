@@ -21,6 +21,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { PageHeader } from '../components/PageHeader'
+import { CollapsibleCard } from '../components/CollapsibleCard'
 import { Icon } from '../components/Icon'
 import { NextGenDirectorSettings, directorSettingsEndpoint, type DirectorSettings } from './commands/NextGenDirectorSettings'
 import { NextGenSsh } from './commands/NextGenSsh'
@@ -409,6 +410,7 @@ export function Commands() {
   })
   const cmdsState = { ...liveCommands, data: liveCommands.data ?? catalogue.data }
   const isNextGen = (liveCommands.data?.state.vm.backend ?? status?.vm.backend) === 'nextgen'
+  const bgReady = status?.bg?.state === 'running'
   const guestUpdate = isNextGen ? status?.nextGenUpdate : null
   const updateStartedAt = guestUpdate?.steps?.[0]?.time
   const launchPreviousUpdate = useRef<string | undefined>(undefined)
@@ -423,6 +425,23 @@ export function Commands() {
   const pendingCommand = useRef(false)
   const [lifecycleFeedback, setLifecycleFeedback] = useState<{ kind: 'pending' | 'ok' | 'err'; message: string } | null>(null)
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; msg: string } | null>(null)
+
+  // Log exports — run-command wrappers
+  const [exportBusy, setExportBusy] = useState<string | null>(null)
+  const [exportMsg,  setExportMsg]  = useState<string | null>(null)
+  const [exportErr,  setExportErr]  = useState<string | null>(null)
+
+  async function runExport(name: string, label: string) {
+    setExportBusy(name); setExportErr(null); setExportMsg(null)
+    try {
+      const result = await api<{ message?: string }>(`/api/commands/run/${encodeURIComponent(name)}`, { method: 'POST' })
+      setExportMsg(result.message ?? `${label} launched in a console window.`)
+    } catch (e) {
+      setExportErr(e instanceof ApiError ? e.message : String(e))
+    } finally {
+      setExportBusy(null)
+    }
+  }
 
   // Local optimistic copy of the layout. When non-null, this overrides the
   // server data — that way drags and renames are reflected instantly and don't
@@ -958,6 +977,45 @@ export function Commands() {
               <CommandPageLinkButton contextual link={task.link} disabled={running.size > 0} onOpen={() => navigate(task.link.to)} />
             )}
           />
+          {updatesOnly && !readOnly && <section className="mt-4 mb-4">
+            <CollapsibleCard
+              id="dashboard.logExports"
+              icon="FileText"
+              iconClassName="text-accent shrink-0"
+              title="Log exports"
+              titleClassName="text-sm font-semibold uppercase tracking-wider text-text-muted"
+              className=""
+              headerClassName="px-5 pt-5 pb-2"
+              bodyClassName="px-5 pb-5"
+            >
+              <p className="text-xs text-text-dim mb-3">
+                {isNextGen ? 'Collects recent battlegroup logs and writes them to your desktop.' : 'Collects logs from every pod and writes them to your desktop. Each export opens a console window.'}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  className="btn-primary"
+                  disabled={!bgReady || exportBusy !== null}
+                  onClick={() => { void runExport('logs-export', 'Battlegroup log export') }}
+                  title={!bgReady ? 'Battlegroup must be running' : 'Export battlegroup pod logs'}
+                >
+                  <Icon name={exportBusy === 'logs-export' ? 'Loader2' : 'Download'} size={14} className={exportBusy === 'logs-export' ? 'animate-spin' : ''} />
+                  Battlegroup logs
+                </button>
+                <button
+                  className="btn-primary"
+                  disabled={!bgReady || exportBusy !== null}
+                  onClick={() => { void runExport('operator-logs-export', isNextGen ? 'Management service log export' : 'Operator log export') }}
+                  title={!bgReady ? 'Battlegroup must be running' : isNextGen ? 'Export Director, gateway, and chat service logs' : 'Export operator pod logs'}
+                >
+                  <Icon name={exportBusy === 'operator-logs-export' ? 'Loader2' : 'Download'} size={14} className={exportBusy === 'operator-logs-export' ? 'animate-spin' : ''} />
+                  {isNextGen ? 'Management service logs' : 'Operator logs'}
+                </button>
+              </div>
+              {exportMsg && <p className="mt-3 text-xs text-text-muted border-l-2 border-accent pl-2">{exportMsg}</p>}
+              {exportErr && <p className="mt-3 text-xs text-danger break-words">{exportErr}</p>}
+            </CollapsibleCard>
+          </section>}
+
           {cmdsState.loading && !cmdsState.data && (
             <div className="card p-8 text-center text-text-muted">Loading commands…</div>
           )}

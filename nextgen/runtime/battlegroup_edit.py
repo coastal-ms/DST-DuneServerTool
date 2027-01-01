@@ -137,7 +137,7 @@ def sietch_count(screen, world_id):
         raise ValueError(f"Choose a count from 1 to {MAX_SIETCHES}.")
     if count == settings["sietchCount"]:
         return
-    apply_names = settings["named"] and count > 1
+    apply_names = settings["named"]
     names = []
     if apply_names:
         names = [row.get("name") or "" for row in settings["sietches"][:count]]
