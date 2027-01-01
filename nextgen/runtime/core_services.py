@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 import director_settings
 import memory_swap
-from map_demand import director_config
+from map_demand import director_config, restores_stock_deep_desert, uses_fixed_deep_desert
 
 
 DIRECTOR_CONFIG_PATH = director_settings.CONFIG_PATH
@@ -57,7 +57,10 @@ def service_specs(plan,template,credentials,transfer_settings=None,director_sour
             'run/secrets/kubernetes.io/serviceaccount/ca.crt':{'data':scaler['ca']},
             'run/secrets/kubernetes.io/serviceaccount/token':{'data':scaler['token'],'mode':0o400},
         }
-        director_ini=director_config(director_ini,{row['map'] for row in plan['maps']})
+        director_ini=director_config(
+            director_ini, {row['map'] for row in plan['maps']}, fixed_deep_desert=uses_fixed_deep_desert(template),
+            stock_deep_desert=restores_stock_deep_desert(template),
+        )
     login_setup = (
         'if [ -z "${SERVER_LOGIN_PASSWORD_SECRET:-}" ]; then\n'
         '  SERVER_LOGIN_PASSWORD_SECRET=$(cat /dst-director-login.secret)\n'

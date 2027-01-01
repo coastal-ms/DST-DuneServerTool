@@ -725,6 +725,8 @@ export interface Player {
   name: string
   class: string
   map: string
+  partition_id?: number
+  map_display_name?: string
   faction_id: number
   faction_name: string
   online_status: string

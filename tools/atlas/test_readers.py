@@ -65,6 +65,25 @@ class ReaderTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'another process'):
                 runtime.collect_native(root, lambda *args: True)
 
+    def test_partition_switch_discovers_exact_target_and_reuses_prior_context(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(readers, 'ensure'):
+            root = Path(folder)
+            calls = []
+
+            def run(path, name, timeout, partition=None):
+                calls.append((name, partition))
+                if name == 'discover-runtime.py':
+                    context = {'partition': partition, 'pid': partition + 100, 'startTime': 'same'}
+                    (path / 'runtime-context.json').write_text(json.dumps(context))
+                    (path / 'native-hits-new.json').write_text('[]')
+                    (path / 'native-snapshot-current.json').write_text(json.dumps(context))
+                return True
+
+            self.assertEqual(runtime.collect_native(root, run, partition=8)['partition'], 8)
+            self.assertEqual(runtime.collect_native(root, run, partition=39)['partition'], 39)
+            self.assertEqual(runtime.collect_native(root, run, partition=8)['pid'], 108)
+            self.assertEqual([partition for name, partition in calls if name == 'discover-runtime.py'], [8, 39])
+
     def test_hagga_uses_shared_reader_with_separate_runtime_directory(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(runtime.atlas_process, 'run') as run:
             root=Path(folder);hag = root/'hagga';hag.mkdir()

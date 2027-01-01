@@ -33,6 +33,22 @@ Describe 'Widget discovery does not perform guest recovery' {
         Should -Invoke Invoke-DuneHyperVGuestRecovery -Times 0 -Exactly
         Should -Invoke Invoke-DuneSqlRaw -Times 1 -Exactly
     }
+    It 'keeps Kubernetes partition names with their own readiness without guest recovery' {
+        Mock Get-DuneBattlegroupSnapshot {
+            @{available=$true;observedAt='fixture';gameServers=@(
+                @{map='DeepDesert_1';overviewPartition=8;phase='Running';ready='True'}
+                @{map='DeepDesert_1';overviewPartition=39;phase='Running';ready='Unknown';sietchName='Deep Desert PvP'}
+            )}
+        }
+        $result = Get-DuneWidgetStatus
+        $result.maps.partitionId | Should -Be @(8,39)
+        $result.maps[0].ready | Should -BeTrue
+        $result.maps[1].ready | Should -BeFalse
+        $result.maps[1].alive | Should -BeTrue
+        $result.maps[1].sietchName | Should -Be 'Deep Desert PvP'
+        Should -Invoke Invoke-DuneHyperVGuestRecovery -Times 0 -Exactly
+        Should -Invoke Invoke-DuneSqlRaw -Times 0 -Exactly
+    }
     It 'retains recovery for existing callers that did not opt out' {
         (Get-DuneDbContext).ok | Should -BeTrue
         Should -Invoke Invoke-DuneHyperVGuestRecovery -Times 1 -Exactly

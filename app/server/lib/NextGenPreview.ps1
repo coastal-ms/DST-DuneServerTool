@@ -867,6 +867,7 @@ function Get-DuneNextGenPreviewStatus {
         @{
             map = [string]$_.map
             partition = [int]$_.partition
+            displayName = [string]$_.displayName
             state = [string]$_.state
             demandPhase = [string]$_.demandPhase
             gameReady = if ($null -eq $_.gameReady) { $null } else { [bool]$_.gameReady }
@@ -957,12 +958,14 @@ function Get-DuneNextGenStatusSnapshot {
         $maps = @($target.maps | Where-Object { $_.state -in @('running','stopping','restarting','paused') -or $_.demandPhase } | ForEach-Object {
             @{
                 map=$_.map; overviewPartition=$_.partition; phase=if ($_.demandPhase) { $_.demandPhase } else { [Globalization.CultureInfo]::InvariantCulture.TextInfo.ToTitleCase($_.state) }
+                sietchName=$_.displayName
                 ready=if ($null -ne $_.gameReady) { ([bool]$_.gameReady).ToString() } else {'Unknown'}
                 players=if ($null -ne $_.players) {[string]$_.players} else {'Unknown'}
                 age=Format-DuneNextGenAge -Seconds $_.ageSeconds
             }
         })
         $state = if ($target.gatewayRunning) {'running'} elseif ($target.worldRunning) {'starting'} else {'stopped'}
+        $multipleDeserts = @($target.maps | Where-Object map -eq 'DeepDesert_1').Count -gt 1
         $uptime = if ($target.gatewayRunning -and $target.gatewayStartedAt -gt 0) {
             Format-DuneNextGenAge -Seconds ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - $target.gatewayStartedAt)
         } else { '' }
@@ -978,7 +981,9 @@ function Get-DuneNextGenStatusSnapshot {
                 elseif ($target.warmQueuePhase -eq 'waiting' -and $map.partition -in $target.warmQueuePartitions) { 'Queued' }
             if ($phase) {
                 $definition = Get-DuneNextGenMapDefinition -Name $map.map
-                @{ partition=$map.partition; map=$map.map; label=if ($definition) {$definition.label} else {$map.map}
+                $label = if ($map.displayName) { $map.displayName } elseif ($definition) { $definition.label } else { $map.map }
+                if ($map.map -eq 'DeepDesert_1' -and $multipleDeserts) { $label = "$label - partition $($map.partition)" }
+                @{ partition=$map.partition; map=$map.map; label=$label
                     phase=$phase; error=$map.startupError }
             }
         })

@@ -9,11 +9,13 @@ const MAP_LABELS: Record<string, string> = {
   // Always-on maps that never appear in director.ini but do show up in the
   // battlegroup status game-servers table.
   Survival_1: 'Hagga Basin',
+  HaggaBasin: 'Hagga Basin',
   Overmap: 'Overmap',
   // On-demand / instanced maps (kept in sync with the backend label table).
   SH_Arrakeen: 'Arrakeen',
   SH_HarkoVillage: 'Harko Village',
   DeepDesert_1: 'Deep Desert',
+  DeepDesert: 'Deep Desert',
   PolarCap_1: 'Polar Sink',
   CB_Dungeon_TheFacility: 'The Facility',
   CB_Ecolab_Bronze_Green_024: 'Testing Station 24',
@@ -63,6 +65,34 @@ export function mapLabel(map: string | null | undefined): string {
     }
   }
   return s.replace(/_/g, ' ').trim() || raw
+}
+
+export interface MapInstanceName {
+  map: string
+  sietchName?: string | null
+  partitionId?: number
+}
+
+export function mapInstanceLabel(instance: MapInstanceName, showPartition = false): string {
+  const name = instance.sietchName?.trim() || mapLabel(instance.map)
+  return showPartition && instance.partitionId && instance.partitionId > 0
+    ? `${name} (partition ${instance.partitionId})`
+    : name
+}
+
+export function playerMapLabel(
+  player: { map: string; partition_id?: number; map_display_name?: string },
+  instances: MapInstanceName[] = [],
+): string {
+  const partitionId = player.partition_id
+  const instance = partitionId && partitionId > 0
+    ? instances.find(row => row.partitionId === partitionId && mapLabel(row.map) === mapLabel(player.map))
+    : undefined
+  return mapInstanceLabel({
+    map: player.map,
+    sietchName: instance?.sietchName || player.map_display_name,
+    partitionId,
+  }, Boolean(player.map))
 }
 
 /** Resolve only known map IDs from Funcom's lower-case Kubernetes slug. */

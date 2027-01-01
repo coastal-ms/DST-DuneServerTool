@@ -31,7 +31,7 @@ it('shares in-flight reads and shows native POIs before gathering finishes',asyn
  const api=vi.fn(async()=>pois),draw=vi.fn()
  const target={nativePois:null}
  const refresh=new Function('api','draw','window','readGathering',
-  'let gatheringRevision=0;'+section('let supplementalRefresh=', 'let refreshTimer=')+';return refreshSupplemental')(api,draw,target,async()=>{await gathering;return {}})
+  'let gatheringRevision=0,state;const region={value:"DeepDesert"},isPartitionedMap=()=>false,hasLivePlaceSource=()=>false;'+section('let supplementalRefresh=', 'let refreshTimer=')+';return refreshSupplemental')(api,draw,target,async()=>{await gathering;return {}})
  const first=refresh()
  expect(refresh()).toBe(first)
  await vi.waitFor(()=>expect(target.nativePois).toBe(pois))
@@ -40,4 +40,40 @@ it('shares in-flight reads and shows native POIs before gathering finishes',asyn
  finish()
  await first
  expect(draw).toHaveBeenCalledTimes(2)
+})
+
+it('shows loading and retry status for delayed points of interest while keeping the cached markers', async () => {
+ let fail!: (error: Error) => void
+ const delayed = new Promise((_, reject) => { fail=reject })
+ const pois={items:[{type:'Cave'}]}
+ const api=vi.fn().mockReturnValueOnce(delayed).mockResolvedValueOnce(pois).mockRejectedValueOnce(new Error('unavailable'))
+ const status={hidden:true,textContent:''}
+ const document={getElementById:()=>status}
+ const target:{nativePois:unknown}={nativePois:null}
+ const refresh=new Function('api','draw','window','document',
+  'let state;const region={value:"DeepDesert"},isPartitionedMap=()=>false,hasLivePlaceSource=()=>false;'+section('let supplementalRefresh=','let refreshTimer=')+';return refreshPlaces')(api,vi.fn(),target,document)
+ const pending=refresh()
+ expect(refresh()).toBe(pending)
+ expect(status).toMatchObject({hidden:false,textContent:'Loading points of interest…'})
+ fail(new Error('unavailable'))
+ await pending
+ expect(status.textContent).toContain('Retrying')
+ await refresh()
+ expect(target.nativePois).toBe(pois)
+ expect(status.hidden).toBe(true)
+ const updating=refresh()
+ expect(status.textContent).toBe('Updating points of interest…')
+ await updating
+ expect(status.textContent).toContain('Showing the last loaded markers')
+ expect(target.nativePois).toBe(pois)
+})
+
+it('keeps the notice active after saved places arrive while the selected partition is still being scanned', () => {
+ const message=new Function(section('function placesStatusMessage(', 'function renderPlacesStatus(')+';return placesStatusMessage')()
+ const options={fetching:false,failed:false,map:'DeepDesert',partition:39,liveSource:false}
+ const saved={savedLocations:[{type:'Ecolab'}]}
+ expect(message({live:true,poiReading:{map:'DeepDesert',partition:39}},saved,options)).toBe('Updating points of interest…')
+ expect(message({live:true,poiReading:{map:'DeepDesert',partition:8}},saved,options)).toContain('waiting for live places')
+ expect(message({live:true,poiErrors:{DeepDesert:'unavailable'}},saved,options)).toContain('live places unavailable')
+ expect(message({live:true},saved,{...options,liveSource:true})).toBe('')
 })

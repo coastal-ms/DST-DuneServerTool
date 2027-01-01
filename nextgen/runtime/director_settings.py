@@ -136,7 +136,7 @@ def validate_document(source):
     return source.replace("\r\n", "\n").replace("\r", "\n").rstrip("\n") + "\n"
 
 
-def managed_map_settings(source, maps):
+def managed_map_settings(source, maps, managed_deep_desert=False):
     from map_demand import PRIMARY
 
     values = {}
@@ -146,7 +146,10 @@ def managed_map_settings(source, maps):
             section = header[1]
         elif match := SETTING.fullmatch(line):
             key = match[2].casefold()
-            if ((section.casefold() == "instancingmodes" and key == "survival_1")
+            if ((section.casefold() == "instancingmodes"
+                 and (key == "survival_1" or (managed_deep_desert and key == "deepdesert_1")))
+                    or (managed_deep_desert and section.casefold() == "deepdesert_1"
+                        and key == "enforcesamehomedimensionforall")
                     or (section in maps and (key in {"enableautomaticinstancescaling", "minservers", "numextraservers"}
                         or (section not in PRIMARY and key == "instancescalingthrottlingseconds")))):
                 values[(section.casefold(), key)] = match[3].strip()
@@ -154,6 +157,8 @@ def managed_map_settings(source, maps):
 
 
 def snapshot(world, template, director, request=None, context=None):
+    from map_demand import director_config, restores_stock_deep_desert, uses_fixed_deep_desert
+
     stock = stock_settings(template)
     saved = read_saved(world.PRIVATE)
     document = world.PRIVATE / DOCUMENT_FILE
@@ -161,17 +166,23 @@ def snapshot(world, template, director, request=None, context=None):
     values = configured(source)
     revision = hashlib.sha256(json.dumps([stock, source, saved, context], sort_keys=True).encode()).hexdigest()
     desired = source
+    fixed_deep_desert = uses_fixed_deep_desert(template)
+    stock_deep_desert = restores_stock_deep_desert(template)
+    managed_deep_desert = fixed_deep_desert or stock_deep_desert
     if context is not None:
-        from map_demand import director_config
-        desired = director_config(source, set(context["maps"]))
+        desired = director_config(source, set(context["maps"]), fixed_deep_desert=fixed_deep_desert,
+                                  stock_deep_desert=stock_deep_desert)
     if request is not None:
         if not isinstance(request, dict) or request.get("revision") != revision:
             raise ValueError("Director settings changed. Reload them before saving.")
         if request.keys() == {"revision", "source"}:
             if request["source"] != source:
                 revised = validate_document(request["source"])
-                if context is not None and managed_map_settings(source, context["maps"]) != managed_map_settings(revised, context["maps"]):
-                    raise ValueError("Use Edit Battlegroup to change map startup. NextGen manages Director scaling and Hagga instancing.")
+                if context is not None and (
+                    managed_map_settings(source, context["maps"], managed_deep_desert)
+                    != managed_map_settings(revised, context["maps"], managed_deep_desert)
+                ):
+                    raise ValueError("Use Edit Battlegroup to change map startup. NextGen manages Director scaling and partition routing.")
                 world.save(document, revised)
         elif request.keys() == {"revision", "changes"}:
             changes = request["changes"]
@@ -191,6 +202,9 @@ def snapshot(world, template, director, request=None, context=None):
     active_matches = configured(current) == values
     if document.is_file() and context is not None:
         active_matches = current.splitlines() == desired.splitlines()
+    elif managed_deep_desert and context is not None:
+        active_matches &= (managed_map_settings(current, context["maps"], True)
+                           == managed_map_settings(desired, context["maps"], True))
     return {
         "fields": [{"key": key, "label": label, "kind": kind} for key, (label, kind, _) in FIELDS.items()],
         "policies": [{"value": code, "label": label} for code, label in POLICIES.items()],

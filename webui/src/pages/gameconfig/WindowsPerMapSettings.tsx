@@ -11,6 +11,70 @@ const valuesFrom = (s: Snapshot) => Object.fromEntries(s.fields.map(f => [f.id, 
 const messageOf = (e: unknown) => e instanceof Error ? e.message : String(e)
 const draftKey = (target: string, file: string) => `dst.windows.map-settings.${target}.${file}`
 
+type SecurityZonesMode = 'inherit' | 'on' | 'off'
+type SecurityZonesSnapshot = { mode: SecurityZonesMode; revision: string; canSave: boolean }
+
+function MapSecurityZones({ target, disabled }: { target: string; disabled: boolean }) {
+  const [saved, setSaved] = useState<SecurityZonesSnapshot>()
+  const [mode, setMode] = useState<SecurityZonesMode>('inherit')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const file = 'security-zones'
+
+  useEffect(() => {
+    const request = new AbortController()
+    void api<SecurityZonesSnapshot>(`/api/map-settings?target=${encodeURIComponent(target)}&file=${file}`, { signal: request.signal })
+      .then(result => {
+        if (request.signal.aborted) return
+        setSaved(result)
+        setMode(result.mode)
+      })
+      .catch(error => { if (!request.signal.aborted) setError(messageOf(error)) })
+    return () => request.abort()
+  }, [target])
+
+  async function save() {
+    if (!saved || saving) return
+    setSaving(true)
+    setError('')
+    setMessage('')
+    try {
+      const result = await api<SecurityZonesSnapshot>('/api/map-settings', {
+        method: 'PUT', body: JSON.stringify({ target, file, revision: saved.revision, mode }),
+      })
+      setSaved(result)
+      setMode(result.mode)
+      setMessage('Saved. Applies on the next DST battlegroup restart.')
+    } catch (error) {
+      setError(messageOf(error))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const canEdit = saved?.canSave === true && !disabled && !saving
+  return <div className="space-y-2">
+    <div className="flex flex-wrap items-end gap-3">
+      <label className="min-w-0 flex-[1_1_12rem]">
+        Security Zones
+        <select className="block w-full rounded border border-border bg-surface px-3 py-2" value={mode}
+          onChange={event => setMode(event.target.value as SecurityZonesMode)} disabled={!canEdit}>
+          <option value="inherit">Inherit Global</option>
+          <option value="on">On</option>
+          <option value="off">Off</option>
+        </select>
+      </label>
+      <button type="button" className="btn-secondary" disabled={!canEdit || mode === saved?.mode} onClick={() => void save()}>
+        {saving ? 'Saving…' : 'Save Security Zones'}
+      </button>
+    </div>
+    {error && <p role="alert" className="text-danger">{error}</p>}
+    {message && <p role="status" className="text-success">{message}</p>}
+    {saved && !saved.canSave && <p className="text-sm text-text-muted">Enable Configuration management to save per-map Security Zones.</p>}
+  </div>
+}
+
 export function WindowsPerMapSettings({ actions, children, target: selectedTarget, onTargetChange, globalFile = 'server', onGlobalFileChange, disabled = false }: {
   actions?: HTMLDivElement | null
   children?: (map?: import('./PerMapSettings').MapEditor) => React.ReactNode
@@ -81,6 +145,7 @@ export function WindowsPerMapSettings({ actions, children, target: selectedTarge
       <label className="min-w-0 flex-[2_1_18rem]">Map<select className="block w-full min-w-0 rounded border border-border bg-surface px-3 py-2" aria-label="Map settings target" value={target} disabled={busy || disabled} onChange={e => { setTarget(e.target.value); setMessage('') }}><option value="global">Global</option>{targets.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
       {!children && (target === 'global' ? <label className="min-w-0 flex-[1_1_12rem]">Settings file<select aria-label="Global settings file" className="block w-full rounded border border-border bg-surface px-3 py-2" value={globalFile} disabled={disabled} onChange={e => onGlobalFileChange?.(e.target.value as 'server' | 'combined' | 'game' | 'engine')}><option value="server">Custom Server Settings</option><option value="combined">Game.ini + Engine.ini</option><option value="game">Game.ini</option><option value="engine">Engine.ini</option></select></label> : <label className="min-w-0 flex-[1_1_12rem]">Search<input aria-label="Search map settings" className="block w-full rounded border border-border bg-surface px-3 py-2" value={query} onChange={e => setQuery(e.target.value)} /></label>)}
     </div>
+    {target !== 'global' && targets.some(map => map.id === target) && <MapSecurityZones key={target} target={target} disabled={busy || disabled} />}
     {target !== 'global' && <h2 className="text-lg font-semibold">Custom Server Settings</h2>}
     {busy && <p role="status">Loading or saving map settings…</p>}
     {error && <p role="alert" className="text-danger">{error}</p>}

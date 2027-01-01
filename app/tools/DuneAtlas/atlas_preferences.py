@@ -35,11 +35,15 @@ def validate_layers(layers):
  return sorted(set(layers))
 
 def validate(value):
- if not isinstance(value,dict) or set(value)-{'region','layers','refreshSeconds','layersByRegion','keepLive'}:raise ValueError('Invalid selections')
+ if not isinstance(value,dict) or set(value)-{'region','layers','refreshSeconds','layersByRegion','keepLive','partition'}:raise ValueError('Invalid selections')
  if value.get('region') not in REGIONS:raise ValueError('Invalid map')
  seconds=value.get('refreshSeconds',3)
  if type(seconds) is not int or seconds not in (1,3,5,10,30,60):raise ValueError('Invalid refresh speed')
  result={'region':value['region'],'layers':validate_layers(value.get('layers')),'refreshSeconds':seconds}
+ if 'partition' in value:
+  partition=value['partition']
+  if type(partition) is not int or not 1<=partition<=999:raise ValueError('Invalid map partition')
+  result['partition']=partition
  if 'layersByRegion' in value:
   regions=value['layersByRegion']
   if not isinstance(regions,dict) or set(regions)-set(REGIONS):raise ValueError('Invalid map selections')
