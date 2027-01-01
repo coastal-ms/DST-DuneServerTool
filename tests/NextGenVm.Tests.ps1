@@ -253,6 +253,14 @@ Describe 'Windows Commands dispatch for NextGen' {
         Import-DstLib 'PlayerGuard.ps1'
         . (Join-Path $server 'routes/Commands.ps1')
         . (Join-Path $server 'routes/Status.ps1')
+        . (Join-Path $server 'lib/MapSpinUp.ps1')
+        . (Join-Path $server 'routes/MapSpinUp.ps1')
+        $script:keepWarmRoute = ($script:DuneRoutes | Where-Object {
+            $_.Method -eq 'POST' -and $_.Path -eq '/api/map-spinup/{map}'
+        }).Handler
+        $script:mapSpinUpRead = ($script:DuneRoutes | Where-Object {
+            $_.Method -eq 'GET' -and $_.Path -eq '/api/map-spinup'
+        }).Handler
         function Get-DuneBodyValue($Body, $Name) { $Body[$Name] }
         $script:renameRoute = ($script:DuneRoutes | Where-Object Path -eq '/api/server/name').Handler
         $script:dispatch = ($script:DuneRoutes | Where-Object Path -eq '/api/commands/run/{name}').Handler
@@ -264,6 +272,44 @@ Describe 'Windows Commands dispatch for NextGen' {
         Mock Get-DuneSelectedNextGenWorld { 'sh-0123456789abcdef-abcdef' }
         Mock Write-DuneJson { }
         Mock Write-DuneError { throw $Message }
+    }
+
+    It 'allows a Keep Warm request for an extra Deep Desert partition and dispatches the selected instance' {
+        Test-DuneNextGenRoute -Path '/api/map-spinup/DeepDesert_1-37' -Method POST | Should -BeTrue
+        Test-DuneNextGenRoute -Path '/api/map-spinup/DeepDesert_1-037' -Method POST | Should -BeFalse
+        Test-DuneNextGenRoute -Path '/api/map-spinup/DeepDesert_1-37/party-sharing' -Method POST | Should -BeFalse
+        Mock Get-DuneNextGenMapDefinition { }
+        Mock Get-DuneNextGenPreviewStatus {
+            @{maps=@(@{map='DeepDesert_1';partition=8},@{map='DeepDesert_1';partition=37})}
+        }
+        Mock Invoke-DuneNextGenRequest { @{ok=$true} }
+        & $script:keepWarmRoute @{} $script:response @{map='DeepDesert_1-37'} @{enabled=$true}
+        Should -Invoke Invoke-DuneNextGenRequest -Times 1 -Exactly -ParameterFilter {
+            $ExpectedWorld -eq 'sh-0123456789abcdef-abcdef' -and $Action -eq 'map-warm' -and
+            $Partition -eq 37 -and $Payload.enabled -eq $true
+        }
+    }
+
+    It 'rejects a Deep Desert partition that belongs to another map' {
+        Mock Get-DuneNextGenMapDefinition { }
+        Mock Get-DuneNextGenPreviewStatus {
+            @{maps=@(@{map='DeepDesert_1';partition=8},@{map='Survival_1';partition=37})}
+        }
+        Mock Invoke-DuneNextGenRequest { throw 'Unexpected guest mutation' }
+        { & $script:keepWarmRoute @{} $script:response @{map='DeepDesert_1-37'} @{enabled=$true} } |
+            Should -Throw '*Unknown NextGen map.*'
+        Should -Invoke Invoke-DuneNextGenRequest -Times 0 -Exactly
+    }
+
+    It 'displays custom Deep Desert names while retaining partition-specific Keep Warm keys' {
+        Mock Get-DuneNextGenDashboardStatus {
+            @{maps=@(@{map='DeepDesert_1';partition=8;displayName='North'},@{map='DeepDesert_1';partition=37;displayName='South'})}
+        }
+        & $script:mapSpinUpRead @{} $script:response @{} @{}
+        Should -Invoke Write-DuneJson -Times 1 -Exactly -ParameterFilter {
+            $Body.maps[0].map -eq 'DeepDesert_1-8' -and $Body.maps[0].label -eq 'North - partition 8' -and
+            $Body.maps[1].map -eq 'DeepDesert_1-37' -and $Body.maps[1].label -eq 'South - partition 37'
+        }
     }
 
     It 'forwards the stopped-only rename guard to the selected guest' {
@@ -511,9 +557,9 @@ Describe 'The NextGen battlegroup startup banner' {
                 worldRunning=$true; gatewayRunning=$true
                 warmQueuePhase=$script:warmPhase; warmQueuePartitions=@(8)
                 maps=@(
-                    @{map='Survival_1';partition=1;state='running';gameReady=$true;ageSeconds=1}
+                    @{map='Survival_1';partition=1;state='running';displayName='Hagga West';gameReady=$true;ageSeconds=1}
                     @{map='Overmap';partition=2;state='running';gameReady=$true;ageSeconds=1}
-                    @{map='DeepDesert_1';partition=8;state='running';gameReady=$null;keepWarm=$true;ageSeconds=1}
+                    @{map='DeepDesert_1';partition=8;state='running';displayName='Deep Desert PvP';gameReady=$null;keepWarm=$true;ageSeconds=1}
                     @{map='PolarCap_1';partition=38;state='running';gameReady=$null;demandPhase='Starting';ageSeconds=1}
                 )
             }
@@ -526,6 +572,8 @@ Describe 'The NextGen battlegroup startup banner' {
         $snapshot.bg.nextGenStartup.maps.partition | Should -Be @(1,2,8)
         ($snapshot.bg.nextGenStartup.maps | Where-Object partition -eq 8).phase | Should -Be 'Starting'
         ($snapshot.bg.gameServers | Where-Object map -eq 'PolarCap_1').phase | Should -Be 'Starting'
+        ($snapshot.bg.gameServers | Where-Object overviewPartition -eq 1).sietchName | Should -Be 'Hagga West'
+        ($snapshot.bg.gameServers | Where-Object overviewPartition -eq 8).sietchName | Should -Be 'Deep Desert PvP'
     }
 
     It 'shows only ready primary maps once the startup queue is finished' {

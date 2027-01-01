@@ -1,7 +1,7 @@
 """Bounded cold-start and restart recovery; only invokes read-only observers."""
 import atlas_process
 from pathlib import Path
-import json,subprocess,sys,os,datetime,hashlib
+import json,subprocess,sys,os,datetime,hashlib,shutil
 import atlas_readers
 
 def restore_cached_runtime(root):
@@ -47,23 +47,47 @@ def restore_cached_runtime(root):
   result[key]=frame
  return result
 
-def execute(root,name,timeout):
+def execute(root,name,timeout,partition=None):
  root=Path(root);script=root/name
  if not script.exists():script=root.parent/name
  env={**os.environ,'DST_ATLAS_WORLD_ROOT':str(root.resolve())}
+ if partition is not None:env['DST_ATLAS_PARTITION']=str(partition)
  result=atlas_process.run([sys.executable,str(script)],cwd=root,env=env,capture_output=True,text=True,timeout=timeout,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
  return result.returncode==0
 
-def collect_native(root,run=execute):
+def collect_native(root,run=execute,partition=None):
  root=Path(root)
  atlas_readers.ensure(root.parent if root.name=='polar' else root)
- if not run(root,'snapshot-native.py',120):
-  if not run(root,'discover-runtime.py',300) or not run(root,'snapshot-native.py',120):
+ files=('runtime-context.json','native-hits-new.json','native-snapshot-current.json')
+ def context():
+  try:return json.loads((root/files[0]).read_text())
+  except (OSError,ValueError):return {}
+ def transfer(source,destination):
+  for name in files:
+   if not (source/name).is_file():return False
+  destination.mkdir(parents=True,exist_ok=True)
+  for name in files:
+   temporary=destination/('.partition-'+name)
+   shutil.copyfile(source/name,temporary)
+   temporary.replace(destination/name)
+  return True
+ cache=root/'partition-runtime'
+ if partition is not None and context().get('partition')!=partition:
+  previous=context().get('partition')
+  if type(previous) is int and previous>0:transfer(root,cache/str(previous))
+  transfer(cache/str(partition),root)
+ selected=partition is None or context().get('partition')==partition
+ if not selected or not run(root,'snapshot-native.py',120):
+  discovered=run(root,'discover-runtime.py',300) if partition is None else run(root,'discover-runtime.py',300,partition)
+  if not discovered or not run(root,'snapshot-native.py',120):
    raise RuntimeError('Native observation unavailable for this server build or process')
  value=json.loads((root/'native-snapshot-current.json').read_text())
- context=json.loads((root/'runtime-context.json').read_text())
- if value.get('pid')!=context.get('pid') or str(value.get('startTime'))!=str(context.get('startTime')):
+ current=context()
+ if value.get('pid')!=current.get('pid') or str(value.get('startTime'))!=str(current.get('startTime')):
   raise RuntimeError('Native observation belongs to another process')
+ if partition is not None and current.get('partition')!=partition:
+  raise RuntimeError('Native observation belongs to another partition')
+ if type(current.get('partition')) is int:value['partition']=current['partition']
  return value
 
 def collect_pois(root,shared,run=execute):

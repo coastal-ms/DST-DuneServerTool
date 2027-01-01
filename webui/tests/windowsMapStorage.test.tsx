@@ -18,6 +18,39 @@ describe('Partition settings selection', () => {
       return snapshot(new URL('http://local' + path).searchParams.get('target')!)
     })
   })
+  it('shows the friendly name and saves Security Zones for just the selected map', async () => {
+    const target = 'world:1:21'
+    const choices = targets.map(item => item.id === target ? { ...item, label: item.label + ' (Deep Desert PvP)' } : item)
+    const byTarget: Record<string, string> = { [target]: 'inherit', 'world:1:8': 'off' }
+    const revision = 'b'.repeat(64)
+    vi.mocked(api).mockImplementation(async (path, options) => {
+      if (options?.method === 'PUT') {
+        const body = JSON.parse(options.body as string)
+        byTarget[body.target] = body.mode
+        return { mode: body.mode, revision, canSave: true }
+      }
+      if (path === '/api/map-settings') return { targets: choices }
+      const params = new URL('http://local' + path).searchParams
+      const selected = params.get('target')!
+      if (params.get('file') === 'security-zones') return { mode: byTarget[selected], revision, canSave: true }
+      return snapshot(selected)
+    })
+    render(<WindowsPerMapSettings />)
+    await screen.findByRole('option', { name: 'Deep Desert — partition 21 (Deep Desert PvP)' })
+    const map = screen.getByLabelText('Map settings target')
+    fireEvent.change(map, { target: { value: target } })
+    const zones = await screen.findByRole('combobox', { name: 'Security Zones' })
+    await waitFor(() => expect(zones).toBeEnabled())
+    expect(zones).toHaveValue('inherit')
+    fireEvent.change(zones, { target: { value: 'on' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save Security Zones' }))
+    expect(await screen.findByText('Saved. Applies on the next DST battlegroup restart.')).toBeInTheDocument()
+    expect(api).toHaveBeenCalledWith('/api/map-settings', {
+      method: 'PUT', body: JSON.stringify({ target, file: 'security-zones', revision, mode: 'on' }),
+    })
+    fireEvent.change(map, { target: { value: 'world:1:8' } })
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Security Zones' })).toHaveValue('off'))
+  })
   it('previews the saved Global value and submits only removal on Deep Desert', async () => {
     const target = 'world:1:8'
     const base = snapshot(target)

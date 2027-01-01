@@ -25,17 +25,23 @@ def optional_partitions(maps_by_partition=None):
     return tuple(partition for partition in maps if maps[partition] not in world.MAPS)
 
 
-def preferences(maps_by_partition=None):
+def saved_preferences(maps_by_partition=None):
     path = world.PRIVATE / "warm-maps.json"
     values = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
     allowed = optional_partitions(maps_by_partition)
-    if not isinstance(values, list) or any(type(value) is not int or value not in allowed for value in values):
+    disabled = world.sietches.settings(world.PRIVATE).get("disabledDeserts", [])
+    if not isinstance(values, list) or any(type(value) is not int or (value not in allowed and value not in disabled)
+                                           for value in values):
         raise ValueError("The saved map preferences are invalid.")
     return set(values)
 
 
+def preferences(maps_by_partition=None):
+    return saved_preferences(maps_by_partition).intersection(optional_partitions(maps_by_partition))
+
+
 def save(partition, enabled, maps_by_partition=None):
-    current = preferences(maps_by_partition)
+    current = saved_preferences(maps_by_partition)
     if enabled:
         current.add(partition)
     else:

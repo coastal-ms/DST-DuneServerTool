@@ -138,7 +138,7 @@ export function WelcomeBackCard() {
           </select>
           {packages.length === 0 && (
             <div className="mt-1 text-[11px] text-warning">
-              No item packages exist yet. Create one under Players &rsaquo; Give Package.
+              No item packages exist yet. Create one under Players &rsaquo; Item packages.
             </div>
           )}
         </div>

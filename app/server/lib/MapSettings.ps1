@@ -132,10 +132,15 @@ function Sync-DuneSavedMapSettingsForStartup {
     return @{ok=$true}
 }
 
-function Get-DuneMapSettingsSnapshot {
-    param([string]$Ip,[string]$Target,[ValidateSet('server')][string]$File='server')
-    $bg=Get-V6Battlegroup -Ip $Ip
-    Assert-DuneRetailKubernetesName -Value $bg.Ns -Label 'namespace';Assert-DuneRetailKubernetesName -Value $bg.Name -Label 'battlegroup'
+function Format-DuneMapSettingsLabel {
+    param([string]$MapLabel, [int]$Partition, [string]$DisplayName)
+    $label = "$MapLabel - partition $Partition"
+    if ($DisplayName -and $DisplayName -ne $MapLabel) { return "$label ($DisplayName)" }
+    return $label
+}
+
+function Get-DuneKubernetesMapSettingsTargets {
+    param($Bg)
     $sets=@($bg.Bg.spec.serverGroup.template.spec.sets)
     # Partition IDs, rather than map names or live pods, identify individual instances.
     $targets=@(foreach($world in @($bg.Bg.spec.database.template.spec.deployment.spec.worldPartitions)){
@@ -152,14 +157,24 @@ function Get-DuneMapSettingsSnapshot {
             })}
             if($eligible.Count -eq 0){continue}
             if($eligible.Count -ne 1){throw "Partition $pidValue has an ambiguous ServerSet assignment. Review the battlegroup configuration."}
-            $setIndex=$eligible[0];$partitionDisplay=$display
+            $setIndex=$eligible[0];$customName=$null
             foreach($pod in @($sets[$setIndex].podSpecs|Where-Object {$null -ne $_ -and [int]$_.index -eq $pidValue})){
-                foreach($arg in @($pod.arguments)){if([string]$arg -match "Bgd\.ServerDisplayName\s+'([^']*)'"){$partitionDisplay="$partitionDisplay - $($Matches[1])";break}}
+                foreach($arg in @($pod.arguments)){if([string]$arg -match "Bgd\.ServerDisplayName\s+'([^']*)'"){$customName=$Matches[1];break}}
             }
-            @{id="$($bg.Bg.metadata.uid):${setIndex}:$pidValue";label="$partitionDisplay - partition $pidValue";setIndex=$setIndex;partition=$pidValue;map=[string]$world.map}
+            @{id="$($bg.Bg.metadata.uid):${setIndex}:$pidValue";label=Format-DuneMapSettingsLabel -MapLabel $display -Partition $pidValue -DisplayName $customName;setIndex=$setIndex;partition=$pidValue;map=[string]$world.map;displayName=$customName}
         }
     })
     if(@($targets.id|Select-Object -Unique).Count -ne $targets.Count){throw 'Duplicate configured partitions must be resolved before editing map settings.'}
+    return $targets
+}
+
+function Get-DuneMapSettingsSnapshot {
+    param([string]$Ip,[string]$Target,[ValidateSet('server')][string]$File='server')
+    $bg=Get-V6Battlegroup -Ip $Ip
+    Assert-DuneRetailKubernetesName -Value $bg.Ns -Label 'namespace';Assert-DuneRetailKubernetesName -Value $bg.Name -Label 'battlegroup'
+    $sets=@($bg.Bg.spec.serverGroup.template.spec.sets)
+    # Partition IDs, rather than map names or live pods, identify individual instances.
+    $targets = @(Get-DuneKubernetesMapSettingsTargets -Bg $bg)
     if(-not $Target){return @{targets=$targets}}
     $selected=@($targets|Where-Object {$_.id -ceq $Target})
     if($selected.Count -ne 1){throw 'Choose one supported map instance from this battlegroup.'}
@@ -309,6 +324,91 @@ function ConvertTo-DuneClockIni {
     return $text
 }
 
+function Save-DuneMapSettingsStoreValue {
+    param([string]$Ip, $Bg, $Store, [string]$Key, [string]$Value)
+
+    Install-DuneMapSettingsApplyHook -Ip $Ip
+    if ($Store.exists) {
+        $body = @(
+            @{op='test';path='/metadata/resourceVersion';value=$Store.resourceVersion}
+            @{op='add';path="/data/$Key";value=$Value}
+        )
+        $cmd = "base64 -d | sudo kubectl patch configmap '$($Store.name)' -n '$($Bg.Ns)' --type=json --patch-file=/dev/stdin 2>&1"
+    } else {
+        $data = @{worldUid=[string]$Bg.Bg.metadata.uid;enabled='true'}
+        $data[$Key] = $Value
+        $body = @{apiVersion='v1';kind='ConfigMap';metadata=@{name=$Store.name;namespace=$Bg.Ns};data=$data}
+        $cmd = 'base64 -d | sudo kubectl create -f /dev/stdin 2>&1'
+    }
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $body -Depth 10 -Compress)))
+    $reply = (Invoke-V6Ssh -Ip $Ip -Cmd $cmd -StdinData $encoded -TimeoutSec 30) -join "`n"
+    if ($reply -notmatch '\b(created|patched)\b') { throw 'Could not save map settings. Refresh and retry.' }
+}
+
+function Invoke-DuneMapSecurityZones {
+    param([string]$World, [string]$Ip, [string]$Target, [hashtable]$Change)
+    $storeKey = 'security-zones.json'
+    $overrides = @{}
+    if ($World) {
+        $targets = @(Get-DuneNextGenMapSettingsTargets -World $World)
+    } else {
+        $bg = Get-V6Battlegroup -Ip $Ip
+        Assert-DuneRetailKubernetesName -Value $bg.Ns -Label 'namespace'
+        Assert-DuneRetailKubernetesName -Value $bg.Name -Label 'battlegroup'
+        $targets = @(Get-DuneKubernetesMapSettingsTargets -Bg $bg)
+    }
+    $selected = @($targets | Where-Object id -CEQ $Target)
+    if ($selected.Count -ne 1) { throw 'Choose a buildable map in the selected battlegroup.' }
+    $selected = $selected[0]
+    $partition = [string]$selected.partition
+    $mode = 'inherit'
+    if ($World) {
+        $snapshot = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action ini-read
+        $raw = [string]$snapshot.files.game
+        $pattern = '(?m)^;DST-SecurityZones ' + [regex]::Escape($partition) + ' ' + [regex]::Escape($selected.map) + ' (True|False)\r?$'
+        $matchesInFile = [regex]::Matches($raw, $pattern)
+        if ($matchesInFile.Count -gt 1) { throw 'This map has duplicate Security Zones overrides in UserGame.ini.' }
+        if ($matchesInFile.Count) { $mode = if ($matchesInFile[0].Groups[1].Value -ceq 'True') { 'on' } else { 'off' } }
+        $revision = $snapshot.revision
+    } else {
+        $store = Get-DuneSavedMapSettings -Ip $Ip -Bg $bg
+        if ($store.data.ContainsKey($storeKey)) {
+            $overrides = Copy-DuneMapSettingsValue (ConvertFrom-Json -InputObject $store.data[$storeKey])
+            if ($overrides -isnot [System.Collections.IDictionary]) { throw 'Saved Security Zones settings are invalid.' }
+        }
+        $saved = $overrides[$partition]
+        if ($saved -and $saved.map -ceq $selected.map) { $mode = [string]$saved.mode }
+        $revision = Get-DuneGameConfigTextSha256 -Value "$Target|$($store.resourceVersion)"
+    }
+    $canSave = [bool](Test-DuneConfigurationInjectionEnabled)
+    if ($Change) {
+        if (-not $canSave) { throw 'Enable Configuration management before saving per-map Security Zones.' }
+        if ($Change.revision -cne $revision) { throw 'Map settings changed. Refresh before saving.' }
+        if ($Change.mode -cnotin @('inherit','on','off')) { throw 'Choose Inherit Global, On, or Off.' }
+        if ($mode -cne $Change.mode) {
+            if ($World) {
+                $newline = if ($raw.Contains("`r`n")) { "`r`n" } else { "`n" }
+                $clean = [regex]::Replace($raw, ($pattern.TrimEnd('$') + '(?:\n|$)'), '')
+                if ($Change.mode -cne 'inherit') {
+                    $value = if ($Change.mode -ceq 'on') { 'True' } else { 'False' }
+                    if ($clean -and -not $clean.EndsWith("`n")) { $clean += $newline }
+                    $clean += ";DST-SecurityZones $partition $($selected.map) $value$newline"
+                }
+                $result = Invoke-DuneNextGenRequest -ExpectedWorld $World -Action ini-write -Payload @{revision=$snapshot.revision;files=@{game=$clean}}
+                if ([string]$result.files.game -cne $clean) { throw 'Security Zones save could not be verified.' }
+            } else {
+                if ($Change.mode -ceq 'inherit') { $null = $overrides.Remove($partition) }
+                else { $overrides[$partition] = @{map=$selected.map;mode=$Change.mode} }
+                Save-DuneMapSettingsStoreValue -Ip $Ip -Bg $bg -Store $store -Key $storeKey -Value (ConvertTo-Json -InputObject $overrides -Depth 5 -Compress)
+            }
+            $fresh = Invoke-DuneMapSecurityZones -World $World -Ip $Ip -Target $Target
+            if ($fresh.mode -cne $Change.mode) { throw 'Security Zones readback differs. Refresh before retrying.' }
+            return $fresh
+        }
+    }
+    return @{mode=$mode;revision=$revision;canSave=$canSave}
+}
+
 function Invoke-DuneMapClocks {
     param([string]$World,[string]$Ip,$Change)
     $status = @{Survival='stopped';DeepDesert='stopped'}
@@ -347,17 +447,7 @@ function Invoke-DuneMapClocks {
             if ($result.files.game -cne $text) { throw 'Clock save could not be verified.' }
         } else {
             $overrides = [ordered]@{Survival=$next.Survival;DeepDesert=$next.DeepDesert} | ConvertTo-Json -Compress
-            Install-DuneMapSettingsApplyHook -Ip $Ip
-            if ($store.exists) {
-                $body = @(@{op='test';path='/metadata/resourceVersion';value=$store.resourceVersion},@{op='add';path='/data/clocks.json';value=$overrides})
-                $cmd = "base64 -d | sudo kubectl patch configmap '$($store.name)' -n '$($bg.Ns)' --type=json --patch-file=/dev/stdin 2>&1"
-            } else {
-                $body = @{apiVersion='v1'; kind='ConfigMap'; metadata=@{name=$store.name;namespace=$bg.Ns};data=@{worldUid=$identity;enabled='true';'clocks.json'=$overrides}}
-                $cmd = 'base64 -d | sudo kubectl create -f /dev/stdin 2>&1'
-            }
-            $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $body -Depth 10 -Compress)))
-            $reply = (Invoke-V6Ssh -Ip $Ip -Cmd $cmd -StdinData $encoded -TimeoutSec 30) -join "`n"
-            if ($reply -notmatch '\b(created|patched)\b') { throw 'Could not save map clocks. Refresh and retry.' }
+            Save-DuneMapSettingsStoreValue -Ip $Ip -Bg $bg -Store $store -Key 'clocks.json' -Value $overrides
             if ($values.global -ne $next.global) {
                 if ($next.global -eq -1) {
                     $null = Invoke-DuneTwilightLockRestore -Ip $Ip

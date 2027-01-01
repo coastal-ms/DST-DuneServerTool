@@ -13,6 +13,20 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.8-test3]
+
+- Create and edit reusable item packages from Players without selecting a character.
+- Give each Deep Desert instance a display name from Map instances on Ubuntu and Kubernetes worlds.
+- Show custom Hagga and Deep Desert names beside each partition's status in Game Servers. The Server Settings map list also shows those names.
+- Name individual Hagga sietches, including worlds with a single sietch.
+- Save Security Zones separately for each Hagga, Deep Desert, and Polar Sink instance on Ubuntu and Kubernetes.
+- Select named partitions separately in Live Maps so bases, vehicles, and players from different instances do not overlap.
+- See friendly map and sietch names in the Player Portal and Game Servers widget.
+- Restore stored bases across more Hagga, Deep Desert, and Polar Sink partitions.
+- Keep additional Ubuntu Deep Desert instances in fixed dimensions so each partition retains its own destination.
+- Restore Keep Warm for additional Deep Desert instances on Ubuntu worlds.
+- Recover the previous battlegroup when a map fails to stop while adding a Deep Desert instance, if all maps have exited.
+
 ## [17.0.8-test2]
 
 - Fix an issue that could leave players queued when joining a password-protected Ubuntu world.

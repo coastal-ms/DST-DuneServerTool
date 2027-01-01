@@ -38,6 +38,7 @@ SELECT ps.player_pawn_id                                AS id,
        COALESCE(ps.character_name, '')                  AS name,
        COALESCE(a.class, '')                            AS class,
        COALESCE(a.map, '')                              AS map,
+       COALESCE(a.partition_id, 0)                      AS partition_id,
        COALESCE(pf.faction_id, 0)                       AS faction_id,
        COALESCE(f.name, '')                             AS faction_name,
        COALESCE(ps.online_status::text, 'Offline')      AS online_status
@@ -110,6 +111,7 @@ function Get-DunePlayersLive {
             name          = [string]$r['name']
             class         = (Get-DuneShortClass ([string]$r['class']))
             map           = [string]$r['map']
+            partition_id  = (ConvertTo-DuneInt $r['partition_id'])
             faction_id    = (ConvertTo-DuneInt $r['faction_id'])
             faction_name  = [string]$r['faction_name']
             online_status = [string]$r['online_status']

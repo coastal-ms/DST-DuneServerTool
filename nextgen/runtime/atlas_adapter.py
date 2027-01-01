@@ -41,6 +41,20 @@ def owned_games(prefix):
         return ids
 
 
+def partition_names():
+    """Return optional names for the configured partition IDs."""
+    selection = Path("/home/dstlab/nextgen-world/state/sietches.json")
+    try:
+        saved = json.loads(selection.read_text(encoding="utf-8"))
+        names = dict(zip(map(str, saved["ids"]), saved["names"]))
+        names.update(saved.get("desertNames", {}))
+        return {key: value for key, value in names.items()
+                if re.fullmatch(r"[1-9][0-9]*", key) and isinstance(value, str)
+                and re.fullmatch(r"[\w .()&-]{1,50}", value)}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
 def game_processes():
     containers = owned_games(os.environ["DST_ATLAS_GAME_PREFIX"])
     owned = set()

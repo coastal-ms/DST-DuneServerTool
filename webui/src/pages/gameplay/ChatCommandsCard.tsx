@@ -314,7 +314,7 @@ export function ChatCommandsCard() {
               {verb === 'kit' && kitOn && packages.length === 0 && (
                 <div className="mt-2 text-[11px] text-warning">
                   No item packages exist yet, so !kit has nothing to hand out. Create one
-                  under Players &rsaquo; Give Package.
+                  under Players &rsaquo; Item packages.
                 </div>
               )}
               {verb === 'kit' && kitOn && packages.length > 0 && (

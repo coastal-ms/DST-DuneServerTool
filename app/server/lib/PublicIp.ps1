@@ -375,6 +375,24 @@ function Get-DuneWidgetStatus {
     Invoke-DunePlatformSingleFlight -Key 'widget:status' -ResultReuseSec 15 -TimeoutSec 15 -Script {
         $ctx = Get-DuneDbContext -SkipGuestRecovery
         if (-not $ctx.ok) { throw $ctx.message }
+        if ($ctx.vm -and (Get-Command Get-DuneBattlegroupSnapshot -ErrorAction SilentlyContinue)) {
+            # The database has no partition identifier on farm_state. The
+            # battlegroup already associates each named instance with its pod.
+            $snapshot = $null
+            try { $snapshot = Get-DuneBattlegroupSnapshot -VmStatus $ctx.vm } catch {}
+            if ($snapshot.available -and @($snapshot.gameServers | Where-Object { $_.overviewPartition -gt 0 }).Count) {
+                $maps = @($snapshot.gameServers | ForEach-Object {
+                    @{
+                        map = [string]$_.map
+                        partitionId = [int]$_.overviewPartition
+                        sietchName = [string]$_.sietchName
+                        ready = ([string]$_.ready -ieq 'true')
+                        alive = ([string]$_.phase -ieq 'running')
+                    }
+                })
+                return @{ observedAt = $snapshot.observedAt; maps = $maps }
+            }
+        }
         $csv = Invoke-DuneSqlRaw -Ip $ctx.ip -Sql 'SELECT map, ready, alive, server_id IN (SELECT * FROM dune.active_server_ids) AS is_current FROM dune.farm_state ORDER BY map;' -Csv -TimeoutSec 10
         if (Test-DunePsqlError -Output $csv) { throw (Get-DunePsqlErrorMessage -Output $csv) }
         $rows = @($csv -split "`r?`n" | Where-Object { $_ -ne '' } | ConvertFrom-Csv)

@@ -105,6 +105,20 @@ class MapDemandTests(unittest.TestCase):
         self.resource=map_demand.SCALES+map_demand.resource_name(self.identity,self.station)
         self.primary=map_demand.SCALES+map_demand.resource_name(self.identity,"Survival_1")
 
+    def test_cold_deep_desert_request_starts_only_the_requested_partition(self):
+        self.rows.update({
+            8: {"partition": 8, "state": "running", "keepWarm": True},
+            39: {"partition": 39, "state": "not-created", "keepWarm": False},
+        })
+        database = {"template": {"spec": {"deployment": {"spec": {"address": "fixture:5432"}}}}}
+        demand = map_demand.Demand(self.private, self.identity, {"metadata": {}, "spec": {"database": database}},
+                                   {8: "DeepDesert_1", 39: "DeepDesert_1"}, self.status, self.invoke)
+        resource = map_demand.SCALES + map_demand.resource_name(self.identity, "DeepDesert_1")
+        demand.update(resource, change([8, 39]))
+        demand.run_pending()
+        self.assertEqual(self.calls, [("demand-start", 39)])
+        self.assertEqual(demand.read(resource)["spec"]["partitions"], [8, 39])
+
     def status(self):
         return {"gatewayRunning":self.gateway,"postgresRunning":True,"maps":list(self.rows.values())}
 
@@ -344,6 +358,26 @@ class MapDemandTests(unittest.TestCase):
         self.assertIn("[ CB_New ]\nEnableAutomaticInstanceScaling=true",config)
         self.assertEqual(config.count("InstanceScalingThrottlingSeconds=5"),2)
         self.assertNotIn("InstanceScalingThrottlingSeconds=30",config)
+
+    def test_multiple_deep_deserts_use_fixed_dimensions_without_touching_other_modes(self):
+        stock = ("[ InstancingModes ]\nDeepDesert_1=ClassicalInstancing\nPolarCap_1=ClassicalInstancing\n"
+                 "[ DeepDesert_1 ]\nEnforceSameHomeDimensionForAll=true\nSomeOtherSetting=7\n")
+        maps = {"Survival_1", "DeepDesert_1", "PolarCap_1"}
+        template = {"partitions": [{"map": "DeepDesert_1", "id": 8, "blocked": False},
+                                   {"map": "DeepDesert_1", "id": 39, "blocked": False}]}
+        config = map_demand.director_config(stock, maps, fixed_deep_desert=map_demand.uses_fixed_deep_desert(template))
+        self.assertIn("DeepDesert_1=Dimension\n", config)
+        self.assertNotIn("DeepDesert_1=ClassicalInstancing", config)
+        self.assertIn("PolarCap_1=ClassicalInstancing", config)
+        self.assertIn("SomeOtherSetting=7", config)
+        self.assertEqual(config.count("EnforceSameHomeDimensionForAll=false"), 1)
+        reapplied = map_demand.director_config(config, maps, fixed_deep_desert=True)
+        self.assertEqual([line for line in config.splitlines() if line.strip()],
+                         [line for line in reapplied.splitlines() if line.strip()])
+        template["partitions"][1]["blocked"] = True
+        single = map_demand.director_config(stock, maps, fixed_deep_desert=map_demand.uses_fixed_deep_desert(template))
+        self.assertIn("DeepDesert_1=ClassicalInstancing", single)
+        self.assertNotIn("DeepDesert_1=Dimension", single)
 
 
 class WarmStartupQueueTests(unittest.TestCase):

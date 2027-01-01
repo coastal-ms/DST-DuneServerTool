@@ -154,6 +154,9 @@ function _Get-DuneDirectorIni {
 function _Get-DuneSpinUpTargetCount {
     param([Parameter(Mandatory)][string]$Map, [Parameter(Mandatory)]$Bg)
     if ($Map -ne 'DeepDesert_1') { return 1 }
+    if (Get-Command Get-V6ConfiguredDeepDesertInstancesFromBg -ErrorAction SilentlyContinue) {
+        return [math]::Max(1, @(Get-V6ConfiguredDeepDesertInstancesFromBg -Bg $Bg | Where-Object enabled).Count)
+    }
     $ids = @{}
     foreach ($wp in @($Bg.spec.database.template.spec.deployment.spec.worldPartitions)) {
         if ("$($wp.map)" -ne 'DeepDesert_1') { continue }
@@ -653,6 +656,10 @@ function Get-DuneSpinUpMaps {
             startupQueued = ([int]$s.MinServers -eq 0 -and $queued.ContainsKey($s.Name))
             gameReady  = $gameReady
             availablePartitions = $targetCount
+            namedPartitions = @(if ($s.Name -eq 'DeepDesert_1' -and $r.info.Bg -and
+                (Get-Command Get-V6ConfiguredDeepDesertInstancesFromBg -ErrorAction SilentlyContinue)) {
+                Get-V6ConfiguredDeepDesertInstancesFromBg -Bg $r.info.Bg | Where-Object name
+            })
             supportsPartySharing = ($script:DuneSpinUpPartySharingMaps -contains $s.Name)
             sharedParties = (-not $s.HasMaxParties -or [int]$s.MaxParties -ne 1)
         }
