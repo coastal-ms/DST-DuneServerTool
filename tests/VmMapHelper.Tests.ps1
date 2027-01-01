@@ -78,6 +78,16 @@ Describe 'Automatic guest updates' {
         Should -Invoke Install-DuneNextGenAtlas -Times 1 -Exactly -ParameterFilter { $World -eq 'fixture' }
         Should -Invoke Invoke-DuneNextGenRequest -Times 1 -Exactly -ParameterFilter { $Action -eq 'atlas-status' -and $ExpectedWorld -eq 'fixture' }
     }
+    It 'repairs an enabled collector that reports its bundle is unavailable' {
+        Mock Invoke-DuneNextGenRequest {
+            @{enabled=$true;phase='error';reasonCode='package-unavailable'
+              error='Repair the VM-hosted Live Map to install its current bundle.'}
+        }
+        Mock Install-DuneNextGenAtlas { @{enabled=$true;phase='ready'} }
+        { Sync-DuneNextGenAtlas -World 'fixture' } | Should -Not -Throw
+        Should -Invoke Install-DuneNextGenAtlas -Times 1 -Exactly -ParameterFilter { $World -eq 'fixture' }
+    }
+
     It 'allows retry when the collector has not verified' {
         Mock Invoke-DuneNextGenRequest { @{enabled=$true;reasonCode='package-unavailable'} }
         Mock Install-DuneNextGenAtlas { @{enabled=$true;phase='error'} }

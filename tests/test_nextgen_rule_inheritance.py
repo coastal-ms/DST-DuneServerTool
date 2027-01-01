@@ -103,6 +103,39 @@ class MapInheritanceTests(unittest.TestCase):
                 control.invoke("web-link","another",None,"127.0.0.1",request)
             web.start_file_browser.assert_called_once()
 
+    def test_atlas_repair_stops_stale_service_even_without_installed_bundle(self):
+        import hashlib
+        from io import BytesIO
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        import atlas_control
+
+        payload = b"test-archive"
+        request = {"sizeBytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}
+        target = self.root / "runtime-fixture"
+        active = True
+
+        def stop():
+            nonlocal active
+            active = False
+
+        def verify(project):
+            self.assertEqual(project, "fixture")
+            self.assertFalse(active)
+            self.assertTrue(target.is_dir())
+            return {"enabled": True, "phase": "ready"}
+
+        with patch.object(atlas_control, "data", return_value=self.root), \
+             patch.object(atlas_control, "runtime", return_value=target), \
+             patch.object(atlas_control, "available_runtime", return_value=None), \
+             patch.object(atlas_control, "extract"), patch.object(atlas_control, "stop", side_effect=stop) as stop_unit, \
+             patch.object(atlas_control, "subprocess", Mock(run=lambda *args, **kwargs: SimpleNamespace(returncode=0 if active else 3))), \
+             patch.object(atlas_control, "state", side_effect=verify):
+            result = atlas_control.install("fixture", request, BytesIO(payload))
+
+        stop_unit.assert_called_once_with()
+        self.assertEqual(result["phase"], "ready")
+
     @unittest.skipUnless(sys.platform.startswith("linux"), "Guest CPU affinity")
     def test_aggregate_cpu_quota(self):
         from unittest.mock import patch

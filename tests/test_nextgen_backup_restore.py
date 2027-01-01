@@ -1,3 +1,4 @@
+import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
@@ -17,6 +18,43 @@ if os.name == "nt":
         import control
 else:
     import control
+
+
+class PortableRestoreTests(unittest.TestCase):
+    def test_stock_map_order_can_follow_the_archive_in_either_direction(self):
+        facility = "CB_Dungeon_TheFacility"
+        shipwreck = "CB_Halloween_Event_Shipwreck_01"
+        names = ((facility, shipwreck), (shipwreck, facility))
+        for first, second in names:
+            with self.subTest(first=first):
+                rows = [{"id": 36, "map": first, "dimension": 0},
+                        {"id": 37, "map": second, "dimension": 0}]
+                stock = {"sha256": "test", "partitions": rows, "world": {"spec": {
+                    "database": {"template": {"spec": {"deployment": {"spec": {"worldPartitions": []}}}}},
+                    "serverGroup": {"template": {"spec": {"sets": []}}},
+                }}}
+                archive = {(36, second, 0), (37, first, 0)}
+                with patch.object(control.world, "stock_template", return_value=stock), \
+                     patch.object(control.world, "world_template", return_value=stock):
+                    resolved, mapping = control.world_backup.portable_restore_layout(rows, archive)
+                self.assertEqual({(row["id"], row["map"], row["dimension"]) for row in resolved}, archive)
+                self.assertEqual(mapping["ids"], {36: 37, 37: 36})
+
+    def test_interrupted_promotion_recovers_mapping_by_database_oid(self):
+        for oid, promoted in ((100, False), (101, True)):
+            with self.subTest(oid=oid), TemporaryDirectory() as directory:
+                private = Path(directory)
+                journal = private / control.world.RESTORE_CATALOGUE
+                mapping = {"templateSha256": "test", "ids": {"36": 37, "37": 36}}
+                journal.write_text(json.dumps({"originalOid": 100, "restoredOid": 101, "mapping": mapping}))
+                with patch.object(control.world, "PRIVATE", private), patch.object(control.world, "ASSETS", private), \
+                     patch.object(control.world, "database_oid", return_value=oid):
+                    control.world.recover_restore_catalogue("database")
+                self.assertFalse(journal.exists())
+                saved = private / control.world.PARTITION_ASSIGNMENTS
+                self.assertEqual(saved.exists(), promoted)
+                if promoted:
+                    self.assertEqual(json.loads(saved.read_text()), mapping)
 
 
 class NextGenRestoreTests(unittest.TestCase):

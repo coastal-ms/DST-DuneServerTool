@@ -13,6 +13,11 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.8.1]
+
+- Update VM Management Software also repairs an enabled NextGen Live Map when its bundle is missing or outdated. Repair replaces an old collector process that is still running.
+- Restore compatible Docker backups into NextGen while preserving the backup's stock map partition assignments.
+
 ## [17.0.8]
 
 - Update DST from the Windows update banner with an Ubuntu or Kubernetes world selected.
