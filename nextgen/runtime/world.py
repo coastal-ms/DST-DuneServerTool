@@ -39,6 +39,7 @@ OWNER = 'dst-nextgen-lab'
 POSTGRES_PORT = 18935
 MAPS = ('Overmap', 'Survival_1')
 PARTITION_ASSIGNMENTS = '.dst-partition-assignments.json'
+RESTORE_CATALOGUE = 'restore-partition-assignments.json'
 
 
 def stock_template(assets=None):
@@ -172,6 +173,27 @@ def database_partitions(container, database):
             for identifier, name, dimension in (row.split("|") for row in rows)}
 
 
+def database_oid(container, name):
+    if not re.fullmatch(r"dune|dst_restore_[a-f0-9]{16}", name):
+        raise ValueError("Invalid restore database name.")
+    oid = psql(container, f"SELECT oid FROM pg_database WHERE datname='{name}';",
+               db="postgres", user="postgres")
+    return int(oid) if oid else None
+
+
+def recover_restore_catalogue(container):
+    journal = PRIVATE / RESTORE_CATALOGUE
+    if not journal.is_file():
+        return
+    record = json.loads(journal.read_text(encoding="utf-8"))
+    active = database_oid(container, "dune")
+    if active == record["restoredOid"]:
+        save(ASSETS / PARTITION_ASSIGNMENTS, json.dumps(record["mapping"], sort_keys=True))
+    elif active is None or active != record["originalOid"]:
+        raise ValueError("The active backup database and saved map assignments require recovery review.")
+    journal.unlink()
+
+
 def start(name):
     container = owned('container', name)
     if not container:
@@ -290,6 +312,7 @@ def start_map_container(name, current, image_ref, spec):
                       if regis_tanks.is_mount(item["Destination"])} if current else {}
     if current and (current["HostConfig"]["Memory"] != spec["memory"]
                     or current["HostConfig"].get("MemorySwap", spec["memory"]) != spec.get("memory_swap", spec["memory"])
+                    or current_args[:1] != spec['command'][:1]
                     or any(arg not in current_args for arg in settings)
                     or current_mounts != desired_mounts or launcher_changed or name_changed or picker_changed
                     or title_changed or current.get("ImageName") != image_ref):
@@ -1015,6 +1038,12 @@ def main():
     else:
         PRIVATE.mkdir(exist_ok=True)
         project = secret('project-id', lambda:uuid.uuid4().hex)
+    if args.phase != 'status' and (PRIVATE / RESTORE_CATALOGUE).is_file():
+        restore_database = 'dst-' + project + '-postgres'
+        start(restore_database)
+        ready('PostgreSQL', lambda: podman(
+            'exec', restore_database, 'pg_isready', '-U', 'postgres', check=False).returncode == 0, attempts=15)
+        recover_restore_catalogue(restore_database)
     template = installed_template()
     partitions = lifecycle_partitions(template)
     if args.partition is not None and args.partition not in partitions:

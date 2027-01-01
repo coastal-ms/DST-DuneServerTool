@@ -191,10 +191,11 @@ def install(project, request, source):
             previous = Path(temp) / "previous"
             was_enabled = enabled()
             active = available_runtime()
-            if active:
-                stop()
-                if ready():
-                    raise ValueError("The current map collector did not stop for repair.")
+            # The service can outlive its verified bundle. Stop the owned
+            # unit before switching the bundle even when no runtime resolves.
+            stop()
+            if subprocess.run(["systemctl", "is-active", "--quiet", UNIT], timeout=4).returncode == 0:
+                raise ValueError("The current map collector did not stop for repair.")
             if target.exists():
                 target.rename(previous)
             stage.rename(target)

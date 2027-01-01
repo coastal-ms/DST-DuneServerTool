@@ -220,14 +220,27 @@ Describe 'A paired NextGen local Hyper-V guest' {
         Should -Invoke Get-VM -ParameterFilter { $Id -eq $script:vmId }
     }
 
-    It 'updates scripts without calling any Hyper-V or battlegroup lifecycle actions' {
+    It 'synchronizes the map helper on both VM update entry points without restarting the battlegroup' -ForEach @(
+        @{ automatic = $false }
+        @{ automatic = $true }
+    ) {
         Mock Update-DuneNextGenPairedGuestRuntime { $script:actions.Add('runtime-update'); @{ok=$true;changed=3} }
-        $result = Invoke-DuneNextGenVmCommand -World $script:world -Command 'update-runtime' -Automatic
+        function Sync-DuneNextGenAtlas { param($World) throw 'Unexpected atlas sync' }
+        Mock Sync-DuneNextGenAtlas { $script:actions.Add('atlas-sync') }
+        $result = Invoke-DuneNextGenVmCommand -World $script:world -Command 'update-runtime' -Automatic:$automatic
         $result.changed | Should -Be 3
-        Should -Invoke Update-DuneNextGenPairedGuestRuntime -Times 1 -Exactly -ParameterFilter { $Automatic -and $World -eq $script:world }
-        ($script:actions -join ',') | Should -Be 'runtime-update'
+        Should -Invoke Sync-DuneNextGenAtlas -Times 1 -Exactly -ParameterFilter { $World -eq $script:world }
+        ($script:actions -join ',') | Should -Be 'runtime-update,atlas-sync'
         Should -Invoke Start-VM -Times 0 -Exactly
         Should -Invoke Stop-VM -Times 0 -Exactly
+    }
+
+    It 'retains the package-unavailable status only for the verified map helper' {
+        $report = @{backend='podman';worldId=$script:world;enabled=$true;phase='error';reasonCode='package-unavailable'
+            error='Repair the VM-hosted Live Map to install its current bundle.'}
+        { Assert-DuneNextGenGuestReport -World $script:world -Action 'atlas-status' -Report $report } | Should -Not -Throw
+        { Assert-DuneNextGenGuestReport -World 'sh-0123456789abcdef-otherw' -Action 'atlas-status' -Report $report } | Should -Throw '*does not match*'
+        { Assert-DuneNextGenGuestReport -World $script:world -Action 'atlas-install' -Report $report } | Should -Throw '*Repair the VM-hosted Live Map*'
     }
 
     It 'leaves the VM and battlegroup alone if the SSH update fails' {

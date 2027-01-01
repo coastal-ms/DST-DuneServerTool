@@ -611,7 +611,9 @@ function Invoke-DuneNextGenVmCommand {
     param([string]$World, [ValidateSet('start-vm','stop-vm','startup','shutdown','reboot','update-runtime')][string]$Command,
           [switch]$Automatic, [switch]$Operator)
     if ($Command -eq 'update-runtime') {
-        return Update-DuneNextGenPairedGuestRuntime -World $World -Automatic:$Automatic
+        $outcome = Update-DuneNextGenPairedGuestRuntime -World $World -Automatic:$Automatic
+        if ($outcome.ok) { Sync-DuneNextGenAtlas -World $World }
+        return $outcome
     }
     $active = Get-DuneNextGenBoundVm $World
     if (-not $active) { throw 'This NextGen target has no verified Hyper-V VM binding.' }
@@ -679,6 +681,17 @@ function Invoke-DuneNextGenVmCommand {
     if ($Command -in @('startup','reboot')) { $reply.nextGenBgState = 'starting' }
     elseif ($Command -in @('stop-vm','shutdown')) { $reply.nextGenBgState = 'stopped' }
     return $reply
+}
+
+function Assert-DuneNextGenGuestReport {
+    param($Report, [string]$World, [string]$Action)
+    # An enabled collector without its bundle is a repairable status, not an SSH failure.
+    $repairableAtlas = $Action -eq 'atlas-status' -and $Report.enabled -eq $true -and
+        $Report.phase -eq 'error' -and $Report.reasonCode -ceq 'package-unavailable'
+    if ($Report.error -and -not $repairableAtlas) { throw ([string]$Report.error) }
+    if ($Report.backend -cne 'podman' -or $Report.worldId -cne $World) {
+        throw 'The connected server does not match the configured NextGen world.'
+    }
 }
 
 function Invoke-DuneNextGenRequest {
@@ -840,10 +853,7 @@ function Invoke-DuneNextGenRequest {
         $process.Dispose()
     }
 
-    if ($report.error) { throw ([string]$report.error) }
-    if ($report.backend -cne 'podman' -or $report.worldId -cne $worldId) {
-        throw 'The connected server does not match the configured NextGen world.'
-    }
+    Assert-DuneNextGenGuestReport -Report $report -World $worldId -Action $Action
     $report | Add-Member -NotePropertyName configured -NotePropertyValue $true -Force
     $report | Add-Member -NotePropertyName endpoint -NotePropertyValue $endpoint -Force
     $report | Add-Member -NotePropertyName control -NotePropertyValue $control -Force
