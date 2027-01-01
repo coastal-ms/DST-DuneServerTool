@@ -9,7 +9,7 @@ Register-DuneRoute -Method GET -Path '/api/widget/status' -Handler {
             $maps = @($target.maps | Where-Object {
                 $_.map -in @('Overmap','Survival_1') -or $_.state -in @('running','stopping','restarting','paused')
             } | ForEach-Object {
-                @{ map=[string]$_.map; alive=($_.state -eq 'running'); ready=($_.state -eq 'running' -and $_.gameReady -eq $true) }
+                @{ map=[string]$_.map; sietchName=[string]$_.displayName; partitionId=[int]$_.partition; alive=($_.state -eq 'running'); ready=($_.state -eq 'running' -and $_.gameReady -eq $true) }
             })
             Write-DuneJson -Response $res -Body @{ observedAt=[DateTime]::UtcNow.ToString('o'); maps=$maps }
             return

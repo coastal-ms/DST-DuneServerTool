@@ -138,7 +138,7 @@ export function PlayerManagement(props: SectionProps & { initialSection?: Sectio
   return <section className={`player-management${props.focused ? ' player-management-focused players-desk' : ''}`} aria-label={props.focused ? 'My character management' : 'Player management'}>
     {props.focused && <header className="player-character-banner">
       <span className="player-character-avatar"><Icon name="User" size={28} /></span>
-      <div className="player-character-title"><h2>{props.player.name}</h2><p>{[props.player.faction_name, props.player.class, mapLabel(props.player.map || '')].filter(Boolean).join(' · ')}</p></div>
+      <div className="player-character-title"><h2>{props.player.name}</h2><p>{[props.player.faction_name, props.player.class, props.mapDisplayLabel || mapLabel(props.player.map)].filter(Boolean).join(' · ')}</p></div>
       <span className="player-character-status" data-online={props.player.online_status.toLowerCase() === 'online'}><span />{props.player.online_status}</span>
     </header>}
     <div className="player-tool-search"><label className="sr-only" htmlFor={`player-tools-${props.player.id}`}>Find a player tool</label>

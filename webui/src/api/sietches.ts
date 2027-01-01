@@ -17,6 +17,7 @@ export interface SietchOverview {
   ns: string
   name: string
   desertCount?: number
+  desertInstances?: { partitionId: number; name: string; enabled?: boolean; canDisable?: boolean }[]
   sietchCount: number
   named?: boolean
   sietches: Sietch[]
@@ -45,13 +46,23 @@ export function getSietches() {
   return api<SietchOverview>('/api/sietches')
 }
 
-// Bulk configure: set the number of Hagga sietches (1-6), optionally naming each,
-// then clean-restart the battlegroup.
-export function setSietchConfig(count: number, names: string[], applyNames: boolean, desertCount?: number) {
+export function setDeepDesertEnabled(partition: number, enabled: boolean) {
   return withOnlinePlayerGuard(force =>
     api<SietchMutation>(`/api/sietches/config${force ? '?force=true' : ''}`, {
       method: 'POST',
-      body: JSON.stringify({ count, names, applyNames, desertCount }),
+      body: JSON.stringify({ desertEnabled: { [partition]: enabled } }),
+    }),
+  )
+}
+
+// Bulk configure: set the number of Hagga sietches (1-6), optionally naming each,
+// then clean-restart the battlegroup.
+export function setSietchConfig(count: number, names: string[], applyNames: boolean, desertCount?: number,
+  desertNames?: Record<number, string>, desertNamesOnly?: true) {
+  return withOnlinePlayerGuard(force =>
+    api<SietchMutation>(`/api/sietches/config${force ? '?force=true' : ''}`, {
+      method: 'POST',
+      body: JSON.stringify({ count, names, applyNames, desertCount, desertNames, desertNamesOnly }),
     }),
   )
 }

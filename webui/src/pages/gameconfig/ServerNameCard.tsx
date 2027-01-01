@@ -18,10 +18,11 @@ type Props = {
   vmRunning: boolean
   currentName: string
   nextGen?: boolean
+  stopped?: boolean
   onRenamed: () => void
 }
 
-export function ServerNameCard({ vmRunning, currentName, nextGen = false, onRenamed }: Props) {
+export function ServerNameCard({ vmRunning, currentName, nextGen = false, stopped = false, onRenamed }: Props) {
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(currentName)
   const [confirm, setConfirm] = useState('')
@@ -40,7 +41,8 @@ export function ServerNameCard({ vmRunning, currentName, nextGen = false, onRena
   const maxLength = nextGen ? 50 : 64
   const nameLength = nextGen ? Array.from(trimmed).length : trimmed.length
   const tooLong = nameLength > maxLength
-  const confirmed = confirm.trim().toUpperCase() === CONFIRM_PHRASE
+  const stoppedOnly = nextGen && stopped
+  const confirmed = stoppedOnly || confirm.trim().toUpperCase() === CONFIRM_PHRASE
   const canSave = vmRunning && changed && !tooLong && confirmed && !saving
 
   function openEditor() {
@@ -61,7 +63,7 @@ export function ServerNameCard({ vmRunning, currentName, nextGen = false, onRena
     if (!canSave) return
     setSaving(true); setErr(null); setOk(null)
     try {
-      const r = await renameServer(trimmed)
+      const r = await renameServer(trimmed, stoppedOnly)
       setOk(r.message ?? `Server renamed to "${r.newName ?? trimmed}".`)
       setEditing(false)
       setConfirm('')
@@ -134,15 +136,16 @@ export function ServerNameCard({ vmRunning, currentName, nextGen = false, onRena
           <div className="card p-3 border-warning/40 bg-warning/5 text-sm flex items-start gap-2">
             <Icon name="AlertTriangle" size={16} className="mt-0.5 shrink-0 text-warning" />
             <div className="text-xs text-text leading-relaxed">
-              {nextGen
-                ? 'Renaming a running NextGen battlegroup restarts it once everyone has fully logged out. A stopped battlegroup uses the new name at its next start.'
+              {stoppedOnly ? 'The battlegroup will stay stopped. The new name takes effect the next time you start it.'
+                : nextGen
+                ? 'Have everyone log out first. Renaming restarts a running battlegroup.'
                 : <>Renaming <span className="font-medium">restarts your battlegroup</span>. All connected
                   players are disconnected, and the server briefly disappears from the in-game browser
                   before returning under the new name. Your world and player data are not affected.</>}
             </div>
           </div>
 
-          <div>
+          {!stoppedOnly && <div>
             <label className="block text-xs uppercase tracking-wider text-text-dim mb-1">
               Type <span className="font-mono text-warning">{CONFIRM_PHRASE}</span> to confirm the restart
             </label>
@@ -153,7 +156,7 @@ export function ServerNameCard({ vmRunning, currentName, nextGen = false, onRena
               className="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border text-text font-mono focus:outline-none focus:ring-2 focus:ring-warning focus:border-warning/50"
               placeholder={CONFIRM_PHRASE}
             />
-          </div>
+          </div>}
 
           <div className="flex items-center gap-2">
             <button type="button" className="btn-primary" onClick={() => void save()} disabled={!canSave}>

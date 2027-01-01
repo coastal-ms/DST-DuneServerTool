@@ -13,6 +13,19 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.8]
+
+- Update DST from the Windows update banner with an Ubuntu or Kubernetes world selected.
+- Restore Player access after reconnecting to a VM and fix queued logins on password-protected Ubuntu worlds.
+- Save Ubuntu server name and network settings for the next restart, or apply them with a guarded restart. See the masked login password beside the server name.
+- Name individual Hagga sietches and Deep Desert instances. See friendly names in Game Servers, Server Settings, Live Maps, the Player Portal, and the widget.
+- Keep extra Deep Deserts warm and reconnect to the saved instance. Disable or re-enable extra instances while preserving their saves, and travel directly when only the default Deep Desert is enabled.
+- Save Security Zones for individual Hagga, Deep Desert, and Polar Sink instances. Restore stored bases across additional partitions of those maps.
+- Separate bases, vehicles, players, and points of interest by partition in Live Maps. See progress while live places load.
+- Create and edit reusable item packages without selecting a character.
+- Recover the previous battlegroup layout after a map fails to stop while adding a Deep Desert, once all maps have exited.
+- See VM management update progress, confirmation, and retry on Server Overview. Find Log Exports on Server Updates.
+
 ## [17.0.7]
 
 - NextGen now uses standard in-game messages for scheduled restart warnings and cancellations.

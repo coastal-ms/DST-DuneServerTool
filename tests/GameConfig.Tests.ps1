@@ -619,6 +619,38 @@ Describe 'Fuel burning startup override' -Tag 'GameConfig' {
         ($script:instancePatches | Where-Object path -like '*/sets/1/partitions').value | Should -Be @(8,10)
     }
 
+    It 'names and clears existing Kubernetes Deep Deserts without changing topology or other pod settings' {
+        $bg = '[{"map":"Survival_1","partitions":[1]},{"map":"DeepDesert_1","dedicatedScaling":true,"podSpecs":[{"index":8,"arguments":["-Other","-execcmds=dw.FuelBurningMultiplier 10"],"replicas":1},{"index":39,"arguments":["-execcmds=Bgd.ServerDisplayName ''Old''"]}]}]'
+        $fixture = @{metadata=@{resourceVersion='70'};spec=@{
+            serverGroup=@{template=@{spec=@{sets=($bg|ConvertFrom-Json)}}}
+            database=@{template=@{spec=@{deployment=@{spec=@{worldPartitions=@(
+                @{map='Survival_1';partitions=@(@{id=1;dimension=0})},
+                @{map='DeepDesert_1';partitions=@(@{id=8;dimension=0},@{id=39;dimension=1})}
+            )}}}}}
+        }} | ConvertTo-Json -Depth 30 | ConvertFrom-Json
+        Mock Get-V6Battlegroup { @{Ns='ns';Name='bg';Bg=$fixture} }
+        Mock _Invoke-V6BgJsonPatch {
+            param($Ip,$Info,$Patches)
+            $script:desertNamePatches=$Patches
+            @{Success=$true}
+        }
+        $instances = (Get-V6SietchList -Ip '192.0.2.1').DesertInstances
+        $instances.partitionId -join ',' | Should -Be '8,39'
+        $instances[1].name | Should -Be 'Old'
+        (Set-V6SietchConfig -Ip '192.0.2.1' -Count 1 -DesertNames @{ '8'='North'; '39'='' } -DesertNamesOnly).Success | Should -BeTrue
+        $script:desertNamePatches.Count | Should -Be 2
+        $script:desertNamePatches[0].path | Should -Be '/metadata/resourceVersion'
+        $pod = $script:desertNamePatches[1]
+        $pod.path | Should -Be '/spec/serverGroup/template/spec/sets/1/podSpecs'
+        $pod.value.Count | Should -Be 1
+        $pod.value[0].index | Should -Be 8
+        $pod.value[0].replicas | Should -Be 1
+        $pod.value[0].arguments | Should -Contain '-Other'
+        $pod.value[0].arguments | Should -Contain '-execcmds="dw.FuelBurningMultiplier 10,Bgd.ServerDisplayName ''North''"'
+        { Set-V6SietchConfig -Ip '192.0.2.1' -Count 1 -DesertNames @{'1'='Hagga'} -DesertNamesOnly } | Should -Throw '*existing Deep Desert partitions*'
+        Should -Invoke _Invoke-V6BgJsonPatch -Times 1 -Exactly
+    }
+
     It 'keeps fuel and vehicle commands when sietch names are changed' {
         Mock Get-V6Battlegroup {
             @{
@@ -658,6 +690,7 @@ Describe 'Fuel burning startup override' -Tag 'GameConfig' {
         $result = Set-V6SietchConfig -Ip '192.0.2.1' -Count 1 -Names @('Hagga')
 
         $result.Success | Should -BeTrue
+        @($script:sietchPatches | Where-Object { $_.path -match '/(partitions|replicas)$' }).Count | Should -Be 0
         $podPatch = $script:sietchPatches | Where-Object { $_.path -like '*/podSpecs' }
         $podPatch.value[0].arguments | Should -Contain '-execcmds="dw.FuelBurningMultiplier 10,dw.VehicleHeatMultiplier 0,dw.VehicleCanOverHeat 0,Bgd.ServerDisplayName ''Hagga''"'
     }

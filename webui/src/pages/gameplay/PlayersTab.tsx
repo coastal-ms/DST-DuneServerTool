@@ -9,7 +9,7 @@ import { CollapsibleCard } from '../../components/CollapsibleCard'
 import { getPlayers, type Player, type PlayerSummaryBucket, type DataSource } from '../../api/gameplay'
 import { fmtNum, SourceBadge, StatCard, DemoNotice } from './shared'
 import {
-  SECTION_COMPONENTS, type SectionId,
+  GivePackageForm, SECTION_COMPONENTS, type SectionId,
 } from './players/sections'
 import { usePortalAccess } from '../../auth/portalAccess'
 import { CoriolisAdmin } from './players/coriolis'
@@ -41,7 +41,7 @@ function setPlayerLocation(id: number | null) {
 }
 
 export function PlayersTab() {
-  const { canAccessOwnerSurfaces } = usePortalAccess()
+  const { canAccessOwnerSurfaces, isPlayer } = usePortalAccess()
   const workspace = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const frame = workspace.current
@@ -339,6 +339,13 @@ export function PlayersTab() {
             </div>
           ) : (
             <>
+              {!isPlayer && (
+                <CollapsibleCard id="players-item-packages" title="Item packages" icon="Package"
+                  subtitle="Create and edit reusable bundles of items."
+                  defaultOpen={false} className="mb-3" headerClassName="px-4 py-4" bodyClassName="px-4 pb-4">
+                  <GivePackageForm busy={false} />
+                </CollapsibleCard>
+              )}
               <ServerOverview buckets={players.length || (!loading && !error) ? buckets : null} />
               {canAccessOwnerSurfaces && <>
               <CollapsibleCard id="players-coriolis-seeds" title="Coriolis Storm Seeds" icon="Wind"

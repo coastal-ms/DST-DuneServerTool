@@ -11,13 +11,13 @@ MAX_DEPTH = 16
 u64 = lambda b, o=0: struct.unpack_from('<Q', b, o)[0]
 
 
-def roster(snapshot, region, now=None):
+def roster(snapshot, region, now=None, *, partition=None):
     now = now or datetime.datetime.now(datetime.timezone.utc)
     try:
         age = (now - datetime.datetime.fromisoformat(snapshot['observedAt'])).total_seconds()
         if not 0 <= age < 30: return None
         if not isinstance(snapshot.get('players'),list): return None
-        rows = [p for p in snapshot['players'] if p['map'] == region and int(p['dimension']) == 0]
+        rows = [p for p in snapshot['players'] if p['map'] == region and (p.get('partition') == partition if partition is not None else int(p['dimension']) == 0)]
         if len(rows) > MAX_PLAYERS: return None
         result = []
         for row in rows:

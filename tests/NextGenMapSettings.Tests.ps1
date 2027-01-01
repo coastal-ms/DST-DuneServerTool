@@ -11,7 +11,7 @@ Describe 'NextGen map override eligibility' {
         Mock Get-DuneNextGenPreviewStatus { @{maps=@(
             @{partition=1;map='Survival_1'}, @{partition=2;map='Overmap'},
             @{partition=3;map='SH_Arrakeen'}, @{partition=4;map='SH_HarkoVillage'},
-            @{partition=8;map='DeepDesert_1'}, @{partition=17;map='Survival_1'},
+            @{partition=8;map='DeepDesert_1';displayName='Deep Desert PvP'}, @{partition=17;map='Survival_1'},
             @{partition=21;map='DeepDesert_1'}, @{partition=38;map='PolarCap_1'},
             @{partition=39;map='CB_Story_DestroyedZanovar'}
         )} }
@@ -28,7 +28,26 @@ Describe 'NextGen map override eligibility' {
         $field.mapOverride|Should -BeTrue
     }
     It 'lists only buildable instances with distinct partition IDs' {
-        (Get-DuneNextGenMapSettings -World test).targets.id | Should -Be @('test:1','test:8','test:17','test:21','test:38')
+        $targets = (Get-DuneNextGenMapSettings -World test).targets
+        $targets.id | Should -Be @('test:1','test:8','test:17','test:21','test:38')
+        ($targets | Where-Object id -eq 'test:8').label | Should -Match 'partition 8 \(Deep Desert PvP\)'
+    }
+    It 'saves and clears only the selected partition settings in UserGame.ini' {
+        Mock Test-DuneConfigurationInjectionEnabled { $true }
+        $script:gameIni = "[Other]`r`nKeep=1`r`n;DST-SecurityZones 21 DeepDesert_1 False`r`n"
+        $baseline = $script:gameIni
+        Mock Invoke-DuneNextGenRequest {
+            if ($Action -eq 'ini-write') { $script:gameIni = $Payload.files.game }
+            @{files=@{game=$script:gameIni}; revision='a'*64}
+        }
+
+        $control = Invoke-DuneMapSecurityZones -World test -Target 'test:8'
+        $control.mode | Should -Be 'inherit'
+        (Invoke-DuneMapSecurityZones -World test -Target 'test:8' -Change @{mode='on';revision=$control.revision}).mode | Should -Be 'on'
+        $script:gameIni | Should -BeExactly ($baseline + ";DST-SecurityZones 8 DeepDesert_1 True`r`n")
+        (Invoke-DuneMapSecurityZones -World test -Target 'test:21').mode | Should -Be 'off'
+        (Invoke-DuneMapSecurityZones -World test -Target 'test:8' -Change @{mode='inherit';revision=$control.revision}).mode | Should -Be 'inherit'
+        $script:gameIni | Should -BeExactly $baseline
     }
     It 'rejects stale selections before reading or writing a guest file' {
         { Get-DuneNextGenMapSettings -World test -Target 'test:3' -Change @{file='server'} } | Should -Throw '*Choose a map instance*'

@@ -54,6 +54,20 @@ describe('Player portal', () => {
     fireEvent.click(within(actions).getAllByRole('button', { name: 'Give Solari', exact: true }).find(button => !button.hasAttribute('aria-expanded'))!)
     await waitFor(() => expect(giveSolari).toHaveBeenCalledWith(31, 7))
   })
+  it('uses the linked character’s partition for the map name in both portal views', async () => {
+    vi.mocked(getPlayers).mockResolvedValue({ players: [{ ...player, map: 'DeepDesert', partition_id: 39 }], source: 'live' })
+    vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ available: true, state: 'running', maps: [
+      { map: 'DeepDesert_1', partitionId: 8, sietchName: 'Deep Desert PvE', state: 'Ready', ready: true, players: 0 },
+      { map: 'DeepDesert_1', partitionId: 39, sietchName: 'Deep Desert PvP', state: 'Starting', ready: false, players: 0 },
+    ] }), { status: 200 }))
+    render(<PlayerPortal />)
+    const mapList = await screen.findByRole('list', { name: 'Running maps' })
+    expect(within(mapList).getByText('Deep Desert PvE (partition 8)')).toBeInTheDocument()
+    expect(within(mapList).getByText('Deep Desert PvP (partition 39)')).toBeInTheDocument()
+    expect(await screen.findByText('Atreides · Mentat · Deep Desert PvP (partition 39)')).toBeInTheDocument()
+    const snapshot = await screen.findByRole('region', { name: 'Character snapshot' })
+    expect(within(snapshot).getByText('Deep Desert PvP (partition 39)')).toBeInTheDocument()
+  })
   it('lets the linked player reset only their own offline character through the shared control', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     vi.spyOn(window, 'prompt').mockReturnValue('i acknowledge')

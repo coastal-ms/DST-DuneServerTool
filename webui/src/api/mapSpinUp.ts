@@ -13,6 +13,7 @@ export interface SpinUpMap {
   demandPhase?: 'Queued' | 'Starting' | 'Stopping' | 'Failed'
   startupError?: string
   availablePartitions?: number
+  namedPartitions?: { partitionId: number; name: string }[]
   supportsPartySharing?: boolean
   sharedParties?: boolean
 }

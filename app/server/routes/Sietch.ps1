@@ -24,6 +24,33 @@ Register-DuneRoute -Method POST -Path '/api/sietches/config' -Handler {
     try {
         $world = Get-DuneSelectedNextGenWorld $req
         if (-not $world -and -not (Test-DuneDisruptiveActionGuard -Req $req -Res $res -Action 'reconfiguring Sietches and restarting the battlegroup')) { return }
+        if ($body -is [hashtable] -and $body.ContainsKey('desertEnabled')) {
+            $change = $body.desertEnabled
+            if ($body.Count -ne 1 -or $change -isnot [hashtable] -or $change.Count -ne 1) {
+                Write-DuneError -Response $res -Status 400 -Message 'Select one additional Deep Desert partition.'
+                return
+            }
+            $id = [string]@($change.Keys)[0]
+            if ($id -cnotmatch '^[1-9][0-9]{0,8}$' -or $change[$id] -isnot [bool]) {
+                Write-DuneError -Response $res -Status 400 -Message 'Select a valid Deep Desert partition and availability.'
+                return
+            }
+            $result = if ($world) {
+                Invoke-WithDuneLock -Name "nextgen-vm-$world" -Script {
+                    Invoke-DuneNextGenRequest -ExpectedWorld $world -Action sietches-save -Payload @{desertEnabled=$change}
+                }
+            } else {
+                Invoke-WithDuneLock -Name 'director-ini' -Script {
+                    Set-DuneK8sDeepDesertEnabled -Partition ([int]$id) -Enabled $change[$id]
+                }
+            }
+            if (-not $result.ok -and $result.status) {
+                Write-DuneError -Response $res -Status $result.status -Message $result.message
+                return
+            }
+            Write-DuneJson -Response $res -Body $result
+            return
+        }
         # $body is a [hashtable] (see ConvertFrom-DuneRequestJson) - use ContainsKey,
         # NOT $body.PSObject.Properties[...] which reads the hashtable's own .NET
         # members (Count/Keys/...) and silently misses JSON keys like applyNames.
@@ -40,11 +67,20 @@ Register-DuneRoute -Method POST -Path '/api/sietches/config' -Handler {
         if ($body -is [hashtable] -and $body.ContainsKey('names') -and $body['names']) { $names = @($body['names'] | ForEach-Object { [string]$_ }) }
         $r = if ($world) {
             Invoke-WithDuneLock -Name "nextgen-vm-$world" -Script {
-                Invoke-DuneNextGenRequest -ExpectedWorld $world -Action sietches-save -Payload @{
+                $payload = @{
                     count=$count;names=$names;applyNames=$applyNames;desertCount=$desertCount
                 }
+                if ($body -is [hashtable] -and $body.ContainsKey('desertNames')) { $payload.desertNames = $body.desertNames }
+                Invoke-DuneNextGenRequest -ExpectedWorld $world -Action sietches-save -Payload $payload
             }
-        } else { Set-DuneSietchConfig -Count $count -DesertCount $desertCount -Names $names -ApplyNames $applyNames }
+        } else {
+            if ($body -is [hashtable] -and $body.ContainsKey('desertNames') -and $body.desertNames -isnot [hashtable]) {
+                throw 'Deep Desert names must be keyed by partition ID.'
+            }
+            $config = @{Count=$count;DesertCount=$desertCount;Names=$names;ApplyNames=$applyNames
+                DesertNames=$body.desertNames;DesertNamesOnly=($body.desertNamesOnly -eq $true -and $body.desertNames.Count -gt 0)}
+            Set-DuneSietchConfig @config
+        }
         if (-not $r.ok -and $r.status) {
             Write-DuneError -Response $res -Status $r.status -Message $r.message
             return

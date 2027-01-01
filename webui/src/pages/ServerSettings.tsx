@@ -127,7 +127,15 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
         if (!current.vm?.running || !['running', 'stopped'].includes(current.bg?.state ?? '')) throw new Error('Wait until the battlegroup is running or fully stopped, then review again.')
         if (current.bg?.state !== 'stopped' || current.bg.gameServers?.length !== 0) {
           update({ stage: 'stopping', message: 'Requesting battlegroup shutdown…' })
-          await withOnlinePlayerGuard(force => api(`/api/commands/run/stop${force ? '?force=true' : ''}`, { method: 'POST' }))
+          try {
+            await withOnlinePlayerGuard(force => api(`/api/commands/run/stop${force ? '?force=true' : ''}`, { method: 'POST' }))
+          } catch (failure) {
+            if (nextGen && failure instanceof Error && failure.message.includes('Maps did not stop cleanly')) {
+              const retry = selected.length ? ' Review your edits and choose Save for next restart to save without another stop.' : ''
+              throw new Error(`No settings were saved. ${failure.message} Check Server Overview. If the gateway is stopped and no maps are running, use Management & Recovery → Battlegroup → Start Battlegroup.${retry}`, { cause: failure })
+            }
+            throw failure
+          }
           stoppedForApply = true
           update({ stage: 'stopping', message: 'Confirming battlegroup shutdown with the server…' })
           const deadline = Date.now() + 180_000
@@ -319,6 +327,19 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
           ? 'Battlegroup updating…'
           : 'Stop Battlegroup'
 
+  const reviewDescription = stageNextGen
+    ? managed
+      ? 'Save the reviewed files without starting or stopping the battlegroup.'
+      : 'Save the files without restarting. Enable DST configuration management to deploy them at startup.'
+    : managed
+      ? nextGen && fullyStopped
+        ? 'Save the reviewed settings and start the stopped battlegroup.'
+        : 'DST will stop every map, save the reviewed settings and start the battlegroup. Connected players will disconnect.'
+      : 'DST will stop the battlegroup and save the files. Configuration management stays off.'
+  const confirmLabel = managed && startAfterApply
+    ? summary.changes.length ? 'Save & start battlegroup' : 'Apply saved settings & start battlegroup'
+    : stageNextGen ? 'Save for next restart' : 'Save files; leave stopped'
+
   return (
     <div className={stopMessage || stopError ? 'wr-shell [&_[data-section-nav-id]]:scroll-mt-80' : 'wr-shell [&_[data-section-nav-id]]:scroll-mt-48'} onWheelCapture={event => {
       const input = event.target instanceof Element ? event.target.closest('input[type="number"], input[type="range"]') : null
@@ -427,7 +448,7 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
             <div hidden={section !== 'files'}>
               <SettingsTools label="File Tools" items={[
                 { name: 'Server INI files', hint: 'Initialize, refresh or back up UserGame.ini and UserEngine.ini. View backups and discard unsaved file edits.', icon: 'FileText', panel: game.panels?.files },
-                { name: 'Network and server identity', hint: 'Manage ports, login and the global server display name.', icon: 'Server', panel: <div className="grid gap-3">
+                { name: 'Network and server identity', hint: 'Manage ports and the server login password.', icon: 'Server', panel: <div className="grid gap-3">
                   {game.schema?.flatMap(group => group.fields.filter(field => ['Network','Server Identity'].includes(group.category) || field.group === 'Server & Session').map(field => game.complex(field)))}
                 </div> },
                 { name: 'Advanced settings', hint: 'Search individual console variables and inspect game defaults.', icon: 'FlaskConical', panel: <button type="button" className="btn-secondary" onClick={() => navigate('/experimental')}>Open Experimental Lab</button> },
@@ -438,7 +459,13 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
                 { name: 'Base protection', hint: 'Manage base backup protection.', icon: 'Shield', panel: game.panels?.protection },
                 { name: 'Deep Desert PvP', hint: 'Choose which running Deep Desert partitions allow player combat.', icon: 'Swords', panel: game.panels?.pvp },
                 { name: 'Landclaim timer', hint: 'Set the landclaim duration and review the local file change.', icon: 'Timer', panel: game.panels?.timer },
-                { name: 'Server name', hint: 'Set the world name or configure separate sietch display names.', icon: 'Server', panel: <><button type="button" className="btn-secondary mb-3" onClick={() => navigate('/sietches')}>Map instances and sietch names</button>{game.panels?.name}</> },
+                { name: 'Server name and password', hint: 'Rename the world or set the login password for all sietches.', icon: 'Server', panel: <><button type="button" className="btn-secondary mb-3" onClick={() => navigate('/sietches')}>Map instances and sietch names</button>{game.panels?.name}
+                  {game.schema?.flatMap(group => group.fields.filter(field => field.key === 'Bgd.ServerLoginPassword').map(field =>
+                    <div className="card mt-3 p-4" key={field.key}>
+                      {game.complex(field)}
+                      <p className="mt-2 text-sm text-text-muted">Use Save settings above to apply the password at the next battlegroup start. Renaming alone leaves the password unchanged.</p>
+                    </div>))}
+                </> },
                 { name: 'Time of day', hint: 'Choose a natural cycle, Dew Harvest or a custom time for each supported map.', icon: 'Sun', panel: game.panels?.time },
               ]} />
             </div>
@@ -448,11 +475,19 @@ export function ServerSettings({ initialSection = 'official' }: { initialSection
       </fieldset>
       </SettingsApplyContext.Provider>
       </div>
-      {reviewOpen && <ConfirmationModal title={summary.changes.length ? 'Review server settings' : 'Apply saved server settings'} description={stageNextGen ? 'Save the reviewed files now. The running maps will continue using their current settings.' : managed ? 'DST will stop every map, save only the reviewed changes, and prepare the required server configuration. Connected players will disconnect.' : 'DST management is off. This saves files only, after stopping the battlegroup; it does not restore deployment or startup injections.'} confirmLabel={managed && startAfterApply ? (summary.changes.length ? 'Save & start battlegroup' : 'Apply saved settings & start battlegroup') : stageNextGen ? 'Save for next restart' : 'Save files; leave stopped'} onCancel={() => setReviewOpen(false)} onConfirm={() => void applyReviewed()}>
+      {reviewOpen && <ConfirmationModal title={summary.changes.length ? 'Review server settings' : 'Apply saved server settings'}
+        description={reviewDescription} confirmLabel={confirmLabel} onCancel={() => setReviewOpen(false)} onConfirm={() => void applyReviewed()}>
         <div className="space-y-3 text-sm">
           {summary.changes.length === 0 && <p>{managed ? 'The server files are already saved. This applies that saved configuration, including changes saved by specialized controls such as the land-claim timer.' : 'There are no new field edits to save. Existing server files remain in place; deployment is under your manual control.'}</p>}
           {summary.changes.map((change, index) => <div key={index} className="border-b border-border pb-2"><strong>{change.label}</strong><div className="text-xs text-text-muted">{change.target}</div><div className="break-all font-mono text-xs">{change.before || '(unset)'} → {change.after || '(unset)'}</div></div>)}
-          {managed && <label className="flex gap-2"><input type="checkbox" checked={startAfterApply} onChange={e => setStartAfterApply(e.target.checked)} />Start afterward and deploy saved server settings</label>}
+          {managed && nextGen && summary.changes.length > 0 && <fieldset className="space-y-2">
+            <legend className="font-semibold">When should these settings take effect?</legend>
+            <label className="flex gap-2"><input type="radio" name="applyTiming" checked={startAfterApply}
+              onChange={() => setStartAfterApply(true)} />{fullyStopped ? 'Save and start the battlegroup now' : 'Save and restart the battlegroup now'}</label>
+            <label className="flex gap-2"><input type="radio" name="applyTiming" checked={!startAfterApply}
+              onChange={() => setStartAfterApply(false)} />Save for next restart</label>
+          </fieldset>}
+          {managed && !nextGen && <label className="flex gap-2"><input type="checkbox" checked={startAfterApply} onChange={e => setStartAfterApply(e.target.checked)} />Start afterward and deploy saved server settings</label>}
           <p className="text-xs text-text-muted">Unchanged values and other players’ files are preserved.</p>
         </div>
       </ConfirmationModal>}

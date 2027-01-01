@@ -194,6 +194,27 @@ Describe 'Overview player placement' {
         $rows.overviewPartition -join ',' | Should -Be '11,1'
     }
 
+    It 'labels named Hagga and Deep Desert rows by partition, even when serverstats is reordered' {
+        $text = "Game Servers`nMap Phase Ready Players Age`n--- ----- ----- ------- ---`nSurvival_1 Running true 0 1m`nDeepDesert_1 Running false 0 2m`nDeepDesert_1 Running true 0 3m"
+        $json = @{
+            spec = @{serverGroup=@{template=@{spec=@{sets=@(
+                @{map='Survival_1';podSpecs=@(@{index=1;arguments=@("Bgd.ServerDisplayName 'Hagga West'")})},
+                @{map='DeepDesert_1';podSpecs=@(@{index=39;arguments=@("Bgd.ServerDisplayName 'Deep Desert PvP'")})}
+            )}}}}
+            status = @{servers=@(
+                @{partitionMap='Survival_1';ordinalIndex=1;partitionIndex=1},
+                @{partitionMap='DeepDesert_1';ordinalIndex=7;partitionIndex=8},
+                @{partitionMap='DeepDesert_1';ordinalIndex=5;partitionIndex=39}
+            )}
+        } | ConvertTo-Json -Depth 20
+        $rows = (ConvertFrom-BgStatusText -Text $text -BgJson $json -ServerStatsRows @("Survival_1`t1","DeepDesert_1`t5","DeepDesert_1`t7")).gameServers
+        $rows[0].sietchName | Should -Be 'Hagga West'
+        $rows[1].sietchName | Should -Be 'Deep Desert PvP'
+        $rows[1].ready | Should -Be 'false'
+        $rows[2].sietchName | Should -BeNullOrEmpty
+        $rows[2].overviewPartition | Should -Be 8
+    }
+
     It 'counts the occupied map once and retains lifecycle counts on <Backend>' -ForEach @(
         @{Backend='Kubernetes';World='';Ip='192.0.2.20'}
         @{Backend='NextGen';World='sh-0123456789abcdef-abcdef';Ip=''}

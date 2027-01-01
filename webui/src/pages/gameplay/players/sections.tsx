@@ -1,3 +1,4 @@
+import { mapLabel } from '../../../util/mapLabel'
 import { TrainerUnlockList } from '../../../components/TrainerUnlockList'
 import { ProgressionUnlockForm, WarProfiteerJournal, type JournalAction } from '../../../components/ProgressionUnlockForm'
 import { JourneyNodesBrowser } from '../../../components/JourneyNodesBrowser'
@@ -77,6 +78,7 @@ const PLAYER_HIDDEN_ACTIONS = new Set(['regis-tanks', 'spawn-vehicle', 'funcom-s
 type Flash = (msg: string, kind?: 'ok' | 'err' | 'info') => void
 
 export interface SectionProps {
+  mapDisplayLabel?: string
   snapshotActions?: import('react').ReactNode
   onOpenTool?: (id: string) => void
   onWorking?: (label: string | null) => void
@@ -98,7 +100,7 @@ export interface SectionProps {
 // Stats — per-player snapshot. Shows currency, faction, last seen, account
 // numbers. Read-only here; mutations live in Actions.
 // ---------------------------------------------------------------------------
-export function StatsSection({ player, demo, refreshKey, onOpenTool, snapshotActions }: SectionProps) {
+export function StatsSection({ player, demo, refreshKey, onOpenTool, snapshotActions, mapDisplayLabel }: SectionProps) {
   const contextual = true
   const [stats, setStats] = useState<PlayerStats | null>(null)
   const [loading, setLoading] = useState(true)
@@ -132,7 +134,7 @@ export function StatsSection({ player, demo, refreshKey, onOpenTool, snapshotAct
       <section><h4>Identity</h4><dl>
         <div><dt>Character</dt><dd>{stats.character_name || '(unnamed)'}{onOpenTool && <button className="btn-secondary" onClick={() => onOpenTool('rename')}>Rename</button>}</dd></div>
         <div><dt>Class</dt><dd>{stats.class || 'Not reported'}</dd></div>
-        <div><dt>Map</dt><dd>{stats.map || 'Not reported'}</dd></div>
+        <div><dt>Map</dt><dd>{mapDisplayLabel || (stats.map ? mapLabel(stats.map) : 'Not reported')}</dd></div>
         <div><dt>Last seen</dt><dd>{fmtTs(stats.last_seen)}</dd></div>
       </dl></section>
       <section><h4>Faction reputation</h4>
@@ -160,7 +162,7 @@ export function StatsSection({ player, demo, refreshKey, onOpenTool, snapshotAct
       <Card title="Identity">
         <KV k="Character" v={stats.character_name || '(unnamed)'} />
         <KV k="Class" v={stats.class || '—'} />
-        <KV k="Map" v={stats.map || '—'} />
+        <KV k="Map" v={mapDisplayLabel || mapLabel(stats.map)} />
         <KV k="Last seen" v={fmtTs(stats.last_seen)} />
       </Card>
 
@@ -1822,10 +1824,8 @@ function GrantUnlockTokensForm({ busy, playerName, accountId, kind, playerOnline
   )
 }
 
-// Admin-defined item packages: build and reuse named bundles of items, then
-// hand the whole bundle to the selected player in one click. Packages are
-// global (shared across the app + remote portal), persisted server-side. This
-// form owns two modes — a give/list view and an inline create/edit editor.
+// The package library is shared across the app and remote portal. Callers
+// with a delivery target can also provide an onGive action.
 interface PkgDraftRow { template: string; name: string; qty: string; quality: string }
 
 export function GivePackageForm({ busy, giveDisabled = false, playerName, targetLabel, showOverflow = true, onGive }: {
@@ -1834,7 +1834,7 @@ export function GivePackageForm({ busy, giveDisabled = false, playerName, target
   playerName?: string
   targetLabel?: string
   showOverflow?: boolean
-  onGive: (items: GiveItemEntry[], pkgName: string, allowOverflow: boolean) => void
+  onGive?: (items: GiveItemEntry[], pkgName: string, allowOverflow: boolean) => void
 }) {
   const { isPlayer } = usePortalAccess()
   const packageFileInput = useRef<HTMLInputElement>(null)
@@ -1851,6 +1851,8 @@ export function GivePackageForm({ busy, giveDisabled = false, playerName, target
   const [draftRows, setDraftRows] = useState<PkgDraftRow[]>([])
   const [importText, setImportText] = useState('')
   const importTextId = useId()
+  const nameId = useId()
+  const packageId = useId()
   const [overflow, setOverflow] = useState(true)
   const [saving, setSaving]     = useState(false)
 
@@ -1983,8 +1985,8 @@ export function GivePackageForm({ busy, giveDisabled = false, playerName, target
         </div>
         <p className="text-xs text-text-muted">Paste a Dune Awakening Database table (gaming.tools) or a tcno.co list.</p>
         <div>
-          <label className="block text-[11px] uppercase tracking-wider text-text-dim mb-1">Package name</label>
-          <input type="text" value={draftName} disabled={saving} maxLength={80}
+          <label htmlFor={nameId} className="block text-[11px] uppercase tracking-wider text-text-dim mb-1">Package name</label>
+          <input id={nameId} type="text" value={draftName} disabled={saving} maxLength={80}
             placeholder="e.g. Deep Desert run kit"
             onChange={e => setDraftName(e.target.value)}
             className="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border text-text text-sm focus:outline-none focus:ring-2 focus:ring-ibad focus:border-ibad/50" />
@@ -2018,8 +2020,8 @@ export function GivePackageForm({ busy, giveDisabled = false, playerName, target
     return (
       <div className="space-y-3">
         <div>
-          <label className="block text-[11px] uppercase tracking-wider text-text-dim mb-1">Package name</label>
-          <input type="text" value={draftName} disabled={saving} maxLength={80}
+          <label htmlFor={nameId} className="block text-[11px] uppercase tracking-wider text-text-dim mb-1">Package name</label>
+          <input id={nameId} type="text" value={draftName} disabled={saving} maxLength={80}
             placeholder="e.g. Starter survival kit"
             onChange={e => setDraftName(e.target.value)}
             className="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border text-text text-sm focus:outline-none focus:ring-2 focus:ring-ibad focus:border-ibad/50" />
@@ -2085,8 +2087,8 @@ export function GivePackageForm({ busy, giveDisabled = false, playerName, target
       ) : (
         <>
           <div>
-            <label className="block text-[11px] uppercase tracking-wider text-text-dim mb-1">Package</label>
-            <select value={selectedId} disabled={busy || saving}
+            <label htmlFor={packageId} className="block text-[11px] uppercase tracking-wider text-text-dim mb-1">Package</label>
+            <select id={packageId} value={selectedId} disabled={busy || saving}
               onChange={e => setSelectedId(e.target.value)}
               className="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border text-text text-sm focus:outline-none focus:ring-2 focus:ring-ibad focus:border-ibad/50">
               {packages.map(p => <option key={p.id} value={p.id}>{p.name} ({p.items.length})</option>)}
@@ -2106,9 +2108,9 @@ export function GivePackageForm({ busy, giveDisabled = false, playerName, target
         </>
       )}
       {err && <div className="text-xs text-error">{err}</div>}
-      {showOverflow && selected && <OverflowToggle checked={overflow} disabled={busy || saving} onChange={setOverflow} />}
+      {onGive && showOverflow && selected && <OverflowToggle checked={overflow} disabled={busy || saving} onChange={setOverflow} />}
       {selected && <p className="text-xs text-text-dim">The item template determines its Mk tier. Custom Grade overrides require the player to be offline.</p>}
-      {selected && (
+      {onGive && selected && (
         <button className="btn-primary w-full" disabled={busy || saving || giveDisabled}
           onClick={() => onGive(selected.items, selected.name, overflow)}>
           {busy ? <Icon name="Loader2" size={13} className="animate-spin" /> : <Icon name="Check" size={13} />} Give to {giveLabel}

@@ -162,6 +162,17 @@ describe('Contextual Commands workbench', () => {
     expect(screen.queryByRole('log')).not.toBeInTheDocument()
   })
 
+  it('exports logs from Server updates on the desktop', async () => {
+    state.search = 'task=updates'
+    state.status = { vm: { backend: 'nextgen' }, bg: { state: 'running' } } as StatusSnapshot
+    vi.mocked(api).mockResolvedValue({ message: 'Export saved to your desktop.' })
+    render(<Commands />)
+    expect(screen.getByRole('button', { name: 'Log exports' })).toBeInTheDocument()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Management service logs' })) })
+    expect(api).toHaveBeenCalledWith('/api/commands/run/operator-logs-export', { method: 'POST' })
+    expect(screen.getByText('Export saved to your desktop.')).toBeInTheDocument()
+  })
+
   it.each(['windows', 'nextgen'] as const)('checks for a Funcom update in the %s Server updates view', async backend => {
     state.search = 'task=updates'
     if (backend === 'nextgen') state.data!.state.vm!.backend = backend

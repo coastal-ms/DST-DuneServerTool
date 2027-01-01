@@ -16,25 +16,25 @@ DECLARE
     enabled boolean;
     applied boolean := false;
     changed boolean := false;
+    update_available boolean := false;
     function_row record;
     anchor text;
     replacement text;
-    -- Match the actors to the region's actual dimension-zero world partition.
-    -- Stock configuration still controls tool availability and cooldown.
+    -- Match each actor to its own world partition and dimension. The game
+    -- still controls tool availability and cooldown for the destination.
     eligible constant text := $conditions$
         %1$I.state = 'BaseBackup'
-        AND %1$I.dimension_index = 0 AND destination.dimension_index = 0
         AND %1$I.partition_id <> destination.partition_id
         AND EXISTS (
             SELECT FROM dune.world_partition AS p
-            WHERE p.dimension_index = 0 AND p.partition_id = %1$I.partition_id
+            WHERE p.partition_id = %1$I.partition_id AND p.dimension_index = %1$I.dimension_index
               AND (p.map, %1$I.map) IN (
                   ('Survival_1', 'HaggaBasin'), ('DeepDesert_1', 'DeepDesert'), ('PolarCap_1', 'PolarCap_1')
               )
         )
         AND EXISTS (
             SELECT FROM dune.world_partition AS p
-            WHERE p.dimension_index = 0 AND p.partition_id = destination.partition_id
+            WHERE p.partition_id = destination.partition_id AND p.dimension_index = destination.dimension_index
               AND (p.map, destination.map) IN (
                   ('Survival_1', 'HaggaBasin'), ('DeepDesert_1', 'DeepDesert'), ('PolarCap_1', 'PolarCap_1')
               )
@@ -56,6 +56,18 @@ BEGIN
         ) IS TRUE), false)
         INTO applied
         FROM dune.dst_cross_map_restore;
+        IF applied THEN
+            -- Parsed SQL functions lose comments and can acquire different
+            -- table aliases when PostgreSQL renders their stored definition.
+            SELECT bool_or(
+                strpos(applied_sql, '.dimension_index = destination.dimension_index') = 0 OR
+                strpos(applied_sql, CASE WHEN function_oid = list_oid
+                    THEN '.dimension_index = a.dimension_index'
+                    ELSE '.dimension_index = source.dimension_index' END) = 0
+            )
+            INTO update_available
+            FROM dune.dst_cross_map_restore;
+        END IF;
     END IF;
 
     IF list_oid IS NOT NULL AND data_oid IS NOT NULL THEN
@@ -79,7 +91,8 @@ BEGIN
         AND to_regclass('dune.edrilia_crossmap_rollback') IS NULL
     INTO supported;
 
-    IF action <> 'status' AND action <> (CASE WHEN enabled THEN 'enable' ELSE 'disable' END) THEN
+    IF (action = 'enable' AND (NOT enabled OR update_available))
+       OR (action = 'disable' AND enabled) THEN
         IF enabled AND NOT applied THEN
             RAISE EXCEPTION 'The game database changed after cross-map restoration was enabled. Review the existing definitions before replacing them.';
         END IF;
@@ -91,15 +104,20 @@ BEGIN
         END IF;
 
         IF action = 'enable' THEN
-            CREATE TABLE dune.dst_cross_map_restore (
-                function_oid oid PRIMARY KEY,
-                original_sql text NOT NULL,
-                applied_sql text NOT NULL
-            );
-            REVOKE ALL ON dune.dst_cross_map_restore FROM PUBLIC;
+            IF NOT enabled THEN
+                CREATE TABLE dune.dst_cross_map_restore (
+                    function_oid oid PRIMARY KEY,
+                    original_sql text NOT NULL,
+                    applied_sql text NOT NULL
+                );
+                REVOKE ALL ON dune.dst_cross_map_restore FROM PUBLIC;
+            END IF;
 
             FOR function_row IN
-                SELECT * FROM (VALUES (list_oid, list_sql), (data_oid, data_sql)) AS functions(oid, definition)
+                SELECT lookup.oid, COALESCE(saved.original_sql, lookup.definition) AS definition,
+                       COALESCE(saved.applied_sql, lookup.definition) AS expected_sql
+                FROM (VALUES (list_oid, list_sql), (data_oid, data_sql)) AS lookup(oid, definition)
+                LEFT JOIN dune.dst_cross_map_restore AS saved ON saved.function_oid = lookup.oid
             LOOP
                 IF function_row.oid = list_oid THEN
                     anchor := list_anchor;
@@ -117,12 +135,13 @@ BEGIN
                     ), source.map) FROM dune.actors AS source
                     WHERE source.id = (totem_data).totem_actor_id)$data$, format(eligible, 'source'));
                 END IF;
-                IF pg_get_functiondef(function_row.oid) IS DISTINCT FROM function_row.definition THEN
+                IF pg_get_functiondef(function_row.oid) IS DISTINCT FROM function_row.expected_sql THEN
                     RAISE EXCEPTION 'A backup lookup changed during setup.';
                 END IF;
                 EXECUTE replace(function_row.definition, anchor, replacement);
                 INSERT INTO dune.dst_cross_map_restore
-                VALUES (function_row.oid, function_row.definition, pg_get_functiondef(function_row.oid));
+                VALUES (function_row.oid, function_row.definition, pg_get_functiondef(function_row.oid))
+                ON CONFLICT (function_oid) DO UPDATE SET applied_sql = EXCLUDED.applied_sql;
             END LOOP;
         ELSE
             FOR function_row IN SELECT * FROM dune.dst_cross_map_restore ORDER BY function_oid LOOP
@@ -139,11 +158,12 @@ BEGIN
         enabled := action = 'enable';
         applied := enabled;
         changed := true;
+        update_available := false;
     END IF;
 
     PERFORM set_config('dst.cross_map_result', json_build_object(
         'ok', true, 'available', true, 'enabled', enabled, 'applied', applied,
-        'supported', supported, 'changed', changed
+        'supported', supported, 'changed', changed, 'updateAvailable', update_available
     )::text, true);
 END
 $dst$;

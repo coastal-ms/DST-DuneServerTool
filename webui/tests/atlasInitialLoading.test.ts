@@ -9,7 +9,9 @@ describe('initial layer count loading', () => {
   document.body.innerHTML = '<span id="playersCount"></span><span id="wormsCount"></span>'
   const region = { value: 'DeepDesert' }
   const state = { live: true, mapAvailability: { DeepDesert: 'unloaded' } }
-  const render = new Function('document', 'region', 'state', source + ';return renderLayerCount')(document, region, state)
+  const render = new Function('document', 'region', 'state', 'currentPartition', source + ';return renderLayerCount')(
+   document, region, state, () => null,
+  )
   for (const id of ['playersCount', 'wormsCount']) {
    render(id, false, 0)
    const count = document.getElementById(id)!
@@ -25,10 +27,13 @@ describe('initial layer count loading', () => {
   expect(document.getElementById('playersCount')!.classList.contains('initial-loading')).toBe(true)
  })
 
- it('spins only until the first result per region, including a zero result', () => {
+ it('spins only until the first result per partition, including a zero result', () => {
   document.body.innerHTML = '<span id="count">-</span>'
   const region = { value: 'DeepDesert' }, state = { live: true, refreshing: false }
-  const render = new Function('document', 'region', 'state', source + ';return renderLayerCount')(document, region, state)
+  let partition = 8
+  const render = new Function('document', 'region', 'state', 'currentPartition', source + ';return renderLayerCount')(
+   document, region, state, () => ({ partition }),
+  )
   const count = document.getElementById('count')!
   render('count', false, 0)
   expect(count.classList.contains('initial-loading')).toBe(true)
@@ -38,6 +43,9 @@ describe('initial layer count loading', () => {
   expect(count.hasAttribute('aria-busy')).toBe(false)
   render('count', false, 0)
   expect(count.classList.contains('initial-loading')).toBe(false)
+  partition = 39
+  render('count', false, 0)
+  expect(count.classList.contains('initial-loading')).toBe(true)
   region.value = 'HaggaBasin'
   render('count', false, 0)
   expect(count.classList.contains('initial-loading')).toBe(true)
