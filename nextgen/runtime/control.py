@@ -53,11 +53,14 @@ def stop_running_container(name):
 
 
 def stop_map_for_shutdown(name):
+    stop_time = None
     container = world.owned("container", name)
     if container and container["State"]["Running"]:
         # Match the existing final-save window used for idle map shutdown.
         grace = map_demand.IDLE_SHUTDOWN_GRACE
+        started = time.monotonic()
         world.podman("stop", "--time", str(grace), name, timeout=grace + 15)
+        stop_time = time.monotonic() - started
     container = world.owned("container", name)
     state = container["State"] if container else {}
     if not state:
@@ -71,7 +74,10 @@ def stop_map_for_shutdown(name):
     code = state.get("ExitCode")
     if type(code) is not int:
         return "exit code unavailable"
-    return None if code in (0, 143) else f"exit code {code}"
+    if code in (0, 143):
+        return None
+    timing = f" after {stop_time:.1f}s (grace period {grace}s)" if stop_time is not None else ""
+    return f"exit code {code}{timing}"
 
 
 class MapShutdownError(ValueError):
@@ -1284,6 +1290,7 @@ def _invoke(action, expected, partition, address, payload, queued_at=None):
                 return report()
             action = "start" if change_warm else "stop"
         rows = [row for row in status["maps"] if partition is None or row["partition"] == partition]
+        shutdown_warning = None
         if action in ("stop", "restart"):
             if any(row["state"] not in INACTIVE_STATES and row["state"] != "running" for row in rows):
                 raise ValueError("Wait for each affected map to finish its current transition before stopping.")
@@ -1301,7 +1308,18 @@ def _invoke(action, expected, partition, address, payload, queued_at=None):
                 warm_maps.reset_queue()
                 if action == "restart" and status["gatewayRunning"]:
                     restart_schedule.notify(restart_schedule.settings(), "restarting", profile["name"], "Battlegroup restart is starting.")
-            stop_targets(running)
+            try:
+                stop_targets(running)
+            except MapShutdownError as error:
+                if not scheduled_restart:
+                    raise
+                states = world.container_states()
+                if any(state not in INACTIVE_STATES for name, (state, _) in states.items()
+                       if name == services[0] or name.startswith(f"{prefix}-game-")):
+                    raise
+                # This restart replaces no saves or settings. Proceed only
+                # once the gateway and every owned map have actually exited.
+                shutdown_warning = str(error)
             if partition is None and action == "stop":
                 boot_recovery.remember(world, False)
             if partition is None and action == "stop" and status["gatewayRunning"]:
@@ -1317,7 +1335,12 @@ def _invoke(action, expected, partition, address, payload, queued_at=None):
                 raise ValueError("Start the NextGen world before starting an individual map.")
             if enable_management:
                 user_ini.preference(world.PRIVATE, {"enabled": True})
-            start_targets()
+            try:
+                start_targets()
+            except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
+                if shutdown_warning:
+                    raise ValueError(f"{shutdown_warning} The recovery start did not complete. Check Server Overview.") from error
+                raise
             if partition is None:
                 boot_recovery.remember(world, True)
             if partition is None and (action == "restart" or not status["gatewayRunning"]):
@@ -1325,6 +1348,9 @@ def _invoke(action, expected, partition, address, payload, queued_at=None):
         if change_warm is not None:
             warm_maps.save(partition, change_warm, maps_by_partition)
         if scheduled_restart:
+            if shutdown_warning:
+                restart_schedule.write_result(f"{shutdown_warning} Battlegroup restarted after all maps exited. Maps are loading.")
+                return {**identity, "ok": True, "restarted": True, "shutdownWarning": shutdown_warning}
             restart_schedule.write_result("Battlegroup restarted. Maps are loading.")
             return {**identity, "ok": True, "restarted": True}
         if enable_management:
