@@ -15,7 +15,7 @@ from zipfile import BadZipFile, ZipFile
 import world
 import user_ini
 import sietches
-from world_template import fresh_partition_sql, validate_profile
+from world_template import fresh_partition_sql, remap_partitions, validate_profile
 from user_ini import atomic_write
 
 BACKUP_NAME = re.compile(r"dst-nextgen-(?:scheduled-)?[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}\.backup")
@@ -87,11 +87,13 @@ def backup_schedule(expected, request=None, lane_active=None):
             raise
         current = updated
     enabled = current["preset"] != "Off" and current.get("laneActive", True)
-    active = not enabled or systemctl("is-active", "--quiet", timer.name, check=False).returncode == 0
+    active = (enabled and systemctl("is-active", "--quiet", timer.name, check=False).returncode == 0
+              and systemctl("is-enabled", "--quiet", timer.name, check=False).returncode == 0)
+    status = "Ready" if active else "Off" if current["preset"] == "Off" else "Backup timer is inactive"
     return {
         **current, "enabled": enabled, "laneActive": current.get("laneActive", True), "keepLastPods": 0, "keepDaysPods": 0,
         "vmTimezone": "UTC", "vmNowUtc": datetime.now(timezone.utc).isoformat(),
-        "crondRunning": active, "crondStatusRaw": "Ready" if active else "Backup timer is inactive",
+        "crondRunning": active, "crondStatusRaw": status,
         "presets": [{"id": preset, "label": spec[0]} for preset, spec in SCHEDULES.items()],
     }
 
@@ -436,16 +438,49 @@ def create(container, scheduled=False):
             world.podman("stop", "--time", "15", container)
 
 
+PORTABLE_STOCK_MAPS = frozenset({
+    "CB_Dungeon_TheFacility", "CB_Halloween_Event_Shipwreck_01", "PolarCap_1",
+})
+
+
+def portable_restore_layout(partitions, archived):
+    expected = {(row["id"], row["map"], row["dimension"]) for row in partitions}
+    if archived <= expected:
+        return partitions, None
+    if any(name not in PORTABLE_STOCK_MAPS or dimension != 0
+           for _, name, dimension in archived - expected):
+        raise ValueError("The backup's map partition assignments differ from the installed world.")
+    stock = world.stock_template()
+    installed_stock = world.world_template()
+    stock_ids = {(row["map"], row["dimension"]): row["id"] for row in stock["partitions"]}
+    installed_ids = {(row["map"], row["dimension"]): row["id"] for row in installed_stock["partitions"]}
+    imported_ids = {}
+    for identifier, name, dimension in archived:
+        identity = (name, dimension)
+        if name in PORTABLE_STOCK_MAPS and dimension == 0:
+            if identity in imported_ids or identity not in stock_ids:
+                raise ValueError("The backup's stock map assignments are ambiguous.")
+            imported_ids[identity] = identifier
+    mapping = {identifier: imported_ids.get(identity, installed_ids[identity])
+               for identity, identifier in stock_ids.items()}
+    remap = {installed_ids[identity]: imported_ids[identity] for identity in imported_ids}
+    adjusted = [dict(row, id=remap.get(row["id"], row["id"])) for row in partitions]
+    resolved = {(row["id"], row["map"], row["dimension"]) for row in adjusted}
+    if len({row["id"] for row in adjusted}) != len(adjusted) or not archived <= resolved:
+        raise ValueError("The backup's map partition assignments differ from the installed world.")
+    remap_partitions(stock, mapping)
+    return adjusted, {"templateSha256": stock["sha256"], "ids": mapping}
+
+
 def reconcile_restore_partitions(container, candidate, network, partitions):
     def identity(row):
         return row["id"], row["map"], row["dimension"]
 
-    expected = {identity(row) for row in partitions}
     before = world.database_partitions(container, candidate)
-    if not before <= expected:
-        raise ValueError("The backup's map partition assignments differ from the installed world.")
+    partitions, mapping = portable_restore_layout(partitions, before)
+    expected = {identity(row) for row in partitions}
     if before == expected:
-        return
+        return mapping
 
     def player_count():
         return world.psql(container, "SELECT count(*) FROM dune.player_state;", db=candidate, user="postgres")
@@ -464,6 +499,7 @@ def reconcile_restore_partitions(container, candidate, network, partitions):
         world.psql(container, fresh_partition_sql(missing, allow_existing=True), db=candidate, user="postgres")
     if world.database_partitions(container, candidate) != expected or player_count() != players:
         raise ValueError("The restored map catalogue could not be verified.")
+    return mapping
 
 
 def restore(container, request, *, partitions=None, network=None):
@@ -481,6 +517,7 @@ def restore(container, request, *, partitions=None, network=None):
     try:
         world.ready("PostgreSQL", lambda: world.podman(
             "exec", container, "pg_isready", "-U", "postgres", check=False).returncode == 0, attempts=15)
+        world.recover_restore_catalogue(container)
         safety = create(container)
         world.podman("exec", container, "createdb", "-U", "postgres", "-O", "dune", "-T", "template0", candidate)
         try:
@@ -496,12 +533,18 @@ def restore(container, request, *, partitions=None, network=None):
                            db=candidate, user="postgres") != "t":
                 raise ValueError("The restored database is missing its player-state table.")
             if partitions is not None:
-                reconcile_restore_partitions(container, candidate, network, partitions)
+                mapping = reconcile_restore_partitions(container, candidate, network, partitions)
+                if mapping is not None:
+                    journal = {"originalOid": world.database_oid(container, "dune"),
+                               "restoredOid": world.database_oid(container, candidate),
+                               "mapping": mapping}
+                    world.save(world.PRIVATE / world.RESTORE_CATALOGUE, json.dumps(journal))
             world.psql(container, f"BEGIN; ALTER DATABASE dune RENAME TO {previous}; "
                         f"ALTER DATABASE {candidate} RENAME TO dune; COMMIT;",
                         db="postgres", user="postgres")
             changed = True
         finally:
+            world.recover_restore_catalogue(container)
             if not changed:
                 world.podman("exec", container, "dropdb", "-U", "postgres", "--if-exists", candidate, check=False)
         return {"path": archive.name, "safetyBackup": safety["path"], "rollbackDatabase": previous}

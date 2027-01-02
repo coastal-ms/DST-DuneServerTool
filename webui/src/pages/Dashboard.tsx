@@ -1,5 +1,4 @@
 import { usePortalAccess } from '../auth/portalAccess'
-import { isLocalViewer } from '../util/viewer'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from '../router'
 import { externalPortVerificationUrl, summarizeTcpPorts } from '../util/portStatusPresentation'
@@ -13,7 +12,7 @@ import { VmMemoryPressureBanner } from './dashboard/VmMemoryPressureBanner'
 import type { BgState, BgGameServer } from '../api/types'
 import { isShellHost, openShellExternal } from '../util/shellBridge'
 import { getLinks, getNextGenWebLink, type DuneLink, type LinksResponse } from '../api/links'
-import { api, ApiError } from '../api/client'
+import { ApiError } from '../api/client'
 import { compareGameServers, mapLabel } from '../util/mapLabel'
 import { HealthRefreshControl } from '../components/HealthRefreshControl'
 
@@ -209,7 +208,7 @@ function HeartbeatSensor({ servers, loading }: { servers: BgGameServer[]; loadin
 
 export function Dashboard() {
   const { canAccessOwnerSurfaces } = usePortalAccess()
-  const { status, forceRefresh, loading } = useStatus()
+  const { status, forceRefresh, loading, vmManagementUpdate, retryVmManagementUpdate } = useStatus()
   const navigate = useNavigate()
 
   const vm = status?.vm
@@ -330,23 +329,6 @@ export function Dashboard() {
     refreshedForDirectorStart.current = true
     void refreshLinks()
   }, [nextGenDirectorRunning, links, linksLoading, refreshLinks])
-
-  // Log exports — run-command wrappers
-  const [exportBusy, setExportBusy] = useState<string | null>(null)
-  const [exportMsg,  setExportMsg]  = useState<string | null>(null)
-  const [exportErr,  setExportErr]  = useState<string | null>(null)
-
-  const runExport = useCallback(async (name: string, label: string) => {
-    setExportBusy(name); setExportErr(null); setExportMsg(null)
-    try {
-      const result = await api<{ message?: string }>(`/api/commands/run/${encodeURIComponent(name)}`, { method: 'POST' })
-      setExportMsg(result.message ?? `${label} launched in a console window.`)
-    } catch (e) {
-      setExportErr(e instanceof ApiError ? e.message : String(e))
-    } finally {
-      setExportBusy(null)
-    }
-  }, [])
 
   const copyToClipboard = useCallback((url: string) => {
     void navigator.clipboard?.writeText(url).catch(() => { /* ignore */ })
@@ -549,6 +531,32 @@ export function Dashboard() {
         </CollapsibleCard>
       </section>
 
+      {vmManagementUpdate && vmManagementUpdate.phase !== 'failed' && (
+        <div role="status" className="card mb-4 flex items-center gap-3 px-4 py-3 text-sm">
+          {vmManagementUpdate.phase === 'checking' ? (
+            <>
+              <Icon name="RefreshCw" size={16} className="animate-spin text-accent" />
+              <span>Checking VM management software</span>
+            </>
+          ) : (
+            <>
+              <Icon name="CheckCircle2" size={16} className="text-success" />
+              <span>VM management software is up to date</span>
+            </>
+          )}
+        </div>
+      )}
+      {vmManagementUpdate?.phase === 'failed' && (
+        <div role="alert" className="card mb-4 flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
+          <Icon name="AlertTriangle" size={16} className="text-warning" />
+          <div className="flex-1">
+            <p className="font-medium">VM management software update couldn’t finish</p>
+            <p className="text-text-muted">{vmManagementUpdate.message}</p>
+          </div>
+          <button type="button" className="btn-sm" onClick={retryVmManagementUpdate}>Retry update</button>
+        </div>
+      )}
+
       <section className="mb-4">
         <CollapsibleCard
           id="dashboard.webInterfaces"
@@ -645,45 +653,6 @@ export function Dashboard() {
 
       {canAccessOwnerSurfaces && <section className="mb-4">
         <ScheduledRestarts />
-      </section>}
-
-      {isLocalViewer() && <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-        <CollapsibleCard
-          id="dashboard.logExports"
-          icon="FileText"
-          iconClassName="text-accent shrink-0"
-          title="Log exports"
-          titleClassName="text-sm font-semibold uppercase tracking-wider text-text-muted"
-          className=""
-          headerClassName="px-5 pt-5 pb-2"
-          bodyClassName="px-5 pb-5"
-        >
-          <p className="text-xs text-text-dim mb-3">
-            {nextGen ? 'Collects recent battlegroup logs and writes them to your desktop.' : 'Collects logs from every pod and writes them to your desktop. Each export opens a console window.'}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              className="btn-primary"
-              disabled={!bgReady || exportBusy !== null}
-              onClick={() => { void runExport('logs-export', 'Battlegroup log export') }}
-              title={!bgReady ? 'Battlegroup must be running' : 'Export battlegroup pod logs'}
-            >
-              <Icon name={exportBusy === 'logs-export' ? 'Loader2' : 'Download'} size={14} className={exportBusy === 'logs-export' ? 'animate-spin' : ''} />
-              Battlegroup logs
-            </button>
-            <button
-              className="btn-primary"
-              disabled={!bgReady || exportBusy !== null}
-              onClick={() => { void runExport('operator-logs-export', nextGen ? 'Management service log export' : 'Operator log export') }}
-              title={!bgReady ? 'Battlegroup must be running' : nextGen ? 'Export Director, gateway, and chat service logs' : 'Export operator pod logs'}
-            >
-              <Icon name={exportBusy === 'operator-logs-export' ? 'Loader2' : 'Download'} size={14} className={exportBusy === 'operator-logs-export' ? 'animate-spin' : ''} />
-              {nextGen ? 'Management service logs' : 'Operator logs'}
-            </button>
-          </div>
-          {exportMsg && <p className="mt-3 text-xs text-text-muted border-l-2 border-accent pl-2">{exportMsg}</p>}
-          {exportErr && <p className="mt-3 text-xs text-danger break-words">{exportErr}</p>}
-        </CollapsibleCard>
       </section>}
 
       {vm?.error && (

@@ -46,11 +46,12 @@ it('distinguishes an unloaded map from a connection outage',()=>{
 it('draws the first state before slow resource manifests finish',async()=>{
  const source=html.slice(html.indexOf('const movementKeys='),html.indexOf('let refreshTimer='))
  const draw=vi.fn(),elements=new Map()
- const document={querySelector:(id:string)=>{if(!elements.has(id))elements.set(id,{textContent:'',classList:{toggle:vi.fn()},replaceChildren:vi.fn(),append:vi.fn()});return elements.get(id)},createElement:()=>({className:''}),createTextNode:(v:string)=>v}
+ const element=(id:string)=>{if(!elements.has(id))elements.set(id,{textContent:'',dataset:{},classList:{toggle:vi.fn()},replaceChildren:vi.fn(),append:vi.fn()});return elements.get(id)}
+ const document={querySelector:element,getElementById:element,createElement:()=>({className:''}),createTextNode:(v:string)=>v}
  let release!:()=>void
  const blocked=new Promise<void>(resolve=>release=resolve)
  const api=vi.fn(async(p:string)=>p==='/state'?{live:true,connected:true,gatheringUpdatedAt:'new',snapshot:{servers:[],spice:[]}}:(await blocked,{}))
- const update=new Function('api','draw','document','window',`let state=null,gatheringRevision=0,lastPointer=null,drag=null;const region={value:'DeepDesert'},renderFeedAge=()=>{},renderStormTiming=()=>{},renderCollectionControls=()=>{},restoreServerSelections=async()=>{},loadBaseArt=()=>{};${mapSource}${source};return updateState`)(api,draw,document,{})
+ const update=new Function('api','draw','document','window',`let state=null,gatheringRevision=0,lastPointer=null,drag=null;const region={value:'DeepDesert'},renderFeedAge=()=>{},renderStormTiming=()=>{},renderCollectionControls=()=>{},restoreServerSelections=async()=>{},loadBaseArt=()=>{},hasLivePlaceSource=()=>false;${mapSource}${source};return updateState`)(api,draw,document,{})
  const pending=update()
  try {
   await pending
@@ -67,12 +68,13 @@ it('draws the first state before slow resource manifests finish',async()=>{
 it('keeps live polling and redraws new worms while supplemental manifests are pending',async()=>{
  const source=html.slice(html.indexOf('const movementKeys='),html.indexOf('let refreshTimer='))
  const draw=vi.fn(),elements=new Map()
- const document={querySelector:(id:string)=>{if(!elements.has(id))elements.set(id,{textContent:'',classList:{toggle:vi.fn()},replaceChildren:vi.fn(),append:vi.fn()});return elements.get(id)},createElement:()=>({className:''}),createTextNode:(v:string)=>v}
+ const element=(id:string)=>{if(!elements.has(id))elements.set(id,{textContent:'',dataset:{},classList:{toggle:vi.fn()},replaceChildren:vi.fn(),append:vi.fn()});return elements.get(id)}
+ const document={querySelector:element,getElementById:element,createElement:()=>({className:''}),createTextNode:(v:string)=>v}
  let release!:()=>void
  const blocked=new Promise<void>(resolve=>release=resolve)
  let count=0
  const api=vi.fn(async(p:string)=>p==='/state'?{live:true,connected:true,gatheringUpdatedAt:'new',wormFeed:{items:Array(count++?9:0).fill({})},snapshot:{servers:[],spice:[]}}:(await blocked,{}))
- const update=new Function('api','draw','document','window',`let state=null,gatheringRevision=0,lastPointer=null,drag=null;const region={value:'DeepDesert'},renderFeedAge=()=>{},renderStormTiming=()=>{},renderCollectionControls=()=>{},restoreServerSelections=async()=>{},loadBaseArt=()=>{};${mapSource}${source};return {updateState,getState:()=>state}`)(api,draw,document,{})
+ const update=new Function('api','draw','document','window',`let state=null,gatheringRevision=0,lastPointer=null,drag=null;const region={value:'DeepDesert'},renderFeedAge=()=>{},renderStormTiming=()=>{},renderCollectionControls=()=>{},restoreServerSelections=async()=>{},loadBaseArt=()=>{},hasLivePlaceSource=()=>false;${mapSource}${source};return {updateState,getState:()=>state}`)(api,draw,document,{})
  try {
   let finished=false
   const first=update.updateState().then(()=>finished=true)

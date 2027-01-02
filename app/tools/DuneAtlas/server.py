@@ -87,6 +87,7 @@ COLLECT_SQL=(ROOT/'collect.sql').read_text(encoding='utf-8-sig') if atlas_proces
 
 map_servers={'HaggaBasin':'Survival_1','DeepDesert':'DeepDesert_1',POLAR:POLAR}
 rescanned_processes={}
+native_targets={}
 
 def map_availability(snapshot):
     servers = snapshot.get('servers')
@@ -164,6 +165,12 @@ def collect_once():
             if result.returncode: raise RuntimeError('Database snapshot failed; see private collector log')
             value=json.loads((ROOT/'latest-query.json').read_text(encoding='utf-8-sig'))
             snapshot=json.loads(value['rows'][0][0])
+        names = (adapter.partition_names() if adapter and hasattr(adapter, 'partition_names')
+                 else value.get('partitionNames', {}))
+        for partition in snapshot.get('partitions', []):
+            name = names.get(str(partition['partition']))
+            if isinstance(name, str) and name.strip():
+                partition['label'] = name
         if snapshot['readOnly']!='on': raise RuntimeError('Read-only transaction was not confirmed')
         with control:
             previous=state.get('snapshot')
@@ -181,8 +188,8 @@ def collect_once():
                         pending_vehicles.add(region)
                         urgent_jobs.add('actors')
             for region in active_player_regions:
-                wanted=atlas_players.roster(snapshot,region)
-                before=atlas_players.roster(previous,region)
+                wanted=atlas_players.roster(snapshot,region,partition=native_targets.get(region))
+                before=atlas_players.roster(previous,region,partition=native_targets.get(region))
                 if wanted and {p['entityId'] for p in wanted}!={p['entityId'] for p in (before or [])}:
                     job=REGIONS[region].native
                     if job not in active_jobs:
@@ -200,7 +207,8 @@ def collect_native_once(region="DeepDesert"):
     started=time.monotonic()
     try:
         with lock:previous=state.get(native_key)
-        value=atlas_runtime.collect_native(folder)
+        partition=native_targets.get(region)
+        value=atlas_runtime.collect_native(folder) if partition is None else atlas_runtime.collect_native(folder,partition=partition)
         # Bootstrap may find only class defaults. Re-reading those same
         # addresses cannot discover the instances created later in startup.
         identity=(value.get('pid'),value.get('startTime'))
@@ -208,9 +216,10 @@ def collect_native_once(region="DeepDesert"):
         incomplete='ResourceFieldSubsystem' not in systems or (region!=POLAR and 'SandwormSubsystem' not in systems)
         if (PARALLEL_MAPS and incomplete and map_servers[region] in ready_servers(state.get('snapshot'))
                 and rescanned_processes.get(region)!=identity):
-            if not atlas_runtime.execute(folder,'discover-runtime.py',300):
+            args=(partition,) if partition is not None else ()
+            if not atlas_runtime.execute(folder,'discover-runtime.py',300,*args):
                 raise RuntimeError('Map discovery failed after startup')
-            value=atlas_runtime.collect_native(folder)
+            value=atlas_runtime.collect_native(folder) if partition is None else atlas_runtime.collect_native(folder,partition=partition)
             rescanned_processes[region]=identity
         # Retain validated candidates through an upgrade until discovery
         # supplies the next list. Every fast read rechecks each entity.
@@ -222,7 +231,7 @@ def collect_native_once(region="DeepDesert"):
             with lock:
                 snapshot=state.get('snapshot') or {}
                 old_feed=state.get(feed_key) or {}
-            wanted=atlas_players.roster(snapshot,region)
+            wanted=atlas_players.roster(snapshot,region,partition=value.get('partition'))
             old_players=(previous or {}).get('players',[])
             same=previous and (previous.get('pid'),str(previous.get('startTime')))==(value.get('pid'),str(value.get('startTime')))
             if wanted and (not same or {p['entityId'] for p in old_players}!={p['entityId'] for p in wanted} or old_feed.get('playerRefreshNeeded')):
@@ -242,12 +251,13 @@ def collect_native_once(region="DeepDesert"):
                     storm_profiles[profile_key].update(capturedAt=value['capturedAt'],source='Observed native storm zone dimensions and root transform')
                     atlas_history.save(SNAPSHOT_ROOT,storm_history,storm_profiles)
         with lock:
-            if region != POLAR and value.get('observedStormStarts'):
+            if region != POLAR and value.get('observedStormStarts') and partition is None:
                 previous_starts=storm_starts.get(region,[])
                 observed_starts=atlas_history.merge_starts(previous_starts,value['observedStormStarts'])
                 if observed_starts!=previous_starts:
                     storm_starts[region]=observed_starts
                     atlas_history.save_starts(SNAPSHOT_ROOT,storm_starts)
+            if native_targets.get(region)!=partition:return
             state.update({native_key:value,error_key:None,"stormProfiles":dict(storm_profiles),"stormStarts":dict(storm_starts)})
         if region!=POLAR or PARALLEL_MAPS:atlas_checkpoint.save(SNAPSHOT_ROOT,ROOT,region,value,native=True)
         with control:
@@ -307,7 +317,7 @@ def collect_worms_once(region="DeepDesert"):
         if not native:raise ValueError('Waiting for native discovery')
         with lock:snapshot=state.get('snapshot') or {};previous_feed=state.get(feed_key) or {}
         player_enabled=region in active_player_regions
-        roster=atlas_players.roster(snapshot,region)
+        roster=atlas_players.roster(snapshot,region,partition=native.get('partition'))
         worm_error=None
         try:
             feed=reader.read(native,player_roster=roster,player_enabled=player_enabled)
@@ -320,12 +330,13 @@ def collect_worms_once(region="DeepDesert"):
             with control:
                 urgent_jobs.add(native_key)
                 control.notify_all()
+        if native.get('partition'):feed['partition']=native['partition']
         if region!=POLAR and (worm_error or not any(s.get('name')=='SandwormSubsystem' for s in native.get('systems',[]))):
             feed['wormsPending']=True
         if feed.get('playerRefreshNeeded') and not previous_feed.get('playerRefreshNeeded'):
             with control:urgent_jobs.add(native_key);control.notify_all()
         if region!=POLAR and feed.get('storms'):
-            observed={'map':region,'pid':feed['pid'],'startTime':feed.get('startTime'),'capturedAt':feed['capturedAt'],'storms':feed['storms']}
+            observed={'map':region,'partition':feed.get('partition'),'pid':feed['pid'],'startTime':feed.get('startTime'),'capturedAt':feed['capturedAt'],'storms':feed['storms']}
             with lock:
                 storm_history.append(observed)
                 retained=atlas_history.compact(storm_history)
@@ -337,6 +348,8 @@ def collect_worms_once(region="DeepDesert"):
                 active=state.get(native_key) or {}
                 if any(active.get(k)!=native.get(k) for k in ('pid','startTime')):return
                 remember_motion(feed_key,previous_feed,feed)
+            target=native_targets.get(region)
+            if target is not None and feed.get('partition')!=target:return
             state.update({feed_key:feed,error_key:worm_error,"stormHistory":list(storm_history)})
         # Live coordinates stay in memory. Discovery checkpoints remain independent.
     except atlas_process.Cancelled:
@@ -411,11 +424,15 @@ def collect_pois_once():
             if PARALLEL_MAPS and live_enabled and region not in watched_regions and region not in pending_places:continue
             if region in paused_regions():continue
             identity=warm_finished.get(REGIONS[region].native)
+        with lock:
+            state['poiReading']={'map':region,'partition':native_targets.get(region)}
         try:
             atlas_runtime.collect_pois(folder,ROOT)
             with lock:state['placesUpdatedAt']=time.monotonic()
         except atlas_process.Cancelled:raise
         except Exception:errors[region]='Map point discovery unavailable'
+        finally:
+            with lock:state.pop('poiReading',None)
         with control:
             if identity==warm_finished.get(REGIONS[region].native):pending_places.discard(region)
     with lock:state['poiErrors']=errors
@@ -529,9 +546,25 @@ def polar_ready():
         for row in ((state.get('snapshot') or {}).get('servers') or [])
     )
 
+def refresh_native_targets(selections):
+    snapshot=state.get('snapshot') or {}
+    for region,runtime in REGIONS.items():
+        configured={row['partition'] for row in snapshot.get('partitions',[])
+                    if row['server']==map_servers[region]}
+        requested={p.get('partition') for p in selections if p.get('region')==region}
+        choices=configured.intersection(requested)
+        old=native_targets.get(region)
+        target=(old if old in choices else min(choices or configured)) if len(configured)>1 else None
+        if target==old:continue
+        if target is None:native_targets.pop(region,None)
+        else:native_targets[region]=target
+        urgent_jobs.update((runtime.native,runtime.positions))
+        waiting_jobs[runtime.native]=0
+
 def sync_viewer_demand():
     global active_player_regions,watched_regions
     selections=viewers.selections()
+    refresh_native_targets(selections)
     # Map demand is independent of the permission to see player markers.
     regions={p.get('region','DeepDesert') for p in selections}
     if len(selections)<len(viewers.viewers):regions.add('DeepDesert')
@@ -1114,7 +1147,10 @@ class Handler(BaseHTTPRequestHandler):
                     age=(datetime.datetime.now(datetime.timezone.utc)-datetime.datetime.fromisoformat(value['capturedAt'])).total_seconds()
                     current=warm_finished.get(REGIONS[region].native)==(value['pid'],str(value['startTime']))
                     if not atlas_checkpoint.same(value,context) or age<0 or (age>=120 and not current):raise ValueError('Expired map point actor read')
-                    items.extend(value['items']);sources.append(dict(map=region,pid=value['pid'],startTime=value['startTime'],capturedAt=value['capturedAt']))
+                    partition=context.get('partition')
+                    items.extend({**point,'partition':partition} for point in value['items'])
+                    sources.append(dict(map=region,pid=value['pid'],startTime=value['startTime'],
+                                        capturedAt=value['capturedAt'],partition=partition))
                 except Exception:items.extend(v for v in static_pois.get('items',[]) if v.get('map')==region)
             body=point_response({'items':items,'sources':sources});mime='application/json'
         elif re.fullmatch(r'/bases/[0-9]{1,20}\.(svg|json)',url.path):

@@ -67,6 +67,19 @@ describe('cross-map base restoration', () => {
     expect(screen.queryByText('Prepare restore')).not.toBeInTheDocument()
   })
 
+  it('updates an enabled legacy patch without switching it off', async () => {
+    const current = { available: true, supported: true, enabled: true, applied: true }
+    vi.mocked(getCrossMapRestore).mockResolvedValue({ ...current, updateAvailable: true })
+    vi.mocked(saveCrossMapRestore).mockResolvedValue(current)
+    render(<CrossMapRestorePanel vmRunning />)
+
+    const update = await screen.findByRole('button', { name: 'Update cross-map restoration' })
+    fireEvent.click(update)
+    await waitFor(() => expect(update).not.toBeInTheDocument())
+    expect(saveCrossMapRestore).toHaveBeenCalledExactlyOnceWith(true)
+    expect(screen.getByRole('checkbox')).toBeChecked()
+  })
+
   it('shows changed database definitions and keeps the current preference visible', async () => {
     vi.mocked(getCrossMapRestore).mockResolvedValue({ available: true, supported: false, enabled: true, applied: false })
     render(<CrossMapRestorePanel vmRunning />)

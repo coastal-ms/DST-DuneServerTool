@@ -30,6 +30,18 @@ it('uses only the narrow status read, respects alive, and stops reads on exit', 
   await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
   expect(mocks.api).toHaveBeenCalledTimes(4)
 })
+it('keeps named instances and their different readiness in separate widget rows', async () => {
+  mocks.api.mockResolvedValue({ observedAt: new Date().toISOString(), maps: [
+    { map: 'DeepDesert_1', partitionId: 8, ready: true, alive: true },
+    { map: 'DeepDesert_1', partitionId: 39, sietchName: 'Deep Desert PvP', ready: false, alive: true },
+    { map: 'Survival_1', partitionId: 1, sietchName: 'Makab', ready: true, alive: true },
+  ] })
+  render(<WidgetMode />)
+  await act(async () => {})
+  expect(screen.getByRole('row', { name: 'Deep Desert (partition 8) Ready' })).toBeInTheDocument()
+  expect(screen.getByRole('row', { name: 'Deep Desert PvP (partition 39) Unavailable' })).toBeInTheDocument()
+  expect(screen.getByRole('row', { name: 'Makab Ready' })).toBeInTheDocument()
+})
 it('restores the existing desktop before returning to full DST', async () => {
   render(<WidgetMode />)
   await act(async () => {})

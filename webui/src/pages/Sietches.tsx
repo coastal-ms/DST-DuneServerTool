@@ -3,10 +3,11 @@ import { PageHeader } from '../components/PageHeader'
 import { Icon } from '../components/Icon'
 import { ApiError } from '../api/client'
 import { useStatus } from '../hooks/useStatus'
-import { getSietches, setSietchConfig, type SietchOverview } from '../api/sietches'
+import { getSietches, setDeepDesertEnabled, setSietchConfig, type SietchOverview } from '../api/sietches'
 
 const GATE_PHRASE = 'I UNDERSTAND'
 const SESSION_KEY = 'dune.sietches.unlocked'
+const MAP_NAME_INPUT = 'min-h-11 w-full rounded-lg border border-text-dim bg-surface-2 px-3 py-2 text-text placeholder:text-text-muted focus:border-accent-bright focus:outline-none focus:ring-2 focus:ring-accent-bright/60 disabled:opacity-60'
 
 function useUnlocked(): [boolean, () => void] {
   const [unlocked, setUnlocked] = useState<boolean>(() => sessionStorage.getItem(SESSION_KEY) === '1')
@@ -64,16 +65,20 @@ function Gate({ onUnlock, nextGen }: { onUnlock: () => void; nextGen: boolean })
 export function Sietches() {
   const { status } = useStatus()
   const nextGen = status?.vm?.backend === 'nextgen'
-  const [unlocked, unlock] = useUnlocked()
   const [data, setData] = useState<SietchOverview | null>(null)
+  const hasDesertInstances = nextGen || Boolean(data?.desertCount)
+  const title = hasDesertInstances ? 'Map instances' : 'Sietches'
+  const description = hasDesertInstances ? 'Configure Hagga sietches and Deep Desert instances.'
+    : 'Run multiple Hagga Basin (Survival_1) shards (experimental).'
+  const [unlocked, unlock] = useUnlocked()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [applying, setApplying] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
   const [desertCount, setDesertCount] = useState<number>()
+  const [desertNames, setDesertNames] = useState<Record<number, string>>({})
   const [count, setCount] = useState(1)
-  const [rename, setRename] = useState(false)
   const [names, setNames] = useState<string[]>([])
 
   const refresh = useCallback(async () => {
@@ -84,8 +89,8 @@ export function Sietches() {
       const c = Math.max(1, Math.min(6, r.sietchCount || 1))
       setCount(c)
       setDesertCount(r.desertCount || undefined)
+      setDesertNames(Object.fromEntries((r.desertInstances ?? []).map(instance => [instance.partitionId, instance.name])))
       setNames(r.sietches.map(s => s.name ?? ''))
-      setRename(Boolean(r.named))
     } catch (e) {
       setData(null)
       setError(e instanceof ApiError ? e.message : String(e))
@@ -96,39 +101,39 @@ export function Sietches() {
 
   useEffect(() => { void refresh() }, [refresh])
 
-  // Keep the names array length synced to the requested sietch count.
-  useEffect(() => {
-    setNames(prev => {
-      const next = prev.slice(0, count)
-      while (next.length < count) next.push('')
-      return next
-    })
-  }, [count])
-
   const estTotalGB = data ? data.baseInfraGB + data.ramPerSietchGB * count : 0
   const exceedsHost = Boolean(data && data.hostRamGB > 0 && estTotalGB > data.hostRamGB)
-  const showNames = count >= 2 && rename
 
-  const setName = (i: number, v: string) => setNames(prev => prev.map((n, idx) => (idx === i ? v : n)))
+  const setName = (index: number, value: string) => setNames(previous => {
+    const next = [...previous]
+    next[index] = value
+    return next
+  })
 
   const onApply = useCallback(async () => {
     if (!data) return
-    const applyNames = count >= 2 && rename
-    if (applyNames && names.slice(0, count).some(n => !n.trim())) {
-      setError('Give every sietch a name, or uncheck renaming to use the default Funcom name.')
-      return
-    }
+    const haggaNames = Array.from({ length: count }, (_, index) => (names[index] ?? '').trim())
+    const applyNames = haggaNames.some(Boolean)
     const warn = exceedsHost
       ? `\n\nWARNING: ~${estTotalGB} GB estimated exceeds ${data.hostRamGB} GB host RAM — the VM may swap or fail to start a shard.`
       : ''
-    const nameNote = applyNames
-      ? (nextGen ? '\n\nThe new display names apply to the main sietch and the additional sietches.'
-        : '\n\nThe MAIN sietch will also be renamed, and DST will disable the global server-name line in UserEngine.ini.')
-      : (count >= 2 ? '\n\nAll shards will use the default Funcom name.' : '')
-    if (!confirm(`Configure ${count} Hagga sietch${count === 1 ? '' : 'es'} ${desertCount ? `and ${desertCount} Deep Desert instance(s) ` : ''}and clean-restart the battlegroup?${nameNote}${warn}`)) return
+    const nameNote = !nextGen && applyNames
+      ? '\n\nCustom Hagga names disable the global server-name line in UserEngine.ini.'
+      : ''
+    const restartNote = nextGen && count === data.sietchCount && desertCount === data.desertCount
+      ? '\n\nThe restart disconnects players.'
+      : ''
+    if (!confirm(`Configure ${count} Hagga sietch${count === 1 ? '' : 'es'} ${desertCount ? `and ${desertCount} Deep Desert instance(s) ` : ''}and clean-restart the battlegroup?${nameNote}${restartNote}${warn}`)) return
     setApplying(true); setMessage(null); setError(null)
     try {
-      const r = await setSietchConfig(count, applyNames ? names.slice(0, count) : [], applyNames, desertCount)
+      const changedDesertNames = Object.fromEntries((data.desertInstances ?? [])
+        .filter(instance => (desertNames[instance.partitionId] ?? '').trim() !== instance.name)
+        .map(instance => [instance.partitionId, (desertNames[instance.partitionId] ?? '').trim()]))
+      const hasDesertEdits = Object.keys(changedDesertNames).length > 0
+      const desertNamesOnly = !nextGen && hasDesertEdits && count === data.sietchCount && desertCount === data.desertCount
+        && data.sietches.every((sietch, index) => haggaNames[index] === (sietch.name ?? ''))
+      const r = await setSietchConfig(count, applyNames ? haggaNames : [], applyNames, desertCount,
+        hasDesertEdits ? changedDesertNames : undefined, desertNamesOnly ? true : undefined)
       setMessage(r.message ?? 'Applied. Battlegroup restarting — watch Server Overview.')
       setTimeout(() => { void refresh() }, 4000)
     } catch (e) {
@@ -136,7 +141,26 @@ export function Sietches() {
     } finally {
       setApplying(false)
     }
-  }, [data, count, desertCount, rename, names, exceedsHost, estTotalGB, nextGen, refresh])
+  }, [data, count, desertCount, desertNames, names, exceedsHost, estTotalGB, nextGen, refresh])
+
+  const changeAvailability = async (partition: number, name: string, enabled: boolean) => {
+    const label = name ? `${name} (partition ${partition})` : `Deep Desert (partition ${partition})`
+    if (!confirm(`${enabled ? 'Enable' : 'Disable'} ${label} and clean-restart the battlegroup?${enabled ? '' : '\n\nMove characters out of this instance first. Its saves and settings are kept.'}`)) return
+    setApplying(true); setMessage(null); setError(null)
+    try {
+      const result = await setDeepDesertEnabled(partition, enabled)
+      setMessage(result.message ?? 'Availability saved.')
+      setData(previous => previous && ({
+        ...previous,
+        desertInstances: previous.desertInstances?.map(instance =>
+          instance.partitionId === partition ? { ...instance, enabled } : instance),
+      }))
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : String(e))
+    } finally {
+      setApplying(false)
+    }
+  }
 
   // Already running >1 sietch? Skip the experimental gate — the user has clearly
   // been here before, and re-typing "I UNDERSTAND" every visit is just noise.
@@ -149,14 +173,14 @@ export function Sietches() {
     if (loading && data === null && error === null) {
       return (
         <>
-          <PageHeader title="Sietches" icon="Network" description="Run multiple Hagga Basin (Survival_1) shards (experimental)." />
+          <PageHeader title={title} icon="Network" description={description} />
           <div className="card p-6"><p className="text-sm text-text-dim italic">Checking sietch state…</p></div>
         </>
       )
     }
     return (
       <>
-        <PageHeader title="Sietches" icon="Network" description="Run multiple Hagga Basin (Survival_1) shards (experimental)." />
+        <PageHeader title={title} icon="Network" description={description} />
         <Gate onUnlock={unlock} nextGen={nextGen} />
       </>
     )
@@ -165,9 +189,9 @@ export function Sietches() {
   return (
     <>
       <PageHeader
-        title="Sietches"
+        title={title}
         icon="Network"
-        description="Run multiple Hagga Basin (Survival_1) shards (experimental)."
+        description={description}
         actions={
           <button className="btn-secondary" onClick={() => { void refresh() }} disabled={loading || applying}>
             <Icon name="RefreshCw" size={15} className={loading ? 'animate-spin' : ''} /> Refresh
@@ -233,45 +257,58 @@ export function Sietches() {
             />
             <p className="text-xs text-text-dim mb-4">Sets both the active and max Hagga servers. Each shard is a separate Hagga Basin world (~{data.ramPerSietchGB} GB RAM).</p>
 
+            <fieldset className="mb-4 space-y-2 rounded-lg border border-border p-3">
+              <legend className="px-1 text-sm font-semibold">Hagga sietch names</legend>
+              <p className="text-xs text-text-muted">Leave a name blank to use the default.</p>
+              {Array.from({ length: count }, (_, index) => {
+                const partition = data.sietches[index]?.partitionId
+                return (
+                  <label key={partition ?? index + ':new'} className="grid gap-1.5 text-sm sm:grid-cols-[6rem_minmax(0,1fr)] sm:items-center sm:gap-3">
+                    <span>{partition ? `Partition ${partition}` : `Sietch ${index + 1}`}</span>
+                    <input type="text" value={names[index] ?? ''} maxLength={40} disabled={applying || loading}
+                      onChange={event => setName(index, event.target.value)}
+                      placeholder="Enter a display name" className={MAP_NAME_INPUT} />
+                  </label>
+                )
+              })}
+            </fieldset>
+
             {!!data?.desertCount && (
-              <label className="block mt-4 text-sm font-semibold">
-                Deep Desert instances
-                <select className="input ml-3" value={desertCount} disabled={applying || loading}
-                  onChange={event => setDesertCount(Number(event.target.value))}>
-                  {Array.from({ length: 7 - data.desertCount }, (_, i) => i + data.desertCount!).map(n => <option key={n}>{n}</option>)}
-                </select>
-                <span className="block text-xs font-normal text-text-muted mt-1">Existing partitions are retained. Start instances in Maps &amp; memory, then choose PvP or PvE under Server Settings → Specialized Controls → Deep Desert PvP.</span>
-              </label>
-            )}
-            {count >= 2 && (
-              <label className="flex items-start gap-2 text-sm text-text mb-3 cursor-pointer select-none">
-                <input type="checkbox" checked={rename} disabled={applying || loading} onChange={e => setRename(e.target.checked)} className="accent-accent mt-0.5 disabled:opacity-50" />
-                <span>
-                  Give each sietch its own name.
-                  <span className="block text-xs text-text-dim mt-0.5">
-                    Renames the MAIN sietch too and disables the global server-name line in <span className="font-mono">UserEngine.ini</span>. Leave unchecked to use Funcom's single global name for all shards.
-                  </span>
-                </span>
-              </label>
-            )}
-
-            {showNames && (
-              <div className="space-y-2 mb-4">
-                {Array.from({ length: count }).map((_, i) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <span className="text-xs text-text-dim w-20 shrink-0">{i === 0 ? 'Main' : `Sietch ${i + 1}`}</span>
-                    <input
-                      type="text" value={names[i] ?? ''} maxLength={40} disabled={applying || loading}
-                      onChange={e => setName(i, e.target.value)}
-                      placeholder={i === 0 ? 'e.g. Hagga Basin' : `e.g. Sietch ${i + 1}`}
-                      className="flex-1 px-3 py-2 rounded-lg bg-surface-2 border border-border text-text focus:outline-none focus:ring-2 focus:ring-ibad focus:border-ibad/50 disabled:opacity-50"
-                    />
+              <fieldset className="mt-4 mb-4 space-y-3 rounded-lg border border-border p-3">
+                <legend className="px-1 text-sm font-semibold">Deep Desert instances</legend>
+                <label className="flex items-center gap-3 text-sm">
+                  <span>Number of instances</span>
+                  <select className="input" value={desertCount} disabled={applying || loading}
+                    onChange={event => setDesertCount(Number(event.target.value))}>
+                    {Array.from({ length: 7 - data.desertCount }, (_, i) => i + data.desertCount!).map(n => <option key={n}>{n}</option>)}
+                  </select>
+                </label>
+                {!!data.desertInstances?.length && (
+                  <div className="space-y-2">
+                    <p className="text-xs text-text-muted">Name each existing partition or leave it blank for the default.</p>
+                    {data.desertInstances.map(({ partitionId, name, enabled, canDisable }) => (
+                      <div key={partitionId} className="flex flex-wrap items-center gap-3">
+                        <label className="grid flex-1 gap-1.5 text-sm sm:grid-cols-[6rem_minmax(0,1fr)] sm:items-center sm:gap-3">
+                          <span>Partition {partitionId}</span>
+                          <input type="text" maxLength={50} disabled={applying || loading}
+                            className={MAP_NAME_INPUT}
+                            placeholder="Enter a display name"
+                            value={desertNames[partitionId] ?? ''}
+                            onChange={event => setDesertNames(previous => ({ ...previous, [partitionId]: event.target.value }))} />
+                        </label>
+                        {enabled === false && <span className="text-xs text-text-muted">Disabled</span>}
+                        {canDisable && <button type="button" className="btn-sm" disabled={applying || loading}
+                          aria-label={`${enabled === false ? 'Enable' : 'Disable'} Deep Desert partition ${partitionId}`}
+                          onClick={() => { void changeAvailability(partitionId, name, enabled === false) }}>
+                          {enabled === false ? 'Enable' : 'Disable'}
+                        </button>}
+                      </div>
+                    ))}
                   </div>
-                ))}
-                <p className="text-xs text-text-dim">Apostrophes ( ' ) and pipes ( | ) aren't allowed in names.</p>
-              </div>
+                )}
+                <p className="text-xs text-text-muted">Start instances in Maps &amp; memory. Set PvP or PvE under Server Settings → Specialized Controls → Deep Desert PvP.</p>
+              </fieldset>
             )}
-
             {exceedsHost && (
               <div className="card p-3 mb-3 border-l-2 border-danger bg-danger/5 text-xs text-text-muted">
                 <Icon name="AlertTriangle" size={13} className="text-danger inline mr-1" />

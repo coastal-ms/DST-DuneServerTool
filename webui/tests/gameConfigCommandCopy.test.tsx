@@ -9,6 +9,16 @@ const props = { field, value: '0.75', onChange: vi.fn(), disabled: false, isDirt
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('manual INI copying', () => {
+  it('masks the login password until the operator reveals it', () => {
+    render(<FieldRow {...props} field={{ ...field, key: 'Bgd.ServerLoginPassword', label: 'Server Login Password', type: 'string' }} />)
+    const input = screen.getByLabelText('Server Login Password')
+    expect(input).toHaveAttribute('type', 'password')
+    fireEvent.click(screen.getByRole('button', { name: 'Show password' }))
+    expect(input).toHaveAttribute('type', 'text')
+    fireEvent.click(screen.getByRole('button', { name: 'Hide password' }))
+    expect(input).toHaveAttribute('type', 'password')
+  })
+
   it('copies the full command and current INI value, including the section', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', { clipboard: { writeText } })

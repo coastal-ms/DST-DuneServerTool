@@ -8,6 +8,7 @@ import { PlayerManagement } from './gameplay/players/PlayerManagement'
 import { WickMaps } from './WickMaps'
 import { MapLiveState } from './workspaces/MapLiveState'
 import { DataState } from '../components/platform/DataState'
+import { playerMapLabel } from '../util/mapLabel'
 import './playerPortal.css'
 
 const MAPS = [
@@ -96,7 +97,7 @@ export default function PlayerPortal() {
         {!loading && !error && !player && <DataState state="unavailable" title="No linked character found"
           message="Ask the server host to check the character linked to your Player Portal account." />}
         {player && <>
-          <PlayerManagement key={player.id} focused player={player} canWrite={true} demo={false} refreshKey={refreshKey}
+          <PlayerManagement key={player.id} focused player={player} mapDisplayLabel={player.map ? playerMapLabel(player, serverStatus?.maps) : undefined} canWrite={true} demo={false} refreshKey={refreshKey}
             flash={text => setMessage(text)} onChanged={() => { pendingRefresh.current = true }}
             onFlush={() => { if (pendingRefresh.current) void refresh() }} onRefresh={refresh} />
         </>}

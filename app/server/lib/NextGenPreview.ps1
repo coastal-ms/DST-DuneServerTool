@@ -494,6 +494,7 @@ function Get-DuneNextGenConnection {
     $connection = @{
         configured=$true; reachable=$false; control=$profile.control -eq $true
         name=[string]$profile.name; endpoint=[string]$profile.endpoint; worldId=[string]$profile.worldId
+        switchName=[string]$profile.switchName
         keyPath=[string]$profile.sshKeyPath; lanHost=[string]$profile.lanHost; vmMac=[string]$profile.vmMac
     }
     try { $connection.hostKey = Get-DuneNextGenHostPin -Path $path -Profile $profile } catch {}
@@ -572,6 +573,9 @@ function Update-DuneNextGenConnection {
                 [IO.File]::Replace($candidate, $Path, $previous)
                 $saved = $true
                 $Connection.endpoint = $address
+                $Connection.switchName = $SwitchName
+                if ($status.name) { $Connection.name = $status.name }
+                if ($status.playerAccess) { $Connection.playerAccess = $status.playerAccess }
                 $Connection.reachable = $true
                 $Connection.Remove('issue')
                 return $Connection
@@ -607,7 +611,9 @@ function Invoke-DuneNextGenVmCommand {
     param([string]$World, [ValidateSet('start-vm','stop-vm','startup','shutdown','reboot','update-runtime')][string]$Command,
           [switch]$Automatic, [switch]$Operator)
     if ($Command -eq 'update-runtime') {
-        return Update-DuneNextGenPairedGuestRuntime -World $World -Automatic:$Automatic
+        $outcome = Update-DuneNextGenPairedGuestRuntime -World $World -Automatic:$Automatic
+        if ($outcome.ok) { Sync-DuneNextGenAtlas -World $World }
+        return $outcome
     }
     $active = Get-DuneNextGenBoundVm $World
     if (-not $active) { throw 'This NextGen target has no verified Hyper-V VM binding.' }
@@ -675,6 +681,17 @@ function Invoke-DuneNextGenVmCommand {
     if ($Command -in @('startup','reboot')) { $reply.nextGenBgState = 'starting' }
     elseif ($Command -in @('stop-vm','shutdown')) { $reply.nextGenBgState = 'stopped' }
     return $reply
+}
+
+function Assert-DuneNextGenGuestReport {
+    param($Report, [string]$World, [string]$Action)
+    # An enabled collector without its bundle is a repairable status, not an SSH failure.
+    $repairableAtlas = $Action -eq 'atlas-status' -and $Report.enabled -eq $true -and
+        $Report.phase -eq 'error' -and $Report.reasonCode -ceq 'package-unavailable'
+    if ($Report.error -and -not $repairableAtlas) { throw ([string]$Report.error) }
+    if ($Report.backend -cne 'podman' -or $Report.worldId -cne $World) {
+        throw 'The connected server does not match the configured NextGen world.'
+    }
 }
 
 function Invoke-DuneNextGenRequest {
@@ -836,10 +853,7 @@ function Invoke-DuneNextGenRequest {
         $process.Dispose()
     }
 
-    if ($report.error) { throw ([string]$report.error) }
-    if ($report.backend -cne 'podman' -or $report.worldId -cne $worldId) {
-        throw 'The connected server does not match the configured NextGen world.'
-    }
+    Assert-DuneNextGenGuestReport -Report $report -World $worldId -Action $Action
     $report | Add-Member -NotePropertyName configured -NotePropertyValue $true -Force
     $report | Add-Member -NotePropertyName endpoint -NotePropertyValue $endpoint -Force
     $report | Add-Member -NotePropertyName control -NotePropertyValue $control -Force
@@ -863,6 +877,7 @@ function Get-DuneNextGenPreviewStatus {
         @{
             map = [string]$_.map
             partition = [int]$_.partition
+            displayName = [string]$_.displayName
             state = [string]$_.state
             demandPhase = [string]$_.demandPhase
             gameReady = if ($null -eq $_.gameReady) { $null } else { [bool]$_.gameReady }
@@ -953,12 +968,14 @@ function Get-DuneNextGenStatusSnapshot {
         $maps = @($target.maps | Where-Object { $_.state -in @('running','stopping','restarting','paused') -or $_.demandPhase } | ForEach-Object {
             @{
                 map=$_.map; overviewPartition=$_.partition; phase=if ($_.demandPhase) { $_.demandPhase } else { [Globalization.CultureInfo]::InvariantCulture.TextInfo.ToTitleCase($_.state) }
+                sietchName=$_.displayName
                 ready=if ($null -ne $_.gameReady) { ([bool]$_.gameReady).ToString() } else {'Unknown'}
                 players=if ($null -ne $_.players) {[string]$_.players} else {'Unknown'}
                 age=Format-DuneNextGenAge -Seconds $_.ageSeconds
             }
         })
         $state = if ($target.gatewayRunning) {'running'} elseif ($target.worldRunning) {'starting'} else {'stopped'}
+        $multipleDeserts = @($target.maps | Where-Object map -eq 'DeepDesert_1').Count -gt 1
         $uptime = if ($target.gatewayRunning -and $target.gatewayStartedAt -gt 0) {
             Format-DuneNextGenAge -Seconds ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - $target.gatewayStartedAt)
         } else { '' }
@@ -974,7 +991,9 @@ function Get-DuneNextGenStatusSnapshot {
                 elseif ($target.warmQueuePhase -eq 'waiting' -and $map.partition -in $target.warmQueuePartitions) { 'Queued' }
             if ($phase) {
                 $definition = Get-DuneNextGenMapDefinition -Name $map.map
-                @{ partition=$map.partition; map=$map.map; label=if ($definition) {$definition.label} else {$map.map}
+                $label = if ($map.displayName) { $map.displayName } elseif ($definition) { $definition.label } else { $map.map }
+                if ($map.map -eq 'DeepDesert_1' -and $multipleDeserts) { $label = "$label - partition $($map.partition)" }
+                @{ partition=$map.partition; map=$map.map; label=$label
                     phase=$phase; error=$map.startupError }
             }
         })

@@ -79,6 +79,33 @@ class ApplyTests(unittest.TestCase):
   self.state['store']['data']['clocks.json']=json.dumps({'Survival':None,'DeepDesert':None})
   self.run_apply()
   self.assertEqual(sets(),before)
+ def test_per_partition_security_zones_keep_other_ini_and_inherit_cleanly(self):
+  def spec(): return self.state['bg']['spec']
+  def sets(): return spec()['serverGroup']['template']['spec']['sets']
+  sets().append({'map':'PolarCap_1','partitions':[38]})
+  spec()['database']['template']['spec']['deployment']['spec']['worldPartitions'].append(
+      {'map':'PolarCap_1','partitions':[{'id':38}]})
+  manual='[Other]\nPreserved=1\n'
+  sets()[1]['podSpecs'][0]['userIniConfig']['files']['Game.ini']=manual
+  self.state['store']['data']['clocks.json']=json.dumps({'Survival':None,'DeepDesert':240})
+  self.state['store']['data']['security-zones.json']=json.dumps({
+      '1':{'map':'Survival_1','mode':'on'}, '8':{'map':'DeepDesert_1','mode':'off'},
+      '21':{'map':'DeepDesert_1','mode':'on'}, '38':{'map':'PolarCap_1','mode':'on'}})
+  self.run_apply()
+  pods={pod['index']:pod for group in sets() for pod in group['podSpecs']}
+  for partition, value in ((1,'True'),(8,'False'),(21,'True'),(38,'True')):
+   self.assertIn('m_bAreSecurityZonesEnabled='+value,pods[partition]['userIniConfig']['files']['Game.ini'])
+  self.assertIn(manual,pods[8]['userIniConfig']['files']['Game.ini'])
+  self.assertIn('m_StartTime=4',pods[8]['userIniConfig']['files']['Game.ini'])
+  self.assertEqual(pods[8]['arguments'],['dd'])
+  self.run_apply()
+  self.assertEqual(self.state['patches'],1)
+  self.state['store']['data']['security-zones.json']='{}'
+  self.run_apply()
+  self.assertNotIn('podSpecs',sets()[0])
+  self.assertNotIn('SecurityZones',sets()[1]['podSpecs'][0]['userIniConfig']['files']['Game.ini'])
+  self.assertEqual(sets()[1]['podSpecs'][0]['userIniConfig']['files']['Engine.ini'],'manual')
+  self.assertEqual(self.state['patches'],2)
  def test_save_store_is_independent_and_apply_preserves_other_files(self):
   before=copy.deepcopy(self.state['bg']);self.entry();self.assertEqual(before,self.state['bg'])
   self.run_apply();self.assertEqual(self.state['patches'],1)

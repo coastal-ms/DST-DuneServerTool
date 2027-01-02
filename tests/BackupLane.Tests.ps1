@@ -142,6 +142,14 @@ Describe 'A single active backup backend' {
         ($script:changes -join ',') | Should -Be "${script:world}:False,windows:True"
     }
 
+    It 'keeps a resume pending when the guest pauses but the reply is lost' {
+        Save-DuneBackupLane -Target $script:world -Pending '' -PauseWindows $true
+        Mock Set-DuneBackupLaneTarget { throw 'Connection lost' }
+        { Suspend-DuneNextGenBackupForShutdown -World $script:world } | Should -Throw '*Connection lost*'
+        (Get-DuneBackupLane).resumeNextGen | Should -BeTrue
+        (Get-DuneBackupLane).pauseWindows | Should -BeTrue
+    }
+
     It 'resumes NextGen after boot when it remains the selected backend' {
         Save-DuneBackupLane -Target $script:world -Pending ''
         Suspend-DuneNextGenBackupForShutdown -World $script:world

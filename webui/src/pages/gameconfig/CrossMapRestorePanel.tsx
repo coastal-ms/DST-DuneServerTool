@@ -50,6 +50,8 @@ export function CrossMapRestorePanel({ vmRunning, soloProfileToken }: { vmRunnin
     status = 'The game changed the backup lookups. Review the database before changing this setting.'
   } else if (state?.supported === false) {
     status = 'This world has unsupported or already modified backup lookups.'
+  } else if (state?.updateAvailable) {
+    status = 'Update cross-map restoration to support additional map partitions.'
   } else if (state) {
     status = state.applied ? 'Cross-map restoration enabled.' : 'Cross-map restoration disabled.'
   } else if (!error) {
@@ -75,6 +77,11 @@ export function CrossMapRestorePanel({ vmRunning, soloProfileToken }: { vmRunnin
           : 'Restore backups on your current allowed map in the same battlegroup. Log out all players before changing this setting.'}
         {' Already-placed bases stay where they are when you switch it off.'}
       </p>
+      {enabled && state?.updateAvailable && (
+        <button type="button" className="btn-secondary mt-2" disabled={disabled} onClick={() => void toggle(true)}>
+          Update cross-map restoration
+        </button>
+      )}
       {(saving || status) && <p role="status" className="mt-1 text-xs text-text-muted">{saving ? 'Saving…' : status}</p>}
       {error && <p role="alert" className="mt-1 text-xs text-danger">{error}</p>}
     </div>

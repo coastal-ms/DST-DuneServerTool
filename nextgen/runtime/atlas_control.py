@@ -18,7 +18,7 @@ import world
 
 # Trust the same manifest as the bundled Windows Atlas. An upload cannot
 # introduce an executable or change a single installed byte.
-MANIFEST_SHA = "f5ffe27e35506ad523dd39e9f1bf541fca4c3969475be0150f954f0534872097"
+MANIFEST_SHA = "f446db6e8d2875cd7d54d810c3f44c4219fc4b34eac2f36bedbf5cce3aab1b2c"
 PREVIOUS_RUNTIMES = ("runtime-54763607f4b779b8", "runtime-9237c52f1b094e36", "runtime-7936ca7d537ad863", "runtime-6bd22ba79bbd71de", "runtime-f9fe4eb572a31af1", "runtime-ba5856c21fff3522", "runtime-baea3d3ffec48985")
 UNIT = "dst-nextgen-atlas.service"
 TEMP_DIRECTORY = "dst-nextgen-atlas"
@@ -191,10 +191,11 @@ def install(project, request, source):
             previous = Path(temp) / "previous"
             was_enabled = enabled()
             active = available_runtime()
-            if active:
-                stop()
-                if ready():
-                    raise ValueError("The current map collector did not stop for repair.")
+            # The service can outlive its verified bundle. Stop the owned
+            # unit before switching the bundle even when no runtime resolves.
+            stop()
+            if subprocess.run(["systemctl", "is-active", "--quiet", UNIT], timeout=4).returncode == 0:
+                raise ValueError("The current map collector did not stop for repair.")
             if target.exists():
                 target.rename(previous)
             stage.rename(target)

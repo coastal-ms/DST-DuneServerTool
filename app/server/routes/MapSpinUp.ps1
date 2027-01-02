@@ -61,9 +61,11 @@ Register-DuneRoute -Method GET -Path '/api/map-spinup' -Handler {
                 $label = if ($definition) { $definition.label } else { _Get-DuneSpinUpLabel -Map $_.map }
                 $enabled = [bool]$_.keepWarm
                 $mapKey = $_.map
-                if ($_.map -eq 'DeepDesert_1' -and @($target.maps | Where-Object map -eq 'DeepDesert_1').Count -gt 1) {
-                    $mapKey = "DeepDesert_1-$($_.partition)"
-                    $label = "$label - partition $($_.partition)"
+                if ($_.map -eq 'DeepDesert_1') {
+                    $multipleDeserts = @($target.maps | Where-Object map -eq 'DeepDesert_1').Count -gt 1
+                    if ($multipleDeserts) { $mapKey = "DeepDesert_1-$($_.partition)" }
+                    if ($_.displayName) { $label = $_.displayName }
+                    if ($multipleDeserts) { $label = "$label - partition $($_.partition)" }
                 }
                 @{map=$mapKey;label=$label;group='supported';enabled=$enabled
                     minServers=[int]$enabled;gameReady=$_.gameReady;availablePartitions=1;runtimeState=$_.state

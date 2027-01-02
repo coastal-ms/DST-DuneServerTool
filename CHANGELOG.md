@@ -16,8 +16,36 @@ here cover everything those tags shipped.
 - Manage Regent, an optional Landsraad bot, from Gameplay Admin → Economy → Landsraad Bot. Configure independent faction difficulties, scoring intervals, activity modes, and term victory permissions.
 - Preview scoring without affecting the game, review scoring history, and manage Regent installation and live scoring directly from DST.
 
+## [17.0.8.2]
+
+- Recover a NextGen scheduled restart after an unclean shutdown once the gateway and all maps have exited. Keep the shutdown details visible in the restart result.
+
+## [17.0.8.1]
+
+- Update VM Management Software also repairs an enabled NextGen Live Map when its bundle is missing or outdated. Repair replaces an old collector process that is still running.
+- Restore compatible Docker backups into NextGen while preserving the backup's stock map partition assignments.
+
+## [17.0.8]
+
+- Update DST from the Windows update banner with an Ubuntu or Kubernetes world selected.
+- Restore Player access after reconnecting to a VM and fix queued logins on password-protected Ubuntu worlds.
+- Save Ubuntu server name and network settings for the next restart, or apply them with a guarded restart. See the masked login password beside the server name.
+- Name individual Hagga sietches and Deep Desert instances. See friendly names in Game Servers, Server Settings, Live Maps, the Player Portal, and the widget.
+- Keep extra Deep Deserts warm and reconnect to the saved instance. Disable or re-enable extra instances while preserving their saves, and travel directly when only the default Deep Desert is enabled.
+- Save Security Zones for individual Hagga, Deep Desert, and Polar Sink instances. Restore stored bases across additional partitions of those maps.
+- Separate bases, vehicles, players, and points of interest by partition in Live Maps. See progress while live places load.
+- Create and edit reusable item packages without selecting a character.
+- Recover the previous battlegroup layout after a map fails to stop while adding a Deep Desert, once all maps have exited.
+- See VM management update progress, confirmation, and retry on Server Overview. Find Log Exports on Server Updates.
+
+## [17.0.7]
+
+- NextGen now uses standard in-game messages for scheduled restart warnings and cancellations.
+- NextGen scheduled restarts wait for backups to finish, then disconnect all players and restart the battlegroup. Scheduled backups also wait for a scheduled restart to finish.
+
 ## [17.0.6.3]
 
+- Resume scheduled NextGen backups after a VM restart or server switch. Database now warns when a saved schedule is inactive and verifies the timer when you save.
 - Reduce NextGen CPU usage when the Director tries to stop idle maps protected by Keep Warm.
 - Paste an item list from the Dune Awakening Database into Give Package without editing names or quantities. Review the items before saving.
 

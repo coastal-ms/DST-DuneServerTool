@@ -74,4 +74,11 @@ describe('sietches API', () => {
     await s.setSietchConfig(3, ['First', '', 'Third'], true)
     expect(last().body).toEqual({ count: 3, names: ['First', '', 'Third'], applyNames: true })
   })
+
+  it('sends Deep Desert names keyed by partition, including explicit clears', async () => {
+    await s.setSietchConfig(1, [], false, 2, { 8: 'North', 37: '' })
+    expect(last().body).toEqual({
+      count: 1, names: [], applyNames: false, desertCount: 2, desertNames: { 8: 'North', 37: '' },
+    })
+  })
 })

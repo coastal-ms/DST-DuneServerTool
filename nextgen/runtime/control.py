@@ -53,42 +53,84 @@ def stop_running_container(name):
 
 
 def stop_map_for_shutdown(name):
+    stop_time = None
     container = world.owned("container", name)
     if container and container["State"]["Running"]:
         # Match the existing final-save window used for idle map shutdown.
         grace = map_demand.IDLE_SHUTDOWN_GRACE
+        started = time.monotonic()
         world.podman("stop", "--time", str(grace), name, timeout=grace + 15)
+        stop_time = time.monotonic() - started
     container = world.owned("container", name)
     state = container["State"] if container else {}
-    return (state.get("Status") in ("exited", "stopped") and not state.get("Running")
-            and not state.get("OOMKilled") and state.get("ExitCode") in (0, 143))
+    if not state:
+        return "container status unavailable"
+    if state.get("Running"):
+        return "still running"
+    if state.get("OOMKilled"):
+        return "out of memory"
+    if state.get("Status") not in ("exited", "stopped"):
+        return "stop not confirmed"
+    code = state.get("ExitCode")
+    if type(code) is not int:
+        return "exit code unavailable"
+    if code in (0, 143):
+        return None
+    timing = f" after {stop_time:.1f}s (grace period {grace}s)" if stop_time is not None else ""
+    return f"exit code {code}{timing}"
+
+
+class MapShutdownError(ValueError):
+    """The gateway stopped, but at least one map did not exit cleanly."""
 
 
 def stop_battlegroup_containers(services, maps):
     stop_running_container(services[0])
-    failed = []
+    failed = {}
     if maps:
         with ThreadPoolExecutor(max_workers=len(maps)) as executor:
             jobs = {name: executor.submit(stop_map_for_shutdown, name) for name in maps}
             for name, job in jobs.items():
                 try:
-                    if job.result():
-                        continue
+                    reason = job.result()
+                except subprocess.TimeoutExpired:
+                    reason = "timed out"
                 except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
-                    pass
-                failed.append(name.rsplit("-", 1)[-1])
+                    reason = "stop command failed or status unavailable"
+                if reason:
+                    failed[name.rsplit("-", 1)[-1]] = reason
     if failed:
-        raise ValueError(f"Maps did not stop cleanly (partitions: {', '.join(failed)}). Shared services were left running.")
+        details = "; ".join(f"{partition}: {reason}" for partition, reason in failed.items())
+        raise MapShutdownError(f"Maps did not stop cleanly (partitions: {', '.join(failed)}). "
+                               f"Shared services were left running. {details}.")
 
     for name in services[1:]:
         stop_running_container(name)
+
+
+def director_diagnostic_log(log):
+    # Full IGWO snapshots can take over 60 KB each. Keep the timestamp and
+    # make the omission visible without copying config into the support ZIP.
+    lines = []
+    for line in log.splitlines():
+        stamp, _, message = line.partition(" ")
+        if message.startswith('{') and '"BattleGroup"' in message[:160]:
+            try:
+                snapshot = json.loads(message)
+            except ValueError:
+                pass
+            else:
+                if snapshot.get("kind") == "BattleGroup":
+                    line = f"{stamp} [Battlegroup snapshot omitted]"
+        lines.append(line)
+    return "\n".join(lines)
 
 
 def export_logs(names):
     sections = []
     private_values = []
     for filename in ("funcom-lab-token", "server-commands.auth", "dune-app.password",
-                     "postgres-admin.password", "gateway-api.key", "rmq-auth.secret"):
+                     "postgres-admin.password", "gateway-api.key", "rmq-auth.secret", "director-login.secret"):
         try:
             value = (world.PRIVATE / filename).read_text().strip()
         except FileNotFoundError:
@@ -100,7 +142,8 @@ def export_logs(names):
             continue
         try:
             result = subprocess.run(
-                ["podman", "logs", "--tail", "250", "--timestamps", name],
+                ["podman", "logs", "--tail", "2000" if name.endswith("-director") else "250",
+                 "--timestamps", name],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=3,
             )
         except subprocess.TimeoutExpired:
@@ -110,6 +153,8 @@ def export_logs(names):
             sections.append(f"=== {name} ===\nLogs unavailable.")
             continue
         log = result.stdout.decode("utf-8", errors="replace")
+        if name.endswith("-director"):
+            log = director_diagnostic_log(log)
         for value in private_values:
             log = log.replace(value, "[redacted]")
         sections.append(f"=== {name} ===\n{log[-128 * 1024:]}")
@@ -121,6 +166,25 @@ def export_logs(names):
 def invoke(action, expected, partition, address, payload=None):
     if os.geteuid() != 0 or socket.gethostname() != world.OWNER:
         raise ValueError("Control requires the local NextGen guest.")
+    # Serialize timer jobs with each other and with on-demand backups. Take
+    # this lock before reading the world or acquiring control.lock, so a
+    # waiting job holds no resources needed by the job already in progress.
+    # Other administrative actions keep their normal fail-fast behavior.
+    if action in ("backup-create", "backup-tick", "restart-tick", "restart-notice"):
+        queued_at = time.monotonic()
+        with (world.PRIVATE / "backup-restart.lock").open("a") as queue:
+            mode = fcntl.LOCK_EX
+            if action == "backup-create":
+                mode |= fcntl.LOCK_NB
+            try:
+                fcntl.flock(queue, mode)
+            except BlockingIOError:
+                raise ValueError("A NextGen operation is already in progress.") from None
+            return _invoke(action, expected, partition, address, payload, queued_at)
+    return _invoke(action, expected, partition, address, payload)
+
+
+def _invoke(action, expected, partition, address, payload, queued_at=None):
     if (world.PRIVATE / "world-id").read_text().strip() != expected:
         raise ValueError("The requested world does not match this guest.")
     project = (world.PRIVATE / "project-id").read_text().strip()
@@ -136,8 +200,20 @@ def invoke(action, expected, partition, address, payload=None):
     game_broker = f"{prefix}-rmq-game"
     services = [f"{prefix}-{role}" for role in ("gateway", "director", "text-router", "rmq-game", "rmq-admin", "postgres")]
 
+    def scheduled_status():
+        # Scheduled maintenance disconnects all players. Only lifecycle state
+        # is needed here, even if the roster or heartbeat is unavailable.
+        containers = world.container_states()
+        return {
+            "gatewayRunning": containers.get(services[0], ("", 0))[0] == "running",
+            "maps": [{"partition": part,
+                      "state": containers.get(f"{prefix}-game-{part}", ("not-created", 0))[0]}
+                     for part in maps_by_partition],
+        }
+
     def report():
         containers = world.container_states()
+        names = sietches.settings(world.PRIVATE)
         director = services[1]
         warm = warm_maps.preferences(maps_by_partition)
         queue = warm_maps.queue_state()
@@ -159,6 +235,8 @@ def invoke(action, expected, partition, address, payload=None):
             state, started = containers.get(f"{prefix}-game-{partition}", ("not-created", 0))
             row = {"map": name, "partition": partition, "state": state, "gameReady": None,
                    "keepWarm": partition in warm if partition in warm_maps.optional_partitions(maps_by_partition) else state == "running"}
+            if name in ("Survival_1", "DeepDesert_1"):
+                row["displayName"] = sietches.name_for(names, partition, name)
             activity = demand.get(partition, {})
             if activity.get("phase") == "Failed" and not warm_maps.attempt_is_current(
                     queue, partition, activity.get("at", 0), gateway_started):
@@ -221,7 +299,8 @@ def invoke(action, expected, partition, address, payload=None):
         instances = [
             {"partitionId": row["partition"], "map": row["map"], "phase": "Running",
              "dimension": definitions[row["partition"]]["dimension"], "ready": row["gameReady"] is True,
-             "gamePort": profile["gamePortBase"] + row["partition"] - 1, "serverDisplayName": profile["name"]}
+             "gamePort": profile["gamePortBase"] + row["partition"] - 1,
+             "serverDisplayName": row.get("displayName") or profile["name"]}
             for row in status["maps"] if row["map"] == "DeepDesert_1" and row["state"] == "running"
             and row["partition"] in definitions
         ]
@@ -258,20 +337,56 @@ def invoke(action, expected, partition, address, payload=None):
                 raise ValueError(swap_error)
             raise ValueError("NextGen startup failed. Check the guest runtime before retrying.")
         if partition is None:
-            warm_maps.queue(expected, maps_by_partition)
+            warm_maps.queue(expected)
 
-    def stop_for_maintenance(database):
+    def stop_for_scheduled_update():
+        # Staging can take minutes. Refresh the map list before stopping.
+        current = scheduled_status()
+        if not current["gatewayRunning"] or any(
+                row["state"] not in INACTIVE_STATES and row["state"] != "running" for row in current["maps"]):
+            raise ValueError("The battlegroup changed state while staging the scheduled update.")
+        warm_maps.reset_queue()
+        stop_targets([row for row in current["maps"] if row["state"] == "running"])
+
+    def stop_for_maintenance(database, *, require_empty=True):
         current = report()
         running = [row for row in current["maps"] if row["state"] == "running"]
-        if any(row["state"] not in INACTIVE_STATES and
-               not map_demand.map_is_empty(row, time.time()) for row in current["maps"]):
-            raise ValueError("Maintenance requires a fresh zero-player report from each running map.")
-        if current["postgresRunning"] and world.psql(
-                database, "SELECT NOT EXISTS (SELECT FROM dune.player_state WHERE online_status::text <> 'Offline');",
-                user="postgres") != "t":
-            raise ValueError("Every player must be fully logged out of the selected battlegroup.")
+        if require_empty:
+            now = time.time()
+            waiting = [row for row in current["maps"] if row["state"] not in INACTIVE_STATES
+                       and not map_demand.map_is_empty(row, now)]
+            if waiting:
+                maps = ", ".join(f"{row.get('displayName') or row['map']} (partition {row['partition']})"
+                                 for row in waiting)
+                raise ValueError(f"Still waiting for a fresh zero-player report from {maps}. "
+                                 "In Server Overview, wait until the listed maps are ready and empty, then retry.")
+            if current["postgresRunning"] and world.psql(
+                    database, "SELECT NOT EXISTS (SELECT FROM dune.player_state WHERE online_status::text <> 'Offline');",
+                    user="postgres") != "t":
+                raise ValueError("Every player must be fully logged out of the selected battlegroup.")
+        elif any(row["state"] not in INACTIVE_STATES and row["state"] != "running" for row in current["maps"]):
+            raise ValueError("Wait for the maps to finish their current transition before restarting.")
         warm_maps.reset_queue()
         stop_targets(running)
+
+    def stop_before_world_change(recover_running, *, require_empty=True):
+        # No world settings have been written yet. Only recover the running world
+        # after every map has exited, never while a stop may still be in flight.
+        try:
+            stop_for_maintenance(services[-1], require_empty=require_empty)
+        except MapShutdownError as error:
+            message = f"{error} No settings were changed."
+            try:
+                current = report()
+                if (not recover_running or current["gatewayRunning"]
+                        or any(row["state"] not in INACTIVE_STATES for row in current["maps"])):
+                    raise ValueError("Shutdown incomplete")
+                start_targets()
+            except (ValueError, OSError, RuntimeError, subprocess.SubprocessError):
+                raise ValueError(f"{message} Check Server Overview. If the gateway is stopped and no maps "
+                                 "are running, use Start Battlegroup in Server Settings > Management & Recovery.") from error
+            raise ValueError(f"{message} The battlegroup is starting with its previous settings. "
+                             "To retry, stop the battlegroup first and wait for Stopped in Server Overview.") from error
 
     def director_snapshot(request=None):
         names = sorted(set(maps_by_partition.values()))
@@ -606,7 +721,7 @@ def invoke(action, expected, partition, address, payload=None):
             if "region" in payload:
                 settings["region"] = region
             if running:
-                stop_for_maintenance(services[-1])
+                stop_before_world_change(recover_running=True)
             try:
                 world.save(profile_file, json.dumps(settings, ensure_ascii=False))
                 if running:
@@ -627,7 +742,8 @@ def invoke(action, expected, partition, address, payload=None):
                 raise ValueError("DST could not apply player access. The previous settings were restored.") from None
             return {**receipt, "restarted": running}
         if action == "server-rename":
-            if not isinstance(payload, dict) or payload.keys() != {"name"} or not isinstance(payload["name"], str):
+            if (not isinstance(payload, dict) or payload.keys() not in ({"name"}, {"name", "stoppedOnly"})
+                    or payload.get("stoppedOnly", True) is not True or not isinstance(payload["name"], str)):
                 raise ValueError("Enter a server name.")
             name = payload["name"].strip()
             validate_profile({**profile, "name": name})
@@ -643,10 +759,12 @@ def invoke(action, expected, partition, address, payload=None):
             settings = json.loads(previous) if previous is not None else {"region": profile["region"], "tokenIndex": 1}
             current = report()
             running = current["gatewayRunning"]
+            if payload.get("stoppedOnly") and current["worldRunning"]:
+                raise ValueError("The battlegroup is no longer stopped. Refresh Server Overview before renaming.")
             if current["worldRunning"] and not running:
                 raise ValueError("Wait for the battlegroup to start or stop fully before changing its name.")
             if running:
-                stop_for_maintenance(services[-1])
+                stop_before_world_change(recover_running=True)
             try:
                 world.save(profile_file, json.dumps({**settings, "name": name}, ensure_ascii=False))
                 if running:
@@ -718,7 +836,7 @@ def invoke(action, expected, partition, address, payload=None):
                 raise ValueError("This map is no longer selected for Keep Warm.")
             parallel_warm_start = not state.get("sequence", True)
             action = "start"
-        status = report()
+        status = scheduled_status() if action in ("restart-notice", "restart-tick") else report()
         if parallel_warm_start:
             target = next(row for row in status["maps"] if row["partition"] == partition)
             if target["state"] != "running":
@@ -736,9 +854,12 @@ def invoke(action, expected, partition, address, payload=None):
             before = sietches.settings(world.PRIVATE)
             stock = world.world_template()
             desired = sietches.change(stock, before, payload)
-            previous = sietches.overview(world.PRIVATE, stock, expected)
-            if previous["baseInfraGB"] + previous["ramPerSietchGB"] * desired["count"] > previous["vmRamGB"]:
-                raise ValueError("The selected VM needs more RAM for this many Hagga sietches.")
+            layout_changed = any(before.get(key, []) != desired.get(key, [])
+                                 for key in ("count", "ids", "desertIds", "disabledDeserts"))
+            if layout_changed:
+                previous = sietches.overview(world.PRIVATE, stock, expected)
+                if previous["baseInfraGB"] + previous["ramPerSietchGB"] * desired["count"] > previous["vmRamGB"]:
+                    raise ValueError("The selected VM needs more RAM for this many Hagga sietches.")
             if desired == before:
                 return {**identity, "ok": True, "count": before["count"], "message": "The selected sietches are already configured."}
             update = update_install.journal()
@@ -748,26 +869,28 @@ def invoke(action, expected, partition, address, payload=None):
             database = services[-1]
             if not world.owned("container", database):
                 raise ValueError("Start the battlegroup once before reconfiguring sietches.")
-            stop_for_maintenance(database)
+            stop_before_world_change(recover_running=status["gatewayRunning"], require_empty=layout_changed)
             changed = False
             try:
                 world.start(database)
                 world.ready("PostgreSQL", lambda: world.podman(
                     "exec", database, "pg_isready", "-U", "postgres", check=False).returncode == 0, attempts=15)
                 backup = world_backup.create(database)
-                sietches.sync_database(world, database, stock, desired)
+                if layout_changed:
+                    sietches.sync_database(world, database, stock, desired)
                 changed = True
                 sietches.save(world.PRIVATE, desired)
                 start_targets()
             except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
                 try:
                     if changed:
-                        stop_for_maintenance(database)
+                        stop_for_maintenance(database, require_empty=layout_changed)
                         world.start(database)
                         world.ready("PostgreSQL", lambda: world.podman(
                             "exec", database, "pg_isready", "-U", "postgres", check=False).returncode == 0, attempts=15)
                         recovered = {**before, "ids": desired["ids"]}
-                        sietches.sync_database(world, database, stock, recovered)
+                        if layout_changed:
+                            sietches.sync_database(world, database, stock, recovered)
                         sietches.save(world.PRIVATE, recovered)
                     if status["gatewayRunning"]:
                         start_targets()
@@ -900,17 +1023,27 @@ def invoke(action, expected, partition, address, payload=None):
             schedule = restart_schedule.settings()
             if not schedule["enabled"] or not status["gatewayRunning"]:
                 return {**identity, "skipped": True}
-            notice = {"shutdownType": "Restart", "frequency": 0, "duration": 0,
-                      "delayMinutes": schedule["broadcastLeadMinutes"], "cancel": False}
+            lead = schedule["broadcastLeadMinutes"]
             if action == "restart-notice":
-                restart_schedule.notify(schedule, "notice", profile["name"],
-                                        f"Restart scheduled in {notice['delayMinutes']} minutes.")
-                return {**identity, **game_broadcast.publish(game_broker, "shutdown", notice)}
-            if any(row["state"] not in INACTIVE_STATES and not map_demand.map_is_empty(row, time.time())
+                # Use plain text rather than starting a client shutdown timer.
+                minutes = lead - int((time.monotonic() - queued_at) // 60)
+                if minutes <= 0:
+                    return {**identity, "skipped": True}
+                unit = "minute" if minutes == 1 else "minutes"
+                message = f"Server restart scheduled in {minutes} {unit}. All players will be disconnected."
+                restart_schedule.notify(schedule, "notice", profile["name"], message)
+                return {**identity, **game_broadcast.publish(game_broker, "generic", {
+                    "title": "Game Server Restart", "body": message, "durationSec": 10,
+                })}
+            if any(row["state"] not in INACTIVE_STATES and row["state"] != "running"
                    for row in status["maps"]):
-                restart_schedule.write_result("Skipped because a map had players or its player count could not be verified.")
-                if schedule["broadcastLeadMinutes"]:
-                    game_broadcast.publish(game_broker, "shutdown", {**notice, "cancel": True, "delayMinutes": 0})
+                restart_schedule.write_result("Skipped because a map was changing state.")
+                if lead:
+                    game_broadcast.publish(game_broker, "generic", {
+                        "title": "Game Server Restart Cancelled",
+                        "body": "The scheduled restart was cancelled. The server will stay online.",
+                        "durationSec": 10,
+                    })
                 return {**identity, "skipped": True}
             checked = restart_schedule.pending_update(schedule)
             if checked:
@@ -922,7 +1055,7 @@ def invoke(action, expected, partition, address, payload=None):
                 try:
                     restart_schedule.notify(schedule, "restarting", profile["name"], "Applying the scheduled server update.")
                     result = update_install.apply(expected, database, f"{prefix}-network",
-                        lambda: stop_for_maintenance(database), start_targets, True, check=lambda: checked)
+                        stop_for_scheduled_update, start_targets, True, check=lambda: checked)
                 except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
                     restart_schedule.write_result("Scheduled server update did not complete. Review the server update status.")
                     restart_schedule.notify(schedule, "failed", profile["name"], "Review the server update status in DST.")
@@ -931,7 +1064,7 @@ def invoke(action, expected, partition, address, payload=None):
                 if result.get("ok"):
                     restart_schedule.notify(schedule, "online", profile["name"], "Gateway is running. Maps may still be loading.")
                 return {**identity, **result}
-            if not notice["delayMinutes"]:
+            if not lead:
                 restart_schedule.notify(schedule, "notice", profile["name"], "The scheduled restart is starting.")
             action = "restart"
         if action in ("vehicle-delete", "base-water", "destroy-claim"):
@@ -1157,6 +1290,7 @@ def invoke(action, expected, partition, address, payload=None):
                 return report()
             action = "start" if change_warm else "stop"
         rows = [row for row in status["maps"] if partition is None or row["partition"] == partition]
+        shutdown_warning = None
         if action in ("stop", "restart"):
             if any(row["state"] not in INACTIVE_STATES and row["state"] != "running" for row in rows):
                 raise ValueError("Wait for each affected map to finish its current transition before stopping.")
@@ -1164,7 +1298,7 @@ def invoke(action, expected, partition, address, payload=None):
             if manual_map and running and type(running[0].get("players")) is int and running[0]["players"] > 0 and not force_map_stop:
                 return {**identity, "ok": False, "playersOnline": running[0]["players"],
                         "requiresConfirmation": True, "message": "Players are connected to the map."}
-            operator_stop = partition is None and payload == {"operator": True}
+            operator_stop = partition is None and (scheduled_restart or payload == {"operator": True})
             if not operator_stop and not force_map_stop and any(
                     not map_demand.map_is_empty(row, time.time()) for row in running):
                 raise ValueError("Stop requires a fresh zero-player report and an empty roster for each affected map.")
@@ -1174,7 +1308,18 @@ def invoke(action, expected, partition, address, payload=None):
                 warm_maps.reset_queue()
                 if action == "restart" and status["gatewayRunning"]:
                     restart_schedule.notify(restart_schedule.settings(), "restarting", profile["name"], "Battlegroup restart is starting.")
-            stop_targets(running)
+            try:
+                stop_targets(running)
+            except MapShutdownError as error:
+                if not scheduled_restart:
+                    raise
+                states = world.container_states()
+                if any(state not in INACTIVE_STATES for name, (state, _) in states.items()
+                       if name == services[0] or name.startswith(f"{prefix}-game-")):
+                    raise
+                # This restart replaces no saves or settings. Proceed only
+                # once the gateway and every owned map have actually exited.
+                shutdown_warning = str(error)
             if partition is None and action == "stop":
                 boot_recovery.remember(world, False)
             if partition is None and action == "stop" and status["gatewayRunning"]:
@@ -1190,7 +1335,12 @@ def invoke(action, expected, partition, address, payload=None):
                 raise ValueError("Start the NextGen world before starting an individual map.")
             if enable_management:
                 user_ini.preference(world.PRIVATE, {"enabled": True})
-            start_targets()
+            try:
+                start_targets()
+            except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
+                if shutdown_warning:
+                    raise ValueError(f"{shutdown_warning} The recovery start did not complete. Check Server Overview.") from error
+                raise
             if partition is None:
                 boot_recovery.remember(world, True)
             if partition is None and (action == "restart" or not status["gatewayRunning"]):
@@ -1198,7 +1348,11 @@ def invoke(action, expected, partition, address, payload=None):
         if change_warm is not None:
             warm_maps.save(partition, change_warm, maps_by_partition)
         if scheduled_restart:
+            if shutdown_warning:
+                restart_schedule.write_result(f"{shutdown_warning} Battlegroup restarted after all maps exited. Maps are loading.")
+                return {**identity, "ok": True, "restarted": True, "shutdownWarning": shutdown_warning}
             restart_schedule.write_result("Battlegroup restarted. Maps are loading.")
+            return {**identity, "ok": True, "restarted": True}
         if enable_management:
             return {**identity, "enabled": True, "restartStarted": True}
         if manual_map:

@@ -341,6 +341,7 @@ export type BaseBackupGuardState = {
 
 export type CrossMapRestoreState = {
   available: boolean
+  updateAvailable?: boolean
   enabled?: boolean
   applied?: boolean
   supported?: boolean
@@ -778,6 +779,7 @@ export type BackupPreset = {
 }
 
 export type BackupSchedule = {
+  laneActive?: boolean
   enabled: boolean
   preset: string
   keepLast: number

@@ -41,10 +41,7 @@ Register-DuneRoute -Method PUT -Path '/api/db/backup-schedule' -Handler {
     if ($nextGen) {
         try {
             $schedule = Invoke-WithDuneLock -Name 'backup-backend' -Script {
-                Assert-DuneActiveBackupLane -World $nextGen
-                Invoke-DuneNextGenRequest -ExpectedWorld $nextGen -Action backup-schedule-save -Payload @{
-                    preset=$body.preset;keepLast=$body.keepLast
-                }
+                Save-DuneNextGenBackupSchedule -World $nextGen -Preset $body.preset -KeepLast $body.keepLast
             }
             Write-DuneJson -Response $res -Body $schedule
         } catch { Write-DuneError -Response $res -Status 409 -Message $_.Exception.Message }
