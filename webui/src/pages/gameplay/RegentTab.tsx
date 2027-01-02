@@ -14,7 +14,7 @@ type Snapshot = {
   manage?: boolean
   hostLive: boolean
   scheduler: boolean
-  data: RegentSettings & { revision: string; enabled: boolean; live: boolean; ready: boolean; history: Turn[] }
+  data: RegentSettings & { revision: string; enabled: boolean; live: boolean; ready: boolean; board?: 'active' | 'between' | 'won' | 'invalid'; history: Turn[] }
 }
 
 function Facts({ items }: { items: [string, string][] }) {
@@ -38,8 +38,12 @@ function Report({ snapshot, onResult, setChanging, saving }: {
   const d = data
   const mismatch = hostLive !== d.live
   const live = hostLive && d.live && d.enabled
+  const activeBoard = d.board === 'active'
+  const boardMessage = d.board === 'won' ? 'The current Landsraad term has a winner.'
+    : d.board === 'between' ? 'There is no active Landsraad term.'
+    : 'No valid Landsraad board is available.'
   const title = mismatch ? 'Scoring switches disagree' : !live ? 'Scoring paused'
-    : !scheduler || !d.ready ? 'Scoring enabled, check server' : 'Live scoring enabled'
+    : !scheduler || !d.ready ? 'Scoring enabled, check server' : !activeBoard ? 'Scoring enabled, waiting for a valid board' : 'Live scoring enabled'
   const manage = snapshot.manage === true && !!d.revision
   async function change(action: 'save' | 'pause' | 'enable', next: RegentSettings) {
     if (!manage || saving) return
@@ -67,17 +71,22 @@ function Report({ snapshot, onResult, setChanging, saving }: {
       }
       onResult(result, expected ? 'Live scoring enabled.' : action === 'save' ? 'Changes saved. Scoring is paused.' : 'Scoring paused.')
     } catch (e) {
-      onResult(undefined, (e instanceof Error ? e.message : 'Action unverified.') + ' Refresh status before retrying.')
+      onResult(undefined, e instanceof Error ? e.message : 'Action unverified.')
     } finally { setChanging(false) }
   }
   const last = d.history[0]
   return <>
     <section className="card p-4 mb-4">
-      <h3 className={live && scheduler && d.ready ? 'text-success font-semibold' : 'text-accent font-semibold'}>{title}</h3>
+      <h3 className={live && scheduler && d.ready && activeBoard ? 'text-success font-semibold' : 'text-accent font-semibold'}>{title}</h3>
       {manage && (hostLive || d.live) && <button type="button" className="btn-secondary mt-3"
         disabled={saving} onClick={() => void change('pause', d)}>Pause scoring</button>}
       {!scheduler && <p role="alert">Unable to verify the scheduler.</p>}
       {!d.ready && <p role="alert">Game server or player count unavailable.</p>}
+      {!activeBoard && !mismatch && d.enabled && snapshot.kind === 'current' && <p className="mt-2" role="status">
+        {boardMessage}{' '}
+        {live ? 'Scoring will resume automatically when the server and board are ready. Saving changes pauses scoring.'
+          : 'You can save settings now. Scoring stays paused until you refresh status and select Enable live scoring on a valid board.'}
+      </p>}
       <Facts items={[
         ['Atreides', d.side === 'Harkonnen' ? 'Off' : d.atreides_pct + '%'],
         ['Harkonnen', d.side === 'Atreides' ? 'Off' : d.harkonnen_pct + '%'],
@@ -88,7 +97,7 @@ function Report({ snapshot, onResult, setChanging, saving }: {
     </section>
     <LandsraadSimulationCard settings={d} saving={saving} paused={!hostLive && !d.live}
       blocked={snapshot.kind === 'upgrade' || mismatch || !d.enabled || (live && !d.ready)}
-      canActivate={scheduler && d.ready}
+      canActivate={scheduler && d.ready && activeBoard}
       onChangeSettings={manage ? change : undefined} />
     <section className="card p-4 mb-4">
       <h3 className="font-semibold">Scoring history</h3>
@@ -199,7 +208,7 @@ export function RegentTab() {
       setNotice(removed ? 'Regent removed. Settings and history retained.' : 'Regent v0.8.2 is ready. Scoring is paused.')
     } catch (e) {
       setSnapshot(undefined)
-      setError((e instanceof Error ? e.message : 'Setup could not be verified.') + ' Refresh before retrying.')
+      setError(e instanceof Error ? e.message : 'Setup could not be verified.')
     } finally { setChanging(false) }
   }
   const panel = snapshot && <InstallationPanel snapshot={snapshot} busy={changing} onSetup={setup} />
@@ -235,8 +244,8 @@ export function RegentTab() {
         {snapshot.kind === 'current' && panel}
       </>
       : error && <>
-        <p role="alert" className="text-accent mb-4">{error} Live status is unverified.</p>
-        <LandsraadSimulationCard />
+        <p role="alert" className="text-accent mb-4">{error.replace(/\s*Refresh(?: status)? before retrying\.?$/i, '')} Live status is unverified.</p>
+        <p>Use Refresh status to reload your saved settings.</p>
       </>}
   </div>
 }

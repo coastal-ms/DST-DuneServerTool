@@ -19,6 +19,8 @@ Regent 0.8.2 requires a positive goal on every one of the 25 tasks. A zero, nega
 
 With both scoring switches off, you can save settings between terms or while the game map is unavailable. The database must be reachable. Saving leaves scoring paused. Activation and each turn still require a ready server and a valid board.
 
+If scoring is enabled when a term ends, the scheduler waits for a valid board and resumes automatically when the scoring conditions are met. If scoring is paused, it stays paused across terms. Once a new board is available, select **Refresh status**, then **Enable live scoring**.
+
 Review the saved faction, rates, activity, interval and victory permission before selecting **Enable live scoring**. Persistent mode with victory allowed can end a term with no players online. Saving settings pauses scoring. A turn already running can finish.
 
 ## Diagnostics and recovery
