@@ -795,3 +795,239 @@ function Invoke-DuneLandsraadBgRestart {
     }
     return Invoke-DuneBattlegroupRestart -Ip $Ip
 }
+
+# One hypothetical 15-minute turn. Use only fixed literals in this query.
+function Get-DuneLandsraadSimulation {
+    param([string]$Ip, [string]$Side, [string]$Atreides, [string]$Mode, [string]$Harkonnen,
+          [string]$Minutes='15', [string]$Victory='false')
+    if ($Minutes -notmatch '^[1-9][0-9]{0,3}\z' -or [int]$Minutes -gt 1440 -or
+        $Victory -cnotin @('true','false')) {
+        return @{ok=$false; invalid=$true; error='Invalid preview interval or victory option.'}
+    }
+    $rates = @{ Casual=2; Easy=4; Normal=8; Hard=12; Extreme=20 }
+    $sides = @{ Atreides='Atreides'; Harkonnen='Harkonnen'; Both='Both' }
+    if (-not $sides.ContainsKey($Side) -or -not $rates.ContainsKey($Atreides) -or
+        -not $rates.ContainsKey($Harkonnen) -or
+        $Mode -cnotin @('players','persistent')) {
+        return @{ok=$false; invalid=$true; error='Choose a valid faction, difficulty and activity mode.'}
+    }
+    $pause = if ($Mode -ceq 'players') { 'true' } else { 'false' }
+    $sql = @'
+WITH settings AS (
+  SELECT '@SIDE@'::text AS side, @PAUSE@ AS pause_empty,
+         @MINUTES@ AS minutes, 25 AS variance, 3 AS targets
+), population AS (
+  SELECT CASE WHEN bool_or(map='Survival_1') AND bool_and(connected_players IS NOT NULL)
+              THEN sum(greatest(connected_players,0)) END AS players
+  FROM dune.farm_state WHERE alive AND ready
+), cfg AS (
+  SELECT s.*, p.players, floor(extract(epoch FROM now())/(60.0*minutes)) AS slot
+  FROM settings s CROSS JOIN population p
+), bots AS (
+  SELECT f.id, f.name, s.*,
+         CASE f.name WHEN 'Atreides' THEN @ATREIDES@::numeric
+                     WHEN 'Harkonnen' THEN @HARKONNEN@::numeric END AS pct
+  FROM dune.factions f CROSS JOIN cfg s
+  WHERE f.name IN ('Atreides','Harkonnen') AND s.side IN ('Both',f.name)
+), active AS (
+  SELECT d.term_id FROM dune.landsraad_decree_term d
+  WHERE d.start_time <= now() AND now() < d.end_time
+    AND d.winning_faction_id IS NULL
+), board AS (
+  SELECT t.* FROM dune.landsraad_tasks t JOIN active a USING(term_id)
+  WHERE (SELECT count(*) FROM active)=1
+), valid AS (
+  SELECT term_id FROM board GROUP BY term_id
+  HAVING count(*)=25 AND count(DISTINCT board_index)=25
+     AND min(board_index)=0 AND max(board_index)=24
+     AND count(*) FILTER (WHERE sysselraad)=0 AND count(*) FILTER (WHERE goal_amount>0)=25
+), cells AS (
+  SELECT b.id AS bot, b.name, b.pct, t.term_id, t.id AS task,
+         t.board_index AS pos, t.house_name, t.goal_amount AS goal,
+         t.winning_faction_id AS winner, t.completed,
+         coalesce(c.amount,0) AS points,
+         EXISTS (SELECT 1 FROM dune.landsraad_task_reveal_state r
+                 WHERE r.task_id=t.id AND r.faction_id=b.id AND r.revealed) AS visible
+  FROM bots b CROSS JOIN (board t JOIN valid v USING(term_id))
+  LEFT JOIN dune.landsraad_task_faction_contributions c
+    ON c.task_id=t.id AND c.faction_id=b.id
+), lines AS (
+  -- Count claimed cells across the entire board. Only visible targets may be selected.
+  SELECT c.*, l.path,
+    count(*) FILTER (WHERE winner=bot) OVER w AS ours,
+    count(*) FILTER (WHERE winner<>bot) OVER w AS theirs
+  FROM cells c CROSS JOIN LATERAL (VALUES
+    ('row ' || (pos/5+1)), ('column ' || (pos%5+1)),
+    (CASE WHEN pos IN (0,6,12,18,24) THEN 'main diagonal' END),
+    (CASE WHEN pos IN (4,8,12,16,20) THEN 'other diagonal' END)
+  ) l(path)
+  WHERE l.path IS NOT NULL
+  WINDOW w AS (PARTITION BY bot,path)
+), choices AS (
+  SELECT l.*, b.targets,b.slot,
+    bool_or(ours=4) OVER w AS winning,
+    count(*) FILTER (WHERE theirs=0) OVER w AS open_lines,
+    CASE WHEN ours=4 THEN 5 WHEN theirs=4 THEN 4
+         WHEN theirs=0 AND ours>0 THEN 3 WHEN theirs=0 THEN 2 ELSE 1 END AS priority
+  FROM lines l JOIN bots b ON l.bot=b.id
+  WHERE visible AND NOT completed AND winner IS NULL AND goal>0
+    AND points>=0 AND points<goal
+  WINDOW w AS (PARTITION BY bot,task)
+), houses AS (
+  SELECT DISTINCT ON (bot,task) *
+  FROM choices WHERE @VICTORY@ OR NOT winning
+  ORDER BY bot,task,priority DESC,ours DESC,path
+), ranked AS (
+  SELECT *, row_number() OVER (PARTITION BY bot ORDER BY priority DESC,
+    CASE WHEN theirs=0 THEN ours ELSE 0 END DESC,
+    open_lines DESC,points::numeric/goal DESC,pos) AS pick
+  FROM houses
+), shortlist AS (
+  SELECT *, CASE pick WHEN 1 THEN 6 WHEN 2 THEN 3 ELSE 1 END AS weight
+  FROM ranked WHERE pick<=targets
+), split AS (
+  SELECT *, weight::numeric/sum(weight) OVER (PARTITION BY bot) AS share
+  FROM shortlist
+), dice AS (
+  SELECT b.*,v.term_id,
+    decode(md5(concat_ws('/',v.term_id,b.id,b.slot)),'hex') AS rolls
+  FROM bots b LEFT JOIN valid v ON true
+), turns AS (
+  SELECT d.*,
+    CASE WHEN term_id IS NULL THEN 'No valid active board'
+         WHEN players IS NULL THEN 'Game server or player count unavailable'
+         WHEN pause_empty AND players=0 THEN 'Paused'
+         WHEN get_byte(rolls,0)<51 THEN 'Idle'
+         WHEN get_byte(rolls,0)>=230 THEN 'Burst'
+         ELSE 'Regular' END AS mode,
+    pct*(1+(get_byte(rolls,1)*2-255)*variance/25500.0) AS rate
+  FROM dice d
+), plan AS (
+  SELECT t.name AS faction,t.term_id,t.players,t.mode,t.slot,t.minutes,
+    r.pick,r.house_name,r.task,r.points,r.goal,r.priority,r.path,r.open_lines,
+    CASE WHEN r.task IS NULL OR t.mode NOT IN ('Regular','Burst') THEN 0
+         ELSE least(r.goal-r.points,round(r.goal*t.rate*r.share*
+                 CASE WHEN t.mode='Burst' THEN 3 ELSE 1 END/100)) END AS delta
+  FROM turns t LEFT JOIN split r ON r.bot=t.id
+)
+SELECT faction,term_id,players,mode,pick,
+  to_timestamp((slot*minutes*60)::double precision) AT TIME ZONE 'UTC' AS turn_utc,
+  replace(house_name,'DA_House','') AS house,
+  CASE WHEN task IS NULL THEN 'No eligible target'
+       WHEN priority=5 THEN 'Complete ' || path
+       WHEN priority=4 THEN 'Block ' || path
+       WHEN priority=3 THEN 'Extend ' || path
+       WHEN priority=2 THEN 'Start a line (' || open_lines || ' open lines)'
+       ELSE 'Contest remaining territory' END AS reason,
+  points AS current_points,delta AS proposed_add,points+delta AS projected,goal
+FROM plan ORDER BY faction,pick
+'@
+    $sql = $sql.Replace('@MINUTES@',[string][int]$Minutes).Replace('@VICTORY@',$Victory)
+    $sql = $sql.Replace('@SIDE@',$sides[$Side]).Replace('@PAUSE@',$pause)
+    $sql = $sql.Replace('@ATREIDES@',[string]$rates[$Atreides]).Replace('@HARKONNEN@',[string]$rates[$Harkonnen])
+    $result = Invoke-DuneLandsraadQuery -Ip $Ip -Sql $sql -ReadOnly $true -MaxRows 7 -TimeoutSec 15
+    if (-not $result.ok -or $result.truncated) {
+        return @{ok=$false; error='Could not read the complete Landsraad board. Check the connection and game schema.'}
+    }
+    $rows = ConvertTo-DuneRowMaps -Result $result
+    $expected = if ($sides[$Side] -eq 'Both') { 2 } else { 1 }
+    if ($rows.Count -gt 6 -or @($rows | ForEach-Object { $_.faction } | Sort-Object -Unique).Count -ne $expected) {
+        return @{ok=$false; error='Unexpected faction data. Preview unavailable.'}
+    }
+    return @{ok=$true; candidates=$rows}
+}
+
+# The fixed payload comes from the application distribution. No HTTP input is
+# accepted as SQL, a file name, a VM address or an executable command.
+function Get-DuneRegentPackage {
+    $dir = Join-Path (Split-Path -Parent $PSScriptRoot) 'regent'
+    $bundle = [IO.File]::ReadAllText((Join-Path $dir 'admin.sh'))
+    foreach ($file in @('runner.sh','tick.sql','status.sql','schema.sql')) {
+        $tag = '@@' + ($file.Split('.')[0]).ToUpperInvariant() + '@@'
+        $bundle = $bundle.Replace($tag, [IO.File]::ReadAllText((Join-Path $dir $file)).TrimEnd())
+    }
+    if ($bundle.Contains('@@')) { throw 'Incomplete Regent package.' }
+    return $bundle.Replace("`r",'').TrimEnd() + "`n"
+}
+
+function Invoke-DuneRegentPackage {
+    param([string]$Ip, [string]$CommandText)
+    $port = [int](Get-V6DbPort)
+    if ($port -lt 1 -or $port -gt 65535 -or $CommandText -cnotmatch '^[a-zA-Z0-9:-]{1,200}\z') {
+        throw 'Invalid Regent target or command.'
+    }
+    $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-DuneRegentPackage)))
+    # Use stdin and a single invocation. A failed write must never be retried automatically.
+    $reply = Invoke-V6Ssh -Ip $Ip -Cmd "base64 -d | sudo -n bash -s -- $port '$CommandText'" `
+        -StdinData ($payload + "`n") -TimeoutSec 75 -SeparateStreams
+    if ($reply.exitCode -ne 0) {
+        $message = 'Regent could not verify the VM, installation or database.'
+        if ([string]$reply.stderr -cmatch '(?m)^REGENT: ([A-Za-z0-9 .,/-]{1,140})\r?$') { $message = $Matches[1] }
+        return @{ok=$false;error=$message}
+    }
+    return @{ok=$true;text=([string]$reply.stdout).Trim()}
+}
+
+function Get-DuneRegentStatus {
+    param([Parameter(Mandatory)][string]$Ip)
+    $result = Invoke-DuneRegentPackage -Ip $Ip -CommandText 'status'
+    if (-not $result.ok) { return $result }
+    $status = ConvertFrom-Json -InputObject $result.text -ErrorAction Stop
+    if ($status.ok -ne $true -or $status.target -cnotmatch '^[a-z0-9][a-z0-9-]*:[0-9]{1,5}\z' -or
+        $status.kind -cnotin @('current','legacy','upgrade','retained','missing') -or
+        ($status.manage -and -not $status.data.revision)) {
+        return @{ok=$false;error='Incomplete Regent status response.'}
+    }
+    return $status
+}
+
+function Test-DuneRegentRequest {
+    param([string]$RequestText, [string]$Confirmation)
+    if ($RequestText -cnotmatch '^(pause|save|enable|enable-victory):[0-9]{1,10}:[01]:[01]:(Atreides|Harkonnen|Both):(2|4|8|12|20):(2|4|8|12|20):(true|false):[1-9][0-9]{0,3}:(true|false)\z') { return $false }
+    $fields = $RequestText.Split(':')
+    if ($Confirmation -cne $fields[0] -or [int]$fields[8] -gt 1440) { return $false }
+    if ($Confirmation -ceq 'enable') { return $fields[9] -ceq 'false' }
+    if ($Confirmation -ceq 'enable-victory') { return $fields[9] -ceq 'true' }
+    return $true
+}
+
+function Test-DuneRegentSetup {
+    param([string]$RequestText,[string]$Confirmation)
+    if ($RequestText -cnotmatch '^(install:missing|restore:retained|migrate:legacy|upgrade:upgrade|repair:current|uninstall:(current|upgrade)):[0-9]{1,10}\z') {
+        return $false
+    }
+    return $RequestText.Split(':')[0] -ceq $Confirmation
+}
+
+function Set-DuneRegentState {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([string]$Ip, [string]$RequestText, [string]$Confirmation, [string]$Target)
+    $setup = Test-DuneRegentSetup $RequestText $Confirmation
+    if (-not $setup -and -not (Test-DuneRegentRequest $RequestText $Confirmation)) { throw 'Invalid Regent action.' }
+    if (-not $PSCmdlet.ShouldProcess("$Ip ($Target)", "Regent $Confirmation")) {
+        return @{ok=$false; error='Regent action skipped.'}
+    }
+    $before = Get-DuneRegentStatus -Ip $Ip
+    if (-not $before.ok -or $Target -cne $before.target -or $Target -cnotmatch '^[a-z0-9][a-z0-9-]*:[0-9]{1,5}\z') {
+        throw 'Regent state changed.'
+    }
+    $fields = $RequestText.Split(':')
+    if ($setup) {
+        if ($before.kind -cne $fields[1] -or $before.revision -cne $fields[2] -or
+            $before.hostLive -or ($before.data -and $before.data.live)) { throw 'Pause and refresh before setup.' }
+    } elseif (-not $before.manage -or $before.data.revision -cne $fields[1] -or
+        [int]$before.hostLive -ne [int]$fields[2] -or [int]$before.data.live -ne [int]$fields[3]) {
+        throw 'Regent state changed.'
+    }
+    $reply = Invoke-DuneRegentPackage -Ip $Ip -CommandText ("${Target}:$RequestText")
+    if (-not $reply.ok) { return $reply }
+    if ($reply.text -cne 'REGENT_OK') { throw 'Unverified action.' }
+    $after = Get-DuneRegentStatus -Ip $Ip
+    $expected = $Confirmation -cin @('enable','enable-victory')
+    if (-not $after.ok -or $after.target -cne $Target -or $after.hostLive -ne $expected) { throw 'Refresh status.' }
+    if ($Confirmation -ceq 'uninstall') {
+        if ($after.kind -cne 'retained') { throw 'Removal unverified.' }
+    } elseif (-not $after.data -or $after.data.live -ne $expected -or
+        ($setup -and ($after.kind -cne 'current' -or -not $after.scheduler))) { throw 'Scoring state unverified.' }
+    return $after
+}

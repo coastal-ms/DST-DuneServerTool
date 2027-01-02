@@ -207,7 +207,7 @@
     { "source": "GameplayWorld.ps1", "capabilityId": "base.manage", "routeCount": 14, "sha256": "0261a3b4ba38355214349a9e1a67a6fe48d97a7848dcbb9894edf73c6ef69b0b" },
     {"source": "Inventory.ps1", "capabilityId": "inventory.read", "routeCount": 5, "sha256": "8911f3f36375b6b09ba1a47a5b92db6bfbb8d94b602a0efdcfe227f1daad6570"},
     { "source": "ItemPackages.ps1", "capabilityId": "player.inventory", "routeCount": 3, "sha256": "ed3aac4a943d300002f7aecacb8ecf04619917ee7aa549cde0068e1853e01cf9" },
-    { "source": "Landsraad.ps1", "capabilityId": "economy.governance", "routeCount": 9, "sha256": "e78c0dfe1b1f969d781db180f8c73eb3439de9779dd62fde7a8879925ac762f0" },
+    { "source": "Landsraad.ps1", "capabilityId": "economy.governance", "routeCount": 12, "sha256": "7b7accad66f56dbcb87a5a21c0164a4c815c78a3b0d220e5b2f5968a2b916619" },
     { "source": "Links.ps1", "capabilityId": "platform.status", "routeCount": 2, "sha256": "45d70af6a5cf68b73b52c699df6a3527329904beb7be16b7e71cfeced8e7ba8e" },
     { "source": "Maps.ps1", "capabilityId": "map.lifecycle", "routeCount": 8, "sha256": "897b8f4a378e627b64b58c3f55ac050ecfb629403e8cb67422577569affa7857" },
     { "source": "MapSpinUp.ps1", "capabilityId": "map.lifecycle", "routeCount": 8, "sha256": "9fe244e56f2ed986736f7731002d1d961be3f7648cb1545e7e95d7d106cdfdb3" },

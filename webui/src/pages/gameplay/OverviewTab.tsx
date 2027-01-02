@@ -29,6 +29,11 @@ const FEATURES: Feature[] = [
     desc: 'Monitor the automated vendor and tune its pricing: rarity & grade multipliers, buy threshold, tick intervals, listings per grade, and a disabled-items list.',
   },
   {
+    name: 'Landsraad Bot (Regent)', icon: 'Bot', status: 'native',
+    route: '/economy?view=regent', routeLabel: 'Open Regent',
+    desc: 'Review recent turns and preview faction scoring on the current Landsraad board.',
+  },
+  {
     name: 'Database / SQL', icon: 'Database', status: 'native', route: '/database', routeLabel: 'Open Database',
     desc: 'Run read-only (or write) SQL against the live game Postgres with a guarded editor. This is the same bridge the Market features are built on.',
   },
