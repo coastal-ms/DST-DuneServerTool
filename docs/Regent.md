@@ -1,8 +1,8 @@
-# Regent 0.8.1
+# Regent 0.8.2
 
 Open Gameplay Admin → Economy → Landsraad Bot on the local DST desktop. The Windows VM connection must already work. Setup uses the selected VM, its configured PostgreSQL port and the existing DST SSH helper. No separate dashboard or credentials are required.
 
-Regent 0.8.1 requires a positive goal on every one of the 25 tasks. A zero, negative or missing goal blocks the entire turn in both preview and live scoring. On 0.8.0, pause scoring and choose **Upgrade Regent** to update the installed database routines.
+Regent 0.8.2 requires a positive goal on every one of the 25 tasks. A zero, negative or missing goal blocks the entire turn in both preview and live scoring. On 0.8.0 or 0.8.1, pause scoring and choose **Upgrade Regent** to update the installed database routines.
 
 ## Before installation
 
@@ -16,6 +16,8 @@ Regent 0.8.1 requires a positive goal on every one of the 25 tasks. A zero, nega
 - **Migrate to Regent** recognizes the original v0.7 Edrilia release. Close older management windows, pause scoring and verify both switches are off. Migration preserves settings, history and the last applied turn. It replaces the old job and runner, keeps an inactive copy under /var/backups, and renames the database schema. Older dashboards and rollback scripts are incompatible after migration.
 - **Upgrade Regent** appears for a supported earlier managed release when a newer bundle is available. **Repair installation** refreshes a verified runner, routines and scheduler. Both require paused scoring.
 - **Uninstall Regent** removes the active runner, release receipt, scheduled task, preview view and scoring function. The inactive regent_archive schema keeps saved settings and history. Reinstall restores this data. Game scores and backups are preserved.
+
+With both scoring switches off, you can save settings between terms or while the game map is unavailable. The database must be reachable. Saving leaves scoring paused. Activation and each turn still require a ready server and a valid board.
 
 Review the saved faction, rates, activity, interval and victory permission before selecting **Enable live scoring**. Persistent mode with victory allowed can end a term with no players online. Saving settings pauses scoring. A turn already running can finish.
 

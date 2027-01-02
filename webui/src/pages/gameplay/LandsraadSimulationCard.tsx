@@ -37,12 +37,12 @@ const defaults: RegentSettings = {
   side: 'Both', atreides_pct: 8, harkonnen_pct: 8, minutes: 15, pause_empty: true, allow_win: false,
 }
 
-export function LandsraadSimulationCard({ settings, saving, paused, blocked, scheduled, onChangeSettings }: {
+export function LandsraadSimulationCard({ settings, saving, paused, blocked, canActivate, onChangeSettings }: {
   settings?: RegentSettings
   saving?: boolean
   paused?: boolean
   blocked?: boolean
-  scheduled?: boolean
+  canActivate?: boolean
   onChangeSettings?: ((action: 'save' | 'enable', next: RegentSettings) => Promise<void>) | undefined
 }) {
   const [side, setSide] = useState(settings?.side ?? 'Both')
@@ -103,7 +103,7 @@ export function LandsraadSimulationCard({ settings, saving, paused, blocked, sch
         {onChangeSettings ? 'Scoring settings' : 'Faction simulation · Read-only preview'}
       </h3>
       <p className="mt-2 text-sm text-text-muted">
-        {onChangeSettings ? 'Saving leaves scoring paused. Enable scoring separately.' : 'Changes apply only to this preview.'}
+        {onChangeSettings ? 'You can save between terms. Saving leaves scoring paused. Enabling requires a ready server and a valid board.' : 'Changes apply only to this preview.'}
         {' '}Previewing never adds points. The bot may already have scored this turn.
       </p>
       {settings && onChangeSettings && <div className="mt-3 flex flex-wrap gap-2">
@@ -159,7 +159,7 @@ export function LandsraadSimulationCard({ settings, saving, paused, blocked, sch
       {onChangeSettings && <div className="flex flex-wrap items-center gap-3 mt-4">
         <button className="btn-primary" type="button" disabled={locked || blocked || !valid || !dirty}
           onClick={() => void onChangeSettings('save', draft)}>Save changes</button>
-        {paused && <button className="btn-secondary" type="button" disabled={locked || blocked || dirty || !scheduled}
+        {paused && <button className="btn-secondary" type="button" disabled={locked || blocked || dirty || !canActivate}
           onClick={() => void onChangeSettings('enable', draft)}>Enable live scoring</button>}
         <span role="status" className="text-sm text-text-muted">{blocked ? 'Check server status before saving.'
           : dirty ? 'Unsaved changes' : 'No unsaved changes'}</span>

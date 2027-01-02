@@ -174,9 +174,14 @@ SCHEMA_SQL
       assignments='live=false'
     else
       [[ "$host" == "$live" && "$kind" != upgrade ]] || fail 'Pause and upgrade first.'
-      guard="$guard AND enabled AND EXISTS (SELECT FROM dune.farm_state WHERE alive AND ready AND map='Survival_1')
-        AND NOT EXISTS (SELECT FROM dune.farm_state WHERE alive AND ready AND connected_players IS NULL)
-        AND EXISTS (SELECT FROM $schema.preview WHERE term_id IS NOT NULL AND players IS NOT NULL)"
+      # Only an already-paused save may proceed between terms. The host switch matches live above.
+      scoring_guard="enabled AND (
+        ('$op' = 'save' AND NOT live) OR (
+          EXISTS (SELECT FROM dune.farm_state WHERE alive AND ready AND map='Survival_1')
+          AND NOT EXISTS (SELECT FROM dune.farm_state WHERE alive AND ready AND connected_players IS NULL)
+          AND EXISTS (SELECT FROM $schema.preview WHERE term_id IS NOT NULL AND players IS NOT NULL)
+        ))"
+      guard="$guard AND $scoring_guard"
       if [[ "$op" == save ]]; then
         rates="atreides_pct=$a,harkonnen_pct=$h"
         if [[ "$a" == "$h" ]]; then rates="pct=$a,atreides_pct=NULL,harkonnen_pct=NULL"; fi
