@@ -13,6 +13,10 @@ here cover everything those tags shipped.
 
 ## [Unreleased]
 
+## [17.0.8.2]
+
+- Recover a NextGen scheduled restart after an unclean shutdown once the gateway and all maps have exited. Keep the shutdown details visible in the restart result.
+
 ## [17.0.8.1]
 
 - Update VM Management Software also repairs an enabled NextGen Live Map when its bundle is missing or outdated. Repair replaces an old collector process that is still running.

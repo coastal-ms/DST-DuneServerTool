@@ -262,6 +262,62 @@ class NextGenRestoreTests(unittest.TestCase):
         send.assert_not_called()
         self.assertEqual(self.events, ["start"])
 
+    def test_scheduled_restart_recovers_after_the_failed_map_has_exited(self):
+        result = self.prepare_restart()
+        control.world.lifecycle_partitions.return_value = {1: "Survival_1"}
+        map_name = self.prefix + "-game-1"
+        self.containers[map_name] = ("running", 5)
+
+        def failed_stop(*args):
+            self.containers[self.gateway] = ("exited", 5)
+            self.containers[map_name] = ("exited", 5)
+            raise control.MapShutdownError("Partition 1: exit code 137.")
+
+        control.stop_battlegroup_containers.side_effect = failed_stop
+        reply = self.scheduled("restart-tick")
+
+        self.assertTrue(reply["restarted"])
+        self.assertIn("exit code 137", reply["shutdownWarning"])
+        self.assertIn("restarted after all maps exited", result.call_args.args[0])
+        self.assertEqual(self.events, ["start"])
+
+    def test_scheduled_restart_does_not_reopen_a_world_with_a_map_still_stopping(self):
+        result = self.prepare_restart()
+        control.world.lifecycle_partitions.return_value = {1: "Survival_1"}
+        map_name = self.prefix + "-game-1"
+        self.containers[map_name] = ("running", 5)
+
+        def failed_stop(*args):
+            self.containers[self.gateway] = ("exited", 5)
+            self.containers[map_name] = ("stopping", 5)
+            raise control.MapShutdownError("Partition 1: timed out.")
+
+        control.stop_battlegroup_containers.side_effect = failed_stop
+        with self.assertRaisesRegex(control.MapShutdownError, "timed out"):
+            self.scheduled("restart-tick")
+
+        self.assertFalse(self.events)
+        result.assert_not_called()
+
+    def test_scheduled_restart_keeps_the_shutdown_error_if_recovery_cannot_start(self):
+        result = self.prepare_restart()
+        control.world.lifecycle_partitions.return_value = {1: "Survival_1"}
+        map_name = self.prefix + "-game-1"
+        self.containers[map_name] = ("running", 5)
+
+        def failed_stop(*args):
+            self.containers[self.gateway] = ("exited", 5)
+            self.containers[map_name] = ("exited", 5)
+            raise control.MapShutdownError("Partition 1: exit code 137.")
+
+        control.stop_battlegroup_containers.side_effect = failed_stop
+        control.subprocess.run.side_effect = RuntimeError("Startup failed.")
+
+        with self.assertRaisesRegex(ValueError, "exit code 137.*recovery start did not complete"):
+            self.scheduled("restart-tick")
+
+        result.assert_not_called()
+
     def test_manual_restart_still_checks_occupancy(self):
         self.prepare_restart()
         self.containers[self.prefix + "-game-1"] = ("running", 5)

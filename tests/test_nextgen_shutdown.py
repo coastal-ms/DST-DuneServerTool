@@ -92,6 +92,18 @@ class NextGenShutdownTests(unittest.TestCase):
         self.assertIn("2: timed out", str(error.exception))
         self.assertTrue(all(self.states[service]["Running"] for service in self.services[1:]))
 
+    def test_exit_137_reports_elapsed_stop_time_without_inventing_a_cause(self):
+        name = self.maps[0]
+        def stop_one(*args, **kwargs):
+            self.states[name].update(Running=False, Status="exited", ExitCode=137)
+
+        self.podman.side_effect = stop_one
+        with patch.object(control.time, "monotonic", side_effect=(15.0, 75.25)):
+            reason = control.stop_map_for_shutdown(name)
+
+        self.assertEqual(reason, "exit code 137 after 60.2s (grace period 60s)")
+        self.podman.assert_called_once_with("stop", "--time", "60", name, timeout=75)
+
     def test_waits_for_all_maps_and_keeps_services_when_any_fail(self):
         self.exit_codes[self.maps[0]] = 137
         self.command_errors.add(self.maps[1])
